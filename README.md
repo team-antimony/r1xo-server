@@ -1,16 +1,16 @@
-# codol-qa-server
+# r1-server
 
-A native dedicated server for the Call of Duty Online **3.3.3.3 QA client**. It is the sh1x server, a fork of
-CoD4x, running the game logic of CoD Online 1.1.1.13 (C1) and translating its network state to what the QA client
-expects. Changes are compiled into the server source: no client hooks, injection, or Python game-server proxy.
+A native dedicated server for the **3.3.3.3 QA client** (used with r1-mod). A fork of CoD4x, it runs the 1.1.1.13
+(C1) game logic and translates its network state to what the QA client expects. Changes are compiled into the
+server source: no client hooks, injection, or Python game-server proxy.
 
 **Status: work in progress, release 2026.11.03.** QA clients connect, spawn and play matches with bots on the maps
 the QA build ships; gameplay is still being checked against the live game. See
 [docs/CODOL_PORT.md](docs/CODOL_PORT.md) for the underlying C1 port.
 
 > [!IMPORTANT]
-> The server serves **only** the Call of Duty Online **3.3.3.3 QA client** (with r1-mod). No other client build is
-> supported. The game files it needs, the QA 3.3.3.3 build and a CoD Online 1.1.1.13 install, are not distributed
+> The server serves **only** the **3.3.3.3 QA client** (with r1-mod). No other client build is
+> supported. The game files it needs, the QA 3.3.3.3 build and a 1.1.1.13 install, are not distributed
 > here, and this guide does not cover where to get them.
 >
 > The QA build must be **unpacked**: the server reads its zones as loose `.ff` files from
@@ -24,7 +24,7 @@ This repository is the server half of a pair:
 | Repository | What it is |
 |---|---|
 | **r1-mod** | the QA 3.3.3.3 client mod and launcher (`r1-mod.dll`, `r1-mod.exe`), the data tables read from the QA client (`data\`), and the dev scripts that start this server (`tools\dev\run_native.ps1`) |
-| **codol-qa-server** (this one) | the dedicated server (`bin\codol_dedrun.exe`) |
+| **r1-server** (this one) | the dedicated server (`bin\codol_dedrun.exe`) |
 
 The two are released separately but meet in a few places: r1-mod's `run_native.ps1` builds and launches this
 server and passes it r1-mod's `data\` tables (weapon parts, camos, operators, ...) as `codol_qa*Path` cvars;
