@@ -1,0 +1,124 @@
+
+#C file types to ignore
+
+*.o
+/obj/**/*.d
+/obj/**/test_codol_native
+/obj/
+
+*.dll
+
+*.so
+
+*.exe
+
+*.lib
+
+*.def
+
+*.ff
+*.iwd
+*.bsp
+*.log
+src/bspc/*.obj
+
+#Git files
+
+git-pull.sh
+
+git-push.sh
+
+git-status.sh
+
+
+build_official*
+bin/sys_error.txt
+bin/logs/*
+
+bin/main/*
+bin/zone/*
+bin/serverstatus.xml
+bin/main_shared/*
+bin/iw4ol_dedrun
+bin/iw4ol_dedrun_dbg
+bin/codol_dedrun
+__pycache__/
+src/steam_api/
+lib/*.a
+
+plugins/libcom_plugin.a
+
+#T-Max: ignore Qt Creator files to keep project clean
+IW4OL_Server.config
+IW4OL_Server.creator
+IW4OL_Server.files
+IW4OL_Server.includes
+build_win32_PE_nopause.cmd
+build_linux32_ELF_nopause.sh
+
+#fraggy: ignore .vscode
+.vscode/
+
+#T-Max: I don't want to have this plugin inside main project.
+plugins/mysql
+
+# Wth this is here?
+sys_error.txt
+bin/codol_archive
+lib-native/
+lib-win/
+
+#Build output and runtime state of this workspace
+
+/bin/
+__pycache__/
+*.pyc
+.pytest_cache/
+codol_crash.txt
+SOURCE_MANIFEST.json
+
+# build output and stray archives the tomcrypt/mbedtls makefiles leave in src/
+/lib/*.a
+/lib-native/
+/src/tomcrypt/codol_dedrun*
+*.pdb
+*.map
+
+# source backups and scratch copies
+*.orig_1_1_13
+*.old
+*.bak
+*.pre-*
+*_deleteme
+/src/tmp_mathlibackup/
+
+# machine-specific one-off tooling and its output
+/prepare_isolated.py
+/SOURCE_MANIFEST.json
+
+# runtime state, keys, player data (normally under bin/ or fs_homepath)
+qconsole.log
+codol_sessions.txt
+securitykey.bin
+game_admissions.txt
+playerdata*/
+profiles/
+native_server_rcon.txt
+
+# reverse-engineering databases
+*.i64
+*.idb
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+*.dmp
+
+!/lib/.gitkeep
+
+/docs/*
+!/docs/CODOL_PORT.md
+!/docs/CODOL_SOURCE_LAYOUT.md
+/AGENTS.md
+/CLAUDE.md

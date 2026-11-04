@@ -1,0 +1,9 @@
+* text=auto
+
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.bin binary
+*.ico binary
+*.res binary
+*.a binary

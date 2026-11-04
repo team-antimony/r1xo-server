@@ -1,0 +1,940 @@
+/* QA 3.3.3.3 inventory for the snapshot tail. See codol_qa_inventory.h.
+ * SPDX-License-Identifier: AGPL-3.0-or-later */
+#include "codol_qa_inventory.h"
+#include "codol_qa_csmap.h"
+#include "codol_qa_gamestate.h"
+#include "server.h"
+#include "codol_engine_state.h"
+#include "codol_weapon_registry.h"
+#include "codol_weapon_native.h"
+#include "codol_weapon_bits.h"
+#include "codol_weapon_state.h"
+#include "codol_weapon_compose.h"
+#include "codol_usercmd.h"
+#include "xassets/weapondef.h"
+#include "q_shared.h"
+#include "qcommon_io.h"
+#include "cvar.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static codol_weapon_registry_t *registry;
+
+/* codol_qaWeaponKeysPath: the client's own pool indices per weapon id (index, name, ammoIdx,
+ * clipIdx, sharedIdx, ammoName, clipName), dumped from a running QA client
+ * (tools\dump_client_weapon_keys.py). When present it replaces the replayed registry's keys. */
+#define QA_KEY_TABLE 1024
+static int16_t key_ammo[QA_KEY_TABLE], key_clip[QA_KEY_TABLE];
+static int key_table_state;   /* 0 untried, 1 loaded, -1 absent */
+
+static void load_key_table(void)
+{
+    const cvar_t *path = Cvar_FindVar("codol_qaWeaponKeysPath");
+    FILE *f;
+    char line[512];
+    unsigned n = 0;
+    key_table_state = -1;
+    for (n = 0; n < QA_KEY_TABLE; ++n) { key_ammo[n] = -1; key_clip[n] = -1; }
+    n = 0;
+    if (!path || !path->string[0] || !(f = fopen(path->string, "rb"))) return;
+    while (fgets(line, sizeof(line), f)) {
+        char *p = line;
+        long index = strtol(p, &p, 10), ammo, clip;
+        if (*p != '	' || index < 0 || index >= QA_KEY_TABLE) continue;
+        p = strchr(p + 1, '	');                 /* skip the name */
+        if (!p) continue;
+        ammo = strtol(p + 1, &p, 10);
+        if (*p != '	') continue;
+        clip = strtol(p + 1, &p, 10);
+        key_ammo[index] = (int16_t)(ammo < -1 || ammo > 1023 ? -1 : ammo);
+        key_clip[index] = (int16_t)(clip < -1 || clip > 1022 ? -1 : clip);
+        ++n;
+    }
+    fclose(f);
+    key_table_state = n ? 1 : -1;
+    Com_Printf(CON_CHANNEL_SERVER, "QA inventory: %u weapon key rows from %s%c", n, path->string, 10);
+}
+
+static int qa_weapon_keys(unsigned qa, int *ammo_key, int *clip_key)
+{
+    if (!key_table_state) load_key_table();
+    if (key_table_state == 1 && qa < QA_KEY_TABLE && (key_ammo[qa] >= 0 || key_clip[qa] >= 0)) {
+        *ammo_key = key_ammo[qa];
+        *clip_key = key_clip[qa];
+        return 1;
+    }
+    return CODOL_GetWeaponKeys(registry, qa, ammo_key, clip_key);
+}
+
+
+static unsigned registered, mounted;
+/* A failed build is not retried every snapshot: replaying 288 mounted assets per frame
+ * stalled the server (500 ms frames) until the client timed out. */
+static int build_failed;
+
+/* The client registers the net-const weapons in slot order and hands out ammo/clip type
+ * indices by first appearance, so the keys depend on every earlier weapon. A weapon this
+ * server has no asset for still takes its place; its own name stands in for the ammo and
+ * clip names (a new type each), which matches the client whenever that weapon's ammo is
+ * not shared with an earlier one. */
+static int build_registry(void)
+{
+    unsigned id;
+    if (registry) return 1;
+    if (build_failed) return 0;
+    registry = CODOL_CreateWeaponRegistry();
+    if (!registry) { build_failed = 1; return 0; }
+    registered = mounted = 0;
+    /* slot 0 is the implicit "none" weapon on both ends; the registry insists on it */
+    if (!CODOL_RegisterMountedWeaponKeys(registry, 0, "none") &&
+        !CODOL_RegisterWeaponKeys(registry, 0, "none", "", "", 0, 0, -1)) {
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA inventory: cannot register weapon 0 none\n");
+        CODOL_DestroyWeaponRegistry(registry);
+        registry = NULL;
+        build_failed = 1;
+        return 0;
+    }
+    for (id = 1; ; ++id) {
+        const char *name = CODOL_QAWeaponName(id);
+        if (!name) break;
+        if (CODOL_RegisterMountedWeaponKeys(registry, id, name)) ++mounted;
+        else if (!CODOL_RegisterWeaponKeys(registry, id, name, name, name, 0, 0, -1)) {
+            Com_PrintWarning(CON_CHANNEL_SERVER, "QA inventory: cannot register weapon %u %s\n", id, name);
+            CODOL_DestroyWeaponRegistry(registry);
+            registry = NULL;
+            build_failed = 1;
+            return 0;
+        }
+        ++registered;
+    }
+    Com_Printf(CON_CHANNEL_SERVER, "QA inventory: %u net-const weapons replayed, %u with mounted assets\n",
+               registered, mounted);
+    return registered > 0;
+}
+
+void CODOL_QAResetInventory(void)
+{
+    CODOL_DestroyWeaponRegistry(registry);
+    registry = NULL;
+    build_failed = 0;
+}
+
+/* C1 builds an attachment-equipped weapon as a composed definition named
+ * "*<tag> <baseWireIndex> <flag> [<item> <variant>]..." (BG_BuildCustomWeaponDef 0x421590).
+ * QA names weapons by their base net-const and carries attachments elsewhere, so a composed
+ * weapon is published as its base weapon's QA id. */
+/* C1 guns the QA client has no definition of, published as the QA gun that stands in for them
+ * (same model family; the client predicts with the stand-in's timings, which the server copies).
+ * Without one the gun was skipped: its holder had empty hands and no inventory slot on QA.
+ * Built-in pairs, overridden or extended by codol_qaWeaponAliasPath ("c1name<TAB>qaname"). */
+#define QA_ALIAS_MAX 64
+static struct { char c1[48], qa[48]; } qa_alias[QA_ALIAS_MAX];
+static unsigned qa_alias_count;
+static int qa_alias_state;
+
+static void qa_alias_add(const char *c1, const char *qa)
+{
+    unsigned i;
+    for (i = 0; i < qa_alias_count && Q_stricmp(qa_alias[i].c1, c1); ++i) {}
+    if (i == qa_alias_count) { if (qa_alias_count >= QA_ALIAS_MAX) return; ++qa_alias_count; }
+    Q_strncpyz(qa_alias[i].c1, c1, sizeof(qa_alias[i].c1));
+    Q_strncpyz(qa_alias[i].qa, qa, sizeof(qa_alias[i].qa));
+}
+
+static void load_qa_alias(void)
+{
+    const cvar_t *path = Cvar_FindVar("codol_qaWeaponAliasPath");
+    FILE *f;
+    char line[256];
+    qa_alias_state = 1;
+    qa_alias_add("fal_mp", "ff58_mp");                 /* QA's FAL is the FA7.62-L (fal parts) */
+    qa_alias_add("deserteaglegold_mp", "degold_mp");
+    qa_alias_add("coltanaconda_mp", "magnumncm_mp");
+    qa_alias_add("barrett_mp", "as50_mp");
+    if (!path || !path->string[0] || !(f = fopen(path->string, "rb"))) return;
+    while (fgets(line, sizeof(line), f)) {
+        char *tab, *end;
+        if (line[0] == '#') continue;
+        tab = strchr(line, '\t');
+        if (!tab) continue;
+        *tab++ = 0;
+        end = strpbrk(tab, "\t\r\n");
+        if (end) *end = 0;
+        if (line[0] && tab[0]) qa_alias_add(line, tab);
+    }
+    fclose(f);
+}
+
+static int qa_id_for_plain_name(const char *name)
+{
+    unsigned i;
+    int id = CODOL_QAWeaponIdForName(name);
+    if (id > 0) return id;
+    if (!qa_alias_state) load_qa_alias();
+    for (i = 0; i < qa_alias_count; ++i)
+        if (!Q_stricmp(qa_alias[i].c1, name)) {
+            int alias = CODOL_QAWeaponIdForName(qa_alias[i].qa);
+            return alias > 0 ? alias : id;
+        }
+    return id;
+}
+
+static int qa_id_for_def_name(const char *name)
+{
+    codol_composed_weapon_t record;
+    const char *base = NULL;
+    if (!name || !name[0]) return -1;
+    if (name[0] != '*') return qa_id_for_plain_name(name);
+    if (CODOL_ParseComposedWeaponName(name, &record) != 1) return -1;
+    if (CODOL_ComposedWeaponBaseName(record.base, &base) != 1 || !base) return -1;
+    return qa_id_for_plain_name(base);
+}
+
+int CODOL_QAWeaponFromEngine(unsigned engine)
+{
+    const struct WeaponDef *def;
+    if (!engine) return 0;
+    if ((int)engine >= BG_GetNumWeapons()) return -1;
+    def = BG_GetWeaponDef((int)engine);
+    if (!def || !def->szInternalName) return -1;
+    return qa_id_for_def_name(def->szInternalName);
+}
+
+int CODOL_QAWeaponToEngine(unsigned qa_id)
+{
+    const char *name;
+    int i, count;
+    if (!qa_id) return 0;
+    qa_id = CODOL_QAPlainWeapon(qa_id);    /* a composed id names its base weapon */
+    name = CODOL_QAWeaponName(qa_id);
+    if (!name) return -1;
+    count = BG_GetNumWeapons();
+    for (i = 1; i < count; ++i) {
+        const struct WeaponDef *def = BG_GetWeaponDef(i);
+        if (def && def->szInternalName && !Q_stricmp(def->szInternalName, name)) return i;
+    }
+    /* a stand-in QA gun maps back to the C1 gun it replaces */
+    {
+        unsigned a;
+        if (!qa_alias_state) load_qa_alias();
+        for (a = 0; a < qa_alias_count; ++a) {
+            if (Q_stricmp(qa_alias[a].qa, name)) continue;
+            for (i = 1; i < count; ++i) {
+                const struct WeaponDef *def = BG_GetWeaponDef(i);
+                if (def && def->szInternalName && !Q_stricmp(def->szInternalName, qa_alias[a].c1)) return i;
+            }
+        }
+    }
+    return -1;
+}
+
+/* A hand-held gun (rifle, MG, SMG, shotgun, pistol, launcher) in the primary inventory: the
+ * weapons whose QA viewmodel comes from a composed assembly. Grenades, items, turrets and
+ * killstreak tools keep their plain id. */
+int CODOL_QAWeaponIsGun(unsigned qa_id)
+{
+    int engine = CODOL_QAWeaponToEngine(qa_id);
+    const struct WeaponDef *def;
+    if (engine <= 0 || engine >= BG_GetNumWeapons()) return 0;
+    def = BG_GetWeaponDef(engine);
+    if (!def || def->inventoryType != WEAPINVENTORY_PRIMARY) return 0;
+    switch (def->weapClass) {
+    case WEAPCLASS_RIFLE: case WEAPCLASS_MG: case WEAPCLASS_SMG: case WEAPCLASS_SPREAD:
+    case WEAPCLASS_PISTOL: case WEAPCLASS_ROCKETLAUNCHER: return 1;
+    default: return 0;
+    }
+}
+
+/* A published variant is usable once every connected client has acknowledged the reliable
+ * commands that announced it: the announcement is queued while a snapshot is being built,
+ * after that snapshot's commands were collected, and a weapon id the client has not
+ * registered faults its weapon model builder (0x44547E reads def+0x34 of a null def). */
+#define QA_PUBLISHED_MAX 256
+static struct { int id; int ready; int seq[MAX_CLIENTS]; } published[QA_PUBLISHED_MAX];
+static unsigned published_count;
+
+void CODOL_QAMarkAnnounced(int id)
+{
+    unsigned c;
+    if (published_count >= QA_PUBLISHED_MAX) return;
+    published[published_count].id = id;
+    published[published_count].ready = 0;
+    for (c = 0; c < MAX_CLIENTS; ++c) published[published_count].seq[c] = svs.clients[c].reliableSequence;
+    ++published_count;
+}
+
+int CODOL_QAAnnouncedUsable(int id)
+{
+    unsigned p, c;
+    for (p = 0; p < published_count && published[p].id != id; ++p) {}
+    if (p >= published_count) return 1;     /* in every gamestate since: not announced mid-match */
+    if (published[p].ready) return 1;
+    for (c = 0; c < MAX_CLIENTS && c < (unsigned)sv_maxclients->integer; ++c) {
+        const client_t *cl = &svs.clients[c];
+        if (cl->state < CS_CONNECTED || cl->netchan.remoteAddress.type == NA_BOT) continue;
+        /* a sequence below the announcement's is a reconnected slot: its gamestate has it */
+        if (cl->reliableSequence < published[p].seq[c]) continue;
+        if (cl->reliableAcknowledge < published[p].seq[c]) return 0;
+    }
+    published[p].ready = 1;
+    return 1;
+}
+
+/* The client's weapon part tables (codol_qaWeaponPartsPath, see CODOL_QAWeaponHeldId): one row
+ * per item and weapon, with the tag the piece attaches to. */
+#define QA_PART_ROWS 4096
+static struct { char weapon[32], item[40], tag[24]; } qa_part_rows[QA_PART_ROWS];
+static unsigned qa_part_count;
+static int qa_parts_state;          /* 0 untried, 1 loaded, -1 absent */
+
+static void load_qa_parts(void)
+{
+    const cvar_t *path = Cvar_FindVar("codol_qaWeaponPartsPath");
+    FILE *f;
+    char line[512];
+    qa_parts_state = -1;
+    if (!path || !path->string[0] || !(f = fopen(path->string, "rb"))) {
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA weapon parts: no codol_qaWeaponPartsPath; composed guns "
+                         "get no default pieces\n");
+        return;
+    }
+    while (fgets(line, sizeof(line), f) && qa_part_count < QA_PART_ROWS) {
+        char *w = line, *it, *tg, *end;
+        if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
+        it = strchr(w, '\t');
+        if (!it) continue;
+        *it++ = 0;
+        tg = strchr(it, '\t');
+        if (!tg) continue;
+        *tg++ = 0;
+        end = strpbrk(tg, "\t\r\n");
+        if (end) *end = 0;
+        if (!w[0] || !it[0] || !tg[0]) continue;
+        Q_strncpyz(qa_part_rows[qa_part_count].weapon, w, sizeof(qa_part_rows[0].weapon));
+        Q_strncpyz(qa_part_rows[qa_part_count].item, it, sizeof(qa_part_rows[0].item));
+        Q_strncpyz(qa_part_rows[qa_part_count].tag, tg, sizeof(qa_part_rows[0].tag));
+        ++qa_part_count;
+    }
+    fclose(f);
+    qa_parts_state = 1;
+    Com_Printf(CON_CHANNEL_SERVER, "QA weapon parts: %u row(s) loaded\n", qa_part_count);
+}
+
+/* the tag item `item` attaches to on weapon `weapon`; NULL when the client has no such row */
+static const char *qa_part_tag(const char *weapon, const char *item)
+{
+    unsigned r;
+    if (!qa_parts_state) load_qa_parts();
+    for (r = 0; r < qa_part_count; ++r)
+        if (!Q_stricmp(qa_part_rows[r].weapon, weapon) && !Q_stricmp(qa_part_rows[r].item, item))
+            return qa_part_rows[r].tag;
+    return NULL;
+}
+
+/* The client's camo table (codol_qaWeaponCamosPath, mp/coweapitems/cam.csv): camo item -> camo index, the
+ * composed name's third field. A camo is not a part: sent as one ("cam_operam1014") the client had no row
+ * for it, and a skin weapon's look (tommygunevent_mp: cam_valentinetommygunevent = 72) never showed. */
+#define QA_CAMO_ROWS 2048
+static struct { char item[48]; unsigned char index; } qa_camo_rows[QA_CAMO_ROWS];
+static unsigned qa_camo_count;
+static int qa_camos_state;          /* 0 untried, 1 loaded, -1 absent */
+
+static void load_qa_camos(void)
+{
+    const cvar_t *path = Cvar_FindVar("codol_qaWeaponCamosPath");
+    FILE *f;
+    char line[256];
+    qa_camos_state = -1;
+    if (!path || !path->string[0] || !(f = fopen(path->string, "rb"))) {
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA weapon camos: no codol_qaWeaponCamosPath; camos are not applied\n");
+        return;
+    }
+    while (fgets(line, sizeof(line), f) && qa_camo_count < QA_CAMO_ROWS) {
+        char item[64], weapon[64];
+        int index;
+        if (line[0] == '#' || sscanf(line, "%63s %63s %d", item, weapon, &index) != 3 || index <= 0 || index > 255)
+            continue;
+        Q_strncpyz(qa_camo_rows[qa_camo_count].item, item, sizeof(qa_camo_rows[0].item));
+        qa_camo_rows[qa_camo_count].index = (unsigned char)index;
+        ++qa_camo_count;
+    }
+    fclose(f);
+    qa_camos_state = 1;
+    Com_Printf(CON_CHANNEL_SERVER, "QA weapon camos: %u row(s) loaded\n", qa_camo_count);
+}
+
+unsigned CODOL_QACamoIndex(const char *item)
+{
+    unsigned r;
+    if (!item || Q_strncmp(item, "cam_", 4)) return 0;
+    if (!qa_camos_state) load_qa_camos();
+    for (r = 0; r < qa_camo_count; ++r)
+        if (!Q_stricmp(qa_camo_rows[r].item, item)) return qa_camo_rows[r].index;
+    return 0;
+}
+
+/* Each weapon's default items (codol_qaWeaponDefaultsPath, mp/coweapitemswea.csv): only the camo is read. QA
+ * classes store no camo; a skin weapon carries its own (tommygunevent_mp: cam_valentinetommygunevent), which the
+ * client's loadout preview applies and the composed name must name too. */
+#define QA_DEFAULT_CAMOS 256
+static struct { char weapon[48]; unsigned char camo; } qa_default_camo[QA_DEFAULT_CAMOS];
+static unsigned qa_default_camo_count;
+static int qa_defaults_state;       /* 0 untried, 1 loaded, -1 absent */
+
+static unsigned qa_weapon_default_camo(const char *weapon)
+{
+    unsigned k;
+    if (!qa_defaults_state) {
+        const cvar_t *path = Cvar_FindVar("codol_qaWeaponDefaultsPath");
+        FILE *f;
+        char line[256];
+        qa_defaults_state = -1;
+        if (path && path->string[0] && (f = fopen(path->string, "rb"))) {
+            while (fgets(line, sizeof(line), f) && qa_default_camo_count < QA_DEFAULT_CAMOS) {
+                char w[64], cat[16], item[64];
+                unsigned c;
+                if (line[0] == '#' || sscanf(line, "%63s %15s %63s", w, cat, item) != 3 || strcmp(cat, "cam")) continue;
+                if (!(c = CODOL_QACamoIndex(item))) continue;
+                Q_strncpyz(qa_default_camo[qa_default_camo_count].weapon, w, sizeof(qa_default_camo[0].weapon));
+                qa_default_camo[qa_default_camo_count++].camo = (unsigned char)c;
+            }
+            fclose(f);
+            qa_defaults_state = 1;
+            Com_Printf(CON_CHANNEL_SERVER, "QA weapon defaults: %u default camo(s)\n", qa_default_camo_count);
+        } else {
+            Com_PrintWarning(CON_CHANNEL_SERVER, "QA weapon defaults: no codol_qaWeaponDefaultsPath; skin weapons "
+                             "show without their camo\n");
+        }
+    }
+    for (k = 0; weapon && k < qa_default_camo_count; ++k)
+        if (!Q_stricmp(qa_default_camo[k].weapon, weapon)) return qa_default_camo[k].camo;
+    return 0;
+}
+
+/* The camo a QA class put on a plain QA weapon it gives (CODOL_Scr_GetLoadoutWeapon), by weapon name. One per
+ * weapon: two players giving the same QA weapon with different camos share the last one set. */
+#define QA_WEAPON_CAMOS 64
+static struct { char weapon[48]; unsigned char camo; } qa_weapon_camo[QA_WEAPON_CAMOS];
+static unsigned qa_weapon_camo_count;
+
+void CODOL_QASetWeaponCamo(const char *weapon, unsigned camo)
+{
+    unsigned k;
+    if (!weapon || !*weapon || camo > 255) return;
+    for (k = 0; k < qa_weapon_camo_count && Q_stricmp(qa_weapon_camo[k].weapon, weapon); ++k) {}
+    if (k == qa_weapon_camo_count) {
+        if (!camo || qa_weapon_camo_count >= QA_WEAPON_CAMOS) return;
+        Q_strncpyz(qa_weapon_camo[k].weapon, weapon, sizeof(qa_weapon_camo[0].weapon));
+        ++qa_weapon_camo_count;
+    }
+    qa_weapon_camo[k].camo = (unsigned char)camo;
+}
+
+static unsigned qa_weapon_camo_for(const char *weapon)
+{
+    unsigned k;
+    for (k = 0; weapon && k < qa_weapon_camo_count; ++k)
+        if (!Q_stricmp(qa_weapon_camo[k].weapon, weapon)) return qa_weapon_camo[k].camo;
+    return 0;
+}
+
+/* whether the client's part table has rows for this QA gun (it assembles it from parts) */
+static int qa_has_part_rows(const char *weapon)
+{
+    unsigned r;
+    if (!qa_parts_state) load_qa_parts();
+    for (r = 0; r < qa_part_count; ++r)
+        if (!Q_stricmp(qa_part_rows[r].weapon, weapon)) return 1;
+    return 0;
+}
+
+/* Alternate weapons of composed guns: the client registers a composed alt of its own in the slot after the
+ * gun's variant (CODOL_QAComposedVariant), and that is what it holds after the alt switch. */
+#define QA_ALT_MAX 64
+static struct { const void *alt_def; int alt_id, gun_id; } qa_alt[QA_ALT_MAX];
+static unsigned qa_alt_count;
+
+static void qa_alt_record(const char *alt_name, int alt_id, int gun_id)
+{
+    int i, count = BG_GetNumWeapons();
+    unsigned k;
+    for (i = 1; i < count; ++i) {
+        const struct WeaponDef *d = BG_GetWeaponDef(i);
+        if (!d || !d->szInternalName || Q_stricmp(d->szInternalName, alt_name)) continue;
+        for (k = 0; k < qa_alt_count && qa_alt[k].alt_def != d; ++k) {}
+        if (k == qa_alt_count) { if (qa_alt_count >= QA_ALT_MAX) return; ++qa_alt_count; }
+        qa_alt[k].alt_def = d; qa_alt[k].alt_id = alt_id; qa_alt[k].gun_id = gun_id;
+        return;
+    }
+}
+
+/* The QA id the client should hold for engine weapon `engine`: the composed gun with the
+ * attachment parts of the server's own composed definition ("*<tag> <base> <flag> <item>
+ * <variant>..."), as a composed variant. A gun sent without them is only its body model
+ * (killcam and third person showed a bare receiver). Part = item name + QA base name without
+ * "_mp" ("red_rmr" + "acr" = red_rmracr, 3048). A new variant is published to every client
+ * with its configstring and the weapon count, and used once they all have it; until then, and
+ * as the fallback, the per-base composed id. */
+int CODOL_QAWeaponHeldId(unsigned engine)
+{
+    static char alt_pending[256];
+    static int alt_pending_id;
+    /* keyed by the definition too: engine indices are reassigned by a map change */
+    static int cache[4096], cache_composed[4096];
+    static const void *cached[4096];
+    static unsigned char cache_camo[4096];
+    const struct WeaponDef *def;
+    codol_composed_weapon_t parsed;
+    unsigned short parts[CODOL_COMPOSED_ATTACHMENTS];
+    unsigned nparts = 0, k, camo;
+    int qa, composed, id, created = 0;
+    char base[64], *mp;
+    const char *qa_name;
+    if (!engine) return 0;
+    def = (int)engine < BG_GetNumWeapons() ? BG_GetWeaponDef((int)engine) : NULL;
+    /* an alt whose gun variant is not usable yet stays plain: composing it here published a variant of its own */
+    for (k = 0; def && k < qa_alt_count; ++k)
+        if (qa_alt[k].alt_def == def)
+            return CODOL_QAAnnouncedUsable(qa_alt[k].gun_id) ? qa_alt[k].alt_id : CODOL_QAWeaponFromEngine(engine);
+    /* a plain QA weapon's camo comes from the class that gave it (CODOL_QASetWeaponCamo); a C1 composed one's
+     * from its cam_ attachment, below */
+    camo = def && def->szInternalName ? qa_weapon_camo_for(def->szInternalName) : 0;
+    if (engine < 4096 && def && cached[engine] == def && cache_camo[engine] == camo)
+        return CODOL_QAAnnouncedUsable(cache[engine]) ? cache[engine] : cache_composed[engine];
+    qa = CODOL_QAWeaponFromEngine(engine);
+    if (qa <= 0) return qa;
+    composed = CODOL_QAComposedWeapon((unsigned)qa);
+    id = composed;
+    qa_name = CODOL_QAWeaponName((unsigned)qa);
+    /* a skin weapon's own camo when nothing else names one (a C1 cam_ attachment below still replaces it) */
+    if (!camo && qa_name) camo = qa_weapon_default_camo(qa_name);
+    /* Guns outside the per-base composed set (those with an alternate weapon, csg12ss_mp ...) are composed
+     * too when the client has parts for them: their plain definition is only tag_origin (bare hands). */
+    if ((composed != qa || (qa_name && qa_has_part_rows(qa_name)) || camo) && def && def->szInternalName && qa_name) {
+        /* The client assembles a composed gun from the parts named in "** base 0 0 <parts>" and
+         * nothing else, and each gun has its own default pieces (mp/coweapitems/<cat>.csv, one row
+         * per item and weapon with its model and tag; r1-mod data\qa_weapon_parts.tsv): the
+         * FAL's handguard and barrel are rai_default, which the ACR does not have; the SPAS-12 has
+         * no muzzle piece. A part the server names takes its tag when the client has a row for it
+         * on this gun; then every default piece whose tag is still free is added. */
+        const char *tags_used[CODOL_COMPOSED_ATTACHMENTS + 8];
+        unsigned ntags = 0, r;
+        if (CODOL_ParseComposedWeaponName(def->szInternalName, &parsed) != 1) parsed.count = 0;
+        Q_strncpyz(base, qa_name, sizeof(base));
+        mp = strstr(base, "_mp");
+        if (mp && !mp[3]) *mp = 0;
+        if (!qa_parts_state) load_qa_parts();
+        for (k = 0; k < parsed.count && k < CODOL_COMPOSED_ATTACHMENTS; ++k) {
+            const char *item = NULL, *tag = NULL;
+            char part[128];
+            int index;
+            if (CODOL_ComposedAttachmentItemName(parsed.items[k], &item) != 1 || !item || !item[0]) continue;
+            /* underbarrel shotgun / grenade launcher parts give the gun an alternate weapon,
+             * which the client registers in an extra weapon slot (sub_42C270 -> sub_42DFF0):
+             * every later id would then be off by one ("181 %s %d %d" drop). */
+            if (!Q_strncmp(item, "sho_", 4) || !Q_strncmp(item, "gre_", 4)) continue;
+            Com_sprintf(part, sizeof(part), "%s%s", item, base);
+            /* a camo is the composed name's camo index, not a part */
+            if (!Q_strncmp(item, "cam_", 4)) {
+                unsigned c = CODOL_QACamoIndex(part);
+                if (c) camo = c;
+                else Com_DPrintf(CON_CHANNEL_SERVER, "QA weapon %s: the client has no camo %s\n", def->szInternalName, part);
+                continue;
+            }
+            index = CODOL_QAPartIndex(part);
+            if (index > 0) tag = qa_part_tag(qa_name, part);
+            if (!tag) {
+                /* a default piece the server names itself (iro_default, bip_default, ...) */
+                int bare = CODOL_QAPartIndex(item);
+                const char *bare_tag = bare > 0 ? qa_part_tag(qa_name, item) : NULL;
+                if (bare_tag) { index = bare; tag = bare_tag; }
+            }
+            if (index > 0 && (tag || qa_parts_state != 1)) {
+                parts[nparts++] = (unsigned short)index;
+                if (tag && ntags < sizeof(tags_used) / sizeof(tags_used[0])) tags_used[ntags++] = tag;
+            } else {
+                Com_DPrintf(CON_CHANNEL_SERVER, "QA weapon %s: the client has no part %s for %s\n",
+                            def->szInternalName, part, qa_name);
+            }
+        }
+        /* this gun's default pieces on tags no named part took */
+        for (r = 0; r < qa_part_count && nparts < CODOL_COMPOSED_ATTACHMENTS; ++r) {
+            const char *item = qa_part_rows[r].item;
+            size_t n = strlen(item);
+            unsigned t;
+            int index;
+            if (Q_stricmp(qa_part_rows[r].weapon, qa_name)) continue;
+            if (!((n > 8 && !strcmp(item + n - 8, "_default")) || !strcmp(item, "sco_none"))) continue;
+            for (t = 0; t < ntags && Q_stricmp(tags_used[t], qa_part_rows[r].tag); ++t) {}
+            if (t < ntags) continue;
+            index = CODOL_QAPartIndex(item);
+            if (index <= 0) continue;
+            parts[nparts++] = (unsigned short)index;
+            if (ntags < sizeof(tags_used) / sizeof(tags_used[0])) tags_used[ntags++] = qa_part_rows[r].tag;
+        }
+        {
+            int alt_plain = def->szAltWeaponName && def->szAltWeaponName[0] ?
+                qa_id_for_plain_name(def->szAltWeaponName) : 0, alt_id = 0;
+            if (nparts || camo) id = CODOL_QAComposedVariant((unsigned)qa, parts, nparts,
+                                                     alt_plain > 0 ? (unsigned)alt_plain : 0u, camo, &created, &alt_id);
+            if (alt_id > 0) {
+                qa_alt_record(def->szAltWeaponName, alt_id, id);
+                /* the alt's slot right after the gun's, under the client's own name for it */
+                if (created) {
+                    char alt_cmd[256], alt_count[64];
+                    if (CODOL_QAComposedVariantCommands((unsigned)alt_id, alt_cmd + 1, sizeof(alt_cmd) - 1,
+                                                        alt_count + 1, sizeof(alt_count) - 1)) {
+                        alt_pending[0] = 2;
+                        Q_strncpyz(alt_pending + 1, alt_cmd + 1, sizeof(alt_pending) - 1);
+                        alt_pending_id = alt_id;
+                    }
+                }
+            }
+        }
+        if (created) {
+            char slot_cmd[256], count_cmd[64];
+            if (CODOL_QAComposedVariantCommands((unsigned)id, slot_cmd + 1, sizeof(slot_cmd) - 1,
+                                                count_cmd + 1, sizeof(count_cmd) - 1)) {
+                slot_cmd[0] = count_cmd[0] = 2;     /* QA numbering already: see SV_AddServerCommand */
+                SV_GameSendServerCommand(-1, 1, slot_cmd);
+                if (alt_pending_id) {
+                    SV_GameSendServerCommand(-1, 1, alt_pending);
+                    CODOL_QAMarkAnnounced(alt_pending_id);
+                    Com_Printf(CON_CHANNEL_SERVER, "QA weapon variant %d (alt of %d): %s\n", alt_pending_id, id,
+                               alt_pending + 1);
+                    alt_pending_id = 0;
+                }
+                SV_GameSendServerCommand(-1, 1, count_cmd);
+                CODOL_QAMarkAnnounced(id);
+                Com_Printf(CON_CHANNEL_SERVER, "QA weapon variant %d for %s: %s (%u of %u parts)\n",
+                           id, def->szInternalName, slot_cmd + 1, nparts, parsed.count);
+            } else {
+                id = composed;
+            }
+        }
+    }
+    if (engine < 4096 && def) {
+        cache[engine] = id; cache_composed[engine] = composed; cached[engine] = def;
+        cache_camo[engine] = (unsigned char)(def->szInternalName ? qa_weapon_camo_for(def->szInternalName) : 0);
+    }
+    return CODOL_QAAnnouncedUsable(id) ? id : composed;
+}
+
+/* QA weapon id requested by a QA client -> C1 wire id of the weapon this player actually owns
+ * with that QA id. The server's loadout weapons are often its own composed variants
+ * ("*tag base ..."), which share the base's QA id but not the plain definition's engine index;
+ * mapping by name alone asked for the plain definition the player does not own, and the switch
+ * was ignored (client predicted the drop, server held the old weapon: empty hands). Falls back
+ * to the name mapping when no owned weapon matches. */
+int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id)
+{
+    unsigned plain, weapon;
+    if (!qa_id) return 0;
+    plain = CODOL_QAPlainWeapon(qa_id);
+    if (ps) {
+        if (ps->weapon && CODOL_QAWeaponFromEngine((unsigned)ps->weapon) == (int)plain)
+            return CODOL_WeaponToWire((unsigned)ps->weapon);
+        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
+            if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_QAWeaponFromEngine(weapon) == (int)plain)
+                return CODOL_WeaponToWire(weapon);
+    }
+    return CODOL_QAWeaponToC1Wire(qa_id);
+}
+
+int CODOL_QAWeaponToC1Wire(unsigned qa_id)
+{
+    int engine = CODOL_QAWeaponToEngine(qa_id);
+    if (engine <= 0) return engine;
+    return CODOL_WeaponToWire((unsigned)engine);
+}
+
+int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_updates_t *out)
+{
+    codol_player_array_updates_t u;
+    unsigned weapon, slot = 0, i, clips = 0, reserves = 0;
+    if (!ps || !out || !build_registry()) return 0;
+    /* The client's selection (cg.weaponSelect, set by QA 'a' at 0x562260) does not follow a held id
+     * that changes under the same gun: a gun given before its variant was usable went out under the
+     * fallback id, and the selection stayed there after the variant arrived. The alt switch links
+     * alt -> previous selection (sub_5621F0), so the alt's composed id had no parent and drew bare
+     * hands. Reselect the gun under its new id once it changes. */
+    if ((unsigned)ps->clientNum < MAX_CLIENTS) {
+        static int last_engine[MAX_CLIENTS], last_held[MAX_CLIENTS];
+        int n = ps->clientNum, held = ps->weapon ? CODOL_QAWeaponHeldId((unsigned)ps->weapon) : 0;
+        if (held > 0 && ps->weapon == last_engine[n] && last_held[n] > 0 && held != last_held[n]) {
+            char select[32];
+            Com_sprintf(select, sizeof(select), "%ca %d", 2, held);
+            SV_GameSendServerCommand(n, 1, select);
+        }
+        last_engine[n] = ps->weapon;
+        last_held[n] = held;
+    }
+    memset(&u, 0, sizeof(u));
+    if (!CODOL_OverlayEngineHealth(&u, ps)) return 0;
+    /* every slot is sent: omission would mean inheritance, and removals must clear */
+    u.weapons_mask = u.weapon_index_mask = 0x7fff;
+    u.clip_mask = u.reserve_mask = 0x7fff;
+    for (i = 0; i < 16; ++i) { u.clip_index[i] = -1; u.clip_presence[i] = 3; }
+    for (weapon = 1; weapon < CODOL_WEAPON_SLOTS; ++weapon) {
+        const struct WeaponDef *def;
+        int qa, ammo_key, clip_key;
+        if (!CODOL_WeaponBitsOwned(ps, weapon)) continue;
+        if (slot == 15) return 0;
+        qa = CODOL_QAWeaponFromEngine(weapon);
+        def = (int)weapon < BG_GetNumWeapons() ? BG_GetWeaponDef((int)weapon) : NULL;
+        if (qa <= 0 || !def) {
+            Com_DPrintf(CON_CHANNEL_SERVER, "QA inventory: held weapon %u (%s) has no QA id; skipped\n",
+                        weapon, def && def->szInternalName ? def->szInternalName : "?");
+            continue;
+        }
+        /* the id the client holds (composed when published); keys stay on the plain id */
+        u.weapon_index[slot] = (uint16_t)CODOL_QAWeaponHeldId(weapon);
+        /* The five record bits QA's reader (0x5A4230) writes to ps+736+5*slot: 1 used before,
+         * 2 dual wield, 4 fast mag, 8 rechamber pending hand 0, 16 hand 1. QA's pmove enters the
+         * rechamber state only from ready and only while byte 3 is set (sub_422E80), and rebuilds
+         * the predicted state from the snapshot every frame: without bit 8 the client fired again
+         * instead of pumping, and the server's rechamber restarted the pump each snapshot. */
+        u.weapon_flags[slot] = CODOL_WeaponIsDualWield(weapon) ? 2 : 0;
+        /* bit 1: raised before (ps ext weaponold). QA plays the first-raise animation (anim 12,
+         * def+3404: 1200 ms ACR, 569 ms USP) for a gun without it (sub_423B10); unsent, every
+         * switch after the first predicted that while the server ran the normal or quick raise. */
+        {
+            const codol_ps_ext_t *ext = CODOL_PlayerStateExtConst(ps);
+            if (ext && weapon < CODOL_PS_EXT_WEAPON_BITS &&
+                (ext->weaponold[weapon >> 5] & (UINT32_C(1) << (weapon & 31))))
+                u.weapon_flags[slot] |= 1;
+        }
+        if (weapon < CODOL_PS_EXT_WEAPON_BITS &&
+            (CODOL_PlayerStateHandRead(ps)->fast_mag[weapon >> 5] & (UINT32_C(1) << (weapon & 31))))
+            u.weapon_flags[slot] |= 4;
+        /* QA clears its pump-pending byte when the rechamber ENDS (sub_422E80: state 7 with both
+         * timers at 0); this server clears it when the rechamber starts (codol_weapon_reload.c).
+         * With the bit already 0 mid-pump, each snapshot made the client re-predict "ready, no
+         * pump pending" and fire again (38 predicted vs 8 server shots, 16:30 recording). */
+        if (CODOL_WeaponBitsRechamberTest(ps, weapon) ||
+            (weapon == (unsigned)ps->weapon && ps->weaponstate == CODOL_WEAPONSTATE_RECHAMBERING))
+            u.weapon_flags[slot] |= 8;
+        if (weapon < CODOL_PS_EXT_WEAPON_BITS &&
+            (CODOL_PlayerStateHandRead(ps)->second_rechamber[weapon >> 5] & (UINT32_C(1) << (weapon & 31))))
+            u.weapon_flags[slot] |= 16;
+        ++slot;
+        if (!qa_weapon_keys((unsigned)qa, &ammo_key, &clip_key)) continue;
+        /* A composed weapon keeps its base's ammo pool (QA sub_42BFA0 copies the base +1720) but
+         * owns its clip: sub_42C1B0 sets clip index = its own weapon index unless the clip is
+         * shared by name. An own-index clip key therefore moves to the composed id. */
+        {
+            int held = CODOL_QAWeaponHeldId(weapon);
+            if (clip_key == qa && held != qa) clip_key = held;
+        }
+        if (ammo_key >= 0 && def->iAmmoIndex >= 0 && def->iAmmoIndex < 128) {
+            for (i = 0; i < reserves; ++i) if (u.reserve_type[i] == (uint16_t)ammo_key) break;
+            if (i == reserves && reserves < 16) {
+                u.reserve_type[reserves] = (uint16_t)ammo_key;
+                u.reserve_ammo[reserves] = (uint16_t)(ps->ammo[def->iAmmoIndex] < 0 ? 0 :
+                    ps->ammo[def->iAmmoIndex] > 2047 ? 2047 : ps->ammo[def->iAmmoIndex]);
+                ++reserves;
+            }
+        }
+        if (clip_key >= 0 && def->iClipIndex >= 0 && def->iClipIndex < 128) {
+            for (i = 0; i < clips; ++i) if (u.clip_index[i] == (int16_t)clip_key) break;
+            if (i == clips && clips < 16) {
+                int count = ps->ammoclip[def->iClipIndex];
+                u.clip_index[clips] = (int16_t)clip_key;
+                u.clip_presence[clips] = 3;
+                u.clip_ammo[clips][0] = (uint16_t)(count < 0 ? 0 : count > 511 ? 511 : count);
+                u.clip_ammo[clips][1] = 0;
+                ++clips;
+            }
+        }
+    }
+    *out = u;
+    return 1;
+}
+
+/* QA weapon timings. The server runs its weapon state machine (codol_weapon_state.c) on the C1
+ * definitions' durations, while the QA client predicts with, and cuts its animations to, its own:
+ * a USP raise is 250 ms on the server and 569 ms (first raise) in QA, so the client's raise was cut
+ * short; a SPAS-12 fires in 469/467 ms here and 192/550 in QA. codol_qaWeaponTimesPath holds the QA
+ * values (header "id name <WeaponDef field>...", from r1-mod tools\data\dumptimes.py; QA WeaponDef
+ * offsets); each gun the server loads takes the row of its QA
+ * base weapon. Columns are matched by field name, so the dump can grow. */
+enum {
+    QT_FIRE, QT_FIRE_DELAY, QT_RECHAMBER, QT_BOLT, QT_DROP, QT_RAISE, QT_ALT_DROP, QT_QUICK_DROP,
+    QT_QUICK_RAISE, QT_FIRST_RAISE, QT_EMPTY_RAISE, QT_EMPTY_DROP, QT_RELOAD, QT_RELOAD_EMPTY,
+    QT_RELOAD_ADD, QT_RELOAD_START, QT_RELOAD_START_ADD, QT_RELOAD_END, QT_MELEE_DELAY,
+    QT_MELEE_CHARGE_DELAY, QT_MELEE, QT_MELEE_CHARGE, QT_FIRE_TYPE, QT_SIDEARM, QT_COUNT
+};
+static const char *const qt_names[QT_COUNT] = {
+    "iFireTime", "iFireDelay", "iRechamberTime", "iRechamberBoltTime", "iDropTime", "iRaiseTime",
+    "iAltDropTime", "quickDropTime", "quickRaiseTime", "iFirstRaiseTime", "iEmptyRaiseTime",
+    "iEmptyDropTime", "iReloadTime", "iReloadEmptyTime", "iReloadAddTime", "iReloadStartTime",
+    "iReloadStartAddTime", "iReloadEndTime", "iMeleeDelay", "meleeChargeDelay", "iMeleeTime",
+    "meleeChargeTime", "fireType", "sidearmClass"
+};
+/* QA's quick-drop rule (sub_4236A0): switching TO a gun whose def+1152 is 5 always drops quick.
+ * That covers the machine pistols (G18, M93, PP2000, TMP) as well as the pistols; the server's
+ * retained rule asks weapClass == PISTOL, so a switch to a G18 dropped normally on the server while
+ * the client predicted the quick drop and restarted the drop animation when the snapshot came.
+ * Per engine weapon: 1 quick, 0 not, -1 no QA row (the server's own rule stands). */
+static signed char qa_quick_target[4096];
+static const void *qa_quick_target_def[4096];
+#define QA_TIME_ROWS 1024
+#define QA_TIME_COLUMNS 48
+static struct { char name[48]; int v[QT_COUNT]; } qa_times[QA_TIME_ROWS];
+static unsigned qa_time_count;
+static int qa_times_state;          /* 0 untried, 1 loaded, -1 absent */
+static const void *qa_times_patched[4096];
+
+static void load_qa_times(void)
+{
+    const cvar_t *path = Cvar_FindVar("codol_qaWeaponTimesPath");
+    FILE *f;
+    char line[1024];
+    int column_field[QA_TIME_COLUMNS];
+    unsigned c, columns = 0;
+    qa_times_state = -1;
+    for (c = 0; c < QA_TIME_COLUMNS; ++c) column_field[c] = -1;
+    if (!path || !path->string[0] || !(f = fopen(path->string, "rb"))) return;
+    while (fgets(line, sizeof(line), f) && qa_time_count < QA_TIME_ROWS) {
+        char *p = line, *name, *tok;
+        unsigned k;
+        if (!strncmp(line, "id\t", 3)) {             /* header: field name per column */
+            for (columns = 0, tok = strtok(line, "\t\r\n"); tok && columns < QA_TIME_COLUMNS;
+                 tok = strtok(NULL, "\t\r\n"), ++columns)
+                for (k = 0; k < QT_COUNT; ++k)
+                    if (!strcmp(tok, qt_names[k])) column_field[columns] = (int)k;
+            continue;
+        }
+        if (line[0] < '0' || line[0] > '9' || !columns) continue;
+        strtol(p, &p, 10);
+        if (*p != '\t') continue;
+        name = ++p;
+        p = strchr(name, '\t');
+        if (!p) continue;
+        *p++ = 0;
+        Q_strncpyz(qa_times[qa_time_count].name, name, sizeof(qa_times[0].name));
+        for (k = 0; k < QT_COUNT; ++k) qa_times[qa_time_count].v[k] = -1;
+        for (c = 2; c < columns; ++c) {
+            int value = (int)strtol(p, &p, 10);
+            if (column_field[c] >= 0) qa_times[qa_time_count].v[column_field[c]] = value;
+        }
+        ++qa_time_count;
+    }
+    fclose(f);
+    qa_times_state = 1;
+    Com_Printf(CON_CHANNEL_SERVER, "QA weapon times: %u weapon(s) loaded\n", qa_time_count);
+}
+
+/* PM_BeginWeaponChange (_bg_weapons.asm): is a change to engine weapon `weapon` a quick drop?
+ * QA clients predict QA's rule, so while the QA path is on, a gun with a QA row answers by QA's
+ * sidearm class; anything else keeps the retained weapClass == PISTOL test. */
+int CODOL_WeaponQuickDropTarget(int weapon)
+{
+    const struct WeaponDef *def;
+    if (weapon <= 0 || weapon >= BG_GetNumWeapons()) return 0;
+    def = BG_GetWeaponDef(weapon);
+    if (!def) return 0;
+    if (weapon < 4096 && qa_quick_target_def[weapon] == def && CODOL_QAGamestateProbeEnabled())
+        return qa_quick_target[weapon] > 0;
+    return def->weapClass == WEAPCLASS_PISTOL;
+}
+
+void CODOL_QAApplyWeaponTimes(void)
+{
+    static int last_count = -1;
+    int count = BG_GetNumWeapons(), i, patched = 0;
+    if (!qa_times_state) load_qa_times();
+    if (qa_times_state != 1) return;
+    last_count = count;
+    for (i = 1; i < count && i < 4096; ++i) {
+        struct WeaponDef *def = BG_GetWeaponDef(i);
+        const char *name;
+        unsigned r;
+        int qa;
+        if (!def) continue;
+        /* a hand-held gun by this definition's own class: CODOL_QAWeaponIsGun resolves the QA id
+         * back to a plain server definition, which a loadout gun that exists only as a composed
+         * "*a ..." weapon (the player's SPAS-12) does not have, so those were never patched */
+        if (def->inventoryType != WEAPINVENTORY_PRIMARY) continue;
+        switch (def->weapClass) {
+        case WEAPCLASS_RIFLE: case WEAPCLASS_MG: case WEAPCLASS_SMG: case WEAPCLASS_SPREAD:
+        case WEAPCLASS_PISTOL: case WEAPCLASS_ROCKETLAUNCHER: break;
+        default: continue;
+        }
+        qa = CODOL_QAWeaponFromEngine((unsigned)i);
+        if (qa <= 0) {
+            if (qa_times_patched[i] != def)
+                Com_DPrintf(CON_CHANNEL_SERVER, "QA weapon times: %s (%d) has no QA id\n",
+                            def->szInternalName ? def->szInternalName : "?", i);
+            qa_times_patched[i] = def;
+            continue;
+        }
+        name = CODOL_QAWeaponName(CODOL_QAPlainWeapon((unsigned)qa));
+        for (r = 0; name && r < qa_time_count && Q_stricmp(qa_times[r].name, name); ++r) {}
+        if (!name || r == qa_time_count) {
+            if (qa_times_patched[i] != def)
+                Com_DPrintf(CON_CHANNEL_SERVER, "QA weapon times: no row for %s (%d, QA %s)\n",
+                            def->szInternalName ? def->szInternalName : "?", i, name ? name : "?");
+            qa_times_patched[i] = def;
+            continue;
+        }
+        if (qa_times[r].v[QT_SIDEARM] >= 0) {
+            qa_quick_target[i] = qa_times[r].v[QT_SIDEARM] == 5 ? 1 : 0;
+            qa_quick_target_def[i] = def;
+        }
+        /* the native definition is rebuilt from the C1 source after registration (the first pass
+         * patched 40 guns and the SPAS-12 still fired in 469 ms), so a gun is re-patched whenever
+         * its fire time is back on the C1 value; the pointer alone is no guard */
+        if (qa_times_patched[i] == def && qa_times[r].v[QT_FIRE] > 0 && def->iFireTime == qa_times[r].v[QT_FIRE])
+            continue;
+        qa_times_patched[i] = def;
+        {
+            const int *v = qa_times[r].v;
+            /* a duration of zero means QA has no such animation, and the server keeps its own;
+             * a zero delay (fire, bolt, reload transfer, melee) is meaningful and copied; a
+             * column the dump lacks (-1) changes nothing */
+#define QA_DURATION(field, k) do { if (v[k] > 0) def->field = v[k]; } while (0)
+#define QA_DELAY(field, k) do { if (v[k] >= 0) def->field = v[k]; } while (0)
+            QA_DURATION(iFireTime, QT_FIRE);
+            QA_DELAY(iFireDelay, QT_FIRE_DELAY);
+            QA_DURATION(iRechamberTime, QT_RECHAMBER);
+            QA_DELAY(iRechamberBoltTime, QT_BOLT);
+            QA_DURATION(iDropTime, QT_DROP);
+            QA_DURATION(iRaiseTime, QT_RAISE);
+            QA_DURATION(iAltDropTime, QT_ALT_DROP);
+            QA_DURATION(quickDropTime, QT_QUICK_DROP);
+            QA_DURATION(quickRaiseTime, QT_QUICK_RAISE);
+            QA_DURATION(iFirstRaiseTime, QT_FIRST_RAISE);
+            QA_DURATION(iEmptyRaiseTime, QT_EMPTY_RAISE);
+            QA_DURATION(iEmptyDropTime, QT_EMPTY_DROP);
+            QA_DURATION(iReloadTime, QT_RELOAD);
+            QA_DURATION(iReloadEmptyTime, QT_RELOAD_EMPTY);
+            QA_DELAY(iReloadAddTime, QT_RELOAD_ADD);
+            QA_DURATION(iReloadStartTime, QT_RELOAD_START);
+            QA_DELAY(iReloadStartAddTime, QT_RELOAD_START_ADD);
+            QA_DURATION(iReloadEndTime, QT_RELOAD_END);
+            QA_DELAY(iMeleeDelay, QT_MELEE_DELAY);
+            QA_DELAY(meleeChargeDelay, QT_MELEE_CHARGE_DELAY);
+            QA_DURATION(iMeleeTime, QT_MELEE);
+            QA_DURATION(meleeChargeTime, QT_MELEE_CHARGE);
+            /* QA def+1164 uses C1's numbering (0 full auto, 1 single, 2..4 burst, 5 double
+             * barrel, 6 spin-up; sub_424830). The client predicts its own trigger rules, so a
+             * gun the two games class differently fired or held on one side only. */
+            if (v[QT_FIRE_TYPE] >= 0 && v[QT_FIRE_TYPE] <= 6 && (int)def->fireType != v[QT_FIRE_TYPE]) {
+                Com_Printf(CON_CHANNEL_SERVER, "QA weapon times: %s fire type %d -> %d (client %s)\n",
+                           def->szInternalName ? def->szInternalName : "?", (int)def->fireType,
+                           v[QT_FIRE_TYPE], name);
+                def->fireType = (weapFireType_t)v[QT_FIRE_TYPE];
+            }
+#undef QA_DURATION
+#undef QA_DELAY
+        }
+        Com_DPrintf(CON_CHANNEL_SERVER, "QA weapon times: %s (%d) <- %s: fire %d rechamber %d raise %d drop %d\n",
+                    def->szInternalName ? def->szInternalName : "?", i, name, def->iFireTime,
+                    def->iRechamberTime, def->iRaiseTime, def->iDropTime);
+        ++patched;
+    }
+    if (patched)
+        Com_Printf(CON_CHANNEL_SERVER, "QA weapon times: %d gun definition(s) now use the client's timings\n", patched);
+}

@@ -1,0 +1,469 @@
+/* QA 3.3.3.3 clients' own classes as C1 loadout records. See codol_qa_loadout.h.
+ * SPDX-License-Identifier: AGPL-3.0-or-later */
+#include "codol_qa_loadout.h"
+#include "codol_qa_gamestate.h"
+#include "codol_stats.h"
+#include "codol_assets.h"
+#include "q_shared.h"
+#include "qcommon.h"
+#include "qcommon_io.h"
+#include "cvar.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define QA_CLIENTS 32
+#define QA_CLASSES 60
+#define QA_PACKS 5
+#define QA_CHARACTERS 12
+#define QA_PD_SIZE (CODOL_STATS_SIZE - 4) /* the upload's 4-byte prefix comes first */
+#define QA_ATTACH 6
+#define QA_PERKS 6
+#define QA_STREAKS 4
+#define C1_MARKETPLACE "mp/coMarketplaceItems.csv"
+
+unsigned CODOL_QACamoIndex(const char *item);   /* codol_qa_inventory.c */
+
+typedef struct { int off, size; } qa_leaf_t;
+typedef struct {
+    qa_leaf_t deathstreak, lethal, melee, special, tactical, base[2];
+    qa_leaf_t attach[2][QA_ATTACH], perks[QA_PERKS], streaks[QA_STREAKS];
+} qa_class_layout_t;
+
+static qa_class_layout_t layout[QA_CLASSES];
+static qa_leaf_t current_character;
+static char layout_path[MAX_OSPATH];
+static int layout_ok;
+
+/* weapon: a "wea" row; equipment: an "equ" row (group "let"/"tac"); part: a "cat" row (group = one of the
+ * eleven character part categories). qa_mounted: 0 unknown, 1 yes, -1 no */
+typedef struct { int id; char *name; int weapon, equipment, part, qa_mounted; char group[4]; } qa_item_t;
+static qa_item_t *qa_items;
+static int qa_item_count;
+static char items_path[MAX_OSPATH];
+
+static struct {
+    uint8_t *raw;     /* copy of the upload the cache was built from */
+    size_t raw_size;
+    uint8_t pd[QA_PD_SIZE];
+    int valid;
+} cache[QA_CLIENTS];
+
+static qa_leaf_t *layout_leaf(const char *field, int klass, int index)
+{
+    qa_class_layout_t *c;
+    if (klass < 0 || klass >= QA_CLASSES || index < 0) return NULL;
+    c = &layout[klass];
+    if (!strcmp(field, "deathstreak")) return index ? NULL : &c->deathstreak;
+    if (!strcmp(field, "lethal")) return index ? NULL : &c->lethal;
+    if (!strcmp(field, "meleeWpn")) return index ? NULL : &c->melee;
+    if (!strcmp(field, "special")) return index ? NULL : &c->special;
+    if (!strcmp(field, "tactical")) return index ? NULL : &c->tactical;
+    if (!strcmp(field, "primaryBase")) return index ? NULL : &c->base[0];
+    if (!strcmp(field, "secondaryBase")) return index ? NULL : &c->base[1];
+    if (!strcmp(field, "primaryAttach")) return index < QA_ATTACH ? &c->attach[0][index] : NULL;
+    if (!strcmp(field, "secondaryAttach")) return index < QA_ATTACH ? &c->attach[1][index] : NULL;
+    if (!strcmp(field, "perks")) return index < QA_PERKS ? &c->perks[index] : NULL;
+    if (!strcmp(field, "killstreaks")) return index < QA_STREAKS ? &c->streaks[index] : NULL;
+    return NULL;
+}
+
+/* codol_qaClassLayoutPath: field<TAB>class<TAB>index<TAB>byte offset<TAB>size; every leaf of every class
+ * must be present with an in-range 1/2/4-byte slot, or the layout is rejected. */
+static int load_layout(void)
+{
+    const cvar_t *cv = Cvar_FindVar("codol_qaClassLayoutPath");
+    FILE *f;
+    char line[256];
+    int k, n = 0, bad = 0;
+    if (!cv || !cv->string[0]) return 0;
+    if (!strcmp(cv->string, layout_path)) return layout_ok;
+    Q_strncpyz(layout_path, cv->string, sizeof(layout_path));
+    layout_ok = 0;
+    memset(layout, 0, sizeof(layout));
+    memset(&current_character, 0, sizeof(current_character));
+    if (!(f = fopen(layout_path, "rb"))) {
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: cannot open codol_qaClassLayoutPath %s\n", layout_path);
+        return 0;
+    }
+    while (fgets(line, sizeof(line), f)) {
+        char field[64];
+        int klass, index, off, size;
+        qa_leaf_t *leaf;
+        if (line[0] == '#' || sscanf(line, "%63s %d %d %d %d", field, &klass, &index, &off, &size) != 5) continue;
+        if (off < 0 || (size != 1 && size != 2 && size != 4) || off + size > QA_PD_SIZE) { ++bad; continue; }
+        if (klass == -1 && !strcmp(field, "currentCharacterIndex")) leaf = &current_character;
+        else leaf = layout_leaf(field, klass, index);
+        if (!leaf) continue;
+        leaf->off = off;
+        leaf->size = size;
+        ++n;
+    }
+    fclose(f);
+    /* every leaf the reader uses must be described */
+    for (k = 0; k < QA_CLASSES && !bad; ++k) {
+        const qa_leaf_t *leaf = (const qa_leaf_t *)&layout[k];
+        size_t i, count = sizeof(layout[k]) / sizeof(qa_leaf_t);
+        for (i = 0; i < count; ++i)
+            if (!leaf[i].size) ++bad;
+    }
+    if (!current_character.size) ++bad;
+    layout_ok = !bad;
+    Com_Printf(CON_CHANNEL_SERVER, "QA loadout: class layout %s: %d leaves%s\n", layout_path, n,
+               layout_ok ? "" : ", INCOMPLETE (QA classes not used)");
+    return layout_ok;
+}
+
+static int item_cmp(const void *a, const void *b)
+{
+    int x = ((const qa_item_t *)a)->id, y = ((const qa_item_t *)b)->id;
+    return x < y ? -1 : x > y;
+}
+
+/* codol_qaMarketplacePath: the QA client's mp/coMarketplaceItems.csv (id,name,type,...). */
+static int load_items(void)
+{
+    const cvar_t *cv = Cvar_FindVar("codol_qaMarketplacePath");
+    FILE *f;
+    char line[1024];
+    int cap = 0, i;
+    if (!cv || !cv->string[0]) return 0;
+    if (!strcmp(cv->string, items_path)) return qa_item_count > 0;
+    Q_strncpyz(items_path, cv->string, sizeof(items_path));
+    for (i = 0; i < qa_item_count; ++i) free(qa_items[i].name);
+    free(qa_items);
+    qa_items = NULL;
+    qa_item_count = 0;
+    if (!(f = fopen(items_path, "rb"))) {
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: cannot open codol_qaMarketplacePath %s\n", items_path);
+        return 0;
+    }
+    while (fgets(line, sizeof(line), f)) {
+        char *name, *type, *group, *end;
+        long id = strtol(line, &end, 10);
+        if (end == line || *end != ',' || id <= 0) continue;
+        name = end + 1;
+        type = strchr(name, ',');
+        if (!type || type == name) continue;
+        *type++ = 0;
+        if (qa_item_count == cap) {
+            qa_item_t *grown;
+            cap = cap ? cap * 2 : 4096;
+            grown = realloc(qa_items, (size_t)cap * sizeof(*qa_items));
+            if (!grown) break;
+            qa_items = grown;
+        }
+        qa_items[qa_item_count].id = (int)id;
+        qa_items[qa_item_count].weapon = !strncmp(type, "wea", 3);
+        qa_items[qa_item_count].equipment = !strncmp(type, "equ", 3);
+        qa_items[qa_item_count].part = !strncmp(type, "cat", 3);
+        qa_items[qa_item_count].group[0] = 0;
+        group = strchr(type, ',');
+        if (group) {
+            size_t n = strcspn(++group, ",\r\n");
+            if (n >= sizeof(qa_items[0].group)) n = sizeof(qa_items[0].group) - 1;
+            memcpy(qa_items[qa_item_count].group, group, n);
+            qa_items[qa_item_count].group[n] = 0;
+        }
+        qa_items[qa_item_count].qa_mounted = 0;
+        qa_items[qa_item_count].name = strdup(name);
+        if (qa_items[qa_item_count].name) ++qa_item_count;
+    }
+    fclose(f);
+    qsort(qa_items, (size_t)qa_item_count, sizeof(*qa_items), item_cmp);
+    Com_Printf(CON_CHANNEL_SERVER, "QA loadout: %d QA marketplace items from %s\n", qa_item_count, items_path);
+    return qa_item_count > 0;
+}
+
+static const qa_item_t *qa_item(int id)
+{
+    qa_item_t key;
+    key.id = id;
+    return qa_items ? bsearch(&key, qa_items, (size_t)qa_item_count, sizeof(*qa_items), item_cmp) : NULL;
+}
+
+/* C1 id for a marketplace name; C1's lookups take the last matching row. 0 = none. */
+static int c1_id(const char *name)
+{
+    const codol_engine_table_t *market = NULL;
+    int r, found = 0;
+    if (CODOL_LoadEngineStringTable(C1_MARKETPLACE, &market) != 1 || !market || market->columnCount < 2 ||
+        (market->rowCount && !market->values))
+        return 0;
+    for (r = 0; r < market->rowCount; ++r) {
+        const char *const *cells = market->values + (size_t)r * market->columnCount;
+        if (cells[0] && cells[1] && !strcmp(cells[1], name)) found = atoi(cells[0]);
+    }
+    return found > 0 ? found : 0;
+}
+
+static int warned(const char *name)
+{
+    static char seen[64][48];
+    static int count;
+    int i;
+    for (i = 0; i < count; ++i)
+        if (!strcmp(seen[i], name)) return 1;
+    if (count < 64) Q_strncpyz(seen[count++], name, sizeof(seen[0]));
+    return 0;
+}
+
+/* Whether a mounted QA zone defines this weapon (checked once per item). */
+static int qa_mounted_weapon(qa_item_t *item)
+{
+    static codol_qa_mounted_weapon_t probe;
+    if (!item->qa_mounted) item->qa_mounted = CODOL_LoadMountedQAWeapon(item->name, &probe) == 1 ? 1 : -1;
+    return item->qa_mounted > 0;
+}
+
+const char *CODOL_QALoadoutItemName(int item)
+{
+    const qa_item_t *entry;
+    if (item < CODOL_QA_ITEM_BASE || !load_items() || !(entry = qa_item(item - CODOL_QA_ITEM_BASE)) ||
+        (!entry->weapon && !entry->equipment))
+        return NULL;
+    return entry->name;
+}
+
+int CODOL_QALoadoutItemType(int item, const char **type, const char **group)
+{
+    const qa_item_t *entry;
+    if (item < CODOL_QA_ITEM_BASE || !load_items() || !(entry = qa_item(item - CODOL_QA_ITEM_BASE)) ||
+        (!entry->weapon && !entry->equipment))
+        return 0;
+    if (type) *type = entry->equipment ? "equ" : "wea";
+    if (group) *group = entry->group[0] ? entry->group : NULL;
+    return 1;
+}
+
+/* QA marketplace id -> C1 id, or CODOL_QA_ITEM_BASE + QA id for a mounted QA-only weapon; -1 for empty or unknown. */
+static int translate(int qa)
+{
+    const qa_item_t *item;
+    char base[64];
+    int id;
+    size_t len;
+    if (qa <= 0) return -1;
+    if (!(item = qa_item(qa))) {
+        Com_sprintf(base, sizeof(base), "#%d", qa);
+        if (!warned(base)) Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: item %d is not in the QA table\n", qa);
+        return -1;
+    }
+    if ((id = c1_id(item->name))) return id;
+    /* A weapon or equipment only QA ships (csg12ss_mp, the holiday grenades), defined by a mounted QA zone
+     * (codol_qaZonePath): give it by its own name. */
+    if ((item->weapon || item->equipment) && qa_mounted_weapon((qa_item_t *)item)) {
+        if (!warned(item->name))
+            Com_Printf(CON_CHANNEL_SERVER, "QA loadout: %s has no C1 row; giving the QA definition\n", item->name);
+        return CODOL_QA_ITEM_BASE + qa;
+    }
+    /* A QA-only variant of a C1 gun (tar21se_mp, ak47t2_mp, ...): the longest C1 base its name starts with. */
+    len = strlen(item->name);
+    if (item->weapon && len > 3 && len < sizeof(base) && !strcmp(item->name + len - 3, "_mp")) {
+        size_t stem;
+        for (stem = len - 4; stem >= 2; --stem) {
+            memcpy(base, item->name, stem);
+            strcpy(base + stem, "_mp");
+            if ((id = c1_id(base))) {
+                if (!warned(item->name))
+                    Com_Printf(CON_CHANNEL_SERVER, "QA loadout: %s has no C1 row; using %s\n", item->name, base);
+                return id;
+            }
+        }
+    }
+    if (!warned(item->name))
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: %s (QA %d) has no C1 row; slot left empty\n",
+                         item->name, qa);
+    return -1;
+}
+
+static int read_leaf(const uint8_t *pd, qa_leaf_t leaf)
+{
+    const uint8_t *p = pd + leaf.off;
+    if (leaf.size == 1) return p[0];
+    if (leaf.size == 2) return (int)(int16_t)(uint16_t)(p[0] | p[1] << 8);
+    return (int)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
+}
+
+/* the client's decoded playerdata, rebuilt when a new upload arrives */
+static const uint8_t *client_playerdata(unsigned client)
+{
+    const uint8_t *raw;
+    uint8_t *decoded = NULL;
+    size_t size = 0, length = 0;
+    if (client >= QA_CLIENTS || !(raw = CODOL_ClientStatsQaRaw(client, &size)) || !size) return NULL;
+    if (cache[client].valid && cache[client].raw_size == size && !memcmp(cache[client].raw, raw, size))
+        return cache[client].pd;
+    cache[client].valid = 0;
+    free(cache[client].raw);
+    cache[client].raw = NULL;
+    if (!CODOL_Inflate(raw, size, &decoded, &length, CODOL_STATS_SIZE, 0) || length != CODOL_STATS_SIZE) {
+        free(decoded);
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: client %u upload does not inflate to %u bytes\n", client,
+                         CODOL_STATS_SIZE);
+        return NULL;
+    }
+    memcpy(cache[client].pd, decoded + 4, QA_PD_SIZE);
+    free(decoded);
+    if (!(cache[client].raw = malloc(size))) return NULL;
+    memcpy(cache[client].raw, raw, size);
+    cache[client].raw_size = size;
+    cache[client].valid = 1;
+    return cache[client].pd;
+}
+
+int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_loadout_t *out)
+{
+    const qa_class_layout_t *c;
+    const uint8_t *pd;
+    codol_profile_loadout_t next;
+    int character, klass;
+    unsigned w, i;
+    static int reported[QA_CLIENTS];
+    if (!out || class_index >= QA_PACKS || !(pd = client_playerdata(client))) return 0;
+    if (!load_layout() || !load_items()) return 0;
+    character = read_leaf(pd, current_character);
+    if (character < 0 || character >= QA_CHARACTERS) return 0;
+    klass = QA_PACKS * character + (int)class_index;
+    c = &layout[klass];
+    memset(&next, 0, sizeof(next));
+    for (w = 0; w < CODOL_LOADOUT_WEAPONS; ++w) {
+        next.base[w] = translate(read_leaf(pd, c->base[w]));
+        for (i = 0; i < CODOL_LOADOUT_ATTACHMENTS; ++i)
+            next.attachments[w][i] = i < QA_ATTACH ? translate(read_leaf(pd, c->attach[w][i])) : -1;
+        /* a camo item among the attachment slots is the weapon's camo index, not an attachment */
+        for (i = 0; i < QA_ATTACH && !next.qa_camo[w]; ++i) {
+            int id = read_leaf(pd, c->attach[w][i]);
+            const qa_item_t *item = id > 0 && load_items() ? qa_item(id) : NULL;
+            if (item) next.qa_camo[w] = (int)CODOL_QACamoIndex(item->name);
+        }
+    }
+    /* stored value = item id + 1, 0 = empty, as in C1 */
+    next.deathstreak = translate(read_leaf(pd, c->deathstreak) - 1);
+    next.lethal = translate(read_leaf(pd, c->lethal) - 1);
+    next.tactical = translate(read_leaf(pd, c->tactical) - 1);
+    next.special = translate(read_leaf(pd, c->special) - 1);
+    next.melee = translate(read_leaf(pd, c->melee) - 1);
+    for (i = 0; i < CODOL_LOADOUT_PERKS; ++i)
+        next.perks[i] = i < QA_PERKS ? translate(read_leaf(pd, c->perks[i]) - 1) : -1;
+    for (i = 0; i < CODOL_LOADOUT_KILLSTREAKS; ++i)
+        next.killstreaks[i] = i < QA_STREAKS ? translate(read_leaf(pd, c->streaks[i]) - 1) : -1;
+    if (client < QA_CLIENTS && reported[client] != klass + 1) {
+        reported[client] = klass + 1;
+        Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u uses its own class (operator %d, pack %u = "
+                   "weaponClasses[%d]): primary C1 %d, secondary C1 %d\n", client, character, class_index + 1, klass,
+                   next.base[0], next.base[1]);
+        /* the class's raw QA items, so an attachment, reticle or camo slot can be told apart */
+        for (w = 0; w < 2; ++w) {
+            char line[512];
+            size_t len = 0;
+            for (i = 0; i < QA_ATTACH; ++i) {
+                int id = read_leaf(pd, c->attach[w][i]);
+                const qa_item_t *item = id > 0 ? qa_item(id) : NULL;
+                int n = Com_sprintf(line + len, sizeof(line) - len, " [%u] %d %s", i, id, item ? item->name : "-");
+                if (n > 0) len += (size_t)n;
+            }
+            Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u %s attach:%s\n", client, w ? "secondary" : "primary",
+                       line);
+        }
+    }
+    *out = next;
+    return 1;
+}
+
+/* ---- operators ----
+ * QA keeps the operator of each of its 12 character slots in characterClasses[n].slots[0], a "cha_"
+ * marketplace item (4 bytes at 3858 + 24 n; the array ends where currentCharacterIndex, 4146, starts).
+ * Its parts are not in playerdata: the client fills them from the character's cloud-stored loadout
+ * (0x2E16E50 + 76 n, sub_688BE0), so they come from codol_qaOperatorsPath instead (r1-mod
+ * tools/data/gen_qa_operators.py: operator<TAB>gender m/f<TAB>skin<TAB>eleven part names or "-").
+ * The client draws a player from eleven part keys in the order of QA off_CE410C (fpa boo fja han hea ves heg
+ * elp knp eye bar). A part's key is its 1-based position among the marketplace's "cat" rows of its category:
+ * sub_40CD60 walks the table in row order and numbers each category's parts. Each part is one of the
+ * mp/coCharItems/<cat>.csv variants, tagged gender, faction and skin, and the client (0x40C980 -> 0x40C800)
+ * draws only a variant whose tags cover the player's gender, faction and skin, so a skin no variant of a part
+ * has hides that part: hea_chung exists only in "yel", and a "wht" player has no head. */
+#define QA_CHARACTER_SLOTS  3858
+#define QA_CHARACTER_STRIDE 24
+static const char *const part_categories[11] = {"fpa", "boo", "fja", "han", "hea", "ves", "heg", "elp",
+                                                 "knp", "eye", "bar"};
+/* QA off_CE4880: the client field 19 skin index */
+static const char *const skins[4] = {"wht", "yel", "blk", "cau"};
+
+/* the key of part `name` in category c, 0 when the marketplace has no such part */
+static uint16_t part_key(int c, const char *name)
+{
+    unsigned ordinal = 0;
+    int i;
+    for (i = 0; i < qa_item_count; ++i) {
+        if (!qa_items[i].part || Q_stricmp(qa_items[i].group, part_categories[c])) continue;
+        ++ordinal;
+        if (!Q_stricmp(qa_items[i].name, name)) return (uint16_t)ordinal;
+    }
+    return 0;
+}
+
+int CODOL_QAOperatorAppearance(const char *operator_name, codol_qa_client_t *out)
+{
+    const cvar_t *cv = Cvar_FindVar("codol_qaOperatorsPath");
+    char line[1024];
+    FILE *f;
+    int found = 0;
+    if (!operator_name || !out || !cv || !cv->string[0] || !load_items()) return 0;
+    if (!(f = fopen(cv->string, "rb"))) {
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: cannot open codol_qaOperatorsPath %s\n", cv->string);
+        return 0;
+    }
+    while (!found && fgets(line, sizeof(line), f)) {
+        uint16_t keys[11] = {0};
+        codol_qa_client_t look;
+        char *field[14], *p = line;
+        int n = 0, c, skin = 0;
+        if (line[0] == '#') continue;
+        while (n < 14 && (field[n] = strtok(n ? NULL : p, "\t\r\n"))) ++n;
+        if (n != 14 || Q_stricmp(field[0], operator_name)) continue;
+        while (skin < 4 && Q_stricmp(field[2], skins[skin])) ++skin;
+        if (skin == 4) {
+            Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: operator %s: skin %s is not wht, yel, blk or cau\n",
+                             operator_name, field[2]);
+            skin = 0;
+        }
+        for (c = 0; c < 11; ++c)
+            if (strcmp(field[3 + c], "-") && !(keys[c] = part_key(c, field[3 + c])))
+                Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: operator %s: no %s part %s\n", operator_name,
+                                 part_categories[c], field[3 + c]);
+        memset(&look, 0, sizeof(look));
+        if (!CODOL_QAPackAppearance(keys, look.look)) break;
+        memcpy(out->look, look.look, sizeof(out->look));
+        out->appearance = 1;
+        out->char_type = 1;
+        out->gender = field[1][0] == 'f';
+        out->skin = (uint8_t)skin;
+        found = 1;
+    }
+    fclose(f);
+    return found;
+}
+
+const char *CODOL_QAClientOperator(unsigned client)
+{
+    const uint8_t *pd;
+    const qa_item_t *item;
+    int character, id;
+    if (!(pd = client_playerdata(client)) || !load_layout() || !load_items()) return NULL;
+    character = read_leaf(pd, current_character);
+    if (character < 0 || character >= QA_CHARACTERS) return NULL;
+    id = read_leaf(pd, (qa_leaf_t){QA_CHARACTER_SLOTS + QA_CHARACTER_STRIDE * character, 4});
+    item = id > 0 ? qa_item(id) : NULL;
+    return item && !Q_stricmpn(item->name, "cha_", 4) ? item->name : NULL;
+}
+
+const char *CODOL_QAOperatorName(unsigned index)
+{
+    unsigned seen = 0;
+    int i;
+    if (!load_items()) return NULL;
+    for (i = 0; i < qa_item_count; ++i)
+        if (!Q_stricmpn(qa_items[i].name, "cha_", 4) && seen++ == index) return qa_items[i].name;
+    return NULL;
+}
