@@ -10,6 +10,9 @@
 //    bot<slot> for a test client, so guids are read as hex
 //  - the weapon of a K or D log line can be a composed gun name ("*a 47 21 153 0 39 ..."), which the stock pattern
 //    rejects, so the weapon field takes anything up to the next ';'
+//  - status prints a name followed by "^7" (back to white), the game log prints it without: the "^7" is left out of
+//    the status name, or IW4M-Admin takes "yulia^7" and "yulia" for two players and announces a leave and a join
+//    every few seconds (seen 2026-11-11, which also inflated the connection count)
 
 var rconParser;
 var eventParser;
@@ -31,7 +34,7 @@ var plugin = {
         eventParser = manager.GenerateDynamicEventParser(this.name);
 
         rconParser.Configuration.StatusHeader.Pattern = 'num +score +ping +playerid +steamid +name +lastmsg +address +qport +rate *';
-        rconParser.Configuration.Status.Pattern = '^ *([0-9]+) +-?([0-9]+) +((?:[A-Z]+|[0-9]+)) +((?:[A-Fa-f0-9]{8,32})|bot[0-9]+|client[0-9]+|0) +([0-9]+) +(.{0,34}) +([0-9]+) +(\\d+\\.\\d+\\.\\d+.\\d+\\:-*\\d{1,5}|0+.0+:-*\\d{1,5}|loopback|bot) +(-*[0-9]+) +([0-9]+) *$';
+        rconParser.Configuration.Status.Pattern = '^ *([0-9]+) +-?([0-9]+) +((?:[A-Z]+|[0-9]+)) +((?:[A-Fa-f0-9]{8,32})|bot[0-9]+|client[0-9]+|0) +([0-9]+) +(.{0,34}?)(?:\\^7)? +([0-9]+) +(\\d+\\.\\d+\\.\\d+.\\d+\\:-*\\d{1,5}|0+.0+:-*\\d{1,5}|loopback|bot) +(-*[0-9]+) +([0-9]+) *$';
         rconParser.Configuration.Status.AddMapping(104, 6); // RConName
         rconParser.Configuration.Status.AddMapping(105, 8); // RConIPAddress
         rconParser.Configuration.CommandPrefixes.RConResponse = '\xff\xff\xff\xffprint\n';

@@ -158,8 +158,11 @@ void ClientCleanName( const char *in, char *out, int outSize, qboolean allowColo
 
 			if(allowColor)
 			{
-				// don't allow black in a name, period
-				if ( ColorIndex( *in ) == 0 )
+				/* Only ^1..^9, the IW4x-style ^: (rainbow) and ^< (the server's colour; a name's ^; arrives as ^<,
+				 * CODOL_QADecodeBase64Name) are kept. Black (^0) is unreadable, any other '^' sequence can embed a
+				 * material (an icon) in the text renderer, and a ';' cannot be in userinfo or the game log, whose
+				 * fields it separates. */
+				if ( !((*in >= '1' && *in <= '9') || *in == ':' || *in == '<') )
 				{
 					in++;
 					continue;
@@ -190,6 +193,11 @@ void ClientCleanName( const char *in, char *out, int outSize, qboolean allowColo
 			}
 		} else {
 			spaces = 0;
+		}
+
+		/* no control characters in a name, and no ';' (the game log's field separator) */
+		if ( (unsigned char)ch < 32 || ch == 127 || ch == ';' ) {
+			continue;
 		}
 
 		if ( len > outSize - 1 ) {

@@ -454,7 +454,11 @@ __optimize3 __regparm1 void SV_DirectConnect( netadr_t *from ) {
             Info_SetValueForKey(userinfo, "name", decoded);
     }
 #endif
-    ClientCleanName(Info_ValueForKey(userinfo, "name"), nick, 33, false);
+    /* sv_allowColoredNames 1 (default) keeps ^1..^9, ^: and ^< (a name's ^;) in names (ClientCleanName drops every other '^'
+     * sequence, ';' and control characters); 0 strips colours */
+    ClientCleanName(Info_ValueForKey(userinfo, "name"), nick, 33,
+                    Cvar_VariableIntegerValue("sv_allowColoredNames") ? qtrue : qfalse);
+    Info_SetValueForKey(userinfo, "name", nick);
 
 	denied[0] = '\0';
 

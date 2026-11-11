@@ -974,6 +974,20 @@ int CODOL_QADecodeBase64Name(const char *in, char *out, size_t out_size)
     }
     if (!o) return 0;
     out[o] = 0;
+    {
+        /* A name cannot hold ';': userinfo refuses it and it separates the game log's fields. The IW4x colour code
+         * ^; (r1-mod: the server's colour) becomes ^<, which r1-mod draws the same way; any other ';' goes. */
+        size_t r, w2 = 0;
+        for (r = 0; out[r]; ++r) {
+            if (out[r] == ';') {
+                if (w2 && out[w2 - 1] == '^') out[w2++] = '<';
+                continue;
+            }
+            out[w2++] = out[r];
+        }
+        out[w2] = 0;
+        if (!w2) return 0;
+    }
     return 1;
 }
 

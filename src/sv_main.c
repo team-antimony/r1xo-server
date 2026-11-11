@@ -1361,6 +1361,12 @@ __optimize3 __regparm1 void SVC_Info( netadr_t *from ) {
             if (motd[k] == '\\' || motd[k] == '"' || motd[k] == ';' || (unsigned char)motd[k] < 32) motd[k] = ' ';
         if (motd[0])
             Info_SetValueForKey( infostring, "sv_motd", motd );
+        /* the colour r1-mod draws ^; text in: three numbers 0..1 */
+        Cvar_VariableStringBuffer("sv_customTextColor", motd, 32);
+        for (k = 0; motd[k]; ++k)
+            if (!((motd[k] >= '0' && motd[k] <= '9') || motd[k] == '.' || motd[k] == ' ')) motd[k] = ' ';
+        if (motd[0])
+            Info_SetValueForKey( infostring, "sv_customTextColor", motd );
     }
 
     Info_SetValueForKey( infostring, "ff", va("%d", Cvar_VariableIntegerValue("scr_team_fftype")));
@@ -3760,6 +3766,10 @@ void SV_InitCvarsOnce(void){
      * "Bad command or cvar" */
     Cvar_RegisterString("sv_sayname", "", 0, "Name console chat is sent under (IW4; set by IW4M-Admin). Empty: sv_consayname");
     Cvar_RegisterString("_website", "", 0, "Website shown by admin tools");
+    Cvar_RegisterBool("sv_allowColoredNames", qtrue, 0,
+        "Keep colour codes (^1..^9, ^: rainbow, ^; or ^< the server colour) in player names; 0 strips them");
+    Cvar_RegisterString("sv_customTextColor", "1 0.7 0", 0,
+        "Colour of ^; text for r1-mod clients, \"r g b\" from 0 to 1 (IW4x style); sent in the server info");
     Cvar_RegisterString("sv_motd", "", 0,
         "Message of the day (Plutonium / TeknoMW3 style): sent in the getinfo reply, r1-mod shows it with the server name while a player loads the map. Colour codes ^0..^9 work");
     Cvar_RegisterString("r1_endgame", "0", 0, "Set by the endgame command: the scripts end the match and clear it");
