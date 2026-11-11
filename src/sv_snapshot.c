@@ -1,3 +1,4 @@
+#include "codol_movement_dvars.h"
 #include <math.h>
 #include <stdio.h>
 /*
@@ -2969,6 +2970,13 @@ void SV_SendClientMessages( void ) {
 			snapClients[i] = 0;
 			continue; // not connected
 		}
+#ifdef CODOL_SERVER
+		/* match variables (bg_bounces, bg_weaponSwapStyle, r1_clientMod ...) reach every active client,
+		 * spawned or not: ClientEndFrame calls this only on the playing path, so a player on the class
+		 * screen or spectating got nothing until it spawned (seen 2026-11-10) */
+		if ( c->state == CS_ACTIVE )
+			CODOL_UpdateMovementDvars((unsigned)i);
+#endif
 
 #ifndef CODOL_SERVER
 		ReliableMessagesFrame(c->reliablemsg.netstate, svs.time);

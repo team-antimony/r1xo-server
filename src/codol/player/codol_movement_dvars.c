@@ -29,6 +29,7 @@ static const char *all_angle_names[] = { "disabled", "simple", "all surfaces", N
 static cvar_t *bg_bounces, *bg_bouncesAllAngles, *bg_disableLandingSlowdown, *bg_bunnyHopAuto;
 static cvar_t *bg_playerCollision, *bg_playerEjection, *g_playerCollisionEjectSpeed, *bg_climbAnything;
 static cvar_t *player_duckedSpeedScale, *player_proneSpeedScale, *cg_noclip_scaler, *cg_ufo_scaler;
+static cvar_t *bg_weaponSwapStyle, *bg_weaponAnimFix, *r1_clientMod;
 static cvar_t *bg_rocketJump, *bg_rocketJumpScale;
 
 /* what the clients were last sent: generation goes up when a value changes */
@@ -61,6 +62,25 @@ void CODOL_RegisterMovementDvars(void)
     bg_rocketJump = Cvar_RegisterBool("bg_rocketJump", qfalse, 0, "Enable CoD4 rocket jumps");
     bg_rocketJumpScale = Cvar_RegisterFloat("bg_rocketJumpScale", 64.0f, 1.0f, 100000.0f, 0,
                                             "The scale applied to the pushback force of a rocket");
+    /* client only (r1-mod weapon_anims.c); timings are unchanged, so nothing here acts on them */
+    bg_weaponSwapStyle = Cvar_RegisterInt("bg_weaponSwapStyle", 0, 0, 1, 0,
+                                          "Weapon swap clips: 0 QA, 1 IW4 quick drop and raise");
+    bg_weaponAnimFix = Cvar_RegisterInt("bg_weaponAnimFix", 1, 0, 1, 0,
+                                        "Staged reloads keep one clip family: 1 on, 0 stock QA");
+    /* the r1-mod client mod (mods\<name>) this server's players should load; r1-mod loads it back in the lobby */
+    r1_clientMod = Cvar_RegisterString("r1_clientMod", "", 0, "Client mod players load (r1-mod mods folder name)");
+
+}
+
+/* r1_clientMod as sent: a folder name (letters, digits, '_', '-', '.'), anything else sends "" */
+static const char *clean_mod_name(void)
+{
+    const char *p, *v = r1_clientMod && r1_clientMod->string ? r1_clientMod->string : "";
+    if (strlen(v) > 63) return "";
+    for (p = v; *p; ++p)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') ||
+              *p == '_' || *p == '-' || *p == '.')) return "";
+    return v;
 }
 
 /* the dvars the client predicts with, as it is sent them */
@@ -69,11 +89,11 @@ static void client_values(char *out, size_t size)
     snprintf(out, size,
              "bg_bounces %d|bg_bouncesAllAngles %d|bg_disableLandingSlowdown %d|bg_bunnyHopAuto %d|"
              "bg_playerCollision %d|bg_climbAnything %d|player_duckedSpeedScale %g|player_proneSpeedScale %g|"
-             "cg_noclip_scaler %g|cg_ufo_scaler %g",
+             "cg_noclip_scaler %g|cg_ufo_scaler %g|bg_weaponSwapStyle %d|bg_weaponAnimFix %d|r1_clientMod %s",
              bg_bounces->integer, bg_bouncesAllAngles->integer, bg_disableLandingSlowdown->boolean,
              bg_bunnyHopAuto->boolean, bg_playerCollision->boolean, bg_climbAnything->boolean,
              player_duckedSpeedScale->value, player_proneSpeedScale->value, cg_noclip_scaler->value,
-             cg_ufo_scaler->value);
+             cg_ufo_scaler->value, bg_weaponSwapStyle->integer, bg_weaponAnimFix->integer, clean_mod_name());
 }
 
 void CODOL_ResetMovementDvarsClient(unsigned client)
