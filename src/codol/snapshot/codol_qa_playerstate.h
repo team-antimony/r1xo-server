@@ -37,6 +37,12 @@ typedef struct {
     uint32_t speed, gravity;     /* 60, 63, 16-bit encoded */
     int32_t ground_entity;       /* 47, already in QA numbering (2046 world, 2047 none) */
     uint32_t client_num, pm_type;    /* 59, 83 */
+    /* Killcam (QA sub_51B3F0): the client enters its killcam state when deltaTime (142, ps+2664) becomes
+     * nonzero and leaves it at zero; killCamEntity (136, ps+2668) is the grenade, rocket or placed explosive the
+     * camera follows, in QA numbering (2047 none). Without deltaTime the archived view played, but the client
+     * never switched its HUD, playercard or sounds to the killcam. */
+    int32_t delta_time;
+    int32_t killcam_entity;
     /* view = usercmd angles + delta_angles on both ends; without them the client and
      * server disagree on which way is forward and the server's corrections fight
      * prediction. Degrees, QA indices 70, 45, 191 (code -100). */

@@ -208,8 +208,9 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     if (ps->view_clamp_range[1] != 0.0f) ADD(119, QA_FLOAT0, fbits(ps->view_clamp_range[1]));
     if (ps->view_clamp_range[0] != 0.0f) ADD(120, QA_FLOAT0, fbits(ps->view_clamp_range[0]));
     ADD(121, 1, ps->weapon_latch & 1u);                  /* weapState[0] fire latch (C1 +0x27c) */
-    ADD(136, 11, CODOL_QA_ENTITY_NONE);                  /* killCamEntity */
+    ADD(136, 11, ps->delta_time ? entity_ref(ps->killcam_entity) : CODOL_QA_ENTITY_NONE);  /* killCamEntity */
     ADD(137, 11, CODOL_QA_ENTITY_NONE);                  /* killCamLookAtEntity */
+    if (ps->delta_time) ADD(142, 32, (uint32_t)ps->delta_time);                     /* deltaTime: in a killcam */
     if (ps->ladder_vec[0] != 0.0f) ADD(161, QA_FLOAT0, fbits(ps->ladder_vec[0]));   /* vLadderVec x (ps+176) */
     ADD(168, 11, CODOL_QA_ENTITY_NONE);                  /* remoteEyesEnt */
     ADD(170, 11, CODOL_QA_ENTITY_NONE);                  /* remoteControlEnt */

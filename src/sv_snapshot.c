@@ -1343,6 +1343,17 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                 placement.predicted = 1;
                 placement.weap_flags = 0;
                 placement.other_flags = (uint32_t)ps->otherFlags;
+                /* killcam: the archive displacement SV_GetArchivedClientInfo put in deltaTime, and the entity
+                 * the camera follows (ENTITYNUM_NONE for a gun kill). Only while this client views an
+                 * archived frame, so a live spectator never enters the killcam state. */
+                placement.delta_time = 0;
+                placement.killcam_entity = CODOL_QA_ENTITY_NONE;
+                if (G_GetClientArchiveTime((int)(cl - svs.clients)) > 0 && ps->deltaTime != 0 &&
+                    Cvar_VariableIntegerValue("codol_qaKillcamState") != 0) {
+                    placement.delta_time = ps->deltaTime;
+                    placement.killcam_entity = ps->killCamEntity >= 0 && ps->killCamEntity < ENTITYNUM_WORLD ?
+                                               ps->killCamEntity : CODOL_QA_ENTITY_NONE;
+                }
                 /* the ladder the server's pmove found, which QA's ladder move climbs against */
                 placement.ladder_vec[0] = placement.ladder_vec[1] = placement.ladder_vec[2] = 0.0f;
                 if (isfinite(ps->vLadderVec[0]) && isfinite(ps->vLadderVec[1]) && isfinite(ps->vLadderVec[2]))

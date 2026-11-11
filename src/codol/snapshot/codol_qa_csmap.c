@@ -296,7 +296,15 @@ static int qa_letter_passes(char letter)
 {
     /* I: QA CG_ServerCommand case 73 (0x57D560) sets cl.viewangles from three ANGLE2SHORT ints
      * (sub_57C810); the server uses it to set the camera at spawn instead of delta_angles. */
-    return letter && strchr("efstPbKE", letter) != NULL;
+    /* L <client> <slot>: QA CG_ServerCommand case 76 (0x57DC12) copies that client's card (name, clan tag,
+     * rank, icon, title, background from its client info) into card slot <slot> of 19 (sub_6889C0).
+     * setCardDisplaySlot( attacker, 7 ) is the card the killcam shows: HUD_PlayerCardView state 3
+     * (sub_5D3E70, in a killcam) reads slot 7, the spectator states slot 6. Dropped, the killcam had no card. */
+    /* N O P Q R "<vision>" <ms>: QA CG_ServerCommand cases 78..82 (0x57D560) are its five per-player vision
+     * slots in C1's order (N naked ... P thermal), name and blend time as C1 sends them. Only P passed, so
+     * VisionSetNakedForPlayer never arrived: the final killcam kept the grey mpOutro vision the round end
+     * sets for everyone, because its reset to the map's vision (N "mp_afghan" 0) was dropped (2026-11-10). */
+    return letter && strchr("efstNOPQRbKEL", letter) != NULL;
 }
 
 /* QA's mp/splashTable.csv (518 rows; 1.1.1.13's has 914 in another order). It lives in QA's

@@ -54,6 +54,8 @@ void CODOL_NetworkInit(void)
         "1 = CoDOL 3.3.3.3 QA bdDTLS DATA records (SHA1 key, AES-128-CTR); 0 = 1.1.1.13 (Tiger-192, AES-192)")->boolean);
     Cvar_RegisterBool("codol_qaGamestateProbe", qfalse, 0,
         "Experimental QA gamestate acceptance probe only; populated QA gameplay unsupported");
+    Cvar_RegisterInt("codol_qaKillcamState", 1, 0, 1, 0,
+        "QA killcam: 1 sends deltaTime and killCamEntity so the client enters its killcam state; 0 archived view only");
     Cvar_RegisterString("codol_qaTypesPath", "", 0,
         "Exact initialized QA csTypes file (7058 bytes), required by QA gamestate probe");
     Cvar_RegisterString("codol_qaConstChecksum", "", 0,
