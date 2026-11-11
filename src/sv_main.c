@@ -3748,6 +3748,7 @@ void SV_InitCvarsOnce(void){
      * "Bad command or cvar" */
     Cvar_RegisterString("sv_sayname", "", 0, "Name console chat is sent under (IW4; set by IW4M-Admin). Empty: sv_consayname");
     Cvar_RegisterString("_website", "", 0, "Website shown by admin tools");
+    Cvar_RegisterString("r1_endgame", "0", 0, "Set by the endgame command: the scripts end the match and clear it");
 
     sv_master[0] = Cvar_RegisterString("sv_master1", "", 0, "A masterserver name");
     sv_master[1] = Cvar_RegisterString("sv_master2", "", 0, "A masterserver name");

@@ -738,6 +738,50 @@ qboolean __cdecl ConsoleCommand()
     Svcmd_EntityList_f();
     return qtrue;
   }
+  /* Host commands (console or rcon; the rcon password is the authority, so no sv_cheats):
+   *   god <slot> | noclip <slot> | ufo <slot>   toggle it for that player, as the cheat commands of the same
+   *                                             name do for the player who types them on a devmap
+   *   endgame                                    end the match now (the scripts' forceEnd, through r1_endgame)
+   * Asked for 2026-11-10 so a match host can fly, be invulnerable and end a game without cheats for everyone. */
+  if ( !Q_stricmp(cmd, "god") || !Q_stricmp(cmd, "noclip") || !Q_stricmp(cmd, "ufo") )
+  {
+    int slot = Cmd_Argc() > 1 ? atoi(Cmd_Argv(1)) : -1;
+    gentity_t *ent;
+    const char *state;
+    if ( Cmd_Argc() < 2 || slot < 0 || slot >= level.maxclients || !g_entities[slot].client ||
+         g_entities[slot].client->sess.connected != CON_CONNECTED )
+    {
+      Com_Printf(CON_CHANNEL_DONT_FILTER, "Usage: %s <player slot>  (slots are the num column of status)\n", cmd);
+      return qtrue;
+    }
+    ent = &g_entities[slot];
+    if ( !Q_stricmp(cmd, "god") )
+    {
+      ent->flags ^= 1u;
+      state = (ent->flags & 1) ? "GAME_GODMODE_ON" : "GAME_GODMODE_OFF";
+    }
+    else if ( !Q_stricmp(cmd, "noclip") )
+    {
+      ent->client->noclip = !ent->client->noclip;
+      if ( ent->client->noclip ) ent->client->ufo = qfalse;
+      state = ent->client->noclip ? "GAME_NOCLIPON" : "GAME_NOCLIPOFF";
+    }
+    else
+    {
+      ent->client->ufo = !ent->client->ufo;
+      if ( ent->client->ufo ) ent->client->noclip = qfalse;
+      state = ent->client->ufo ? "GAME_UFOON" : "GAME_UFOOFF";
+    }
+    SV_GameSendServerCommand(slot, 0, va("%c \"%s\"", 101, state));
+    Com_Printf(CON_CHANNEL_DONT_FILTER, "%s: slot %d %s\n", cmd, slot, state);
+    return qtrue;
+  }
+  if ( !Q_stricmp(cmd, "endgame") )
+  {
+    Cvar_SetStringByName("r1_endgame", "1");
+    Com_Printf(CON_CHANNEL_DONT_FILTER, "endgame: the match ends on the next script frame\n");
+    return qtrue;
+  }
   if ( !Q_stricmp(cmd, "say") )
   {
     char b[1024];
