@@ -237,6 +237,49 @@ static int SV_QABrushModelsMatch(void)
     return match;
 }
 
+
+/* ---- what each QA client holds, for delta snapshots ----
+ * One record per message sent to a client (ring of QA_FRAME_RING by message sequence): the entity list and client
+ * entries of the scene that message carried. A snapshot can be sent as a delta when the client's last
+ * acknowledged message (cl->deltaMessage, set from each movement packet that asks for deltas) is still here and
+ * is recent; the record is only kept when the scene went out whole, so it is exactly what the client rebuilt.
+ * codol_qaDeltaEntities 1 turns the deltas on. Counters are shown by sv_frametimes. */
+#define QA_FRAME_RING 32
+#define QA_DELTA_MAX_BACK 12
+typedef struct {
+    int valid, sequence, challenge;
+    unsigned n, cap, nclients;
+    codol_qa_entity_t *ents;
+    codol_qa_client_t clients[CODOL_QA_MAX_CLIENTS];
+} qa_frame_t;
+static qa_frame_t qa_frames[MAX_CLIENTS][QA_FRAME_RING];
+unsigned long long codol_qa_delta_snapshots, codol_qa_full_snapshots, codol_qa_delta_fallbacks,
+                   codol_qa_delta_carried, codol_qa_delta_written;
+/* why a snapshot went out full with deltas on: 0 no acknowledged message, 1 acknowledged too long ago,
+ * 2 that message's record is not held, 3 it is another message's, 4 another connection's, 5 client entries
+ * changed, 6 baseline frame or no map centre */
+unsigned long long codol_qa_full_reason[7];
+
+static void qa_frame_store(qa_frame_t *f, const client_t *cl, int sequence, const codol_qa_entity_t *ents,
+                           size_t nents, const codol_qa_client_t *clients, size_t nclients)
+{
+    f->valid = 0;
+    if (nclients > CODOL_QA_MAX_CLIENTS) return;
+    if (nents > f->cap) {
+        codol_qa_entity_t *grown = realloc(f->ents, (nents + 32) * sizeof(*grown));
+        if (!grown) return;
+        f->ents = grown;
+        f->cap = (unsigned)nents + 32;
+    }
+    if (nents) memcpy(f->ents, ents, nents * sizeof(*ents));
+    if (nclients) memcpy(f->clients, clients, nclients * sizeof(*clients));
+    f->n = (unsigned)nents;
+    f->nclients = (unsigned)nclients;
+    f->sequence = sequence;
+    f->challenge = cl->challenge;
+    f->valid = 1;
+}
+
 /* C1 entity field at a byte offset, for the QA translation below: index into the C1 table of this type, or
  * CODOL_ENTITY_FIELDS when the type has no field there. The translation asked CODOL_EntityField for every C1 field
  * of every QA field of every entity in every snapshot (61 x 66 calls an entity); a sampling profile of a server
@@ -1930,10 +1973,53 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                         }
                         /* A baseline frame (0x08) goes out empty: see SV_QASnapFlags. */
                         if (SV_QASnapFlags(cl) & 0x08) nclients = nents = 0;
-                        return CODOL_WriteQASnapshotMessageScene(msg,
-                            (uint32_t)cl->lastClientCommand, (uint32_t)svs.time, SV_QASnapFlags(cl),
-                            &placement, clients, nclients,
-                            have_center ? center : NULL, ents, nents, cmds, n);
+                        {
+                            /* Delta against the snapshot the client last acknowledged, when this server still
+                             * holds what that snapshot carried (see qa_frames); else the full scene. */
+                            int slot = (int)(cl - svs.clients), seq = cl->netchan.outgoingSequence, ok;
+                            uint8_t flags = SV_QASnapFlags(cl);
+                            qa_frame_t *mine = &qa_frames[slot][seq & (QA_FRAME_RING - 1)];
+                            mine->valid = 0;
+                            codol_qa_delta_trace = Cvar_VariableIntegerValue("codol_qaDeltaEntities") == 2;
+                            if (Cvar_VariableIntegerValue("codol_qaDeltaEntities") != 0) {
+                                int back = seq - cl->deltaMessage;
+                                const qa_frame_t *base = &qa_frames[slot][cl->deltaMessage & (QA_FRAME_RING - 1)];
+                                int why = (flags & 0x08) || !have_center ? 6 :
+                                          cl->state != CS_ACTIVE || cl->deltaMessage <= 0 ? 0 :
+                                          back < 1 || back > QA_DELTA_MAX_BACK || base == mine ? 1 :
+                                          !base->valid ? 2 : base->sequence != cl->deltaMessage ? 3 :
+                                          base->challenge != cl->challenge ? 4 :
+                                          base->nclients != nclients ||
+                                          memcmp(base->clients, clients, nclients * sizeof(clients[0])) ? 5 : -1;
+                                if (why >= 0) ++codol_qa_full_reason[why];
+                                if (why < 0) {
+                                    unsigned counts[4];
+                                    ok = CODOL_WriteQASnapshotMessageSceneDelta(msg,
+                                        (uint32_t)cl->lastClientCommand, (uint32_t)svs.time, flags,
+                                        &placement, clients, nclients, center, ents, nents, cmds, n,
+                                        (uint8_t)back, base->ents, base->n, counts);
+                                    if (ok) {
+                                        qa_frame_store(mine, cl, seq, ents, nents, clients, nclients);
+                                        ++codol_qa_delta_snapshots;
+                                        codol_qa_delta_carried += counts[0];
+                                        codol_qa_delta_written += counts[1] + counts[2] + counts[3];
+                                        return 1;
+                                    }
+                                    msg->overflowed = qfalse; msg->cursize = 0; msg->bit = 0;
+                                    ++codol_qa_delta_fallbacks;
+                                }
+                            }
+                            ok = CODOL_WriteQASnapshotMessageScene(msg,
+                                (uint32_t)cl->lastClientCommand, (uint32_t)svs.time, flags,
+                                &placement, clients, nclients,
+                                have_center ? center : NULL, ents, nents, cmds, n);
+                            if (ok) {
+                                ++codol_qa_full_snapshots;
+                                if (!(flags & 0x08) && have_center && !CODOL_QAEntitiesSkipped())
+                                    qa_frame_store(mine, cl, seq, ents, nents, clients, nclients);
+                            }
+                            return ok;
+                        }
                     }
                 }
             }

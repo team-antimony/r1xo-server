@@ -296,6 +296,13 @@ static void qa_write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps
     for (i = 0; i < 4; ++i) CODOL_WriteBits(w, 0, 1);
 }
 
+/* A delta snapshot, set by CODOL_WriteQASnapshotMessageSceneDelta around one qa_snapshot_body call: deltaNum is
+ * written instead of 0, the entity list is the difference from `old` (the list the client holds from the snapshot
+ * `num` messages back) and no client entry is written (the caller checked they are the base's, and unmentioned
+ * entries are carried over). The player state, its arrays and the HUD keep their from-zero forms: CL_ParseSnapshot
+ * (0x46D170) reads a bit for the player state's base, and 0 is "from zero" in a delta snapshot too. */
+static struct { uint8_t num; const codol_qa_entity_t *old; size_t old_n; unsigned counts[4]; } qa_delta;
+
 /* Why the last QA snapshot was not written, for the server's log; empty after a success. */
 static char qa_snapshot_failure[256];
 const char *CODOL_QASnapshotFailure(void) { return qa_snapshot_failure; }
@@ -336,7 +343,9 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
     }
     CODOL_WriteByte(&wire, 0);              /* svc_snapshot */
     CODOL_WriteLong(&wire, server_time);
-    CODOL_WriteByte(&wire, 0);              /* deltaNum: full snapshot */
+    CODOL_WriteByte(&wire, qa_delta.num);   /* deltaNum: 0 = full snapshot */
+    CODOL_QADeltaTraceLine("S %u d%u f%u n%u old%u\n", (unsigned)server_time, (unsigned)qa_delta.num,
+                           (unsigned)snap_flags, (unsigned)nentities, (unsigned)qa_delta.old_n);
     CODOL_WriteByte(&wire, snap_flags);
     if (ps) {
         if (!CODOL_WriteQAPlayerStateFields(&wire, ps))
@@ -408,7 +417,11 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
     }
     CODOL_WriteBits(&wire, 0, 1);           /* actor animation commands absent */
     CODOL_WriteBits(&wire, 0, 1);           /* actors: list end */
-    if (nentities && map_center) {
+    if (qa_delta.num) {
+        if (!map_center || !CODOL_WriteQAEntitiesDelta(&wire, map_center, entities, nentities,
+                                                       qa_delta.old, qa_delta.old_n, qa_delta.counts))
+            QA_SNAPSHOT_FAIL("delta entity list (%u entities against %u)", (unsigned)nentities, (unsigned)qa_delta.old_n);
+    } else if (nentities && map_center) {
         if (!CODOL_WriteQAEntities(&wire, map_center, entities, nentities))
             QA_SNAPSHOT_FAIL("entity list (%u entities): %s", (unsigned)nentities,
                              CODOL_QAEntitiesFailure()[0] ? CODOL_QAEntitiesFailure() : "order, type or size");
@@ -419,7 +432,9 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
         CODOL_WriteBits(&wire, 1, 1);       /*   absolute number */
         CODOL_WriteBits(&wire, 2047, 11);   /*   2047 = end of entities */
     }
-    if (client_mode == 1) {
+    if (qa_delta.num) {
+        /* delta: the base's client entries are carried over */
+    } else if (client_mode == 1) {
         CODOL_WriteBits(&wire, 1, 1);       /* clients: another entry */
         CODOL_WriteBits(&wire, 1, 1);       /*   index = previous + 1 (= 0) */
         CODOL_WriteBits(&wire, 0, 1);       /*   not removed */
@@ -619,6 +634,25 @@ int CODOL_WriteQASnapshotMessageScene(msg_t *msg, uint32_t reliable_ack,
     return qa_snapshot_body(msg, reliable_ack, server_time, snap_flags,
                             clients && nclients ? 2 : 0, clients, nclients,
                             map_center, entities, nentities, cmds, ncmds, ps);
+}
+
+int CODOL_WriteQASnapshotMessageSceneDelta(msg_t *msg, uint32_t reliable_ack,
+    uint32_t server_time, uint8_t snap_flags, const codol_qa_playerstate_t *ps,
+    const codol_qa_client_t *clients, size_t nclients,
+    const float map_center[3], const codol_qa_entity_t *entities, size_t nentities,
+    const codol_qa_bincmd_t *cmds, size_t ncmds,
+    uint8_t delta_num, const codol_qa_entity_t *old_entities, size_t old_n, unsigned counts[4])
+{
+    int ok;
+    if (!delta_num || !map_center) return 0;
+    qa_delta.num = delta_num; qa_delta.old = old_entities; qa_delta.old_n = old_n;
+    memset(qa_delta.counts, 0, sizeof(qa_delta.counts));
+    ok = qa_snapshot_body(msg, reliable_ack, server_time, snap_flags,
+                          clients && nclients ? 2 : 0, clients, nclients,
+                          map_center, entities, nentities, cmds, ncmds, ps);
+    qa_delta.num = 0; qa_delta.old = NULL; qa_delta.old_n = 0;
+    if (ok && counts) memcpy(counts, qa_delta.counts, sizeof(qa_delta.counts));
+    return ok;
 }
 
 int CODOL_WriteQAGamestateProbeMessage(msg_t *msg, const char *types_path,

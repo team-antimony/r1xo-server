@@ -58,6 +58,12 @@ int CODOL_QAEventFromEngine(unsigned engine_event);
 
 /* Entities the last CODOL_WriteQAEntities left out (a value they could not carry) and why the
  * last one was left out or the list failed; empty when nothing went wrong. */
+/* The entity list of a delta snapshot: `old` is the list the client holds from the base snapshot (what the full
+ * writer was given, with nothing skipped). Returns 0 when this pair cannot be delta-coded; the caller then sends
+ * a full snapshot. counts: entities carried over, changed, new, removed. */
+int CODOL_WriteQAEntitiesDelta(codol_msg_t *msg, const float center[3],
+                               const codol_qa_entity_t *entities, size_t n,
+                               const codol_qa_entity_t *old, size_t old_n, unsigned counts[4]);
 unsigned CODOL_QAEntitiesSkipped(void);
 const char *CODOL_QAEntitiesFailure(void);
 /* Writes `n` changed/added entities in ascending number order and the list terminator.
@@ -68,6 +74,14 @@ const char *CODOL_QAEntitiesFailure(void);
  * an unsupported eType, and leaves the message untouched. */
 int CODOL_WriteQAEntities(codol_msg_t *msg, const float center[3],
                           const codol_qa_entity_t *entities, size_t n);
+
+/* Debug: with codol_qa_delta_trace set, each snapshot and each entity the delta writer mentions is written as a
+ * line to qa_delta_trace.log in the working directory. */
+extern int codol_qa_delta_trace;
+void CODOL_QADeltaTraceLine(const char *fmt, ...);
+
+/* Why delta lists were refused since the last reset, as "reason xN, ..." (up to 8 distinct reasons). */
+void CODOL_QADeltaFailures(char *out, size_t size, int reset);
 
 #ifdef __cplusplus
 }

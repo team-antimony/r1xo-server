@@ -160,6 +160,16 @@ int CODOL_WriteQASnapshotMessageScene(msg_t *msg, uint32_t reliable_ack,
     const codol_qa_client_t *clients, size_t nclients,
     const float map_center[3], const codol_qa_entity_t *entities, size_t nentities,
     const codol_qa_bincmd_t *cmds, size_t ncmds);
+/* The same scene as a delta from the snapshot `delta_num` messages back: `old_entities` is the entity list that
+ * snapshot carried, and the client entries must be that snapshot's. Returns 0 when it cannot be written as a
+ * delta (msg->overflowed is set; clear it and send the full scene). counts: entities carried over, changed, new,
+ * removed. */
+int CODOL_WriteQASnapshotMessageSceneDelta(msg_t *msg, uint32_t reliable_ack,
+    uint32_t server_time, uint8_t snap_flags, const codol_qa_playerstate_t *ps,
+    const codol_qa_client_t *clients, size_t nclients,
+    const float map_center[3], const codol_qa_entity_t *entities, size_t nentities,
+    const codol_qa_bincmd_t *cmds, size_t ncmds,
+    uint8_t delta_num, const codol_qa_entity_t *old_entities, size_t old_n, unsigned counts[4]);
 #ifdef CODOL_SERVER
 int CODOL_QAGamestateProbeEnabled(void);
 /* Also requires cvar codol_qaSnapshotProbe 1: send the empty QA snapshot instead of ACK+EOF

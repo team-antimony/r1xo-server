@@ -5,6 +5,7 @@
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdarg.h>
 
 /* Why the last entity was left out or the last list failed, for the server's snapshot log. */
 static char entity_failure[192];
@@ -32,6 +33,15 @@ static int origin_payload(float value, float center, uint16_t *payload)
     if (biased < 0 || biased > 0xFFFF) return 0;
     *payload = (uint16_t)((biased ^ bias) & 0xFFFF);
     return 1;
+}
+
+/* Take the writer back to an earlier position. CODOL_WriteBits ORs bits into the byte it is filling, so the bits
+ * written after that position in the same byte have to be cleared, or they corrupt whatever is written next (the
+ * delta list rewinds after every unchanged entity: the stale number bits turned entity 107 into 127). */
+static void rewind_to(codol_msg_t *w, const codol_msg_t *before)
+{
+    *w = *before;
+    if ((w->bit & 7) && w->bit / 8 < w->size) w->data[w->bit / 8] &= (uint8_t)((1u << (w->bit & 7)) - 1u);
 }
 
 /* Entity field indices use mode 3, so each continuation chunk is 3 bits. */
@@ -231,6 +241,363 @@ static void write_player(codol_msg_t *w, const codol_qa_entity_t *e, const uint1
     CODOL_WriteBits(w, 4097u & 31u, 5); CODOL_WriteByte(w, (uint8_t)(4097u >> 5));
 }
 
+/* ---- delta entity list (a snapshot with deltaNum != 0) ----
+ * QA CL_ParsePacketEntities walks the base snapshot's entities and this list together: an entity the list does not
+ * mention is carried over, one with the remove bit is dropped, and a mentioned one is read by MSG_ReadDeltaEntity
+ * (0x5A3670) against its old state: only the listed fields change, each decoded against the old value
+ * (MSG_ReadDeltaField 0x5A27F0), the rest are copied. An entity that is new, or whose eType differs from the old
+ * one's, is read from zero, which is what the full writer above produces.
+ *
+ * For a changed entity the header's third bit is set: it makes the fields with codes -83..-78 (position, angles,
+ * trajectory words) decode from zero, so they are written exactly as the full writer writes them. The other codes
+ * use the forms that do not depend on the old value, or the plain xor forms:
+ *   n bits (1..32)   bit 0 = zero; else bit 1 and (new ^ old) in n bits (0x5A2510 over 0x5A2470)
+ *   0 (float)        0,0 = +0; 0,1 = -0; else 1,1 and the long (new ^ old)
+ *   -75              0 and the byte (new ^ old); -88 the long (new ^ old); -89 1 and that long; -99 0 = zero, else 1,1, long
+ *   -98              1 and 30 bits; -100 0,0 and the 16-bit angle (0x5A17D0); -94 type byte and parameter (0x5A2240)
+ *   -97/-74/-72/-70 times, -96, -93 and the plain absolute codes go through the shared codec as before
+ * Any other code, a changed short-form entity, or an eType change returns 0 and the caller sends a full snapshot. */
+/* Debug trace of what the delta writer puts on the wire (codol_qaDeltaEntities 2): one line per mentioned entity,
+ * to compare with a trace of the client's decoder (r1-mod tools/dev/trace_delta.py). */
+int codol_qa_delta_trace;
+static FILE *qa_trace_file;
+void CODOL_QADeltaTraceLine(const char *fmt, ...)
+{
+    va_list ap;
+    if (!codol_qa_delta_trace) return;
+    if (!qa_trace_file) qa_trace_file = fopen("qa_delta_trace.log", "w");
+    if (!qa_trace_file) return;
+    va_start(ap, fmt); vfprintf(qa_trace_file, fmt, ap); va_end(ap);
+    fflush(qa_trace_file);
+}
+
+static int delta_supported_passthrough(int code)
+{
+    switch (code) {
+    case -97: case -74: case -72: case -70: case -96: case -87: case -86: case -84:
+    case -80: case -78: case -73: case -71: case -69: case -65: case -79:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* Why delta lists could not be written (the caller then sends the scene whole), counted per distinct reason so
+ * sv_frametimes can show what is still missing. */
+#define QA_DELTA_REASONS 8
+static struct { char text[48]; unsigned long long count; } delta_reasons[QA_DELTA_REASONS];
+static int delta_fail(const char *fmt, ...)
+{
+    char text[48];
+    unsigned i;
+    va_list ap;
+    va_start(ap, fmt); vsnprintf(text, sizeof(text), fmt, ap); va_end(ap);
+    for (i = 0; i < QA_DELTA_REASONS - 1; ++i) {
+        if (!delta_reasons[i].count) { memcpy(delta_reasons[i].text, text, sizeof(text)); break; }
+        if (!strcmp(delta_reasons[i].text, text)) break;
+    }
+    if (i == QA_DELTA_REASONS - 1) memcpy(delta_reasons[i].text, "other", 6);
+    ++delta_reasons[i].count;
+    return 0;
+}
+void CODOL_QADeltaFailures(char *out, size_t size, int reset)
+{
+    unsigned i;
+    size_t used = 0;
+    if (out && size) out[0] = 0;
+    for (i = 0; out && i < QA_DELTA_REASONS && delta_reasons[i].count && used + 1 < size; ++i) {
+        int n = snprintf(out + used, size - used, "%s%s x%llu", i ? ", " : "", delta_reasons[i].text, delta_reasons[i].count);
+        if (n < 0) break;
+        used += (size_t)n < size - used ? (size_t)n : size - used - 1;
+    }
+    if (reset) memset(delta_reasons, 0, sizeof(delta_reasons));
+}
+
+/* A short-form entity (write_player or the three-origin ET_GENERAL form) that moved: its position, angles, flags and
+ * ground entity again, in the forms that do not depend on the client's old values (header flag set: origin from
+ * zero). clientNum and the float at +84 are xor forms and never change for a slot, so they are left to be copied. */
+static int write_short_changed(codol_msg_t *w, const codol_qa_entity_t *e, const float center[3])
+{
+    uint16_t payload[3];
+    unsigned axis;
+    for (axis = 0; axis < 3; ++axis)
+        if (!isfinite(e->origin[axis]) || !origin_payload(e->origin[axis], center[axis], &payload[axis]))
+            return delta_fail("short type %u origin out of range", e->etype);
+    CODOL_WriteBits(w, 0, 1);                        /* not removed */
+    CODOL_WriteBits(w, 1, 1);                        /* changed */
+    CODOL_WriteBits(w, 1, 1);                        /* codes -83..-78 read from zero */
+    if (e->etype == CODOL_QA_ET_PLAYER) {
+        if (!isfinite(e->pitch) || !isfinite(e->yaw)) return delta_fail("player angles not finite");
+        CODOL_WriteBits(w, 15, 6);                   /* lastChanged = groundEntityNum */
+        gap(w, 2);                                   /* field 1 origin y (eType copied) */
+        CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, payload[1], 16);
+        gap(w, 1);                                   /* 2 origin x */
+        CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, payload[0], 16);
+        gap(w, 1);                                   /* 3 yaw */
+        CODOL_WriteBits(w, 0, 2); CODOL_WriteShort(w, angle16(e->yaw));
+        gap(w, 2);                                   /* 5 origin z */
+        CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, payload[2], 16);
+        gap(w, 2);                                   /* 7 pitch */
+        CODOL_WriteBits(w, 0, 2); CODOL_WriteShort(w, angle16(e->pitch));
+        gap(w, 3);                                   /* 10 lerp.eFlags */
+        CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, e->eflags & 0x3FFFFFFFu, 30);
+        gap(w, 5);                                   /* 15 groundEntityNum */
+        if (e->ground_entity == 2046) CODOL_WriteBits(w, 1, 1);
+        else if (e->ground_entity == 0) { CODOL_WriteBits(w, 0, 1); CODOL_WriteBits(w, 1, 1); }
+        else {
+            unsigned g = (unsigned)(e->ground_entity < 0 ? 2047 : e->ground_entity) & 2047u;
+            CODOL_WriteBits(w, 0, 2);
+            CODOL_WriteBits(w, g & 7u, 3); CODOL_WriteByte(w, g >> 3);
+        }
+    } else {
+        CODOL_WriteBits(w, 4, 6);                    /* lastChanged = origin z */
+        gap(w, 3);                                   /* field 2 origin x (eType copied) */
+        CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, payload[0], 16);
+        gap(w, 1);
+        CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, payload[1], 16);
+        gap(w, 1);
+        CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, payload[2], 16);
+    }
+    return !w->failed;
+}
+
+static int write_entity_changed(codol_msg_t *w, const codol_qa_entity_t *e, const codol_qa_entity_t *o,
+                                const float center[3], int *changed_out)
+{
+    const unsigned type = e->etype;
+    const unsigned table = type < CODOL_QA_ETYPE_TABLES ? type : CODOL_QA_ETYPE_TABLES - 1;
+    codol_delta_context_t ctx;
+    uint32_t nf[CODOL_QA_ET1_FIELDS], of[CODOL_QA_ET1_FIELDS];
+    unsigned char changed[CODOL_QA_ET1_FIELDS];
+    unsigned i, last = 0, previous = 0;
+    int first = 1, any = 0;
+    *changed_out = 0;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.server_time = e->server_time;
+    for (i = 0; i < CODOL_QA_ET1_FIELDS; ++i) {
+        int code = qa_tables[table][i][1];
+        int supported = qa_code_supported(code);
+        nf[i] = supported ? e->field[i] : 0;
+        of[i] = supported ? o->field[i] : 0;
+        changed[i] = i > 0 && nf[i] != of[i];
+        if (i > 0 && code == -94 && nf[i]) {
+            unsigned offset = (unsigned)qa_tables[table][i][0];
+            if (offset >= 176 && offset <= 200 && !((offset - 176u) % 8u) &&
+                e->event_param[(offset - 176u) / 8u] != o->event_param[(offset - 176u) / 8u])
+                changed[i] = 1;
+        }
+        if (changed[i]) { last = i; any = 1; }
+    }
+    if (!any) return 1;                              /* identical on the wire: not mentioned */
+    /* The plane table (14) has fields the client reads whether or not they are listed (hint 2): not written here. */
+    if (table == 14) return delta_fail("plane entity changed");
+    *changed_out = 1;
+    CODOL_WriteBits(w, 0, 1);                        /* not removed */
+    CODOL_WriteBits(w, 1, 1);                        /* changed */
+    CODOL_WriteBits(w, 1, 1);                        /* codes -83..-78 read from zero */
+    CODOL_WriteBits(w, last, 6);
+    for (i = 1; i <= last; ++i) {
+        int code = vehicle_code(qa_tables[table][i][1]);
+        unsigned offset = (unsigned)qa_tables[table][i][0];
+        uint32_t v = nf[i], old = of[i];
+        if (!changed[i]) continue;
+        gap(w, first ? i + 1 : i - previous);
+        first = 0; previous = i;
+        CODOL_QADeltaTraceLine("   %u f%u c%d @%u %08x -> %08x\n", e->number, i, code, offset, old, v);
+        if ((code >= 1 && code <= 32) || (code <= -1 && code >= -32)) {
+            /* Signed widths (-1, -4, -8 ...) are the same bits on the wire; the client sign-extends the result. */
+            const unsigned n = (unsigned)(code > 0 ? code : -code);
+            uint32_t mask = n == 32 ? 0xFFFFFFFFu : (UINT32_C(1) << n) - 1, x;
+            unsigned low = n & 7u, shift;
+            if (code < 0 && n < 32) {
+                int32_t s = (int32_t)v;
+                if (s < -(INT32_C(1) << (n - 1)) || s >= (INT32_C(1) << (n - 1)))
+                    return delta_fail("type %u code %d value out of range", type, code);
+            }
+            v &= mask;
+            if (!v) { CODOL_WriteBits(w, 0, 1); continue; }
+            x = v ^ (old & mask);
+            CODOL_WriteBits(w, 1, 1);
+            if (low) CODOL_WriteBits(w, x & ((1u << low) - 1u), low);
+            for (shift = low; shift < n; shift += 8) CODOL_WriteByte(w, (uint8_t)((x >> shift) & 0xFFu));
+            continue;
+        }
+        switch (code) {
+        case 0:
+            if (v == 0) { CODOL_WriteBits(w, 0, 1); CODOL_WriteBits(w, 0, 1); }
+            else if (v == 0x80000000u) { CODOL_WriteBits(w, 0, 1); CODOL_WriteBits(w, 1, 1); }
+            else { CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, 1, 1); CODOL_WriteLong(w, v ^ old); }
+            break;
+        case -83: case -82: case -81: {
+            float f; uint16_t payload;
+            unsigned axis = code == -83 ? 0 : code == -82 ? 1 : 2;
+            memcpy(&f, &v, 4);
+            if (!isfinite(f) || !origin_payload(f, center[axis], &payload)) return delta_fail("type %u origin out of range", type);
+            CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, payload, 16);
+            break;
+        }
+        case -94: {
+            unsigned bits = CODOL_QAEventParamBits(v), slot = (offset - 176u) / 8u;
+            uint32_t p;
+            if (v >= CODOL_QA_EVENTS || offset < 176 || offset > 200 || (offset - 176u) % 8u) return delta_fail("type %u event slot", type);
+            p = e->event_param[slot];
+            CODOL_WriteBits(w, 1, 1); CODOL_WriteByte(w, (uint8_t)v);
+            if (bits) {
+                if (bits < 32) p &= (UINT32_C(1) << bits) - 1;
+                CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, p, bits);
+            }
+            break;
+        }
+        case -75:
+            CODOL_WriteBits(w, 0, 1); CODOL_WriteByte(w, (uint8_t)((v ^ old) & 0xFFu));
+            break;
+        case -76:                                           /* 0, then a signed byte xor'd with the old one */
+            if ((int32_t)v < -128 || (int32_t)v > 127) return delta_fail("type %u code -76 value out of range", type);
+            CODOL_WriteBits(w, 0, 1); CODOL_WriteByte(w, (uint8_t)((v ^ old) & 0xFFu));
+            break;
+        case -93:
+            if (type >= CODOL_QA_ETYPE_TABLES - 1) {
+                unsigned bits = CODOL_QAEventParamBits(type - (CODOL_QA_ETYPE_TABLES - 1));
+                if (!bits) return delta_fail("event type %u parameter width", type);
+                if (bits < 32) v &= (UINT32_C(1) << bits) - 1;
+                CODOL_WriteBits(w, v, bits);
+            } else if (!CODOL_WriteDeltaValue(w, -93, 0, v & 2047u, &ctx)) return delta_fail("type %u code -93", type);
+            break;
+        case -98:
+            CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, v & 0x3FFFFFFFu, 30);
+            break;
+        case -100: {
+            float f;
+            memcpy(&f, &v, 4);
+            if (!isfinite(f)) return delta_fail("type %u angle not finite", type);
+            CODOL_WriteBits(w, 0, 1); CODOL_WriteBits(w, 0, 1); CODOL_WriteShort(w, angle16(f));
+            break;
+        }
+        case -88:
+            CODOL_WriteLong(w, v ^ old);
+            break;
+        case -89:
+            CODOL_WriteBits(w, 1, 1); CODOL_WriteLong(w, v ^ old);
+            break;
+        case -99:
+            if (!v) CODOL_WriteBits(w, 0, 1);
+            else { CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, 1, 1); CODOL_WriteLong(w, v ^ old); }
+            break;
+        default:
+            if (!delta_supported_passthrough(code) || !CODOL_WriteDeltaValue(w, code, 0, v, &ctx))
+                return delta_fail("type %u code %d", type, code);
+            break;
+        }
+    }
+    return !w->failed;
+}
+
+static int entity_short_equal(const codol_qa_entity_t *a, const codol_qa_entity_t *b)
+{
+    return a->origin[0] == b->origin[0] && a->origin[1] == b->origin[1] && a->origin[2] == b->origin[2] &&
+           a->pitch == b->pitch && a->yaw == b->yaw && a->client_num == b->client_num &&
+           a->ground_entity == b->ground_entity && a->eflags == b->eflags;
+}
+
+static void entity_index(codol_msg_t *w, int number, int *previous)
+{
+    if (number == *previous + 1) {
+        CODOL_WriteBits(w, 1, 1);
+    } else {
+        CODOL_WriteBits(w, 0, 1);
+        CODOL_WriteBits(w, 1, 1);
+        CODOL_WriteBits(w, (uint32_t)number, 11);
+    }
+    *previous = number;
+}
+
+int CODOL_WriteQAEntitiesDelta(codol_msg_t *msg, const float center[3],
+                               const codol_qa_entity_t *entities, size_t n,
+                               const codol_qa_entity_t *old, size_t old_n, unsigned counts[4])
+{
+    codol_msg_t w;
+    int previous = -1;
+    size_t i = 0, j = 0;
+    unsigned kept = 0, changed = 0, added = 0, removed = 0, axis;
+    if (!msg || msg->failed || !msg->data || !center) return 0;
+    if (n > CODOL_QA_MAX_ENTITIES || old_n > CODOL_QA_MAX_ENTITIES || (n && !entities) || (old_n && !old)) return 0;
+    w = *msg;
+    while (i < n || j < old_n) {
+        const codol_qa_entity_t *e = i < n ? &entities[i] : NULL;
+        const codol_qa_entity_t *o = j < old_n ? &old[j] : NULL;
+        if (e && (e->number >= CODOL_QA_ENTITY_NONE || (i && e->number <= entities[i - 1].number))) return 0;
+        if (o && (!e || o->number < e->number)) {    /* gone */
+            entity_index(&w, (int)o->number, &previous);
+            CODOL_WriteBits(&w, 1, 1);
+            CODOL_QADeltaTraceLine(" R %u t%u\n", o->number, o->etype);
+            ++removed; ++j;
+            continue;
+        }
+        if (o && o->number == e->number) {           /* still there */
+            int did = 0;
+            if (o->etype != e->etype || o->full != e->full)
+                return delta_fail("type %u became %u", o->etype + (o->full ? 0u : 1000u), e->etype + (e->full ? 0u : 1000u));
+            if (!e->full) {
+                if (entity_short_equal(e, o)) { ++kept; ++i; ++j; continue; }
+                if (e->client_num != o->client_num) return delta_fail("short entity client number");
+                entity_index(&w, (int)e->number, &previous);
+                if (!write_short_changed(&w, e, center) || w.failed) return 0;
+                CODOL_QADeltaTraceLine(" C %u t%u short\n", e->number, e->etype);
+                ++changed; ++i; ++j;
+                continue;
+            }
+            {
+                codol_msg_t before = w;
+                int previous_before = previous;
+                entity_index(&w, (int)e->number, &previous);
+                if (!write_entity_changed(&w, e, o, center, &did) || w.failed) return 0;
+                if (!did) { rewind_to(&w, &before); previous = previous_before; ++kept; }
+                else { ++changed; CODOL_QADeltaTraceLine(" C %u t%u\n", e->number, e->etype); }
+            }
+            ++i; ++j;
+            continue;
+        }
+        /* new: the full writer's forms, read from zero by the client */
+        if (e->etype != CODOL_QA_ET_GENERAL && e->etype != CODOL_QA_ET_PLAYER &&
+            !(e->full && e->etype < CODOL_QA_ETYPE_TABLES - 1 + CODOL_QA_EVENTS)) return delta_fail("new entity type %u", e->etype);
+        {
+            uint16_t payload[3];
+            for (axis = 0; axis < 3; ++axis)
+                if (!isfinite(e->origin[axis]) || !origin_payload(e->origin[axis], center[axis], &payload[axis]))
+                    return delta_fail("new type %u origin out of range", e->etype);
+            entity_index(&w, (int)e->number, &previous);
+            CODOL_WriteBits(&w, 0, 1);               /* not removed */
+            CODOL_WriteBits(&w, 1, 1);               /* changed */
+            CODOL_WriteBits(&w, 0, 1);
+            if (e->full) {
+                if (!write_entity_full(&w, e, center) || w.failed) return delta_fail("new type %u value", e->etype);
+            } else if (e->etype == CODOL_QA_ET_PLAYER) {
+                if (e->client_num > 63 || !isfinite(e->pitch) || !isfinite(e->yaw)) return delta_fail("new player values");
+                write_player(&w, e, payload);
+            } else {
+                CODOL_WriteBits(&w, 4, 6);
+                gap(&w, 1);
+                CODOL_WriteByte(&w, 0);
+                gap(&w, 2);
+                CODOL_WriteBits(&w, 1, 1); CODOL_WriteBits(&w, payload[0], 16);
+                gap(&w, 1);
+                CODOL_WriteBits(&w, 1, 1); CODOL_WriteBits(&w, payload[1], 16);
+                gap(&w, 1);
+                CODOL_WriteBits(&w, 1, 1); CODOL_WriteBits(&w, payload[2], 16);
+            }
+        }
+        CODOL_QADeltaTraceLine(" A %u t%u %s\n", e->number, e->etype, e->full ? "full" : "short");
+        ++added; ++i;
+    }
+    CODOL_WriteBits(&w, 0, 1);
+    CODOL_WriteBits(&w, 1, 1);
+    CODOL_WriteBits(&w, CODOL_QA_ENTITY_NONE, 11);
+    if (w.failed) return 0;
+    *msg = w;
+    if (counts) { counts[0] = kept; counts[1] = changed; counts[2] = added; counts[3] = removed; }
+    return 1;
+}
+
 int CODOL_WriteQAEntities(codol_msg_t *msg, const float center[3],
                           const codol_qa_entity_t *entities, size_t n)
 {
@@ -283,7 +650,7 @@ int CODOL_WriteQAEntities(codol_msg_t *msg, const float center[3],
         CODOL_WriteBits(&w, 0, 1);                  /* no cleared-origin flag */
         if (e->full) {
             if (!write_entity_full(&w, e, center) || w.failed) {
-                w = before; previous = previous_before; ++entities_skipped;
+                rewind_to(&w, &before); previous = previous_before; ++entities_skipped;
             }
             continue;
         }

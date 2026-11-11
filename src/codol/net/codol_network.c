@@ -56,6 +56,8 @@ void CODOL_NetworkInit(void)
         "Experimental QA gamestate acceptance probe only; populated QA gameplay unsupported");
     Cvar_RegisterInt("codol_qaChatMode", 1, 0, 2, 0,
         "Chat lines to QA clients: 0 dropped, 1 as game messages (drawn by the QA HUD), 2 as V/W chat lines");
+    Cvar_RegisterInt("codol_qaDeltaEntities", 0, 0, 2, 0,
+        "QA snapshots: 1 sends the entity list as a delta from the client's last acknowledged snapshot, 2 also traces every field to qa_delta_trace.log; 0 whole every time");
     Cvar_RegisterInt("codol_qaKillcamState", 1, 0, 1, 0,
         "QA killcam: 1 sends deltaTime and killCamEntity so the client enters its killcam state; 0 archived view only");
     Cvar_RegisterString("codol_qaTypesPath", "", 0,

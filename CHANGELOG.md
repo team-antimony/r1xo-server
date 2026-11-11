@@ -3,6 +3,30 @@
 Versions are release dates: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`, like r1-mod's. The history of the CoD4x server this
 fork started from follows the releases.
 
+## 2026.11.11
+
+- Killcams for QA clients: the killcam state, the killer's card and the vision reset are sent while a client watches
+  an archived frame (`codol_qaKillcamState`), so the client shows its own killcam and the slow-motion final killcam.
+- Chat: `say` and `say_team` from QA clients reach everyone under the sender's name (`codol_qaChatMode`), with
+  `sv_sayname` for the console's own name.
+- Host commands: `god`, `noclip` and `ufo <slot>`, `endgame`, and `tempbanclient`.
+- IW4M-Admin: a parser and Game Interface script in `tools/iw4madmin`, run live against IW4M-Admin 2026.2.4.1
+  (status, chat, kick and ban, alert, kill, team switch and the other Game Interface commands).
+- Match variables sent to r1-mod clients: weapon swap style, the staged-reload clip fix and the server's client mod.
+- Net code:
+  - Windows frame pacing asks for a 1 ms timer; frames no longer land on 15.6 ms ticks (snapshot arrival jitter at
+    the client fell from 7.0 ms to 2-4.5 ms standard deviation).
+  - Entity fields are found through per-type tables and model names through a cache, not by searching per entity
+    per snapshot; the bdDTLS session file is no longer flushed to disk inside the send path.
+  - `sv_frametimes [reset]` reports frame intervals, game and send time, traffic per player and why snapshots went
+    out whole.
+  - Delta snapshots for QA clients (`codol_qaDeltaEntities 1`, off by default): the entity list is sent as the
+    difference from the snapshot the client last acknowledged. One player on mp_afghan with three bots at
+    `sv_fps 60` went from 195 kB/s in 180 packets a second to 38.5 kB/s in 60. `2` also writes every field sent to
+    `qa_delta_trace.log`. The player state is still sent whole.
+  - Fixed: an entity left out of a snapshot for a value the format cannot carry could corrupt the number of the
+    entity after it.
+
 ## 2026.11.03
 
 First release. It serves the CoD Online 3.3.3.3 QA client from C1 1.1.1.13 game logic.
