@@ -304,7 +304,10 @@ static int qa_letter_passes(char letter)
      * slots in C1's order (N naked ... P thermal), name and blend time as C1 sends them. Only P passed, so
      * VisionSetNakedForPlayer never arrived: the final killcam kept the grey mpOutro vision the round end
      * sets for everyone, because its reset to the map's vision (N "mp_afghan" 0) was dropped (2026-11-10). */
-    return letter && strchr("efstNOPQRbKEL", letter) != NULL;
+    /* c / g "<text>": bold game messages (iPrintLnBold is g here). QA CG_ServerCommand handles 99 and 103 with
+     * one handler (sub_442EF0), as it handles e and f with another. Dropped, no script's bold message reached a QA
+     * client: seen 2026-11-10 with IW4M-Admin's alert (QA reliable drop -> g "Alert ..."). */
+    return letter && strchr("cefgstNOPQRbKEL", letter) != NULL;
 }
 
 /* QA's mp/splashTable.csv (518 rows; 1.1.1.13's has 914 in another order). It lives in QA's
