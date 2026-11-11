@@ -1297,12 +1297,32 @@ int CODOL_OverlayEngineClient(codol_client_state_t *wire, const clientState_t *c
     *wire = out; return 1;
 }
 
+/* Index of the field at a byte offset in the table of an entity type, or CODOL_ENTITY_FIELDS. put_entity searched
+ * the 66-entry table from the start for each of the ~86 fields it stores per entity, per snapshot, per client; with
+ * the QA translation's copy of the same search (sv_snapshot.c qa_c1_field_at) that was a third of the server's time
+ * in a sampling profile (2026-11-10). Built once per type; the first field with an offset wins, as the search did. */
+static unsigned entity_field_at(unsigned type, unsigned offset)
+{
+    static unsigned char map[22][0x200];
+    static unsigned char built[22];
+    unsigned t = type < 21 ? type : 21, k;
+    if (type > 255 || offset >= 0x200) return CODOL_ENTITY_FIELDS;
+    if (!built[t]) {
+        memset(map[t], CODOL_ENTITY_FIELDS, sizeof(map[t]));
+        for (k = CODOL_ENTITY_FIELDS; k-- > 0; ) {
+            const codol_entity_field_t *f = CODOL_EntityField(type, k);
+            if (f && f->offset < 0x200) map[t][f->offset] = (unsigned char)k;
+        }
+        built[t] = 1;
+    }
+    return map[t][offset];
+}
 static int put_entity(codol_entity_state_t *out, unsigned offset, uint32_t value)
 {
-    unsigned i;
-    for (i = 0; i < CODOL_ENTITY_FIELDS; ++i)
-        if (CODOL_EntityField(out->type, i)->offset == offset) { out->field[i] = value; return 1; }
-    return 0;
+    unsigned i = entity_field_at(out->type, offset);
+    if (i >= CODOL_ENTITY_FIELDS) return 0;
+    out->field[i] = value;
+    return 1;
 }
 static int entity_float(codol_entity_state_t *out, unsigned offset, float value)
 {

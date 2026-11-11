@@ -57,6 +57,8 @@ static const struct {
 #define RANGE_COUNT (sizeof(ranges) / sizeof(ranges[0]))
 
 static int loaded;
+/* Bumped whenever constants[] or dynamic[] change; qa_lookup's cache is valid for one generation. */
+static unsigned qa_names_generation = 1;
 static const char *qa_weapon_count_value(void);
 #define QA_CS_WEAPON_COUNT 6800
 #define QA_CS_PLAYERNAMES 1975          /* 1995+n is the clan tag ("[%s]%s" in sub_4FADD0) */
@@ -123,6 +125,7 @@ static void load(void)
         if (end) *end = 0;
         free(constants[index]);
         constants[index] = qa_dup(name);
+        ++qa_names_generation;
     }
     fclose(f);
 }
@@ -131,6 +134,7 @@ void CODOL_QAResetConfigstringMap(void)
 {
     unsigned i;
     for (i = 0; i < QA_CS_COUNT; ++i) { free(dynamic[i]); dynamic[i] = NULL; }
+    ++qa_names_generation;
 }
 
 /* QA replicated dvars: CG init (sub_448070 -> sub_579250, every map load) sets the dvar named by
@@ -208,12 +212,32 @@ int CODOL_QATranslateConfigstring(unsigned c1_index, const char *value, unsigned
 /* QA slot a C1 slot's name already has on the client: a QA net-const, or a slot this server
  * placed (gamestate overlay or a translated "d"). The name is the server's own or, failing that,
  * the C1 inherited one. Nothing is allocated: a fresh slot would be empty on the client. */
+/* The snapshot writer asks this for the model of every entity it sends, every snapshot, for every client, and
+ * qa_translate answers by comparing the name with up to 1024 constants and then the placed names: 4-5 % of the
+ * server's time with one QA client in a sampling profile (2026-11-10). The answer for a C1 slot only changes when
+ * the slot's name or the name tables change, so it is kept per slot with the name it was worked out for and the
+ * table generation; one strcmp then replaces the search. Slots with a name too long to keep are not cached. */
 static int qa_lookup(unsigned c1_index, unsigned qa_base, unsigned *qa_slot)
 {
+    static struct { unsigned generation, qa; char name[60]; } cache[CODOL_MAX_CONFIGSTRINGS];
     const char *name = CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(),
         CODOL_ServerInheritedConfigstrings(), c1_index);
-    unsigned qa;
-    if (!name || !name[0] || !qa_translate(c1_index, name, &qa, NULL, 0) || qa <= qa_base) return 0;
+    unsigned qa = 0;
+    if (!name || !name[0]) return 0;
+    if (c1_index < CODOL_MAX_CONFIGSTRINGS && cache[c1_index].generation == qa_names_generation &&
+        !strcmp(cache[c1_index].name, name)) {
+        qa = cache[c1_index].qa;
+    } else {
+        if (!loaded) load();
+        if (!qa_translate(c1_index, name, &qa, NULL, 0)) qa = 0;
+        if (c1_index < CODOL_MAX_CONFIGSTRINGS && strlen(name) < sizeof(cache[0].name)) {
+            /* after qa_translate: a first call loads the constants, which bumps the generation */
+            cache[c1_index].generation = qa_names_generation;
+            cache[c1_index].qa = qa;
+            strcpy(cache[c1_index].name, name);
+        }
+    }
+    if (!qa || qa <= qa_base) return 0;
     *qa_slot = qa - qa_base;
     return 1;
 }
@@ -281,6 +305,7 @@ static int qa_translate(unsigned c1_index, const char *value, unsigned *qa_index
     for (i = first + 1; i < last; ++i)
         if ((types[i] == QA_UNTYPED || types[i] == QA_FREE_TEXT) && !constants[i] && !dynamic[i]) {
             dynamic[i] = qa_dup(value);
+            ++qa_names_generation;
             *qa_index = i;
             return 1;
         }

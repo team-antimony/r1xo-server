@@ -5101,6 +5101,92 @@ SV_FrameMsec
 Return time in millseconds until processing of the next server frame.
 ==================
 */
+/* ---- frame timing (sv_frametimes) ----
+ * What decides how evenly clients get snapshots: when each server frame starts (the interval between starts
+ * should be the frame length), how long its work takes, and how the work splits into the game step and the send
+ * step. The last SV_FT_RING frames are kept; sv_frametimes prints them and sv_frametimes reset starts over.
+ * Added 2026-11-10 with the timer-resolution fix (win32/sys_win32.c) to measure a host: native, a VM or a
+ * translation layer each show up here as interval spread or long work. */
+#define SV_FT_RING 8192
+static struct {
+    unsigned int interval[SV_FT_RING]; /* usec between frame starts */
+    unsigned int work[SV_FT_RING];     /* usec from frame start to the end of SV_Frame */
+    unsigned int game[SV_FT_RING];     /* usec in G_RunFrame (all steps of the frame) */
+    unsigned int send[SV_FT_RING];     /* usec in SV_SendClientMessages */
+    unsigned int net[SV_FT_RING];      /* usec NET_Sleep ran past its timeouts since the last frame: packet
+                                        * handling (rcon commands run there) and oversleeping */
+    unsigned int loop[SV_FT_RING];     /* usec of the interval outside the frame work and NET_Sleep: the rest of
+                                        * Com_Frame (command buffer, events, plugin and thread callbacks) */
+    unsigned int netOver, sleepTotal;  /* running sums for the current interval */
+    unsigned int prevWork;
+    unsigned char steps[SV_FT_RING];   /* game steps run in the frame (more than 1 = catching up) */
+    unsigned int count;
+    unsigned long long lastStart;
+    unsigned long long bytesAtReset, packetsAtReset, usecAtReset;
+} sv_ft;
+extern unsigned long long codol_net_bytes_out, codol_net_packets_out;
+
+static int sv_ft_cmp(const void *a, const void *b)
+{
+    unsigned int x = *(const unsigned int *)a, y = *(const unsigned int *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void sv_ft_line(const char *label, const unsigned int *ring, unsigned int n)
+{
+    static unsigned int sorted[SV_FT_RING];
+    unsigned long long sum = 0;
+    unsigned int i;
+    for (i = 0; i < n; ++i) { sorted[i] = ring[i]; sum += ring[i]; }
+    qsort(sorted, n, sizeof(sorted[0]), sv_ft_cmp);
+    Com_Printf(CON_CHANNEL_DONT_FILTER, "%-9s mean %7.2f  p50 %7.2f  p95 %7.2f  p99 %7.2f  max %7.2f ms\n", label,
+               (double)sum / n / 1000.0, sorted[n / 2] / 1000.0, sorted[(unsigned int)(n * 0.95)] / 1000.0,
+               sorted[(unsigned int)(n * 0.99)] / 1000.0, sorted[n - 1] / 1000.0);
+}
+
+void SV_FrameTimes_f(void)
+{
+    unsigned int n = sv_ft.count < SV_FT_RING ? sv_ft.count : SV_FT_RING, i, multi = 0, late = 0;
+    unsigned int frameUsec = sv.frameusec;
+    if (Cmd_Argc() > 1 && !Q_stricmp(Cmd_Argv(1), "reset")) {
+        sv_ft.count = 0;
+        sv_ft.lastStart = 0;
+        sv_ft.bytesAtReset = codol_net_bytes_out;
+        sv_ft.packetsAtReset = codol_net_packets_out;
+        sv_ft.usecAtReset = Sys_MicrosecondsLong();
+        Com_Printf(CON_CHANNEL_DONT_FILTER, "sv_frametimes: cleared\n");
+        return;
+    }
+    if (n < 16) {
+        Com_Printf(CON_CHANNEL_DONT_FILTER, "sv_frametimes: %u frames so far\n", n);
+        return;
+    }
+    for (i = 0; i < n; ++i) {
+        if (sv_ft.steps[i] > 1) ++multi;
+        if (frameUsec && sv_ft.interval[i] > frameUsec + frameUsec / 2) ++late;
+    }
+    Com_Printf(CON_CHANNEL_DONT_FILTER, "sv_frametimes: %u frames, sv_fps %d (%.2f ms a frame)\n", n, sv_fps->integer,
+               frameUsec / 1000.0);
+    sv_ft_line("interval", sv_ft.interval, n);
+    sv_ft_line("work", sv_ft.work, n);
+    sv_ft_line("game", sv_ft.game, n);
+    sv_ft_line("send", sv_ft.send, n);
+    sv_ft_line("net over", sv_ft.net, n);
+    sv_ft_line("loop", sv_ft.loop, n);
+    {
+        double seconds = (double)(Sys_MicrosecondsLong() - sv_ft.usecAtReset) / 1000000.0;
+        unsigned long long bytes = codol_net_bytes_out - sv_ft.bytesAtReset, packets = codol_net_packets_out - sv_ft.packetsAtReset;
+        int humans = 0, c;
+        for (c = 0; c < sv_maxclients->integer; ++c)
+            if (svs.clients[c].state == CS_ACTIVE && svs.clients[c].netchan.remoteAddress.type != NA_BOT) ++humans;
+        if (seconds > 0.5 && packets)
+            Com_Printf(CON_CHANNEL_DONT_FILTER, "sent since reset: %.1f kB/s in %.1f packets/s (%.0f bytes a packet) to %d human client(s)\n",
+                       bytes / seconds / 1000.0, packets / seconds, (double)bytes / (double)packets, humans);
+    }
+    Com_Printf(CON_CHANNEL_DONT_FILTER, "frames starting more than half a frame late: %u (%.2f %%); frames that ran more than one game step: %u\n",
+               late, 100.0 * late / n, multi);
+}
+
 unsigned int SV_FrameUsec()
 {
     if(sv_fps)
@@ -5164,12 +5250,21 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
     if ( sv.timeResidual < frameUsec ) {
         // NET_Sleep will give the OS time slices until either get a packet
         // or time enough for a server frame has gone by
-        underattack = NET_Sleep( frameUsec - sv.timeResidual );
+        unsigned int ftWant = frameUsec - sv.timeResidual;
+        unsigned long long ftSleep = Sys_MicrosecondsLong();
+        unsigned int ftTook;
+        underattack = NET_Sleep( ftWant );
+        ftTook = (unsigned int)(Sys_MicrosecondsLong() - ftSleep);
+        sv_ft.sleepTotal += ftTook;
+        if (ftTook > ftWant) sv_ft.netOver += ftTook - ftWant;
         return qfalse;
     }
 
     if(underattack)
         NET_Clear();
+
+    unsigned long long ftStart = Sys_MicrosecondsLong(), ftMark;
+    unsigned int ftGame = 0, ftSend = 0, ftSteps = 0;
 
     SV_PreFrame( );
 
@@ -5186,7 +5281,10 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
         if (CODOL_QAGamestateProbeEnabled()) CODOL_QAApplyWeaponTimes();
 #endif
         // let everything in the world think and move
+        ftMark = Sys_MicrosecondsLong();
         G_RunFrame( svs.time );
+        ftGame += (unsigned int)(Sys_MicrosecondsLong() - ftMark);
+        ++ftSteps;
     }
 
     SV_RunSApiFrame();
@@ -5224,7 +5322,9 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
 #endif
 
     // send messages back to the clients
+    ftMark = Sys_MicrosecondsLong();
     SV_SendClientMessages();
+    ftSend = (unsigned int)(Sys_MicrosecondsLong() - ftMark);
 
     Scr_SetLoading(0);
 
@@ -5236,6 +5336,24 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
 
     // send a heartbeat to the master if needed
     SV_MasterHeartbeat( HEARTBEAT_GAME );
+
+    {
+        unsigned int slot = sv_ft.count % SV_FT_RING;
+        sv_ft.interval[slot] = sv_ft.lastStart ? (unsigned int)(ftStart - sv_ft.lastStart) : sv.frameusec;
+        sv_ft.work[slot] = (unsigned int)(Sys_MicrosecondsLong() - ftStart);
+        sv_ft.game[slot] = ftGame;
+        sv_ft.send[slot] = ftSend;
+        sv_ft.net[slot] = sv_ft.netOver;
+        {
+            unsigned int accounted = sv_ft.sleepTotal + sv_ft.prevWork;
+            sv_ft.loop[slot] = sv_ft.interval[slot] > accounted ? sv_ft.interval[slot] - accounted : 0;
+        }
+        sv_ft.prevWork = sv_ft.work[slot];
+        sv_ft.netOver = sv_ft.sleepTotal = 0;
+        sv_ft.steps[slot] = ftSteps > 255 ? 255 : (unsigned char)ftSteps;
+        sv_ft.lastStart = ftStart;
+        ++sv_ft.count;
+    }
 
 
 /*

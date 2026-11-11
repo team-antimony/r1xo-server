@@ -237,6 +237,28 @@ static int SV_QABrushModelsMatch(void)
     return match;
 }
 
+/* C1 entity field at a byte offset, for the QA translation below: index into the C1 table of this type, or
+ * CODOL_ENTITY_FIELDS when the type has no field there. The translation asked CODOL_EntityField for every C1 field
+ * of every QA field of every entity in every snapshot (61 x 66 calls an entity); a sampling profile of a server
+ * with one QA client showed that search as a third of all server time (2026-11-10). The table is built once per
+ * C1 type; the first field with an offset wins, as the search did. */
+static unsigned char qa_c1_field_at(unsigned c1_type, unsigned offset)
+{
+    static unsigned char map[22][0x200];
+    static unsigned char built[22];
+    unsigned t = c1_type < 21 ? c1_type : 21, k;
+    if (c1_type > 255 || offset >= 0x200) return CODOL_ENTITY_FIELDS;
+    if (!built[t]) {
+        memset(map[t], CODOL_ENTITY_FIELDS, sizeof(map[t]));
+        for (k = CODOL_ENTITY_FIELDS; k-- > 0; ) {
+            const codol_entity_field_t *f = CODOL_EntityField(c1_type, k);
+            if (f && f->offset < 0x200) map[t][f->offset] = (unsigned char)k;
+        }
+        built[t] = 1;
+    }
+    return map[t][offset];
+}
+
 static int SV_QABuildGenericEntity(const entityState_t *es, unsigned recipient,
                                    codol_qa_entity_t *entry, uint32_t server_time)
 {
@@ -297,10 +319,8 @@ static int SV_QABuildGenericEntity(const entityState_t *es, unsigned recipient,
         if (!q || q[1] == -94 || q[1] == -55) continue;
         qa_offset = (unsigned)q[0];
         c1_offset = qa_offset < 0xA0u ? qa_offset : qa_offset + 4u;
-        for (k = 0; k < CODOL_ENTITY_FIELDS; ++k) {
-            const codol_entity_field_t *f = CODOL_EntityField(c1.type, k);
-            if (f && f->offset == c1_offset) { entry->field[i] = c1.field[k]; break; }
-        }
+        k = (unsigned)qa_c1_field_at(c1.type, c1_offset);
+        if (k < CODOL_ENTITY_FIELDS) entry->field[i] = c1.field[k];
         if (!entry->field[i]) continue;
         if (qa_offset == 152 && qa_type == 3) {
             /* dropped weapon: QA unpacks index % 900 (weapon) and / 900 (model), 0x412970 */

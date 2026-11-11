@@ -2668,6 +2668,10 @@ void SV_AddOperatorCommands()
 	Cmd_AddCommand ("fast_restart", SV_FastRestart_f);
 	Cmd_AddCommand ("heartbeat", SV_Heartbeat_f);
 	Cmd_AddPCommand ("kick", Cmd_KickPlayer_f, 35);
+	{
+		extern void SV_FrameTimes_f(void);
+		Cmd_AddCommand ("sv_frametimes", SV_FrameTimes_f); /* frame interval, work, game and send times */
+	}
 	Cmd_AddCommand ("clientkick", Cmd_KickPlayer_f);
 	/* IW4M-Admin kicks with clientkick and tempbanclient (IW4's names; it keeps the ban itself and kicks again on
 	 * a rejoin), so tempbanclient is the same kick with a reason */

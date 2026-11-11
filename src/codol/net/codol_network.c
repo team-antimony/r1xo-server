@@ -221,9 +221,15 @@ static void drop_previous(netadr_t *address)
  * counters. The send counter resumes with a margin (the client only requires
  * strictly newer records); the receive counter must be exact. Entries expire
  * after fifteen minutes, as the reference's CODOL_RESUME_TTL does. */
+/* Sealed game traffic sent (bytes on the wire without UDP/IP headers, and packets), for sv_frametimes. */
+unsigned long long codol_net_bytes_out, codol_net_packets_out;
 #define SESSION_FILE "codol_sessions.txt"
 #define SESSION_TTL 900
-#define SESSION_SEND_MARGIN 256u
+/* Send counters are reserved this far ahead of use. At 256 a client at 60 packets a second used its range up
+ * every 4 s, and each time the session file was rewritten inside the send path, before the packet went out.
+ * The periodic save (every 5 s on receive) reserves again long before 4096 records are used, so the send
+ * path now only saves for a client that has sent nothing to us for over a minute. */
+#define SESSION_SEND_MARGIN 4096u
 static void hex_encode(char *out, const byte *in, size_t n)
 {
     static const char digits[] = "0123456789abcdef"; size_t i;
@@ -367,6 +373,7 @@ int CODOL_NetworkSend(netadr_t *to, const void *data, int n)
        (!save_sessions() || p->handshake.data.send_next >= p->send_reserved))
         return 0;
     size = CODOL_AssociationSeal(&p->handshake.data, wire, sizeof(wire), data, (size_t)n);
+    if(size) { codol_net_bytes_out += (unsigned long long)size; ++codol_net_packets_out; }
     /* Only receive activity extends lifetime. Failed sends consume counters. */
     return size && Sys_SendPacket((int)size, wire, to);
 }

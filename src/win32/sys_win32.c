@@ -28,6 +28,7 @@
 #include "sys_win32.h"
 
 #include <windows.h>
+#include <mmsystem.h>
 #include <wincrypt.h>
 #include <direct.h>
 #include <stdlib.h>
@@ -502,8 +503,15 @@ qboolean Sys_DirectoryHasContent(const char *dir)
     return qfalse;
 }
 
+static int sys_timerPeriodSet; /* timeBeginPeriod(1) is in effect (Sys_PlatformInit) */
+
 void Sys_TermProcess( )
 {
+	if ( sys_timerPeriodSet )
+	{
+		timeEndPeriod( 1 );
+		sys_timerPeriodSet = 0;
+	}
 	Sys_SetFloatEnv();
 }
 
@@ -582,6 +590,15 @@ Win32 specific initialisation
 */
 void Sys_PlatformInit( void )
 {
+	/* Frame pacing sleeps in select() (NET_Sleep, SV_Frame). At Windows' default timer resolution every such
+	 * timeout is rounded up to the 15.6 ms scheduler tick: measured 2026-11-10 (obj/_tmp/timertest.c), a 1..12 ms
+	 * timeout took 15.5 ms and a 16 ms one 28.9 ms, so at sv_fps 60 frames landed on ticks and slipped a whole
+	 * tick at random (snapshot arrival at a client: sd 7 ms on a 16.7 ms interval, 15 % more than 1.5x late).
+	 * With a 1 ms resolution the same timeouts took 1.3 / 12.1 / 16.2 ms. The request is per process on
+	 * Windows 10 2004 and later, so another program asking for it no longer helps; Wine accepts the call and
+	 * needs nothing. Released in Sys_TermProcess. */
+	if ( timeBeginPeriod( 1 ) == TIMERR_NOERROR )
+		sys_timerPeriodSet = 1;
 #if 0
 	void *allocptr = (void*)0x8040000;  /* Image base of cod4_lnxded-bin */
 	void *received_mem;
