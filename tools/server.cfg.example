@@ -1,0 +1,34 @@
+// r1-server dedicated server configuration (example)
+//
+// Copy to <fs_homepath>\main\server.cfg and start the server with +exec server.cfg (r1-mod's
+// tools\dev\run_native.ps1 -ServerCfg <file> does both). Settings here are applied after the command line.
+// Colour codes ^0..^9 work in the name, the message of the day and chat.
+
+// ---- identity ----
+set sv_hostname "^5r1^7-server ^3| ^7Test Dedicated"
+// Message of the day: r1-mod shows it with the server name while a player loads the map
+// (Plutonium / TeknoMW3 style). Up to 200 characters; \ " and ; are not sent.
+set sv_motd "^7Welcome! Play fair, have fun. ^3Type !help for admin commands. ^7Discord: ^5example.invalid"
+set _website "https://example.invalid"
+set sv_maxclients "18"
+set g_password ""                      // join password; empty = open
+set rcon_password "change-me"          // empty = rcon off; admin tools need it
+
+// ---- admin tools (IW4M-Admin, see tools\iw4madmin\README.md) ----
+set g_log "games_mp.log"
+set g_logsync "1"                      // flush the game log at once (IW4M-Admin reads it live)
+set sv_sayname "^5IW4MAdmin"           // name console say lines are sent under
+
+// ---- performance (docs: r1-mod docs\NETCODE_AUDIT.md) ----
+set developer "0"
+set logfile "1"                        // buffered console log; 0 = none
+set sv_fps "60"                        // 20..60; lower it for many players or a slow link
+set codol_qaDeltaEntities "1"          // delta snapshots: a fifth of the bandwidth per player
+
+// ---- gameplay ----
+set scr_war_timelimit "10"
+set scr_war_scorelimit "7500"
+set scr_dm_timelimit "10"
+set scr_dm_scorelimit "1500"
+set scr_game_allowkillcam "1"
+set scr_codol_bots "0"                 // bots to add; 0 for a public server

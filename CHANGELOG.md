@@ -17,6 +17,9 @@ fork started from follows the releases.
   system (deployed model, bombsquad overlay, interception; `r1_trophy`), the script side of `endgame`, and the
   IW4M-Admin Game Interface script. `scripts/README.md` lists the edits to the game's own scripts that are not
   shipped.
+- `sv_motd`: a message of the day sent in the server's info reply, which r1-mod shows with the server name while a
+  player loads the map (Plutonium / TeknoMW3 style). `tools/server.cfg.example` is a dedicated host's configuration
+  (name, message of the day, admin-tool and performance settings), run with `+exec server.cfg`.
 - Match variables sent to r1-mod clients: weapon swap style, the staged-reload clip fix and the server's client mod.
 - Net code:
   - Windows frame pacing asks for a 1 ms timer; frames no longer land on 15.6 ms ticks (snapshot arrival jitter at

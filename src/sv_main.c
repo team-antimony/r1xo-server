@@ -1351,6 +1351,18 @@ __optimize3 __regparm1 void SVC_Info( netadr_t *from ) {
         Info_SetValueForKey( infostring, "pswrd", "0");
     }
 
+    {
+        /* r1-mod's loading-screen message (sv_motd). An info value cannot hold \ " or ;, and the reply has to stay
+         * inside one packet with everything else, so those become spaces and the message stops at 200 characters. */
+        char motd[201];
+        size_t k;
+        Cvar_VariableStringBuffer("sv_motd", motd, sizeof(motd));
+        for (k = 0; motd[k]; ++k)
+            if (motd[k] == '\\' || motd[k] == '"' || motd[k] == ';' || (unsigned char)motd[k] < 32) motd[k] = ' ';
+        if (motd[0])
+            Info_SetValueForKey( infostring, "sv_motd", motd );
+    }
+
     Info_SetValueForKey( infostring, "ff", va("%d", Cvar_VariableIntegerValue("scr_team_fftype")));
 
         if(Cvar_GetVariantString("scr_game_allowkillcam")){
@@ -3748,6 +3760,8 @@ void SV_InitCvarsOnce(void){
      * "Bad command or cvar" */
     Cvar_RegisterString("sv_sayname", "", 0, "Name console chat is sent under (IW4; set by IW4M-Admin). Empty: sv_consayname");
     Cvar_RegisterString("_website", "", 0, "Website shown by admin tools");
+    Cvar_RegisterString("sv_motd", "", 0,
+        "Message of the day (Plutonium / TeknoMW3 style): sent in the getinfo reply, r1-mod shows it with the server name while a player loads the map. Colour codes ^0..^9 work");
     Cvar_RegisterString("r1_endgame", "0", 0, "Set by the endgame command: the scripts end the match and clear it");
 
     sv_master[0] = Cvar_RegisterString("sv_master1", "", 0, "A masterserver name");
