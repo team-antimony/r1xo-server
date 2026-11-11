@@ -69,6 +69,7 @@ extern CODOL_ActorScriptsPrecache
 	extern Scr_LoadGameType
 	extern Scr_LoadLevel
 	extern Scr_StartupGameType
+	extern R1_StartupGameType
 	extern g_scr_data
 	extern SaveRegisteredWeapons
 	extern SaveRegisteredItems
@@ -696,7 +697,7 @@ G_InitGame_80:
 %endif
 	call Scr_LoadGameType
 	call Scr_LoadLevel
-	call Scr_StartupGameType
+	call R1_StartupGameType	; Scr_StartupGameType, then r1-server's own scripts (scr_vm_main.c)
 	mov eax, g_scr_data
 	lea edx, [eax+0x26e0]
 G_InitGame_100:

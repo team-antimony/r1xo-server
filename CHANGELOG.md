@@ -12,6 +12,11 @@ fork started from follows the releases.
 - Host commands: `god`, `noclip` and `ufo <slot>`, `endgame`, and `tempbanclient`.
 - IW4M-Admin: a parser and Game Interface script in `tools/iw4madmin`, run live against IW4M-Admin 2026.2.4.1
   (status, chat, kick and ban, alert, kill, team switch and the other Game Interface commands).
+- r1-server's own game scripts are in `scripts/r1` (`codol_scriptR1Path`, read after every other script root) and
+  the server starts them itself after the gametype's start-up, so no game script has to be edited: the trophy
+  system (deployed model, bombsquad overlay, interception; `r1_trophy`), the script side of `endgame`, and the
+  IW4M-Admin Game Interface script. `scripts/README.md` lists the edits to the game's own scripts that are not
+  shipped.
 - Match variables sent to r1-mod clients: weapon swap style, the staged-reload clip fix and the server's client mod.
 - Net code:
   - Windows frame pacing asks for a 1 ms timer; frames no longer land on 15.6 ms ticks (snapshot arrival jitter at

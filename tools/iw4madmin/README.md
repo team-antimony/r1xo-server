@@ -13,7 +13,9 @@ Tested live 2026-11-10 with IW4M-Admin 2026.2.4.1 (.NET 10) against an r1-server
 |---|---|
 | `ParserR1Server.js` | the parser plugin for IW4M-Admin releases that load script plugins as JavaScript (2026.2.4.1; this is the one that was run) |
 | `ParserR1Server.cs` | the same parser in the C# plugin format of IW4M-Admin's `develop` branch (written from its sources, not run) |
-| `_integration_r1.gsc` | the Game Interface's game script for r1-server (written after IW4M-Admin's `_integration_iw4x.gsc`) |
+
+The Game Interface's game script for r1-server, `_integration_r1.gsc` (written after IW4M-Admin's
+`_integration_iw4x.gsc`), is with r1-server's own scripts: `scripts/r1/scripts/_integration_r1.gsc`.
 
 ## Setup
 
@@ -33,9 +35,10 @@ Tested live 2026-11-10 with IW4M-Admin 2026.2.4.1 (.NET 10) against an r1-server
 The Game Interface lets admin commands act in the game (`!giveweapon`, `!takeweapons`, `!switchteam`, `!kill`,
 `!setspectator`, `!lockcontrols`, `!playertome`, `!goto`, `!gotoplayer`, `!alert`, `!hide`, `!noclip`).
 
-1. Copy `_integration_base.gsc` and `_integration_shared.gsc` from IW4M-Admin's `GameFiles/GameInterface` and
-   `_integration_r1.gsc` from this folder into `<script root>/scripts/` (the script root is `codol_scriptPath`).
-2. `maps/mp/gametypes/_r1_admin.gsc` starts the three scripts on every map. They set
+1. Copy `_integration_base.gsc` and `_integration_shared.gsc` from IW4M-Admin's `GameFiles/GameInterface` into
+   `<script root>/scripts/` (the script root is `codol_scriptPath`). `_integration_r1.gsc` is already in
+   r1-server's `scripts/r1/scripts/` (`codol_scriptR1Path`).
+2. The server starts the three scripts itself on every map, when all three are found. They set
    `sv_iw4madmin_integration_enabled 1` and talk to IW4M-Admin over the dvars `sv_iw4madmin_in` /
    `sv_iw4madmin_out` (bus mode `rcon`); set `sv_iw4madmin_integration_enabled 0` to turn it off.
 3. Start IW4M-Admin after the server has loaded a map with the scripts: it asks for

@@ -1310,6 +1310,8 @@ void Scr_InitFunctions()
 }
 
 
+static int r1_start_scripts[4];
+
 int GScr_LoadScriptAndLabel(const char *scriptName, const char *labelName, qboolean mandatory)
 {
 
@@ -1511,6 +1513,29 @@ void GScr_LoadGameTypeScript(void)
 
     /**************** Additional *************************/
     script_CallBacks_new[SCR_CB_SCRIPTCOMMAND] = GScr_LoadScriptAndLabel("maps/mp/gametypes/_callbacksetup", "CodeCallback_ScriptCommand", 0);
+
+    /* r1-server's own scripts (scripts/r1, read through codol_scriptR1Path): started by the server after the
+     * gametype's start-up, so no game script has to be edited to call them. All optional. IW4M-Admin's Game
+     * Interface is three scripts that call each other; the two from IW4M-Admin are the admin's to copy in, so each
+     * is only loaded when the one before it was found. */
+    r1_start_scripts[0] = GScr_LoadScriptAndLabel("maps/mp/gametypes/_r1_main", "init", 0);
+    r1_start_scripts[1] = GScr_LoadScriptAndLabel("scripts/_integration_base", "init", 0);
+    r1_start_scripts[2] = r1_start_scripts[1] ? GScr_LoadScriptAndLabel("scripts/_integration_shared", "init", 0) : 0;
+    r1_start_scripts[3] = r1_start_scripts[2] ? GScr_LoadScriptAndLabel("scripts/_integration_r1", "init", 0) : 0;
+    if (!r1_start_scripts[3]) r1_start_scripts[1] = r1_start_scripts[2] = 0;
+}
+
+void Scr_StartupGameType(void);
+
+/* Called by G_InitGame in place of Scr_StartupGameType (asmsource/_g_main_mp.asm): the gametype's start-up, then
+ * r1-server's own start scripts in order, each run until its first wait like the gametype's. Still inside
+ * G_InitGame, so they may precache. */
+void R1_StartupGameType(void)
+{
+    unsigned i;
+    Scr_StartupGameType();
+    for (i = 0; i < sizeof(r1_start_scripts) / sizeof(r1_start_scripts[0]); ++i)
+        if (r1_start_scripts[i]) Scr_FreeThread(Scr_ExecThread(r1_start_scripts[i], 0));
 }
 
 
