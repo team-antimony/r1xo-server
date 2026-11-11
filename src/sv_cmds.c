@@ -83,14 +83,29 @@ static void SV_ConSay(client_t *cl, consaytype_t contype) {
 	*text = 0;
 	if(cl){
 	    if(contype == SAY_CHAT){
-		strcpy (text, sv_contellname->string);
+		{
+		    char sayname[64];
+		    Cvar_VariableStringBuffer("sv_sayname", sayname, sizeof(sayname));
+		    if (sayname[0])
+			Com_sprintf(text, sizeof(text), "%s^7 (private): ", sayname);
+		    else
+			strcpy (text, sv_contellname->string);
+		}
 	    }else{
 		strcpy (text, "^5PM: ^7");
 	    }
 	    p = Cmd_Argsv(2, cmd_argbuf, sizeof(cmd_argbuf));
 	}else{
 	    if(contype == SAY_CHAT){
-		strcpy (text, sv_consayname->string);
+		{
+		    /* IW4M-Admin sets sv_sayname (IW4's dvar); when set it is the name console chat is sent under */
+		    char sayname[64];
+		    Cvar_VariableStringBuffer("sv_sayname", sayname, sizeof(sayname));
+		    if (sayname[0])
+			Com_sprintf(text, sizeof(text), "%s^7: ", sayname);
+		    else
+			strcpy (text, sv_consayname->string);
+		}
 	    }
 	    p = Cmd_Args(cmd_argbuf, sizeof(cmd_argbuf));
 	}
@@ -740,6 +755,16 @@ static void SV_Status_f( void ) {
 		{
 			SV_SApiSteamIDToString(cl->steamid, ssti, sizeof(ssti));
 			SV_SApiSteamIDToString(cl->playerid, psti, sizeof(psti));
+#ifdef CODOL_SERVER
+			/* A CoDOL client has no IW4OL playerid, so this column read 0 for everyone while the game log
+			 * names players by SV_GetGuid (the connect xuid as 16 hex digits, bot<slot> for a test client).
+			 * Admin tools (IW4M-Admin) match the two, so status shows the same guid. */
+			if (cl->playerid == 0)
+			{
+				char guid[64];
+				Q_strncpyz(psti, SV_GetGuid((unsigned)i, guid, sizeof(guid)), sizeof(psti));
+			}
+#endif
 
 			STATUS_APPEND("%s", psti );
 			STATUS_PAD(20 - (int)strlen(psti));
@@ -2644,6 +2669,9 @@ void SV_AddOperatorCommands()
 	Cmd_AddCommand ("heartbeat", SV_Heartbeat_f);
 	Cmd_AddPCommand ("kick", Cmd_KickPlayer_f, 35);
 	Cmd_AddCommand ("clientkick", Cmd_KickPlayer_f);
+	/* IW4M-Admin kicks with clientkick and tempbanclient (IW4's names; it keeps the ban itself and kicks again on
+	 * a rejoin), so tempbanclient is the same kick with a reason */
+	Cmd_AddCommand ("tempbanclient", Cmd_KickPlayer_f);
 	Cmd_AddCommand ("onlykick", Cmd_KickPlayer_f);
 	Cmd_AddPCommand ("unban", Cmd_UnbanPlayer_f, 80);
 	Cmd_AddCommand ("unbanUser", Cmd_UnbanPlayer_f);

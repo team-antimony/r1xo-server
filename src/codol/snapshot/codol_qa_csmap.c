@@ -411,6 +411,18 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
      * slot argument). C1 sends a bare v to close the popup it opened with q; QA's v wants the
      * slot, so a bare v becomes r. */
     if (cmd[0] == 'r' && cmd[1] == '\0') { Q_strncpyz(out, "r", out_size); return 1; }
+    /* V / W "<line>": C1's all-chat and team-chat lines (G_SayTo, the console's say and tell). QA keeps the
+     * letters (cases 86 and 87 fill the IW4 chat ring, sub_57A830), but its HUD is Scaleform and its own chat box
+     * talks to the lobby's chat channels, so a ring line is not drawn. codol_qaChatMode 1 (default) sends the
+     * line as a game message (f, the feed that shows joins and server prints), 2 sends V/W unchanged, 0 drops
+     * it as before. The line already carries the sender's name ("<name>^7: <text>"). */
+    if ((cmd[0] == 'V' || cmd[0] == 'W') && cmd[1] == ' ') {
+        int mode = Cvar_VariableIntegerValue("codol_qaChatMode");
+        if (mode <= 0) return 0;
+        Q_strncpyz(out, cmd, out_size);
+        if (mode == 1) out[0] = 'f';
+        return 1;
+    }
     if (cmd[0] == 'w' && cmd[1] == ' ') return qa_rewrite_splash(cmd, out, out_size);
     if (cmd[0] == 'v' && cmd[1] == 0) {
         /* C1 closes the class popup with a bare v after a class pick; QA's v wants the slot of

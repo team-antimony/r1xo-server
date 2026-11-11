@@ -3744,6 +3744,10 @@ void SV_InitCvarsOnce(void){
     sv_mapDownloadCompletedCmd = Cvar_RegisterString("sv_mapDownloadCompletedCmd", "", com_securemode ? CVAR_INIT : 0 , "This program will be executed when a downloaded map was received. You have to specify an executable file located in fs_homepath/apps/. The arrived usermaps/mapname will be passed as argument.");
     sv_consayname = Cvar_RegisterString("sv_consayname", "^2Server: ^7", CVAR_ARCHIVE, "If the server broadcast text-messages this name will be used");
     sv_contellname = Cvar_RegisterString("sv_contellname", "^5Server^7->^5PM: ^7", CVAR_ARCHIVE, "If the server broadcast text-messages this name will be used");
+    /* IW4 names IW4M-Admin reads or sets: registered so a query answers in the dvar format instead of
+     * "Bad command or cvar" */
+    Cvar_RegisterString("sv_sayname", "", 0, "Name console chat is sent under (IW4; set by IW4M-Admin). Empty: sv_consayname");
+    Cvar_RegisterString("_website", "", 0, "Website shown by admin tools");
 
     sv_master[0] = Cvar_RegisterString("sv_master1", "", 0, "A masterserver name");
     sv_master[1] = Cvar_RegisterString("sv_master2", "", 0, "A masterserver name");
