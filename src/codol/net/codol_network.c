@@ -83,6 +83,9 @@ void CODOL_NetworkInit(void)
     Cvar_RegisterString("codol_qaWeaponAliasPath", "", 0,
         "QA stand-ins for C1 guns the QA client has no definition of (c1name<TAB>qaname); "
         "built-in: fal->ff58, deserteaglegold->degold, coltanaconda->magnumncm, barrett->as50");
+    Cvar_RegisterString("codol_qaStandInPath", "", 0,
+        "C1 guns the server plays for QA weapons it has no row for (qaname<TAB>c1name, written by r1-mod's "
+        "cx_skin319 files): a QA client's 3.19 gun is played as its stand-in and shown as itself");
     Cvar_RegisterString("codol_qaClassLayoutPath", "", 0,
         "QA playerdata class layout (field<TAB>class<TAB>index<TAB>offset<TAB>size, from "
         "tools/dump_qa_class_layout.py): with codol_qaMarketplacePath, QA players spawn with their own classes");

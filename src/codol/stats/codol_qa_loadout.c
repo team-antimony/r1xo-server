@@ -200,6 +200,25 @@ static int c1_id(const char *name)
     return found > 0 ? found : 0;
 }
 
+/* codol_qaStandInPath: "qaname<TAB>c1name", the C1 gun played for a QA weapon with no C1 row; its C1 id or 0 */
+static int standin_id(const char *name)
+{
+    const cvar_t *path = Cvar_FindVar("codol_qaStandInPath");
+    FILE *f;
+    char line[256];
+    int id = 0;
+    if (!path || !path->string[0] || !(f = fopen(path->string, "rb"))) return 0;
+    while (!id && fgets(line, sizeof(line), f)) {
+        char *tab = strchr(line, '\t'), *end;
+        if (!tab || line[0] == '#') continue;
+        *tab++ = 0;
+        if ((end = strpbrk(tab, "\t\r\n")) != NULL) *end = 0;
+        if (!Q_stricmp(line, name)) id = c1_id(tab);
+    }
+    fclose(f);
+    return id;
+}
+
 static int warned(const char *name)
 {
     static char seen[64][48];
@@ -259,6 +278,12 @@ static int translate(int qa)
         if (!warned(item->name))
             Com_Printf(CON_CHANNEL_SERVER, "QA loadout: %s has no C1 row; giving the QA definition\n", item->name);
         return CODOL_QA_ITEM_BASE + qa;
+    }
+    /* A gun the QA client defines from 3.19 (honeybadger_mp): the C1 gun codol_qaStandInPath names for it. */
+    if (item->weapon && (id = standin_id(item->name))) {
+        if (!warned(item->name))
+            Com_Printf(CON_CHANNEL_SERVER, "QA loadout: %s has no C1 row; played as its stand-in\n", item->name);
+        return id;
     }
     /* A QA-only variant of a C1 gun (tar21se_mp, ak47t2_mp, ...): the longest C1 base its name starts with. */
     len = strlen(item->name);
