@@ -233,7 +233,7 @@ int CODOL_BuildServerAmmoBindings(codol_engine_player_bindings_t *out,const play
          * magazine. */
         for(w=1;w<CODOL_WEAPON_SLOTS && !dual;++w)
             if(CODOL_WeaponBitsOwned(ps,w) && definitions[w] && definitions[w]->iClipIndex==index &&
-               CODOL_WeaponIsDualWield(w)) dual=1;
+               CODOL_WeaponIsDualWieldFor(ps,w)) dual=1;
         if(!dual && index>=0 && index<128) left=ps->ammoclip[index];
         out->clips[i].left_ammo=(int16_t)left;
     }

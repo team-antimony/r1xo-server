@@ -28,5 +28,18 @@ const char *CODOL_QALoadoutItemName(int item);
 /* The marketplace type ("wea", or "equ" for QA-only equipment) and group ("let", "tac", ...) of such an item.
  * 1 for a QA-only item, 0 otherwise. */
 int CODOL_QALoadoutItemType(int item, const char **type, const char **group);
+/* QA akimbo. QA dual-wields a pistol or machine pistol through a part, cqc_akimbo<gun> (cqc_akimbodegold on
+ * degold_mp, cqc_akimbomk1911 on sportpistol_mp, 20 in 3.3.3.3), which C1 does not have: its akimbo is the
+ * rof_akimbo attachment on five guns. The QA client dual-wields when the held gun's composed assembly carries
+ * that part (it sets the definition's akimbo byte +0xD83) and the weapon record's bit 2 is set (ps+864,
+ * sub_423B10). So the akimbo is kept per player: CODOL_QASetPlayerAkimbo records, for a class slot (0
+ * primary, 1 secondary), the weapon name the loadout gives and the QA part, or clears it (weapon NULL);
+ * CODOL_QAPlayerAkimboPart answers the QA part name when this client's engine weapon is the akimbo one, NULL
+ * otherwise. The server's weapon state then runs both hands for that player (CODOL_WeaponIsDualWieldFor) and
+ * the client's held id carries the part (CODOL_QAWeaponHeldIdFor). */
+void CODOL_QASetPlayerAkimbo(unsigned client, unsigned slot, const char *weapon, const char *part);
+const char *CODOL_QAPlayerAkimboPart(int client, unsigned engine);
+/* The QA marketplace name of an item id (any type), NULL when unknown. */
+const char *CODOL_QAItemName(int qa_id);
 #pragma pack(pop)
 #endif

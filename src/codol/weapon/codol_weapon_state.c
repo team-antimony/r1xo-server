@@ -254,17 +254,33 @@ int CODOL_WeaponIsDualWield(unsigned weapon)
     return codol_dual_wield_flags[weapon];
 }
 
+/* Per-player dual wield on top of the definition's own flag: a QA class's akimbo part dual-wields a gun whose
+ * definition is single (codol_qa_loadout.h, CODOL_QAPlayerAkimboPart). */
+static codol_player_dual_wield_resolver_t codol_player_dual_wield_resolver;
+void CODOL_SetPlayerDualWieldResolver(codol_player_dual_wield_resolver_t resolver)
+{
+    codol_player_dual_wield_resolver = resolver;
+}
+int CODOL_WeaponIsDualWieldFor(const playerState_t *ps, unsigned weapon)
+{
+    if(CODOL_WeaponIsDualWield(weapon)) return 1;
+    return ps && weapon && weapon_def(weapon) && codol_player_dual_wield_resolver &&
+           codol_player_dual_wield_resolver(ps->clientNum, weapon) ? 1 : 0;
+}
+
 void CODOL_SetWeaponRechamberDualWieldResolver(codol_weapon_rechamber_resolver_t resolver)
 {
     codol_rechamber_resolver = resolver;
 }
 /* C1 0x4190af/0x4190ba: rechamber uses the serialized +0x5b0 while the akimbo
- * flag is set, otherwise +0x5ac, which is the retained iRechamberTime. */
+ * flag is set, otherwise +0x5ac, which is the retained iRechamberTime. A definition
+ * that is only dual-wielded per player (QA akimbo) may carry no variant: then the
+ * ordinary time. */
 static int rechamber_time(const struct WeaponDef *def, int dual_wield)
 {
     int variant = 0;
     if(dual_wield && codol_rechamber_resolver &&
-       codol_rechamber_resolver(def, &variant)) return variant;
+       codol_rechamber_resolver(def, &variant) && variant > 0) return variant;
     return def->iRechamberTime;
 }
 
@@ -275,7 +291,7 @@ int CODOL_WeaponRechamberTime(const playerState_t *ps)
     /* C1 4190a4..4190c3 uses the selected weapon's akimbo flag for BOTH
      * hands: +5ac normally, +5b0 while dual wield. Selection produces that
      * flag from the same native definition byte resolved here. */
-    return rechamber_time(def,CODOL_WeaponIsDualWield(ps->weapon));
+    return rechamber_time(def,CODOL_WeaponIsDualWieldFor(ps,ps->weapon));
 }
 
 void CODOL_SetWeaponSpinUpResolver(codol_weapon_spinup_resolver_t resolver)
@@ -659,7 +675,7 @@ static int offhand_total_ammo(const playerState_t *ps, const struct WeaponDef *d
     if(def->iAmmoIndex < 0 || def->iAmmoIndex >= 128 ||
        def->iClipIndex < 0 || def->iClipIndex >= 128) return 0;
     total = ps->ammo[def->iAmmoIndex] + ps->ammoclip[def->iClipIndex];
-    if(CODOL_WeaponIsDualWield((unsigned)ps->offHandIndex) &&
+    if(CODOL_WeaponIsDualWieldFor(ps, (unsigned)ps->offHandIndex) &&
        CODOL_WeaponStateClipAmmoByIndex(ps, def->iClipIndex, 1, &second)) total += second;
     return total;
 }
@@ -1590,7 +1606,11 @@ static void rekey_records(codol_weapon_state_t *state, const playerState_t *ps)
         if(i < count) continue;
         records[count].clip_index = clip;
         records[count].ammo[0] = ps->ammoclip[clip];
-        records[count].ammo[1] = CODOL_WeaponIsDualWield(weapon) ? ps->ammoclip[clip] : 0;
+        records[count].ammo[1] = CODOL_WeaponIsDualWieldFor(ps, weapon) ? ps->ammoclip[clip] : 0;
+        /* A weapon just given (not owned before this rekey) arrives with both magazines full, as its first
+         * magazine does: carrying the left one over from an earlier owner of the clip (the last life, or a
+         * single-hand gun on the same clip) left an akimbo gun's left hand empty after a respawn. */
+        if(!(state->owned[weapon >> 5] & (UINT32_C(1) << (weapon & 31)))) { ++count; continue; }
         for(j = 0; j < CODOL_WEAPON_CLIP_SLOTS; ++j) {
             if(state->clips[j].clip_index != clip) continue;
             records[count].ammo[1] = state->clips[j].ammo[1];
@@ -1710,7 +1730,7 @@ static void select_weapon(codol_weapon_state_t *state, playerState_t *ps,
     }
     state->primary_weapon = primary;
     state->second_barrel = 0;
-    state->dual_wield = CODOL_WeaponIsDualWield(next) ? 1u : 0u;
+    state->dual_wield = CODOL_WeaponIsDualWieldFor(ps, next) ? 1u : 0u;
     /* C1 sets ps+0x35c from the weapon being selected and PM_StartWeaponAnim
      * clears the second hand outright when it is not dual wield (0x4180ec). */
     if(!state->dual_wield) { memset(state->hand + 1, 0, sizeof(state->hand[1])); return; }
@@ -2775,7 +2795,7 @@ int CODOL_WeaponStateSetLeftClip(playerState_t *ps,unsigned weapon,int ammo)
     codol_weapon_state_t *state=state_of(ps);
     const struct WeaponDef *def=weapon_def(weapon);
     codol_weapon_clip_t *record;
-    if(!state || !def || ammo<0 || !CODOL_WeaponIsDualWield(weapon))return 0;
+    if(!state || !def || ammo<0 || !CODOL_WeaponIsDualWieldFor(ps, weapon))return 0;
     if(!state->initialized)CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
     if(owned_changed(state,ps))rekey_records(state,ps);
     record=record_for(state,clip_of(def));

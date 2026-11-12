@@ -101,7 +101,7 @@ void CODOL_ItemPickupLeftAmmo(gentity_t *item,gentity_t *player,unsigned slot)
     if(!item || !player || !player->client || slot>1 ||
        !(item->codolItem.leftKnown&(1u<<slot)))return;
     weapon=CODOL_ItemIndexWeapon(item->item[slot].index);
-    if(CODOL_WeaponIsDualWield(weapon))
+    if(CODOL_WeaponIsDualWieldFor(&player->client->ps,weapon))
         CODOL_WeaponStateSetLeftClip(&player->client->ps,weapon,item->codolItem.leftClip[slot]);
 }
 #endif

@@ -20,6 +20,9 @@ int CODOL_QAWeaponToEngine(unsigned qa_id);
  * (a composed variant, published when first needed), else the per-base composed id, else the
  * plain id. 0 none, -1 unknown. */
 int CODOL_QAWeaponHeldId(unsigned engine);
+/* The same for one client's gun: a gun the client dual-wields through a QA akimbo part is composed with that
+ * part (codol_qa_loadout.h). Client -1, or a gun without it, answers CODOL_QAWeaponHeldId. */
+int CODOL_QAWeaponHeldIdFor(int client, unsigned engine);
 /* QA camo index (composed name field 3) of camo item `item` ("cam_valentinetommygunevent" -> 72) from
  * codol_qaWeaponCamosPath; 0 when it is not a camo the client knows. */
 unsigned CODOL_QACamoIndex(const char *item);

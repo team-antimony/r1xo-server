@@ -76,6 +76,12 @@ typedef struct {
     int32_t weapon_time, weapon_delay, restrict_kick;
     uint32_t shot_count;
     float pos_frac;
+    /* A dual-wielded gun (QA akimbo): 106 the akimbo flag (ps+864) and weapState[1], the second hand, in the
+     * same numbering as hand 0 (51 anim, 62 state, 107 delay, 140 shot count, 162 time, 163 latch, 190
+     * restrict kick). Nothing of it is sent while dual_wield is 0. */
+    uint32_t dual_wield;
+    uint32_t hand1_anim, hand1_state, hand1_latch, hand1_shot_count;
+    int32_t hand1_time, hand1_delay, hand1_restrict;
     /* 58 moveSpeedScaleMultiplier (ps+600, width 0): the client's pmove speed scale (sub_416AA0)
      * multiplies by it, so absent (0.0) the predicted player cannot move. */
     float move_speed_scale;

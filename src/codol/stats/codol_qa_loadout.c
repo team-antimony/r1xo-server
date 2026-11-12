@@ -8,6 +8,9 @@
 #include "qcommon.h"
 #include "qcommon_io.h"
 #include "cvar.h"
+#include "bg_public.h"
+#include "xassets/weapondef.h"
+#include "codol_weapon_state.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -329,8 +332,17 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
     memset(&next, 0, sizeof(next));
     for (w = 0; w < CODOL_LOADOUT_WEAPONS; ++w) {
         next.base[w] = translate(read_leaf(pd, c->base[w]));
-        for (i = 0; i < CODOL_LOADOUT_ATTACHMENTS; ++i)
-            next.attachments[w][i] = i < QA_ATTACH ? translate(read_leaf(pd, c->attach[w][i])) : -1;
+        for (i = 0; i < CODOL_LOADOUT_ATTACHMENTS; ++i) {
+            int id = i < QA_ATTACH ? read_leaf(pd, c->attach[w][i]) : 0;
+            const qa_item_t *item = id > 0 ? qa_item(id) : NULL;
+            /* the akimbo part has no C1 row: kept aside, not translated (see CODOL_QASetPlayerAkimbo) */
+            if (item && !Q_strncmp(item->name, "cqc_akimbo", 10)) {
+                next.qa_akimbo[w] = id;
+                next.attachments[w][i] = -1;
+                continue;
+            }
+            next.attachments[w][i] = i < QA_ATTACH ? translate(id) : -1;
+        }
         /* a camo item among the attachment slots is the weapon's camo index, not an attachment */
         for (i = 0; i < QA_ATTACH && !next.qa_camo[w]; ++i) {
             int id = read_leaf(pd, c->attach[w][i]);
@@ -369,6 +381,59 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
     }
     *out = next;
     return 1;
+}
+
+const char *CODOL_QAItemName(int qa_id)
+{
+    const qa_item_t *item = qa_id > 0 && load_items() ? qa_item(qa_id) : NULL;
+    return item ? item->name : NULL;
+}
+
+/* ---- QA akimbo, per player (codol_qa_loadout.h) ---- */
+#define QA_AKIMBO_CLIENTS 64
+static struct {
+    char weapon[2][256];  /* the name the loadout gave, as the definition's szInternalName */
+    char part[2][48];     /* cqc_akimbo<gun> */
+} qa_akimbo[QA_AKIMBO_CLIENTS];
+
+static int qa_player_dual_wield(int client, unsigned weapon)
+{
+    return CODOL_QAPlayerAkimboPart(client, weapon) != NULL;
+}
+
+void CODOL_QASetPlayerAkimbo(unsigned client, unsigned slot, const char *weapon, const char *part)
+{
+    static int resolver_set;
+    int changed;
+    if (!resolver_set) {
+        CODOL_SetPlayerDualWieldResolver(qa_player_dual_wield);
+        resolver_set = 1;
+    }
+    if (client >= QA_AKIMBO_CLIENTS || slot > 1) return;
+    if (!weapon || !*weapon || !part || !*part) {
+        qa_akimbo[client].weapon[slot][0] = qa_akimbo[client].part[slot][0] = 0;
+        return;
+    }
+    changed = Q_stricmp(qa_akimbo[client].weapon[slot], weapon) || Q_stricmp(qa_akimbo[client].part[slot], part);
+    Q_strncpyz(qa_akimbo[client].weapon[slot], weapon, sizeof(qa_akimbo[0].weapon[0]));
+    Q_strncpyz(qa_akimbo[client].part[slot], part, sizeof(qa_akimbo[0].part[0]));
+    if (changed)
+        Com_Printf(CON_CHANNEL_SERVER, "QA akimbo: client %u %s %s with %s\n", client, slot ? "secondary" : "primary",
+                   weapon, part);
+}
+
+const char *CODOL_QAPlayerAkimboPart(int client, unsigned engine)
+{
+    const struct WeaponDef *def;
+    unsigned s;
+    if (client < 0 || client >= QA_AKIMBO_CLIENTS || !engine || (int)engine >= BG_GetNumWeapons()) return NULL;
+    if (!qa_akimbo[client].weapon[0][0] && !qa_akimbo[client].weapon[1][0]) return NULL;
+    def = BG_GetWeaponDef((int)engine);
+    if (!def || !def->szInternalName) return NULL;
+    for (s = 0; s < 2; ++s)
+        if (qa_akimbo[client].weapon[s][0] && !Q_stricmp(qa_akimbo[client].weapon[s], def->szInternalName))
+            return qa_akimbo[client].part[s];
+    return NULL;
 }
 
 /* ---- operators ----

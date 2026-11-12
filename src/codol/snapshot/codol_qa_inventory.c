@@ -3,6 +3,7 @@
 #include "codol_qa_inventory.h"
 #include "codol_qa_csmap.h"
 #include "codol_qa_gamestate.h"
+#include "codol_qa_loadout.h"
 #include "server.h"
 #include "codol_engine_state.h"
 #include "codol_weapon_registry.h"
@@ -476,7 +477,21 @@ static void qa_alt_record(const char *alt_name, int alt_id, int gun_id)
  * "_mp" ("red_rmr" + "acr" = red_rmracr, 3048). A new variant is published to every client
  * with its configstring and the weapon count, and used once they all have it; until then, and
  * as the fallback, the per-base composed id. */
+/* Per player: the held id of a gun this client dual-wields through a QA akimbo part carries that part
+ * (codol_qa_loadout.h); every other gun is the shared id below. */
+static int qa_held_id(unsigned engine, const char *extra_part);
+int CODOL_QAWeaponHeldIdFor(int client, unsigned engine)
+{
+    const char *part = engine ? CODOL_QAPlayerAkimboPart(client, engine) : NULL;
+    return qa_held_id(engine, part);
+}
+
 int CODOL_QAWeaponHeldId(unsigned engine)
+{
+    return qa_held_id(engine, NULL);
+}
+
+static int qa_held_id(unsigned engine, const char *extra_part)
 {
     static char alt_pending[256];
     static int alt_pending_id;
@@ -484,15 +499,21 @@ int CODOL_QAWeaponHeldId(unsigned engine)
     static int cache[4096], cache_composed[4096];
     static const void *cached[4096];
     static unsigned char cache_camo[4096];
+    /* the few per-player variants (an extra part) */
+#define QA_EXTRA_CACHE 64
+    static struct { const void *def; unsigned engine; char part[48]; unsigned char camo; int id, composed; }
+        extra_cache[QA_EXTRA_CACHE];
+    static unsigned extra_cache_next;
     const struct WeaponDef *def;
     codol_composed_weapon_t parsed;
     unsigned short parts[CODOL_COMPOSED_ATTACHMENTS];
     unsigned nparts = 0, k, camo;
-    int qa, composed, id, created = 0;
+    int qa, composed, id, created = 0, extra_index = 0;
     char base[64], *mp;
     const char *qa_name;
     if (!engine) return 0;
     def = (int)engine < BG_GetNumWeapons() ? BG_GetWeaponDef((int)engine) : NULL;
+    if (extra_part && (!*extra_part || (extra_index = CODOL_QAPartIndex(extra_part)) <= 0)) extra_part = NULL;
     /* an alt whose gun variant is not usable yet stays plain: composing it here published a variant of its own */
     for (k = 0; def && k < qa_alt_count; ++k)
         if (qa_alt[k].alt_def == def)
@@ -500,8 +521,13 @@ int CODOL_QAWeaponHeldId(unsigned engine)
     /* a plain QA weapon's camo comes from the class that gave it (CODOL_QASetWeaponCamo); a C1 composed one's
      * from its cam_ attachment, below */
     camo = def && def->szInternalName ? qa_weapon_camo_for(def->szInternalName) : 0;
-    if (engine < 4096 && def && cached[engine] == def && cache_camo[engine] == camo)
+    if (!extra_part && engine < 4096 && def && cached[engine] == def && cache_camo[engine] == camo)
         return CODOL_QAAnnouncedUsable(cache[engine]) ? cache[engine] : cache_composed[engine];
+    if (extra_part)
+        for (k = 0; k < QA_EXTRA_CACHE; ++k)
+            if (extra_cache[k].def == def && def && extra_cache[k].engine == engine && extra_cache[k].camo == camo &&
+                !Q_stricmp(extra_cache[k].part, extra_part))
+                return CODOL_QAAnnouncedUsable(extra_cache[k].id) ? extra_cache[k].id : extra_cache[k].composed;
     qa = CODOL_QAWeaponFromEngine(engine);
     if (qa <= 0) return qa;
     composed = CODOL_QAComposedWeapon((unsigned)qa);
@@ -509,9 +535,12 @@ int CODOL_QAWeaponHeldId(unsigned engine)
     qa_name = CODOL_QAWeaponName((unsigned)qa);
     /* a skin weapon's own camo when nothing else names one (a C1 cam_ attachment below still replaces it) */
     if (!camo && qa_name) camo = qa_weapon_default_camo(qa_name);
+    /* the player's akimbo part: no model and no tag, it sets the composed definition's akimbo byte */
+    if (extra_part) parts[nparts++] = (unsigned short)extra_index;
     /* Guns outside the per-base composed set (those with an alternate weapon, csg12ss_mp ...) are composed
      * too when the client has parts for them: their plain definition is only tag_origin (bare hands). */
-    if ((composed != qa || (qa_name && qa_has_part_rows(qa_name)) || camo) && def && def->szInternalName && qa_name) {
+    if ((composed != qa || (qa_name && qa_has_part_rows(qa_name)) || camo || extra_part) && def &&
+        def->szInternalName && qa_name) {
         /* The client assembles a composed gun from the parts named in "** base 0 0 <parts>" and
          * nothing else, and each gun has its own default pieces (mp/coweapitems/<cat>.csv, one row
          * per item and weapon with its model and tag; r1-mod data\qa_weapon_parts.tsv): the
@@ -550,7 +579,7 @@ int CODOL_QAWeaponHeldId(unsigned engine)
                 const char *bare_tag = bare > 0 ? qa_part_tag(qa_name, item) : NULL;
                 if (bare_tag) { index = bare; tag = bare_tag; }
             }
-            if (index > 0 && (tag || qa_parts_state != 1)) {
+            if (index > 0 && (tag || qa_parts_state != 1) && nparts < CODOL_COMPOSED_ATTACHMENTS) {
                 parts[nparts++] = (unsigned short)index;
                 if (tag && ntags < sizeof(tags_used) / sizeof(tags_used[0])) tags_used[ntags++] = tag;
             } else {
@@ -614,7 +643,13 @@ int CODOL_QAWeaponHeldId(unsigned engine)
             }
         }
     }
-    if (engine < 4096 && def) {
+    if (extra_part && def) {
+        k = extra_cache_next++ % QA_EXTRA_CACHE;
+        extra_cache[k].def = def; extra_cache[k].engine = engine; extra_cache[k].id = id;
+        extra_cache[k].composed = composed;
+        extra_cache[k].camo = (unsigned char)(def->szInternalName ? qa_weapon_camo_for(def->szInternalName) : 0);
+        Q_strncpyz(extra_cache[k].part, extra_part, sizeof(extra_cache[0].part));
+    } else if (engine < 4096 && def) {
         cache[engine] = id; cache_composed[engine] = composed; cached[engine] = def;
         cache_camo[engine] = (unsigned char)(def->szInternalName ? qa_weapon_camo_for(def->szInternalName) : 0);
     }
@@ -661,7 +696,7 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
      * hands. Reselect the gun under its new id once it changes. */
     if ((unsigned)ps->clientNum < MAX_CLIENTS) {
         static int last_engine[MAX_CLIENTS], last_held[MAX_CLIENTS];
-        int n = ps->clientNum, held = ps->weapon ? CODOL_QAWeaponHeldId((unsigned)ps->weapon) : 0;
+        int n = ps->clientNum, held = ps->weapon ? CODOL_QAWeaponHeldIdFor(n, (unsigned)ps->weapon) : 0;
         if (held > 0 && ps->weapon == last_engine[n] && last_held[n] > 0 && held != last_held[n]) {
             char select[32];
             Com_sprintf(select, sizeof(select), "%ca %d", 2, held);
@@ -689,13 +724,13 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
             continue;
         }
         /* the id the client holds (composed when published); keys stay on the plain id */
-        u.weapon_index[slot] = (uint16_t)CODOL_QAWeaponHeldId(weapon);
+        u.weapon_index[slot] = (uint16_t)CODOL_QAWeaponHeldIdFor(ps->clientNum, weapon);
         /* The five record bits QA's reader (0x5A4230) writes to ps+736+5*slot: 1 used before,
          * 2 dual wield, 4 fast mag, 8 rechamber pending hand 0, 16 hand 1. QA's pmove enters the
          * rechamber state only from ready and only while byte 3 is set (sub_422E80), and rebuilds
          * the predicted state from the snapshot every frame: without bit 8 the client fired again
          * instead of pumping, and the server's rechamber restarted the pump each snapshot. */
-        u.weapon_flags[slot] = CODOL_WeaponIsDualWield(weapon) ? 2 : 0;
+        u.weapon_flags[slot] = CODOL_WeaponIsDualWieldFor(ps, weapon) ? 2 : 0;
         /* bit 1: raised before (ps ext weaponold). QA plays the first-raise animation (anim 12,
          * def+3404: 1200 ms ACR, 569 ms USP) for a gun without it (sub_423B10); unsent, every
          * switch after the first predicted that while the server ran the normal or quick raise. */
@@ -724,7 +759,7 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
          * owns its clip: sub_42C1B0 sets clip index = its own weapon index unless the clip is
          * shared by name. An own-index clip key therefore moves to the composed id. */
         {
-            int held = CODOL_QAWeaponHeldId(weapon);
+            int held = CODOL_QAWeaponHeldIdFor(ps->clientNum, weapon);
             if (clip_key == qa && held != qa) clip_key = held;
         }
         if (ammo_key >= 0 && def->iAmmoIndex >= 0 && def->iAmmoIndex < 128) {
@@ -744,6 +779,13 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
                 u.clip_presence[clips] = 3;
                 u.clip_ammo[clips][0] = (uint16_t)(count < 0 ? 0 : count > 511 ? 511 : count);
                 u.clip_ammo[clips][1] = 0;
+                /* A dual-wielded gun's second magazine (QA reads ammoClip[hand]): sent as 0, the client saw
+                 * the left gun empty and predicted a reload after every left-hand shot. */
+                if (CODOL_WeaponIsDualWieldFor(ps, weapon)) {
+                    int left = 0;
+                    if (CODOL_WeaponStateClipAmmoByIndex(ps, def->iClipIndex, 1, &left))
+                        u.clip_ammo[clips][1] = (uint16_t)(left < 0 ? 0 : left > 511 ? 511 : left);
+                }
                 ++clips;
             }
         }

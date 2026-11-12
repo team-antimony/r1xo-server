@@ -26,6 +26,9 @@ typedef struct {
     int deathstreak,lethal,tactical,special,melee;
     /* QA classes only: the camo index of each weapon's cam_ item (codol_qa_loadout.c), 0 for none */
     int qa_camo[CODOL_LOADOUT_WEAPONS];
+    /* QA classes only: the QA marketplace id of each weapon's akimbo part (cqc_akimbo<gun>), 0 for none.
+     * C1 has no row for it; the server dual-wields that player's gun instead (codol_qa_loadout.h). */
+    int qa_akimbo[CODOL_LOADOUT_WEAPONS];
 } codol_profile_loadout_t;
 /* Read one class record from this client's shared profile view. Every member
  * must resolve to a short in the mounted definition; a missing profile,

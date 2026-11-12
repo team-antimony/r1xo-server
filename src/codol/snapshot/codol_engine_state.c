@@ -1107,7 +1107,7 @@ int CODOL_OverlayEngineInventory(codol_player_array_updates_t *updates, const pl
          * The server's own machine (CODOL_WeaponIsDualWield) keys on the
          * definition byte alone, so publish exactly that per owned weapon,
          * before it is raised, which is when C1 reads it. */
-        if(CODOL_WeaponIsDualWield(weapon))
+        if(CODOL_WeaponIsDualWieldFor(ps, weapon))
             out.weapon_flags[slot] |= 2u;
         if(weapon < CODOL_PS_EXT_WEAPON_BITS &&
            (CODOL_PlayerStateHandRead(ps)->fast_mag[weapon>>5] &

@@ -114,7 +114,7 @@ static uint32_t entity_ref(int32_t value)
 int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_t *ps)
 {
     codol_msg_t w;
-    qa_field_t f[96];                      /* up to ~80 fields written; room for more */
+    qa_field_t f[112];                     /* up to ~90 fields written; room for more */
     unsigned n = 0, i, k, previous = 0, count;
 
     if (!msg || !ps || msg->failed || !msg->data) return 0;
@@ -164,6 +164,12 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(44, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->weapon_delay);
     ADD(45, QA_DELTA_ANGLE, fangle(ps->delta_angles[1]));
     ADD(47, 11, entity_ref(ps->ground_entity));          /* groundEntityNum */
+    /* weapState[1], the second hand of a dual-wielded gun (QA ps+648.., C1 +0x284..: the hand-0 block + 28):
+     * 51 weapAnim (648, 11), 162 weaponTime (652), 107 weaponDelay (656), 190 weaponRestrictKickTime (660),
+     * 62 weaponState (664, 6), 163 fire latch (668, 1), 140 weaponShotCount (672, 3); 106 is the akimbo flag
+     * (ps+864, 1 bit) the client's own pmove sets on a switch (sub_423B10). Unsent, the client predicted the left
+     * hand from nothing and its gun never moved. */
+    if (ps->dual_wield) ADD(51, 11, ps->hand1_anim & 0x7FFu);
     ADD(52, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->pm_time);
     if (ps->offhand) ADD(53, 10, ps->offhand & 0x3FFu);  /* offHandIndex (ps+812) */
     /* 54 otherFlags (ps+16, 28 bits): the real 2.6.9.7 server sends 0x1000 (POF_PLAYER) while alive and
@@ -180,6 +186,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(59, 8, ps->client_num);                          /* clientNum */
     ADD(60, 16, ps->speed);
     ADD(61, 16, CODOL_QA_ENTITY_NONE);                   /* viewlocked_entNum */
+    if (ps->dual_wield) ADD(62, 6, ps->hand1_state & 63u);
     ADD(63, 16, ps->gravity);
     ADD(68, 11, CODOL_QA_ENTITY_NONE);                   /* linkWeaponEnt */
     ADD(70, QA_DELTA_ANGLE, fangle(ps->delta_angles[0]));
@@ -200,6 +207,10 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     if (ps->prone_torso_pitch != 0.0f) ADD(95, QA_FLOAT0, fbits(ps->prone_torso_pitch));      /* proneTorsoPitch */
     if (ps->prone_direction_pitch != 0.0f) ADD(96, QA_FLOAT0, fbits(ps->prone_direction_pitch)); /* proneDirectionPitch */
     if (ps->mantle_flags) ADD(99, 8, ps->mantle_flags & 0xFFu);                  /* mantleState.flags */
+    if (ps->dual_wield) {
+        ADD(106, 1, 1u);
+        ADD(107, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->hand1_delay);
+    }
     if (ps->mantle_timer) ADD(108, 32, (uint32_t)ps->mantle_timer);              /* mantleState.timer */
     for (k = 0; k < 3; ++k)                              /* offhand per button (ps+816..824) */
         if (ps->offhand_slot[k]) ADD(109 + k, 32, ps->offhand_slot[k]);
@@ -210,13 +221,19 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(121, 1, ps->weapon_latch & 1u);                  /* weapState[0] fire latch (C1 +0x27c) */
     ADD(136, 11, ps->delta_time ? entity_ref(ps->killcam_entity) : CODOL_QA_ENTITY_NONE);  /* killCamEntity */
     ADD(137, 11, CODOL_QA_ENTITY_NONE);                  /* killCamLookAtEntity */
+    if (ps->dual_wield) ADD(140, 3, ps->hand1_shot_count & 7u);
     if (ps->delta_time) ADD(142, 32, (uint32_t)ps->delta_time);                     /* deltaTime: in a killcam */
     if (ps->ladder_vec[0] != 0.0f) ADD(161, QA_FLOAT0, fbits(ps->ladder_vec[0]));   /* vLadderVec x (ps+176) */
+    if (ps->dual_wield) {
+        ADD(162, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->hand1_time);
+        ADD(163, 1, ps->hand1_latch & 1u);
+    }
     ADD(168, 11, CODOL_QA_ENTITY_NONE);                  /* remoteEyesEnt */
     ADD(170, 11, CODOL_QA_ENTITY_NONE);                  /* remoteControlEnt */
     if (ps->ladder_vec[1] != 0.0f) ADD(177, QA_FLOAT0, fbits(ps->ladder_vec[1]));   /* vLadderVec y (ps+180) */
     if (ps->ladder_vec[2] != 0.0f) ADD(188, QA_FLOAT0, fbits(ps->ladder_vec[2]));   /* vLadderVec z (ps+184) */
     ADD(189, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->restrict_kick);
+    if (ps->dual_wield) ADD(190, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->hand1_restrict);
     ADD(191, QA_DELTA_ANGLE, fangle(ps->delta_angles[2]));
     if (ps->spread_override) ADD(192, 6, ps->spread_override & 63u);              /* C1 +0x354 */
     if (ps->spread_override_state) ADD(193, 2, ps->spread_override_state & 3u);  /* C1 +0x358 */

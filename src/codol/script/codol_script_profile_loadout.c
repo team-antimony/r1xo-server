@@ -849,6 +849,9 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
         return;
     }
     if(!loadout_index(method,1,CODOL_LOADOUT_WEAPONS,&weapon))return;
+    /* A QA class's akimbo part (codol_qa_loadout.h): cleared here, set again below for the name this slot
+     * gives, so a fallback weapon is never dual-wielded. */
+    CODOL_QASetPlayerAkimbo((unsigned)ref.entnum,weapon,NULL,NULL);
     /* A QA-only weapon (codol_qa_loadout.h) is given by its own QA name, published as a stock definition. Its
      * attachments are QA attachment items, which the C1 composed format cannot carry; they are not applied yet. */
     if(loadout.base[weapon]>=CODOL_QA_ITEM_BASE) {
@@ -857,6 +860,9 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
         if(qa_name && CODOL_PublishStockWeapon(qa_name,&qa_slot)==1) {
             /* the class's camo, which the QA client applies through the composed name (codol_qa_inventory.c) */
             CODOL_QASetWeaponCamo(qa_name,(unsigned)loadout.qa_camo[weapon]);
+            if(loadout.qa_akimbo[weapon])
+                CODOL_QASetPlayerAkimbo((unsigned)ref.entnum,weapon,qa_name,
+                    CODOL_QAItemName(loadout.qa_akimbo[weapon]));
             Scr_AddString(qa_name);
             return;
         }
@@ -952,6 +958,11 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
                CODOL_ServerWeaponRegistryError()));
         return;
     }
+#ifdef CODOL_SERVER
+    if(loadout.qa_akimbo[weapon] && composed && composed->szInternalName)
+        CODOL_QASetPlayerAkimbo((unsigned)ref.entnum,weapon,composed->szInternalName,
+            CODOL_QAItemName(loadout.qa_akimbo[weapon]));
+#endif
     Scr_AddString(name);
 }
 #endif

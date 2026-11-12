@@ -238,6 +238,11 @@ typedef int (*codol_weapon_dual_wield_resolver_t)(const struct WeaponDef *, int 
 void CODOL_SetWeaponDualWieldResolver(codol_weapon_dual_wield_resolver_t resolver);
 void CODOL_SetWeaponDualWield(unsigned weapon, int dual_wield);
 int CODOL_WeaponIsDualWield(unsigned weapon);
+/* The definition's flag, or this player's own dual wield of that weapon (QA akimbo part,
+ * codol_qa_loadout.h). The resolver answers nonzero for (client, engine weapon). */
+typedef int (*codol_player_dual_wield_resolver_t)(int client, unsigned weapon);
+void CODOL_SetPlayerDualWieldResolver(codol_player_dual_wield_resolver_t resolver);
+int CODOL_WeaponIsDualWieldFor(const playerState_t *ps, unsigned weapon);
 /* C1 picks the rechamber duration from the serialized +0x5b0 instead of +0x5ac
  * while ps+0x35c is set (0x4190ba); the asset side already captures that value
  * as codol_weapon_timing_extensions_t.rechamber_variant. Same resolver

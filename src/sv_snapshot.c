@@ -103,9 +103,10 @@ static int SV_QABuildPlayerEntity(const entityState_t *es, unsigned recipient,
     /* weapons in QA numbering */
     {
         unsigned current = 0, prim = 0, held = 0;
-        w = CODOL_QAWeaponHeldId((unsigned)es->weapon);
+        /* a player entity's number is its client: its own akimbo (QA part) shows to others too */
+        w = CODOL_QAWeaponHeldIdFor(es->number, (unsigned)es->weapon);
         if (w > 0) current = (unsigned)w;
-        w = CODOL_QAWeaponHeldId(primary);
+        w = CODOL_QAWeaponHeldIdFor(es->number, primary);
         if (w > 0) prim = (unsigned)w;
         w = CODOL_QAWeaponFromEngine(CODOL_EntityStateHeldOffhand(es));
         if (w > 0) held = (unsigned)w;
@@ -163,6 +164,8 @@ static int SV_QABuildPlayerEntity(const entityState_t *es, unsigned recipient,
  * QA events 3/4/10 (EV_SOUND_ALIAS, _AS_MASTER, EV_STOPSOUND) name a sound slot (cs 3107+n),
  * 100/101 (EV_PLAY_FX, EV_TIMED_FX) an effect slot (cs 3619+n). Returns 0 when the parameter has
  * no QA counterpart; -1 when the event packs more than a slot (FX on tag) and is not sent. */
+/* the client whose playerState events are being translated (-1: an entity's), for its per-player held ids */
+static int sv_qa_event_client = -1;
 static int SV_QAEventParam(unsigned qa_event, uint32_t c1_param, uint32_t *out)
 {
     unsigned slot;
@@ -186,7 +189,8 @@ static int SV_QAEventParam(unsigned qa_event, uint32_t c1_param, uint32_t *out)
         (qa_event >= 63 && qa_event <= 65)) {
         unsigned weapon = qa_event <= 17 ? CODOL_ItemIndexWeapon(c1_param) : c1_param;
         int offhand = qa_event >= 63 && qa_event <= 65;
-        int w = !weapon ? 0 : offhand ? CODOL_QAWeaponFromEngine(weapon) : CODOL_QAWeaponHeldId(weapon);
+        int w = !weapon ? 0 : offhand ? CODOL_QAWeaponFromEngine(weapon) :
+                CODOL_QAWeaponHeldIdFor(sv_qa_event_client, weapon);
         if (w < 0) return 0;
         *out = (uint32_t)w; return 1;
     }
@@ -1505,7 +1509,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                     int w = CODOL_QAWeaponFromEngine(held_engine);
                     int o = CODOL_QAWeaponFromEngine((unsigned)ps->offHandIndex);
                     /* composed id (with the gun's parts): its assembly carries the gun and hands */
-                    placement.weapon = w > 0 ? (uint32_t)CODOL_QAWeaponHeldId(held_engine) : 0;
+                    placement.weapon = w > 0 ? (uint32_t)CODOL_QAWeaponHeldIdFor(ps->clientNum, held_engine) : 0;
                     {
                         static int last_logged = -2;
                         if (w <= 0 && ps->weapon && last_logged != (int)ps->weapon) {
@@ -1576,6 +1580,39 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             if (qa_primary_reported++ < 5)
                                 Com_Printf(CON_CHANNEL_SERVER, "QA weapon block: C1 primary overlay refused state %d anim %x\n",
                                            ps->weaponstate, (unsigned)ps->weapAnim);
+                        }
+                        /* The second hand of a dual-wielded gun, as the C1 path publishes it
+                         * (CODOL_OverlayEngineSecondaryWeapon: C1 +0x284.. = hand 0's block + 28, QA
+                         * 648..). Without it the QA client predicted the left gun from nothing. */
+                        placement.dual_wield = 0;
+                        if (!holstered && CODOL_WeaponStateIsDualWielding(ps)) {
+                            codol_weapon_hand_t hand;
+                            codol_engine_hand_t eh;
+                            codol_player_fields_t sf;
+                            memset(&sf, 0, sizeof(sf));
+                            if (CODOL_WeaponStateHand(ps, 1, &hand)) {
+                                eh.state = (unsigned)hand.state;
+                                eh.animation = (unsigned)hand.animation;
+                                eh.time = hand.time;
+                                eh.delay = hand.delay;
+                                eh.restrict_time = hand.restrict_time;
+                                eh.shot_count = hand.shot_count;
+                                eh.fresh_pull = hand.fresh_pull;
+                                if (CODOL_OverlayEngineSecondaryWeapon(&sf, 1, &eh)) {
+                                    placement.dual_wield = 1;
+                                    for (k = 0; k < CODOL_PLAYER_FIELDS; ++k) {
+                                        unsigned off = CODOL_PlayerField(k)->offset;
+                                        uint32_t v = sf.field[k];
+                                        if (off == 0x284) placement.hand1_anim = v & 0x7FFu;
+                                        else if (off == 0x288) placement.hand1_time = (int32_t)(int16_t)v;
+                                        else if (off == 0x28c) placement.hand1_delay = (int32_t)(int16_t)v;
+                                        else if (off == 0x290) placement.hand1_restrict = (int32_t)(int16_t)v;
+                                        else if (off == 0x294) placement.hand1_state = v & 63u;
+                                        else if (off == 0x298) placement.hand1_latch = v & 1u;
+                                        else if (off == 0x29c) placement.hand1_shot_count = v & 7u;
+                                    }
+                                }
+                            }
                         }
                         /* Rechamber (state 7): QA's rechamber delay is the bolt time, or 1 when the
                          * gun has none (sub_422E80), so it reaches 0 early in the pump, where the
@@ -1725,8 +1762,10 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                         for (k = 0; k < 4; ++k) {
                             int qa = ps->events[k] ? CODOL_QAEventFromEngine((unsigned)ps->events[k]) : 0;
                             uint32_t param = 0;
+                            sv_qa_event_client = ps->clientNum;
                             if (qa > 0 && SV_QAEventParam((unsigned)qa, (uint32_t)ps->eventParms[k], &param) != 1)
                                 qa = 0;
+                            sv_qa_event_client = -1;
                             placement.events[k] = qa > 0 ? (uint32_t)qa : 0;
                             placement.event_params[k] = qa > 0 ? param : 0;
                         }

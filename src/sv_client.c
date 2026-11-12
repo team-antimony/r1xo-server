@@ -1497,7 +1497,7 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
              * "keep current weapon" fallback cancelled every switch after its first command). */
             {
                 int qa = CODOL_QAWeaponFromEngine((unsigned)ps->weapon);
-                wireBase.weapon = (uint16_t)(qa > 0 ? CODOL_QAWeaponHeldId((unsigned)ps->weapon) : 0);
+                wireBase.weapon = (uint16_t)(qa > 0 ? CODOL_QAWeaponHeldIdFor(ps->clientNum, (unsigned)ps->weapon) : 0);
                 qa = CODOL_QAWeaponFromEngine((unsigned)ps->offHandIndex);
                 wireBase.offHandIndex = (uint16_t)(qa > 0 ? qa : 0);
                 wireBase.altModeWeapon = 0;
