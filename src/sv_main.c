@@ -729,7 +729,11 @@ void __cdecl SV_AddServerCommand(client_t *client, int type, const char *cmd)
         cmd++;
     } else if ( CODOL_QAGamestateProbeEnabled() && cmd[0] != 1 ) {
         static char qa_cmd[MAX_STRING_CHARS];
-        if ( !CODOL_QARewriteServerCommand(cmd, qa_cmd, sizeof(qa_cmd)) ) {
+        int rewritten;
+        CODOL_QASetRewriteClient((int)(client - svs.clients));
+        rewritten = CODOL_QARewriteServerCommand(cmd, qa_cmd, sizeof(qa_cmd));
+        CODOL_QASetRewriteClient(-1);
+        if ( !rewritten ) {
             Com_DPrintf(CON_CHANNEL_SERVER, "QA reliable drop -> %s: %.80s\n", client->name, cmd);
             return;
         }

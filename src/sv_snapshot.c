@@ -1585,6 +1585,15 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                          * (CODOL_OverlayEngineSecondaryWeapon: C1 +0x284.. = hand 0's block + 28, QA
                          * 648..). Without it the QA client predicted the left gun from nothing. */
                         placement.dual_wield = 0;
+                        {
+                            static int last_dual[MAX_CLIENTS];
+                            int dual_now = CODOL_WeaponStateIsDualWielding(ps) ? 1 : 0;
+                            if ((unsigned)ps->clientNum < MAX_CLIENTS && last_dual[ps->clientNum] != dual_now + 1) {
+                                last_dual[ps->clientNum] = dual_now + 1;
+                                Com_Printf(CON_CHANNEL_SERVER, "QA akimbo: client %d weapon %d dual wield %d\n",
+                                           ps->clientNum, ps->weapon, dual_now);
+                            }
+                        }
                         if (!holstered && CODOL_WeaponStateIsDualWielding(ps)) {
                             codol_weapon_hand_t hand;
                             codol_engine_hand_t eh;

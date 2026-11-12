@@ -33,6 +33,8 @@ int CODOL_QARewriteConfigstringCommand(const char *cmd, char *out, size_t out_si
 /* Any reliable text command for a QA client: 1 with the QA form in out, 0 to drop it
  * (a letter QA reads differently, or an index with no QA counterpart). */
 int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size);
+/* The client the next rewrites are for (its per-player weapon ids), -1 when not known. */
+void CODOL_QASetRewriteClient(int client);
 /* Copy the server's live C1 configstrings into a QA gamestate array (malloc'd strings,
  * replacing what is there): translated, net-consts skipped, untyped QA slots only.
  * Returns how many slots were written. */

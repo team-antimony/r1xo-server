@@ -406,6 +406,13 @@ static int qa_rewrite_splash(const char *cmd, char *out, size_t out_size)
     return 1;
 }
 
+/* the client a command is being rewritten for, -1 when not known (CODOL_QASetRewriteClient) */
+static int qa_rewrite_client = -1;
+void CODOL_QASetRewriteClient(int client)
+{
+    qa_rewrite_client = client;
+}
+
 int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
 {
     int rewritten;
@@ -432,7 +439,8 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
         int engine = wire ? CODOL_WeaponToEngine((unsigned)wire) : 0;
         int qa = engine > 0 ? CODOL_QAWeaponFromEngine((unsigned)engine) : 0;
         if (qa <= 0) return 0;
-        Com_sprintf(out, out_size, "a %d", CODOL_QAWeaponHeldId((unsigned)engine));
+        /* the receiving client's own id: its akimbo gun is a variant of its own (codol_qa_loadout.h) */
+        Com_sprintf(out, out_size, "a %d", CODOL_QAWeaponHeldIdFor(qa_rewrite_client, (unsigned)engine));
         return 1;
     }
     /* r closes every menu in both builds (QA CG_ServerCommand case 'r' -> sub_57B090 with no

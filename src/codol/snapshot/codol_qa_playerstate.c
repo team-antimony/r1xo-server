@@ -207,8 +207,8 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     if (ps->prone_torso_pitch != 0.0f) ADD(95, QA_FLOAT0, fbits(ps->prone_torso_pitch));      /* proneTorsoPitch */
     if (ps->prone_direction_pitch != 0.0f) ADD(96, QA_FLOAT0, fbits(ps->prone_direction_pitch)); /* proneDirectionPitch */
     if (ps->mantle_flags) ADD(99, 8, ps->mantle_flags & 0xFFu);                  /* mantleState.flags */
+    /* 106, the akimbo flag, is a hint-2 bit: written with the others after the list (below) */
     if (ps->dual_wield) {
-        ADD(106, 1, 1u);
         ADD(107, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->hand1_delay);
     }
     if (ps->mantle_timer) ADD(108, 32, (uint32_t)ps->mantle_timer);              /* mantleState.timer */
@@ -269,7 +269,8 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
             field(&w, hint2[k].code,
                   hint2[k].index == 89 ? ps->view_height_lerp_down & 1u :     /* viewHeightLerpDown */
                   hint2[k].index == 93 ? ps->sprint_delay & 1u :              /* sprintState.sprintDelay */
-                  hint2[k].index == 101 ? ps->sprint_button_up & 1u : 0u,     /* sprintButtonUpRequired */
+                  hint2[k].index == 101 ? ps->sprint_button_up & 1u :         /* sprintButtonUpRequired */
+                  hint2[k].index == 106 ? ps->dual_wield & 1u : 0u,           /* weapCommon akimbo (ps+864) */
                   0);
     if (w.failed) {
         msg->failed = 1;

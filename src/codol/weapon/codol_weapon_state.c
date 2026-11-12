@@ -1670,6 +1670,8 @@ static void start_second_raise(codol_weapon_state_t *state, const playerState_t 
         animation = ANIM_RAISE_ALT; time = def->iAltRaiseTime;
         state_id = CODOL_WEAPONSTATE_RAISING_ALT;
     } else if(!hand->state && !hand->time) {
+        /* An idle hand (the gun before was one-handed) takes the first raise: the QA client predicts the same
+         * (checked 2026-11-12, M4 -> akimbo Desert Eagle: hand 0 quick raise, hand 1 first raise, both sides). */
         animation = ANIM_FIRST_RAISE; time = def->iFirstRaiseTime;
     } else if(hand->state == CODOL_WEAPONSTATE_DROPPING_QUICK) {
         animation = ANIM_RAISE_QUICK; time = def->quickRaiseTime;
