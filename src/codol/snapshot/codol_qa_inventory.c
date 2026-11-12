@@ -510,13 +510,14 @@ static int qa_held_id(unsigned engine, const char *extra_part, const char *skin)
     codol_composed_weapon_t parsed;
     unsigned short parts[CODOL_COMPOSED_ATTACHMENTS];
     unsigned nparts = 0, k, camo;
-    int qa, composed, id, created = 0, extra_index = 0, skin_fallback;
+    int qa, composed, id, created = 0, extra_index = 0, skin_index = 0;
     char base[64], *mp;
     const char *qa_name;
     if (!engine) return 0;
     def = (int)engine < BG_GetNumWeapons() ? BG_GetWeaponDef((int)engine) : NULL;
     if (extra_part && (!*extra_part || (extra_index = CODOL_QAPartIndex(extra_part)) <= 0)) extra_part = NULL;
     if (skin && !*skin) skin = NULL;
+    (void)skin_index;
     /* an alt whose gun variant is not usable yet stays plain: composing it here published a variant of its own */
     for (k = 0; def && k < qa_alt_count; ++k)
         if (qa_alt[k].alt_def == def)
@@ -533,34 +534,33 @@ static int qa_held_id(unsigned engine, const char *extra_part, const char *skin)
                 !Q_stricmp(extra_cache[k].skin, skin ? skin : ""))
                 return CODOL_QAAnnouncedUsable(extra_cache[k].id) ? extra_cache[k].id : extra_cache[k].composed;
     qa = CODOL_QAWeaponFromEngine(engine);
-    /* until the client has the skin's slots, the player holds the C1 base's usual id */
-    skin_fallback = qa > 0 ? CODOL_QAComposedWeapon((unsigned)qa) : qa;
-    if (skin) {
-        /* the skin's own slot: a plain-name variant the client registers under the skin's name, announced once */
-        int plain_created = 0, plain = CODOL_QAWeaponIdForName(skin);
-        if (plain <= 0) plain = CODOL_QAPlainVariant(skin, &plain_created);
-        if (plain_created) {
-            char slot_cmd[256], count_cmd[64];
-            if (CODOL_QAComposedVariantCommands((unsigned)plain, slot_cmd + 1, sizeof(slot_cmd) - 1, count_cmd + 1,
-                                                sizeof(count_cmd) - 1)) {
-                slot_cmd[0] = count_cmd[0] = 2;
-                SV_GameSendServerCommand(-1, 1, slot_cmd);
-                SV_GameSendServerCommand(-1, 1, count_cmd);
-                CODOL_QAMarkAnnounced(plain);
-                Com_Printf(CON_CHANNEL_SERVER, "QA skin %s published as weapon %d: %s\n", skin, plain, slot_cmd + 1);
-            }
-        }
-        if (plain > 0) qa = plain;
-        else skin = NULL;
-    }
     if (qa <= 0) return qa;
-    composed = skin ? skin_fallback : CODOL_QAComposedWeapon((unsigned)qa);
+    composed = CODOL_QAComposedWeapon((unsigned)qa);
     id = composed;
-    qa_name = skin ? skin : CODOL_QAWeaponName((unsigned)qa);
+    qa_name = CODOL_QAWeaponName((unsigned)qa);
+    /* A skin only some clients define (r1-mod's private 3.19 module) travels as one more part of the BASE gun:
+     * a part id whose name is the skin's, which that client puts in its part table and builds the gun on the
+     * skin from; every other client skips a part id it does not have and sees the base gun. A weapon slot of the
+     * skin's own (its plain name) was a name only that client could register: the next gamestate dropped every
+     * other client with "181 <skin> <index> <slot>" (2026-11-12). The akimbo part then is the base gun's own
+     * (cqc_akimbo<base>), which every client has, when the skin's is one only that client knows. */
+    if (skin) {
+        skin_index = CODOL_QAPartIndex(skin);
+        if (skin_index <= 0) skin = NULL;
+    }
+    if (skin && extra_part && qa_name) {
+        char base_part[64], *mp_end;
+        int base_index;
+        Com_sprintf(base_part, sizeof(base_part), "cqc_akimbo%s", qa_name);
+        mp_end = strstr(base_part, "_mp");
+        if (mp_end && !mp_end[3]) *mp_end = 0;
+        if ((base_index = CODOL_QAPartIndex(base_part)) > 0) extra_index = base_index;
+    }
     /* a skin weapon's own camo when nothing else names one (a C1 cam_ attachment below still replaces it) */
     if (!camo && qa_name) camo = qa_weapon_default_camo(qa_name);
     /* the player's akimbo part: no model and no tag, it sets the composed definition's akimbo byte */
     if (extra_part) parts[nparts++] = (unsigned short)extra_index;
+    if (skin) parts[nparts++] = (unsigned short)skin_index;
     /* Guns outside the per-base composed set (those with an alternate weapon, csg12ss_mp ...) are composed
      * too when the client has parts for them: their plain definition is only tag_origin (bare hands). */
     if ((composed != qa || (qa_name && qa_has_part_rows(qa_name)) || camo || extra_part || skin) && def &&
