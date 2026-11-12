@@ -207,6 +207,9 @@ typedef struct {
      * Kept here because the retained ps->weapFlags bit 0x100 is the trigger
      * latch (PM_Weapon_1830/PM_Weapon_1310) and must not be overwritten. */
     unsigned second_barrel;
+    /* 1 while hand 1's raise waits for hand 0's: QA gives both hands one raise (qa3333 sub_423B10), but the
+     * second hand is started before C1 has chosen the first hand's (see start_second_raise). */
+    unsigned second_raise_sync;
     /* The raw CoDOL command this pmove frame is running, captured by the
      * producer; command_valid is 0 for a bot or a rejected command. */
     unsigned command_valid, command_buttons;

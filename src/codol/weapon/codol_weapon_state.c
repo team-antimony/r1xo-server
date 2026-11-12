@@ -1670,9 +1670,19 @@ static void start_second_raise(codol_weapon_state_t *state, const playerState_t 
         animation = ANIM_RAISE_ALT; time = def->iAltRaiseTime;
         state_id = CODOL_WEAPONSTATE_RAISING_ALT;
     } else if(!hand->state && !hand->time) {
-        /* An idle hand (the gun before was one-handed) takes the first raise: the QA client predicts the same
-         * (checked 2026-11-12, M4 -> akimbo Desert Eagle: hand 0 quick raise, hand 1 first raise, both sides). */
-        animation = ANIM_FIRST_RAISE; time = def->iFirstRaiseTime;
+        /* An idle hand (the gun before was one-handed) raises the way the first hand does. QA's raise
+         * (qa3333 sub_423B10) picks one animation and time - first raise while the weapon record says it was
+         * never raised, else quick raise after a quick drop, else the ordinary raise - and writes them into
+         * every hand's state. Giving this hand the first raise every time made the left gun play its
+         * first-raise flourish on each swap (akimbo M93R) or stutter against the client's prediction (akimbo
+         * Desert Eagle), reported 2026-11-12. */
+        /* The first hand's raise is often not chosen yet here (C1's PM_Weapon picks it later in the same frame),
+         * so this is provisional: CODOL_WeaponStateUpdate copies hand 0's raise once it is known. */
+        unsigned first = (unsigned)ps->weapAnim & 0x1fu;
+        if(first == ANIM_FIRST_RAISE) { animation = ANIM_FIRST_RAISE; time = def->iFirstRaiseTime; }
+        else if(first == ANIM_RAISE_QUICK) { animation = ANIM_RAISE_QUICK; time = def->quickRaiseTime; }
+        else { animation = ANIM_RAISE; time = def->iRaiseTime; }
+        state->second_raise_sync = 1;
     } else if(hand->state == CODOL_WEAPONSTATE_DROPPING_QUICK) {
         animation = ANIM_RAISE_QUICK; time = def->quickRaiseTime;
     } else if(record && !record->ammo[1]) {
@@ -2655,6 +2665,19 @@ void CODOL_WeaponStateUpdate(struct pmove_t *pm, struct pml_t *pml)
     if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
     if(ps->weapon != state->hand[0].weapon)
         select_weapon(state, ps, state->hand[0].weapon, ps->weapon);
+    /* hand 1 takes hand 0's raise (animation and the time hand 0 has left) as soon as hand 0 is raising */
+    if(state->second_raise_sync) {
+        unsigned a0 = (unsigned)ps->weapAnim & 0x1fu;
+        codol_weapon_hand_t *h1 = state->hand + 1;
+        if(!state->dual_wield || h1->state != CODOL_WEAPONSTATE_RAISING) {
+            state->second_raise_sync = 0;
+        } else if(a0 == ANIM_RAISE || a0 == ANIM_FIRST_RAISE || a0 == ANIM_RAISE_QUICK) {
+            if(((unsigned)h1->animation & 0x1fu) != a0)
+                h1->animation = (int)(a0 | ((unsigned)h1->animation & ANIM_RESTART_BIT)); /* same start: keep the bit */
+            if(ps->weaponTime > 0) h1->time = ps->weaponTime;
+            state->second_raise_sync = 0;
+        }
+    }
     if(owned_changed(state, ps)) rekey_records(state, ps);
     for(i = 0; i < CODOL_WEAPON_CLIP_SLOTS; ++i) {
         codol_weapon_clip_t *record = state->clips + i;
