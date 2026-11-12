@@ -29,6 +29,10 @@ typedef struct {
     /* QA classes only: the QA marketplace id of each weapon's akimbo part (cqc_akimbo<gun>), 0 for none.
      * C1 has no row for it; the server dual-wields that player's gun instead (codol_qa_loadout.h). */
     int qa_akimbo[CODOL_LOADOUT_WEAPONS];
+    /* QA classes only: the QA marketplace id of a skin weapon the server has no definition of (a 3.19 skin the
+     * client defines, deserteaglewargod_mp): played as its C1 base, published to that player as the skin
+     * (CODOL_QASetPlayerSkin). 0 for none. */
+    int qa_skin[CODOL_LOADOUT_WEAPONS];
 } codol_profile_loadout_t;
 /* Read one class record from this client's shared profile view. Every member
  * must resolve to a short in the mounted definition; a missing profile,

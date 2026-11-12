@@ -57,6 +57,10 @@ unsigned CODOL_QAPlainWeapon(unsigned qa);
  * *alt_id (if given) receives it; announcing it gives the client the alt's assembled model. */
 int CODOL_QAComposedVariant(unsigned plain, const unsigned short *parts, unsigned nparts, unsigned alt_plain,
                             unsigned camo, int *created, int *alt_id);
+/* A variant slot holding a plain weapon name (a skin only the client defines): the client registers that name
+ * there, and composed variants can take the slot as their base. The slot's QA id, -1 when none is left;
+ * *created = 1 the first time (announce it with CODOL_QAComposedVariantCommands). */
+int CODOL_QAPlainVariant(const char *name, int *created);
 /* QA configstring commands publishing variant `id` mid-match: its weapon slot and the weapon
  * count (cs 6800). 0 when id is not a variant. */
 int CODOL_QAComposedVariantCommands(unsigned id, char *slot_cmd, size_t slot_size,

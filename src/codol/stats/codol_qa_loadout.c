@@ -331,7 +331,13 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
     c = &layout[klass];
     memset(&next, 0, sizeof(next));
     for (w = 0; w < CODOL_LOADOUT_WEAPONS; ++w) {
-        next.base[w] = translate(read_leaf(pd, c->base[w]));
+        int raw = read_leaf(pd, c->base[w]);
+        const qa_item_t *base_item = raw > 0 ? qa_item(raw) : NULL;
+        next.base[w] = translate(raw);
+        /* a skin with no C1 row and no mounted QA definition, played as the C1 gun its name starts with */
+        if (base_item && base_item->weapon && next.base[w] > 0 && next.base[w] < CODOL_QA_ITEM_BASE &&
+            !c1_id(base_item->name))
+            next.qa_skin[w] = raw;
         for (i = 0; i < CODOL_LOADOUT_ATTACHMENTS; ++i) {
             int id = i < QA_ATTACH ? read_leaf(pd, c->attach[w][i]) : 0;
             const qa_item_t *item = id > 0 ? qa_item(id) : NULL;
@@ -433,6 +439,40 @@ const char *CODOL_QAPlayerAkimboPart(int client, unsigned engine)
     for (s = 0; s < 2; ++s)
         if (qa_akimbo[client].weapon[s][0] && !Q_stricmp(qa_akimbo[client].weapon[s], def->szInternalName))
             return qa_akimbo[client].part[s];
+    return NULL;
+}
+
+/* ---- QA skins the server has no definition of, per player (codol_qa_loadout.h) ---- */
+static struct {
+    char weapon[2][256];  /* the definition the loadout gave (its C1 base, composed), as szInternalName */
+    char skin[2][48];     /* the QA weapon the client shows */
+} qa_skin[QA_AKIMBO_CLIENTS];
+
+void CODOL_QASetPlayerSkin(unsigned client, unsigned slot, const char *weapon, const char *skin)
+{
+    if (client >= QA_AKIMBO_CLIENTS || slot > 1) return;
+    if (!weapon || !*weapon || !skin || !*skin) {
+        qa_skin[client].weapon[slot][0] = qa_skin[client].skin[slot][0] = 0;
+        return;
+    }
+    if (Q_stricmp(qa_skin[client].weapon[slot], weapon) || Q_stricmp(qa_skin[client].skin[slot], skin))
+        Com_Printf(CON_CHANNEL_SERVER, "QA skin: client %u %s %s shown as %s\n", client, slot ? "secondary" : "primary",
+                   weapon, skin);
+    Q_strncpyz(qa_skin[client].weapon[slot], weapon, sizeof(qa_skin[0].weapon[0]));
+    Q_strncpyz(qa_skin[client].skin[slot], skin, sizeof(qa_skin[0].skin[0]));
+}
+
+const char *CODOL_QAPlayerSkin(int client, unsigned engine)
+{
+    const struct WeaponDef *def;
+    unsigned s;
+    if (client < 0 || client >= QA_AKIMBO_CLIENTS || !engine || (int)engine >= BG_GetNumWeapons()) return NULL;
+    if (!qa_skin[client].weapon[0][0] && !qa_skin[client].weapon[1][0]) return NULL;
+    def = BG_GetWeaponDef((int)engine);
+    if (!def || !def->szInternalName) return NULL;
+    for (s = 0; s < 2; ++s)
+        if (qa_skin[client].weapon[s][0] && !Q_stricmp(qa_skin[client].weapon[s], def->szInternalName))
+            return qa_skin[client].skin[s];
     return NULL;
 }
 

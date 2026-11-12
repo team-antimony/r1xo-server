@@ -760,10 +760,18 @@ int CODOL_QAComposedWeapon(unsigned plain)
  * guns. They are added mid-match (the client registers a weapon configstring at slot - 5443
  * and needs it to be the next index, which an append always is) and kept for the process, so
  * every later gamestate carries them in the same slots. */
+/* a plain weapon name in a variant slot (CODOL_QAPlainVariant): a skin only the client defines (r1-mod's private
+ * 3.19 module clones deserteaglewargod_mp from deserteaglejade_mp), registered by the client under that name */
+static char variant_plain[QA_VARIANT_MAX][48];
+
 static void variant_name(unsigned v, char *out, size_t n)
 {
     unsigned i;
     int len;
+    if (variant_plain[v][0]) {
+        Q_strncpyz(out, variant_plain[v], (int)n);
+        return;
+    }
     /* The client's own composed alt (qa3333 sub_42DFF0): "*<tag> <alt> <camo> <parent assembly> <parent parts>",
      * the parent's assembly being its index among the composed guns (first composed id 0); observed
      * "** 31 0 166 9641 1690" for "** 65 0 0 9641 1690" at id 455 with composed ids from 289. The same name
@@ -790,7 +798,7 @@ int CODOL_QAComposedVariant(unsigned plain, const unsigned short *parts, unsigne
     if (nparts > QA_VARIANT_PARTS) nparts = QA_VARIANT_PARTS;
     first = composed_first + composed_count;
     for (v = 0; v < variant_count; ++v) {
-        if (variant_alt_slot[v] || variant_base[v] != plain || variant_nparts[v] != nparts ||
+        if (variant_plain[v][0] || variant_alt_slot[v] || variant_base[v] != plain || variant_nparts[v] != nparts ||
             variant_camo[v] != camo) continue;
         for (i = 0; i < nparts && variant_parts[v][i] == parts[i]; ++i) {}
         if (i == nparts) {
@@ -818,6 +826,28 @@ int CODOL_QAComposedVariant(unsigned plain, const unsigned short *parts, unsigne
         variant_alt_slot[a] = 1;
         if (alt_id) *alt_id = (int)(first + a);
     }
+    if (created) *created = 1;
+    return (int)(first + v);
+}
+
+int CODOL_QAPlainVariant(const char *name, int *created)
+{
+    unsigned v, first;
+    if (created) *created = 0;
+    if (!composed_loaded) load_composed();
+    if (!name || !name[0] || name[0] == '*' || strlen(name) >= sizeof(variant_plain[0])) return -1;
+    first = composed_first + composed_count;
+    for (v = 0; v < variant_count; ++v)
+        if (variant_plain[v][0] && !Q_stricmp(variant_plain[v], name)) return (int)(first + v);
+    if (variant_count + 1 > QA_VARIANT_MAX || composed_count + variant_count + 1 > QA_COMPOSED_MAX ||
+        first + variant_count + 1 > 900)
+        return -1;
+    v = variant_count++;
+    Q_strncpyz(variant_plain[v], name, sizeof(variant_plain[0]));
+    variant_base[v] = 0;
+    variant_nparts[v] = 0;
+    variant_alt_slot[v] = 0;
+    variant_camo[v] = 0;
     if (created) *created = 1;
     return (int)(first + v);
 }

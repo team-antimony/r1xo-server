@@ -852,6 +852,7 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
     /* A QA class's akimbo part (codol_qa_loadout.h): cleared here, set again below for the name this slot
      * gives, so a fallback weapon is never dual-wielded. */
     CODOL_QASetPlayerAkimbo((unsigned)ref.entnum,weapon,NULL,NULL);
+    CODOL_QASetPlayerSkin((unsigned)ref.entnum,weapon,NULL,NULL);
     /* A QA-only weapon (codol_qa_loadout.h) is given by its own QA name, published as a stock definition. Its
      * attachments are QA attachment items, which the C1 composed format cannot carry; they are not applied yet. */
     if(loadout.base[weapon]>=CODOL_QA_ITEM_BASE) {
@@ -962,6 +963,10 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
     if(loadout.qa_akimbo[weapon] && composed && composed->szInternalName)
         CODOL_QASetPlayerAkimbo((unsigned)ref.entnum,weapon,composed->szInternalName,
             CODOL_QAItemName(loadout.qa_akimbo[weapon]));
+    /* a skin only the client defines: this player sees it on the C1 base the server plays */
+    if(loadout.qa_skin[weapon] && composed && composed->szInternalName)
+        CODOL_QASetPlayerSkin((unsigned)ref.entnum,weapon,composed->szInternalName,
+            CODOL_QAItemName(loadout.qa_skin[weapon]));
 #endif
     Scr_AddString(name);
 }

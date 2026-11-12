@@ -479,19 +479,21 @@ static void qa_alt_record(const char *alt_name, int alt_id, int gun_id)
  * as the fallback, the per-base composed id. */
 /* Per player: the held id of a gun this client dual-wields through a QA akimbo part carries that part
  * (codol_qa_loadout.h); every other gun is the shared id below. */
-static int qa_held_id(unsigned engine, const char *extra_part);
+static int qa_held_id(unsigned engine, const char *extra_part, const char *skin);
 int CODOL_QAWeaponHeldIdFor(int client, unsigned engine)
 {
     const char *part = engine ? CODOL_QAPlayerAkimboPart(client, engine) : NULL;
-    return qa_held_id(engine, part);
+    /* a QA skin the server has no definition of: this player's gun is composed on the skin (codol_qa_loadout.h) */
+    const char *skin = engine ? CODOL_QAPlayerSkin(client, engine) : NULL;
+    return qa_held_id(engine, part, skin);
 }
 
 int CODOL_QAWeaponHeldId(unsigned engine)
 {
-    return qa_held_id(engine, NULL);
+    return qa_held_id(engine, NULL, NULL);
 }
 
-static int qa_held_id(unsigned engine, const char *extra_part)
+static int qa_held_id(unsigned engine, const char *extra_part, const char *skin)
 {
     static char alt_pending[256];
     static int alt_pending_id;
@@ -501,19 +503,20 @@ static int qa_held_id(unsigned engine, const char *extra_part)
     static unsigned char cache_camo[4096];
     /* the few per-player variants (an extra part) */
 #define QA_EXTRA_CACHE 64
-    static struct { const void *def; unsigned engine; char part[48]; unsigned char camo; int id, composed; }
+    static struct { const void *def; unsigned engine; char part[48], skin[48]; unsigned char camo; int id, composed; }
         extra_cache[QA_EXTRA_CACHE];
     static unsigned extra_cache_next;
     const struct WeaponDef *def;
     codol_composed_weapon_t parsed;
     unsigned short parts[CODOL_COMPOSED_ATTACHMENTS];
     unsigned nparts = 0, k, camo;
-    int qa, composed, id, created = 0, extra_index = 0;
+    int qa, composed, id, created = 0, extra_index = 0, skin_fallback;
     char base[64], *mp;
     const char *qa_name;
     if (!engine) return 0;
     def = (int)engine < BG_GetNumWeapons() ? BG_GetWeaponDef((int)engine) : NULL;
     if (extra_part && (!*extra_part || (extra_index = CODOL_QAPartIndex(extra_part)) <= 0)) extra_part = NULL;
+    if (skin && !*skin) skin = NULL;
     /* an alt whose gun variant is not usable yet stays plain: composing it here published a variant of its own */
     for (k = 0; def && k < qa_alt_count; ++k)
         if (qa_alt[k].alt_def == def)
@@ -521,25 +524,46 @@ static int qa_held_id(unsigned engine, const char *extra_part)
     /* a plain QA weapon's camo comes from the class that gave it (CODOL_QASetWeaponCamo); a C1 composed one's
      * from its cam_ attachment, below */
     camo = def && def->szInternalName ? qa_weapon_camo_for(def->szInternalName) : 0;
-    if (!extra_part && engine < 4096 && def && cached[engine] == def && cache_camo[engine] == camo)
+    if (!extra_part && !skin && engine < 4096 && def && cached[engine] == def && cache_camo[engine] == camo)
         return CODOL_QAAnnouncedUsable(cache[engine]) ? cache[engine] : cache_composed[engine];
-    if (extra_part)
+    if (extra_part || skin)
         for (k = 0; k < QA_EXTRA_CACHE; ++k)
             if (extra_cache[k].def == def && def && extra_cache[k].engine == engine && extra_cache[k].camo == camo &&
-                !Q_stricmp(extra_cache[k].part, extra_part))
+                !Q_stricmp(extra_cache[k].part, extra_part ? extra_part : "") &&
+                !Q_stricmp(extra_cache[k].skin, skin ? skin : ""))
                 return CODOL_QAAnnouncedUsable(extra_cache[k].id) ? extra_cache[k].id : extra_cache[k].composed;
     qa = CODOL_QAWeaponFromEngine(engine);
+    /* until the client has the skin's slots, the player holds the C1 base's usual id */
+    skin_fallback = qa > 0 ? CODOL_QAComposedWeapon((unsigned)qa) : qa;
+    if (skin) {
+        /* the skin's own slot: a plain-name variant the client registers under the skin's name, announced once */
+        int plain_created = 0, plain = CODOL_QAWeaponIdForName(skin);
+        if (plain <= 0) plain = CODOL_QAPlainVariant(skin, &plain_created);
+        if (plain_created) {
+            char slot_cmd[256], count_cmd[64];
+            if (CODOL_QAComposedVariantCommands((unsigned)plain, slot_cmd + 1, sizeof(slot_cmd) - 1, count_cmd + 1,
+                                                sizeof(count_cmd) - 1)) {
+                slot_cmd[0] = count_cmd[0] = 2;
+                SV_GameSendServerCommand(-1, 1, slot_cmd);
+                SV_GameSendServerCommand(-1, 1, count_cmd);
+                CODOL_QAMarkAnnounced(plain);
+                Com_Printf(CON_CHANNEL_SERVER, "QA skin %s published as weapon %d: %s\n", skin, plain, slot_cmd + 1);
+            }
+        }
+        if (plain > 0) qa = plain;
+        else skin = NULL;
+    }
     if (qa <= 0) return qa;
-    composed = CODOL_QAComposedWeapon((unsigned)qa);
+    composed = skin ? skin_fallback : CODOL_QAComposedWeapon((unsigned)qa);
     id = composed;
-    qa_name = CODOL_QAWeaponName((unsigned)qa);
+    qa_name = skin ? skin : CODOL_QAWeaponName((unsigned)qa);
     /* a skin weapon's own camo when nothing else names one (a C1 cam_ attachment below still replaces it) */
     if (!camo && qa_name) camo = qa_weapon_default_camo(qa_name);
     /* the player's akimbo part: no model and no tag, it sets the composed definition's akimbo byte */
     if (extra_part) parts[nparts++] = (unsigned short)extra_index;
     /* Guns outside the per-base composed set (those with an alternate weapon, csg12ss_mp ...) are composed
      * too when the client has parts for them: their plain definition is only tag_origin (bare hands). */
-    if ((composed != qa || (qa_name && qa_has_part_rows(qa_name)) || camo || extra_part) && def &&
+    if ((composed != qa || (qa_name && qa_has_part_rows(qa_name)) || camo || extra_part || skin) && def &&
         def->szInternalName && qa_name) {
         /* The client assembles a composed gun from the parts named in "** base 0 0 <parts>" and
          * nothing else, and each gun has its own default pieces (mp/coweapitems/<cat>.csv, one row
@@ -643,12 +667,13 @@ static int qa_held_id(unsigned engine, const char *extra_part)
             }
         }
     }
-    if (extra_part && def) {
+    if ((extra_part || skin) && def) {
         k = extra_cache_next++ % QA_EXTRA_CACHE;
+        Q_strncpyz(extra_cache[k].skin, skin ? skin : "", sizeof(extra_cache[0].skin));
         extra_cache[k].def = def; extra_cache[k].engine = engine; extra_cache[k].id = id;
         extra_cache[k].composed = composed;
         extra_cache[k].camo = (unsigned char)(def->szInternalName ? qa_weapon_camo_for(def->szInternalName) : 0);
-        Q_strncpyz(extra_cache[k].part, extra_part, sizeof(extra_cache[0].part));
+        Q_strncpyz(extra_cache[k].part, extra_part ? extra_part : "", sizeof(extra_cache[0].part));
     } else if (engine < 4096 && def) {
         cache[engine] = id; cache_composed[engine] = composed; cached[engine] = def;
         cache_camo[engine] = (unsigned char)(def->szInternalName ? qa_weapon_camo_for(def->szInternalName) : 0);
@@ -673,6 +698,13 @@ int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id)
         for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
             if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_QAWeaponFromEngine(weapon) == (int)plain)
                 return CODOL_WeaponToWire(weapon);
+        /* a gun this player sees under ids of its own (a skin only the client defines, CODOL_QAPlayerSkin) */
+        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
+            if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_QAPlayerSkin(ps->clientNum, weapon)) {
+                int held = CODOL_QAWeaponHeldIdFor(ps->clientNum, weapon);
+                if (held == (int)qa_id || (held > 0 && CODOL_QAPlainWeapon((unsigned)held) == plain))
+                    return CODOL_WeaponToWire(weapon);
+            }
     }
     return CODOL_QAWeaponToC1Wire(qa_id);
 }

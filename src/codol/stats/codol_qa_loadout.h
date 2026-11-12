@@ -39,6 +39,11 @@ int CODOL_QALoadoutItemType(int item, const char **type, const char **group);
  * the client's held id carries the part (CODOL_QAWeaponHeldIdFor). */
 void CODOL_QASetPlayerAkimbo(unsigned client, unsigned slot, const char *weapon, const char *part);
 const char *CODOL_QAPlayerAkimboPart(int client, unsigned engine);
+/* A QA skin weapon the server has no definition of (a 3.19 skin the client defines itself) is played as its C1
+ * base; CODOL_QAPlayerSkin answers the skin's QA name for that player's engine weapon, NULL otherwise, and the
+ * held id is composed on the skin (CODOL_QAWeaponHeldIdFor). */
+void CODOL_QASetPlayerSkin(unsigned client, unsigned slot, const char *weapon, const char *skin);
+const char *CODOL_QAPlayerSkin(int client, unsigned engine);
 /* The QA marketplace name of an item id (any type), NULL when unknown. */
 const char *CODOL_QAItemName(int qa_id);
 #pragma pack(pop)
