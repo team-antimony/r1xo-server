@@ -16,6 +16,7 @@
 #include "codol_script_player_builtins.h"
 #include "codol_radar_state.h"
 #include "codol_weapon_state.h"
+#include "codol_weapon_native.h"
 #include "codol_clientstate_ext.h"
 #endif
 #include "codol_script_usehint.h"
@@ -217,6 +218,12 @@ void CODOL_ToEngineUsercmd(const codol_usercmd_t *wire, usercmd_t *engine,
     weapon = CODOL_WeaponToEngine(game.weapon);
     offhand = CODOL_WeaponToEngine(game.offHandIndex);
     CODOL_UsercmdSetWeapon(engine, weapon >= 0 ? (unsigned)weapon : (unsigned)current_weapon);
+    /* QA melee weapons (katana, ring sword, the 3.19 swords, axes and bats played on them) are a non-firing
+     * type to the engine: the trigger found an empty magazine, sent EV_NOAMMO, and the QA client switched to
+     * its next weapon. QA swings them with the trigger, so the trigger is the melee button while one is held. */
+    if ((engine->buttons & 1u) && current_weapon &&
+        CODOL_IsQAMeleeWeapon(BG_GetWeaponDef((int)current_weapon)))
+        engine->buttons = (engine->buttons & ~1u) | 4u;
     CODOL_UsercmdSetOffhand(engine, offhand >= 0 ? (unsigned)offhand : (unsigned)current_offhand);
     engine->meleeChargeYaw = game.meleeChargeYaw * (360.0f / 65536.0f);
     engine->meleeChargeDist = game.meleeChargeDist;

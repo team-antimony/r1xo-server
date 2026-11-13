@@ -1038,6 +1038,11 @@ int CODOL_GetNativeWeaponClass(const struct WeaponDef *definition,unsigned *out)
     *out=core->source_weapon_class;
     return 1;
 }
+int CODOL_IsQAMeleeWeapon(const struct WeaponDef *definition)
+{
+    const codol_native_weapon_core_t *core=definition ? CODOL_FindNativeWeaponQueryCore(definition) : NULL;
+    return core && core->qa_source && core->source_weapon_class==12;
+}
 int CODOL_GetNativeBombWeapon(const struct WeaponDef *definition,codol_bomb_weapon_t *out)
 {
     const codol_native_weapon_core_t *core=CODOL_FindNativeWeaponQueryCore(definition);

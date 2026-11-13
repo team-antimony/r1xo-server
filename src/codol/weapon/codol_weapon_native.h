@@ -324,6 +324,8 @@ int CODOL_GetNativeWeaponSpinUp(const struct WeaponDef *,int *up_ms,int *down_ms
 /* The two grenade-type booleans, for the resolvers in codol_weapon_state.h. */
 int CODOL_GetNativeWeaponDetonateTrigger(const struct WeaponDef *,int *);
 int CODOL_GetNativeWeaponClass(const struct WeaponDef *,unsigned *);
+/* A QA definition of QA's melee class (12: katana, ring sword, knives): the engine has no melee weapon. */
+int CODOL_IsQAMeleeWeapon(const struct WeaponDef *);
 int CODOL_GetNativeWeaponHoldPin(const struct WeaponDef *,int *);
 int CODOL_GetNativeWeaponOffhandCancel(const struct WeaponDef *,int *);
 int CODOL_GetNativeWeaponUnlimitedAmmo(const struct WeaponDef *,int *);

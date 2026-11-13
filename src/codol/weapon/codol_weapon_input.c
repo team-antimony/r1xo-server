@@ -1,6 +1,9 @@
 /* See codol_weapon_input.h for why this is bound structurally and not by time. */
 #ifdef CODOL_SERVER
 #include "codol_weapon_input.h"
+#include "codol_weapon_native.h"
+#include "g_shared.h"
+#include "bg_public.h"
 #include <string.h>
 
 typedef struct {
@@ -38,6 +41,14 @@ void CODOL_StageNetworkCommandInput(unsigned client, const codol_usercmd_t *comm
     if(!command) { stage(client, CODOL_INPUT_NONE, 0); return; }
     stage(client, CODOL_INPUT_NETWORK, command->buttons);
     staged[client].raw = *command;
+    /* A QA melee weapon (katana, ring sword, and the 3.19 swords, axes and bats played on them) swings with
+     * the trigger in QA; to the engine it is a non-firing weapon with an empty magazine, so the trigger sent
+     * EV_NOAMMO and the QA client switched to its next weapon. While one is held the trigger is melee. */
+    if((command->buttons & 1u) && level.clients && client < (unsigned)level.maxclients &&
+       CODOL_IsQAMeleeWeapon(BG_GetWeaponDef((int)level.clients[client].ps.weapon))) {
+        staged[client].raw.buttons = (command->buttons & ~1u) | 4u;
+        staged[client].raw_buttons = staged[client].raw.buttons;
+    }
     staged[client].raw_valid = 1;
     memcpy(staged[client].remote_angles, command->remoteAngles, 2);
     staged[client].remote_angles_valid = 1;
