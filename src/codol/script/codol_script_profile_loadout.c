@@ -864,6 +864,12 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
             if(loadout.qa_akimbo[weapon])
                 CODOL_QASetPlayerAkimbo((unsigned)ref.entnum,weapon,qa_name,
                     CODOL_QAItemName(loadout.qa_akimbo[weapon]));
+#ifdef CODOL_SERVER
+            /* a 3.19 gun played as this QA stand-in: the client shows it as itself */
+            if(loadout.qa_skin[weapon])
+                CODOL_QASetPlayerSkin((unsigned)ref.entnum,weapon,qa_name,
+                    CODOL_QAItemName(loadout.qa_skin[weapon]));
+#endif
             Scr_AddString(qa_name);
             return;
         }

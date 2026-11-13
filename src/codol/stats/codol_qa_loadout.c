@@ -200,7 +200,10 @@ static int c1_id(const char *name)
     return found > 0 ? found : 0;
 }
 
-/* codol_qaStandInPath: "qaname<TAB>c1name", the C1 gun played for a QA weapon with no C1 row; its C1 id or 0 */
+static int qa_mounted_weapon(qa_item_t *item);
+
+/* codol_qaStandInPath: "qaname<TAB>c1name", the C1 gun played for a QA weapon with no C1 row; its C1 id, or
+ * CODOL_QA_ITEM_BASE + the stand-in's QA id when only a mounted QA zone defines it; 0 = none */
 static int standin_id(const char *name)
 {
     const cvar_t *path = Cvar_FindVar("codol_qaStandInPath");
@@ -213,7 +216,16 @@ static int standin_id(const char *name)
         if (!tab || line[0] == '#') continue;
         *tab++ = 0;
         if ((end = strpbrk(tab, "\t\r\n")) != NULL) *end = 0;
-        if (!Q_stricmp(line, name)) id = c1_id(tab);
+        if (!Q_stricmp(line, name)) {
+            int i;
+            id = c1_id(tab);
+            /* a stand-in C1 lacks (katana_mp, crossbow_mp): its QA definition, when a mounted QA zone has one */
+            for (i = 0; !id && i < qa_item_count; ++i)
+                if (qa_items[i].weapon && qa_items[i].name && !Q_stricmp(qa_items[i].name, tab) &&
+                    qa_mounted_weapon(&qa_items[i]))
+                    id = CODOL_QA_ITEM_BASE + qa_items[i].id;
+            if (!id) break;
+        }
     }
     fclose(f);
     return id;
@@ -362,6 +374,10 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
         /* a skin with no C1 row and no mounted QA definition, played as the C1 gun its name starts with */
         if (base_item && base_item->weapon && next.base[w] > 0 && next.base[w] < CODOL_QA_ITEM_BASE &&
             !c1_id(base_item->name))
+            next.qa_skin[w] = raw;
+        /* a 3.19 gun whose stand-in is another QA definition (bow_mp on crossbow_mp): shown as itself too */
+        if (base_item && base_item->weapon && next.base[w] >= CODOL_QA_ITEM_BASE &&
+            next.base[w] != CODOL_QA_ITEM_BASE + raw)
             next.qa_skin[w] = raw;
         for (i = 0; i < CODOL_LOADOUT_ATTACHMENTS; ++i) {
             int id = i < QA_ATTACH ? read_leaf(pd, c->attach[w][i]) : 0;
