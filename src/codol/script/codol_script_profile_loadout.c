@@ -832,6 +832,22 @@ void CODOL_Scr_GetWeaponAttachmentNames(void)
  * This getter builds and publishes the composed definition before returning
  * its name. Weapons without composable CoDOL art keep their stock base, as C1
  * does; a bad optional recipe must not terminate the match. */
+/* The stock base a composed weapon falls back to; a 3.19 gun the client defines (qa_skin) is shown on it too, as on
+ * a composed one. C1's type95_mp has no composed art, so type95techwgplatinum_mp on it was drawn as a plain Type 95
+ * (2026-11-13). */
+static const char *stock_shown(scr_entref_t ref,const codol_profile_loadout_t *loadout,unsigned weapon,
+    const char *base)
+{
+    const char *stock=CODOL_SafeStockWeapon(base);
+#ifdef CODOL_SERVER
+    if(loadout->qa_skin[weapon] && stock && *stock)
+        CODOL_QASetPlayerSkin((unsigned)ref.entnum,weapon,stock,CODOL_QAItemName(loadout->qa_skin[weapon]));
+#else
+    (void)ref;(void)loadout;(void)weapon;
+#endif
+    return stock;
+}
+
 void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
 {
     static const char method[]="codol_getLoadoutWeapon";
@@ -904,7 +920,7 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
        !recipe.base_view_model || !*recipe.base_view_model) {
         Com_PrintWarning(CON_CHANNEL_SERVER,
             "CoDOL loadout: %s has no complete composed art; using stock base\n",base);
-        Scr_AddString(CODOL_SafeStockWeapon(base));return;
+        Scr_AddString(stock_shown(ref,&loadout,weapon,base));return;
     }
     /* A build that still leaves one of the weapon's own declared groups empty
      * has never been seen to render: the client ends the match with
@@ -922,7 +938,7 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
         Com_PrintWarning(CON_CHANNEL_SERVER,
             "CoDOL loadout: %s leaves %u declared group(s) empty; using stock %s\n",
             name,recipe.missing_defaults,base);
-        Scr_AddString(CODOL_SafeStockWeapon(base));return;
+        Scr_AddString(stock_shown(ref,&loadout,weapon,base));return;
     }
     if(recipe.missing_defaults && !(loadout_default_warned&(1u<<(weapon&31u)))) {
         loadout_default_warned|=1u<<(weapon&31u);
@@ -934,7 +950,7 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
         Com_PrintWarning(CON_CHANNEL_SERVER,
             "CoDOL loadout: %s overflowed by %u part(s); using stock %s\n",
             name,recipe.skipped_full,base);
-        Scr_AddString(CODOL_SafeStockWeapon(base));return;
+        Scr_AddString(stock_shown(ref,&loadout,weapon,base));return;
     }
     /* Composing costs a native definition slot, and append_weapon_set only
      * refuses the publish *after* BG_GetWeaponIndexForName has appended it.
@@ -953,7 +969,7 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
         Com_PrintWarning(CON_CHANNEL_SERVER,
             "CoDOL loadout: cannot build %s (%s); using stock %s\n",
             name,CODOL_ComposedWeaponError(),base);
-        Scr_AddString(CODOL_SafeStockWeapon(base));return;
+        Scr_AddString(stock_shown(ref,&loadout,weapon,base));return;
     }
     /* Publishing puts the name in a weapon slot the client resolves it from.
      * Without that slot the name is not sendable. Losing the player's
