@@ -657,10 +657,10 @@ static int qa_held_id(unsigned engine, const char *extra_part, const char *skin)
                 slot_cmd[0] = count_cmd[0] = 2;     /* QA numbering already: see SV_AddServerCommand */
                 SV_GameSendServerCommand(-1, 1, slot_cmd);
                 if (alt_pending_id) {
-                    SV_GameSendServerCommand(-1, 1, alt_pending);
+                    /* no name is sent for the alt's slot: the client fills it itself (variant_name) */
                     CODOL_QAMarkAnnounced(alt_pending_id);
-                    Com_Printf(CON_CHANNEL_SERVER, "QA weapon variant %d (alt of %d): %s\n", alt_pending_id, id,
-                               alt_pending + 1);
+                    Com_Printf(CON_CHANNEL_SERVER, "QA weapon variant %d (alt of %d): left to the client's own name\n",
+                               alt_pending_id, id);
                     alt_pending_id = 0;
                 }
                 SV_GameSendServerCommand(-1, 1, count_cmd);

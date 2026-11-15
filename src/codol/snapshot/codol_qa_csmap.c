@@ -776,10 +776,18 @@ static void variant_name(unsigned v, char *out, size_t n)
      * the parent's assembly being its index among the composed guns (first composed id 0); observed
      * "** 31 0 166 9641 1690" for "** 65 0 0 9641 1690" at id 455 with composed ids from 289. The same name
      * announced in the slot gives the client the assembled model it draws the alt with (sub_42E6D0). */
-    if (variant_alt_slot[v] && v > 0)
-        Com_sprintf(out, n, "** %u %u %u", variant_base[v], variant_camo[v], composed_count + v - 1);
-    else
-        Com_sprintf(out, n, "** %u %u 0", variant_base[v], variant_camo[v]);
+    /* That name is one of two (sub_42DFF0): the form above when the alt is a mode of the same gun, and
+     * "** <alt> 0 <parent assembly>" with no camo and none of the parent's parts when it is another weapon
+     * (mcsevent_mp with a camo and attachments: the client registered "** 108 0 167", the slot said
+     * "** 108 16 167 16031 2385 ...", a second weapon at the next index, and that join and every later one
+     * ended in "181 ** 108 16 167 ... 458 457", 2026-11-15). The client registers its alt by itself in the
+     * slot after the gun and skips an empty weapon configstring (0x57A358, 0x445C5F), so the slot is left
+     * without a name: the client's own stands. */
+    if (variant_alt_slot[v] && v > 0) {
+        out[0] = 0;
+        return;
+    }
+    Com_sprintf(out, n, "** %u %u 0", variant_base[v], variant_camo[v]);
     len = (int)strlen(out);
     for (i = 0; i < variant_nparts[v] && len + 12 < (int)n; ++i)
         len += Com_sprintf(out + len, n - (size_t)len, " %u", variant_parts[v][i]);
