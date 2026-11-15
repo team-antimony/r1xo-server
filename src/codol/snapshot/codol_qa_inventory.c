@@ -284,7 +284,9 @@ int CODOL_QAAnnouncedUsable(int id)
 
 /* The client's weapon part tables (codol_qaWeaponPartsPath, see CODOL_QAWeaponHeldId): one row
  * per item and weapon, with the tag the piece attaches to. */
-#define QA_PART_ROWS 4096
+/* 16384: a file with every 3.19 gun's rows has 7,403; at 4096 the rows past it were dropped without a word and
+ * those weapons (mp5k_mp and its skins among them) were composed with no default pieces, a bare body (2026-11-15) */
+#define QA_PART_ROWS 16384
 static struct { char weapon[32], item[40], tag[24]; } qa_part_rows[QA_PART_ROWS];
 static unsigned qa_part_count;
 static int qa_parts_state;          /* 0 untried, 1 loaded, -1 absent */
@@ -317,6 +319,9 @@ static void load_qa_parts(void)
         Q_strncpyz(qa_part_rows[qa_part_count].tag, tg, sizeof(qa_part_rows[0].tag));
         ++qa_part_count;
     }
+    if (qa_part_count >= QA_PART_ROWS && fgets(line, sizeof(line), f))
+        Com_PrintWarning(CON_CHANNEL_SERVER, "QA weapon parts: %s has more than %u rows; the rest are not read and "
+                         "their weapons get no default pieces\n", path->string, (unsigned)QA_PART_ROWS);
     fclose(f);
     qa_parts_state = 1;
     Com_Printf(CON_CHANNEL_SERVER, "QA weapon parts: %u row(s) loaded\n", qa_part_count);
