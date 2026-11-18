@@ -5,8 +5,9 @@ fork started from follows the releases.
 
 ## 2026.11.11
 
-- codoMP_319: `bg_legacyAnims` (sent to r1-mod clients with the movement settings) gives MW2 guns MW2's weapon
-  times and MW2's switch back (the gun being put away is ready at once) and rebolt by reload, matching the r1-mod
+- codoMP_319: legacy (MW2) weapon behaviour, sent to r1-mod clients with the movement settings: `bg_legacyTimings`
+  (MW2 guns take MW2's weapon times), `bg_legacyDoubleTap` (the gun being put away is ready at once when switched
+  back to) and `bg_legacyAnims` (rebolt by reload; hip holster clips on the client), matching the r1-mod
   client's prediction (`src/codol/r319/codol_319_iw4_timings.c`, `iw4_weapon_times.h`); rcon `codol_weaptimings`.
 - codoMP_319: a class gun held under its plain number while its attachment build goes live at spawn stays in the
   hands (it used to drop to empty hands and the next gun until the player swapped).

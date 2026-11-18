@@ -5787,7 +5787,7 @@ LABEL_44:
   if ( v14 == *(unsigned __int16 *)(a2 + 24) && ((v15 = *(_DWORD *)(v3 + 716)) == 3 || v15 == 4 || v15 == 5) )
   {
     v16 = *(_DWORD *)(v3 + 704);
-    if ( CODOL_LegacyAnimsMode() == 1 ) { *(_DWORD *)(v3 + 1024) &= ~2u; *(_DWORD *)(v3 + 12) &= ~0x200u; for ( i = 0; i <= r319_sub_433030(v3); ++i ) { *(_DWORD *)(v3 + 28 * i + 704) = 0; *(_DWORD *)(v3 + 28 * i + 708) = 0; *(_DWORD *)(v3 + 28 * i + 716) = 0; } v16 = 2; } else
+    if ( CODOL_LegacyDoubleTapMode() == 1 ) { *(_DWORD *)(v3 + 1024) &= ~2u; *(_DWORD *)(v3 + 12) &= ~0x200u; for ( i = 0; i <= r319_sub_433030(v3); ++i ) { *(_DWORD *)(v3 + 28 * i + 704) = 0; *(_DWORD *)(v3 + 28 * i + 708) = 0; *(_DWORD *)(v3 + 28 * i + 716) = 0; } v16 = 2; } else
     r319_sub_424470((int *)a2, *(_DWORD *)(v3 + 716), v20);
     if ( v16 > 1 )
     {

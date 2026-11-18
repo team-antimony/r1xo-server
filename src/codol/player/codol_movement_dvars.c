@@ -29,7 +29,7 @@ static const char *elevator_names[] = { "off", "normal", "easy", NULL }; /* iw4x
 
 static cvar_t *bg_bounces, *bg_bouncesAllAngles, *bg_disableLandingSlowdown, *bg_bunnyHopAuto, *bg_elevators;
 /* bg_legacyAnims: MW2 (IW4) weapon behaviour on codoMP_319 (r319/codol_319_iw4_timings.c: the times); registered by every build, acted on by codoMP_319 */
-static cvar_t *bg_legacyAnims;
+static cvar_t *bg_legacyAnims, *bg_legacyTimings, *bg_legacyDoubleTap;
 static cvar_t *bg_playerCollision, *bg_playerEjection, *g_playerCollisionEjectSpeed, *bg_climbAnything;
 static cvar_t *player_duckedSpeedScale, *player_proneSpeedScale, *cg_noclip_scaler, *cg_ufo_scaler;
 static cvar_t *bg_weaponSwapStyle, *bg_weaponAnimFix, *r1_clientMod;
@@ -73,8 +73,13 @@ void CODOL_RegisterMovementDvars(void)
                                           "Weapon swap clips: 0 QA, 1 IW4 quick drop and raise");
     bg_weaponAnimFix = Cvar_RegisterInt("bg_weaponAnimFix", 1, 0, 1, 0,
                                         "Staged reloads keep one clip family: 1 on, 0 stock QA");
+    /* MW2 (IW4) weapon behaviour, three switches (codol_319_iw4_timings.c, the generated 3.19 PM_Weapon) */
+    bg_legacyTimings = Cvar_RegisterInt("bg_legacyTimings", 0, 0, 1, 0,
+                                        "Legacy (MW2) weapon times for MW2 guns: reload and add-ammo points, rechamber and bolt, raise / drop, ADS, sprint, melee (codoMP_319 and r1-mod 3.19 clients)");
+    bg_legacyDoubleTap = Cvar_RegisterInt("bg_legacyDoubleTap", 0, 0, 1, 0,
+                                          "Legacy (MW2) double tap: switching back to the gun being put away makes it ready at once (codoMP_319 and r1-mod 3.19 clients)");
     bg_legacyAnims = Cvar_RegisterInt("bg_legacyAnims", 0, 0, 1, 0,
-                                      "Legacy (MW2 / IW4) weapon behaviour: 0 3.19, 1 MW2 (IW4) for MW2 guns (codoMP_319 and r1-mod 3.19 clients)");
+                                      "Legacy (MW2) weapon behaviour: a bolt-action reload rebolts at the bolt point, hip quick drop / raise clips (codoMP_319 and r1-mod 3.19 clients)");
     /* the r1-mod client mod (mods\<name>) this server's players should load; r1-mod loads it back in the lobby */
     r1_clientMod = Cvar_RegisterString("r1_clientMod", "", 0, "Client mod players load (r1-mod mods folder name)");
 
@@ -97,11 +102,12 @@ static void client_values(char *out, size_t size)
     snprintf(out, size,
              "bg_bounces %d|bg_bouncesAllAngles %d|bg_disableLandingSlowdown %d|bg_bunnyHopAuto %d|"
              "bg_playerCollision %d|bg_climbAnything %d|bg_elevators %d|player_duckedSpeedScale %g|player_proneSpeedScale %g|"
-             "cg_noclip_scaler %g|cg_ufo_scaler %g|bg_weaponSwapStyle %d|bg_weaponAnimFix %d|bg_legacyAnims %d|r1_clientMod %s",
+             "cg_noclip_scaler %g|cg_ufo_scaler %g|bg_weaponSwapStyle %d|bg_weaponAnimFix %d|bg_legacyAnims %d|bg_legacyTimings %d|bg_legacyDoubleTap %d|r1_clientMod %s",
              bg_bounces->integer, bg_bouncesAllAngles->integer, bg_disableLandingSlowdown->boolean,
              bg_bunnyHopAuto->boolean, bg_playerCollision->boolean, bg_climbAnything->boolean, bg_elevators->integer,
              player_duckedSpeedScale->value, player_proneSpeedScale->value, cg_noclip_scaler->value,
              cg_ufo_scaler->value, bg_weaponSwapStyle->integer, bg_weaponAnimFix->integer, bg_legacyAnims->integer,
+             bg_legacyTimings->integer, bg_legacyDoubleTap->integer,
              clean_mod_name());
 }
 
@@ -143,6 +149,16 @@ void CODOL_UpdateMovementDvars(unsigned client)
 int CODOL_LegacyAnimsMode(void)
 {
     return bg_legacyAnims ? bg_legacyAnims->integer : 0;
+}
+
+int CODOL_LegacyTimingsMode(void)
+{
+    return bg_legacyTimings ? bg_legacyTimings->integer : 0;
+}
+
+int CODOL_LegacyDoubleTapMode(void)
+{
+    return bg_legacyDoubleTap ? bg_legacyDoubleTap->integer : 0;
 }
 
 int CODOL_MovementRejectStep(int jump_step, float normal_z)

@@ -69,11 +69,11 @@ FIXUPS = {
     # ecx = weaponstate (+716, 0x425EFA), edx = weapon (+1016, 0x425F4C); sub_4287E0 / sub_40DF80 keep both
     '425EE0': [('v4 = *(_DWORD *)(*(_DWORD *)a2 + 716);',
                 'v4 = *(_DWORD *)(*(_DWORD *)a2 + 716); v5 = v4; v6 = *(_DWORD *)(v3 + 1016);'),
-               # not a lost register: bg_legacyAnims 1 = MW2's switch back (retail 0x578BC0 -> sub_5777A0): the gun being
+               # not a lost register: bg_legacyDoubleTap 1 = MW2's switch back (retail 0x578BC0 -> sub_5777A0): the gun being
                # put away is ready at once instead of raised again; v16 = 2 lets 3.19's own loop start the idle clip.
                # r1-mod legacy_anims.c does the same at the client's 0x4260DB.
                ('    r319_sub_424470((int *)a2, *(_DWORD *)(v3 + 716), v20);',
-                '    if ( CODOL_LegacyAnimsMode() == 1 ) { *(_DWORD *)(v3 + 1024) &= ~2u; *(_DWORD *)(v3 + 12) &= ~0x200u; '
+                '    if ( CODOL_LegacyDoubleTapMode() == 1 ) { *(_DWORD *)(v3 + 1024) &= ~2u; *(_DWORD *)(v3 + 12) &= ~0x200u; '
                 'for ( i = 0; i <= r319_sub_433030(v3); ++i ) { *(_DWORD *)(v3 + 28 * i + 704) = 0; *(_DWORD *)(v3 + 28 * i + 708) = 0; '
                 '*(_DWORD *)(v3 + 28 * i + 716) = 0; } v16 = 2; } else\n    r319_sub_424470((int *)a2, *(_DWORD *)(v3 + 716), v20);')],
     # not a lost register: the composed-gun table r319_unk_19E30F0 is never filled here, so the base-def lookup of a

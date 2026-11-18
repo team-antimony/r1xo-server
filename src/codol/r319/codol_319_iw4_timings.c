@@ -1,4 +1,4 @@
-/* bg_legacyAnims on codoMP_319 (this file: the weapon times): MW2 (IW4) weapon times for every 3.19 weapon that is an MW2 gun.
+/* bg_legacyTimings on codoMP_319: MW2 (IW4) weapon times for every 3.19 weapon that is an MW2 gun.
  *   0  3.19: every gun keeps its own definition's times
  *   1  IW4: MW2 guns (skins and attachment builds included) take MW2's times
  * The value goes to every client with the movement dvars (codol_movement_dvars.c); r1-mod's weapon_timings.c writes
@@ -23,7 +23,7 @@
 #define IW4T_WALK_MS 250
 
 extern int r319_dword_1988B50[IW4T_WEAPONS];
-int CODOL_LegacyAnimsMode(void);   /* codol_movement_dvars.c: bg_legacyAnims */
+int CODOL_LegacyTimingsMode(void);   /* codol_movement_dvars.c: bg_legacyTimings */
 
 typedef struct {
     unsigned char *def;
@@ -137,7 +137,7 @@ void CODOL_319Iw4TimingsUpdate(void)
     static clock_t last;
     static int walked;
     clock_t now = clock();
-    if (CODOL_LegacyAnimsMode() == 1) {
+    if (CODOL_LegacyTimingsMode() == 1) {
         if (walked && now - last < IW4T_WALK_MS * CLOCKS_PER_SEC / 1000) return;
         walked = 1;
         last = now;
@@ -150,6 +150,6 @@ void CODOL_319Iw4TimingsUpdate(void)
 
 void CODOL_319Iw4TimingsStatus(void)
 {
-    Com_Printf(CON_CHANNEL_SERVER, "bg_legacyAnims %d (0 3.19, 1 MW2): %u definition(s) hold MW2 times, %u written, %u restored; "
-               "%d MW2 guns, %d 3.19 names\n", CODOL_LegacyAnimsMode(), track_n, written, restored, IW4T_GUNS, IW4T_NAMES);
+    Com_Printf(CON_CHANNEL_SERVER, "bg_legacyTimings %d (0 3.19, 1 MW2): %u definition(s) hold MW2 times, %u written, %u restored; "
+               "%d MW2 guns, %d 3.19 names\n", CODOL_LegacyTimingsMode(), track_n, written, restored, IW4T_GUNS, IW4T_NAMES);
 }

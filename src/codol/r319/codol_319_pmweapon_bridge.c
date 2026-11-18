@@ -1060,7 +1060,7 @@ int CODOL_319PmWeaponFrame(struct pmove_t *pm, struct pml_t *pml)
     int client;
     unsigned seq_before;
     if (!native_on() || !pm || !pm->ps) return 0;
-    CODOL_319Iw4TimingsUpdate();   /* bg_legacyAnims (codol_319_iw4_timings.c) */
+    CODOL_319Iw4TimingsUpdate();   /* bg_legacyTimings (codol_319_iw4_timings.c) */
     client = pm->ps->clientNum;
     if (client < 0 || client >= MAX_CLIENTS) return 0;
     build_event_map();

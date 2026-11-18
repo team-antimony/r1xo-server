@@ -23,7 +23,7 @@ static char composed0[64];
 const char *CODOL_319WeaponName(unsigned id) { return id < N && names[id][0] ? names[id] : NULL; }
 unsigned CODOL_319ComposedCount(void) { return 2; }
 const char *CODOL_319ComposedText(unsigned i) { return i < 2 ? composed[i] : NULL; }
-int CODOL_LegacyAnimsMode(void) { return mode; }
+int CODOL_LegacyTimingsMode(void) { return mode; }
 void Com_Printf(int ch, const char *fmt, ...)
 {
     va_list a;

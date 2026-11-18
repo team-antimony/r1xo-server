@@ -51,7 +51,7 @@ void r319_sub_421DE0(int pm);
 #ifdef __cplusplus
 }
 #endif
-/* codol_319_iw4_timings.c: bg_legacyAnims 1 writes MW2's weapon times into the MW2 guns' records */
+/* codol_319_iw4_timings.c: bg_legacyTimings 1 writes MW2's weapon times into the MW2 guns' records */
 void CODOL_319Iw4TimingsUpdate(void);
 void CODOL_319Iw4TimingsStatus(void);
 

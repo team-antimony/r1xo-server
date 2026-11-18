@@ -25,6 +25,7 @@ double r319_sub_789E20(int a1, int a2, int a3, double a4);            /* XAnim: 
 signed int r319_sub_B73F40(signed int *state);                        /* Park-Miller random */
 void *r319_sub_B73FC0(void *state);                                   /* random state seed */
 /* codol_movement_dvars.c: bg_legacyAnims (MW2 weapon behaviour; the generated code asks it at the switch back) */
-int CODOL_LegacyAnimsMode(void);
+int CODOL_LegacyAnimsMode(void);      /* bg_legacyAnims: rebolt by reload (4237C0) */
+int CODOL_LegacyDoubleTapMode(void);  /* bg_legacyDoubleTap: the switch back (425EE0) */
 
 #endif
