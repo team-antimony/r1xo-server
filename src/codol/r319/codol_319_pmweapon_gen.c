@@ -8476,7 +8476,7 @@ void r319_sub_429E10(int a1)
     if ( (v3 < 16 || v3 > 20) && (v3 < 31 || v3 > 33) && v3 != 29 && v3 != 30 )
     {
       v4 = *(unsigned __int16 *)(a1 + 28);
-      if ( *(_BYTE *)(r319_dword_1988B50[v4] + 3847) == 0 || v3 != 13 && v3 != 14 && v3 != 15 )
+      if ( CODOL_LegacyAnimsMode() == 1 || *(_BYTE *)(r319_dword_1988B50[v4] + 3847) == 0 || v3 != 13 && v3 != 14 && v3 != 15 )
       {
         if ( r319_sub_40E190(*(unsigned __int16 *)(a1 + 28), v1) )
           *(_DWORD *)(v1 + 996) = v4;

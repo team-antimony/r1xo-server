@@ -63,7 +63,12 @@ FIXUPS = {
     '423CF0': [('v33 = r319_sub_423CB0(v6, a2, v4);', 'v33 = r319_sub_423CB0(v6, a2, v4); v16 = v33; v15 = 0;')],
     # weapon select by buttons: edx = cmd buttons (mov edx,[esi+8] at 0x429EFC; the callees keep edx)
     '429E10': [('r319_sub_429880(v1, v5)', 'r319_sub_429880(v1, *(_DWORD *)(a1 + 8))'),
-               ('r319_sub_4298B0(v1, v7)', 'r319_sub_4298B0(v1, *(_DWORD *)(a1 + 8))')],
+               ('r319_sub_4298B0(v1, v7)', 'r319_sub_4298B0(v1, *(_DWORD *)(a1 + 8))'),
+               # not a lost register: bg_legacyAnims 1 = MW2's offhand gate (retail 0x579030 has no melee rule): an offhand
+               # whose definition has +3847 (throwing knives, semtex, C4, claymores ...) may cut a melee (13-15) short.
+               # r1-mod legacy_anims.c skips the same test in the client at 0x429EB3.
+               ('if ( *(_BYTE *)(r319_dword_1988B50[v4] + 3847) == 0 || v3 != 13 && v3 != 14 && v3 != 15 )',
+                'if ( CODOL_LegacyAnimsMode() == 1 || *(_BYTE *)(r319_dword_1988B50[v4] + 3847) == 0 || v3 != 13 && v3 != 14 && v3 != 15 )')],
     # ecx = 0 passed to sub_422370, which only reads it: the event parameter is 0
     '422670': [('v2[2 * v7 + 68] = v8;', 'v2[2 * v7 + 68] = 0;')],
     # ecx = weaponstate (+716, 0x425EFA), edx = weapon (+1016, 0x425F4C); sub_4287E0 / sub_40DF80 keep both
