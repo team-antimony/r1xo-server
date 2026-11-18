@@ -305,6 +305,11 @@ int CODOL_LoadMountedWeaponTail(const char *,codol_weapon_tail_t *);
  * sound arrays (+0x578/+0x57C) and the +0x38 hide-tag script strings are resolved separately. Roles are mapped
  * to engine slots by codol_qa_weapon_native.c, not here. 1 ready, 0 absent or not in a QA zone, -1 invalid;
  * borrowed through full unmount; output unchanged unless ready. */
+/* QA 3.3.3.3 (423) and CoD Online 3.19.26.22 (461) zones share QA's stream layout for all but a few asset types
+ * (techset, material, weapon, impact table, menus, weapon attachments: private 319_COMPATIBILITY.md); every reader
+ * takes the QA path for both and branches on CODOL_319_LAYOUT where 3.19 differs. */
+#define CODOL_QA_LAYOUT(v) ((v)==423u || (v)==461u)
+#define CODOL_319_LAYOUT(v) ((v)==461u)
 #define CODOL_QA_WEAPON_SIZE_BYTES 0xE28u
 #define CODOL_QA_WEAPON_DEPENDENCIES 352
 typedef struct {
@@ -316,6 +321,11 @@ typedef struct {
     const char *hide_tags[32];
 } codol_qa_mounted_weapon_t;
 int CODOL_LoadMountedQAWeapon(const char *,codol_qa_mounted_weapon_t *);
+/* A 3.19 weapon's raw 4124-byte record from the mounted 3.19 zones and its string fields by offset / 4
+ * (1031 slots). 1 found, 0 absent, -1 rejected. */
+int CODOL_319ZoneWeaponRecord(const char *name,uint8_t *out,const char **strings);
+/* Any mounted 3.19 archive defines (type, name): 1 / 0; -1 when no 3.19 archive is mounted. */
+int CODOL_319ZoneHasAsset(unsigned type,const char *name);
 /* QA offset of the slot the last CODOL_LoadMountedQAWeapon rejected; 0 when none. */
 unsigned CODOL_MountedQAWeaponFailureOffset(void);
 typedef struct {

@@ -425,6 +425,20 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
             Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u %s attach:%s\n", client, w ? "secondary" : "primary",
                        line);
         }
+        {
+            /* equipment as stored (item id + 1) and what it became, to find where a 3.19 lethal / tactical goes
+             * wrong (the claymore of a 3.19 class came out as a throwing knife, 2026-11-17) */
+            static const char *const label[3] = {"lethal", "tactical", "special"};
+            const int raw[3] = {read_leaf(pd, c->lethal), read_leaf(pd, c->tactical), read_leaf(pd, c->special)};
+            const int got[3] = {next.lethal, next.tactical, next.special};
+            unsigned k;
+            for (k = 0; k < 3; ++k) {
+                const qa_item_t *item = raw[k] > 1 ? qa_item(raw[k] - 1) : NULL;
+                Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u %s stored %d = item %d %s -> server id %d%s\n",
+                           client, label[k], raw[k], raw[k] - 1, item ? item->name : "-", got[k],
+                           got[k] >= CODOL_QA_ITEM_BASE ? " (QA definition)" : "");
+            }
+        }
     }
     *out = next;
     return 1;
@@ -602,6 +616,25 @@ const char *CODOL_QAClientOperator(unsigned client)
     id = read_leaf(pd, (qa_leaf_t){QA_CHARACTER_SLOTS + QA_CHARACTER_STRIDE * character, 4});
     item = id > 0 ? qa_item(id) : NULL;
     return item && !Q_stricmpn(item->name, "cha_", 4) ? item->name : NULL;
+}
+
+/* The selected character's nine slots (characterClasses[n].slots: 0 = the cha_ operator, 1..8 = worn customization
+ * items, marketplace ids, 0 = empty): slots 0..5 at 3858 + 24n, 6..8 at 8509 + 12n (playerdata schema; checked on
+ * uploads 2026-11-18: [545, 2137 ves_teddvbearCASH, 1927 fja_goose, 27202 heg_..., 19107 han_...]). 1 = read. */
+int CODOL_QAClientCharacterSlots(unsigned client, int slots[9])
+{
+    const uint8_t *pd;
+    int character, i;
+    if (!slots || !(pd = client_playerdata(client)) || !load_layout()) return 0;
+    character = read_leaf(pd, current_character);
+    if (character < 0 || character >= QA_CHARACTERS) return 0;
+    for (i = 0; i < 9; ++i) {
+        int off = i < 6 ? QA_CHARACTER_SLOTS + QA_CHARACTER_STRIDE * character + 4 * i
+                        : 8509 + 12 * character + 4 * (i - 6);
+        slots[i] = read_leaf(pd, (qa_leaf_t){off, 4});
+        if (slots[i] < 0 || slots[i] > 0xFFFF) slots[i] = 0;
+    }
+    return slots[0] > 0;
 }
 
 const char *CODOL_QAOperatorName(unsigned index)

@@ -478,6 +478,23 @@ static void SV_ConTellChat_f(void) {
     SV_ConTell(SAY_CHAT);
 }
 
+/* clientsay <player> <0 all | 1 team> <text>: chat as that player through G_Say. The 3.19 client's chat key sends its
+ * text through the Demonware room (sub_5B57E0, room.say / room.say2team), never as a "say" to the game server; the
+ * lobby backend passes it here so the server's players, log and chat hooks see it like a console "say". */
+static void SV_ClientSay_f(void) {
+    clanduid_t cl;
+    int mode;
+    char text[256];
+    if (!com_sv_running->boolean || Cmd_Argc() < 4) {
+        Com_Printf(CON_CHANNEL_DONT_FILTER, "Usage: clientsay <player> <0 all | 1 team> <text>\n");
+        return;
+    }
+    cl = SV_Cmd_GetPlayerByHandle();
+    if (!cl.cl || cl.cl->state != CS_ACTIVE) return;
+    mode = atoi(Cmd_Argv(2)) ? SAY_TEAM : SAY_ALL;
+    G_Say(SV_GentityNum(cl.cl - svs.clients), NULL, mode, Cmd_Argsv(3, text, sizeof(text)));
+}
+
 
 /*
 ===========
@@ -2690,6 +2707,7 @@ void SV_AddOperatorCommands()
 	Cmd_AddCommand ("consay", SV_ConSayConsole_f);
 	Cmd_AddPCommand ("screensay", SV_ConSayScreen_f, 70);
 	Cmd_AddPCommand ("tell", SV_ConTellChat_f, 70);
+	Cmd_AddPCommand ("clientsay", SV_ClientSay_f, 70);
 	Cmd_AddCommand ("contell", SV_ConTellConsole_f);
 	Cmd_AddPCommand ("screentell", SV_ConTellScreen_f, 70);
 	Cmd_AddPCommand ("dumpuser", SV_DumpUser_f, 50);

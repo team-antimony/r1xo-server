@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* C1 40eef0 indexes these eight names at cd915c. */
-static const char *const slots[CODOL_PERK_SLOTS] = {
+static const char *const slots[CODOL_PERK_NAMED_SLOTS] = {
     "perk1", "perk2", "perk3", "perk4",
     "upgrade1", "upgrade2", "upgrade3", "equipment"
 };
@@ -39,9 +39,12 @@ int CODOL_ReadPerkDefinition(const codol_engine_table_t *table, const char *name
          * a wrapped index. Zero is the empty slot sentinel. */
         if (errno==ERANGE || end==cells[0] || *end || id<=0 || id>INT32_MAX) return -1;
         result.id=(uint32_t)id;
-        for (result.slot=0; result.slot<CODOL_PERK_SLOTS; ++result.slot)
+        for (result.slot=0; result.slot<CODOL_PERK_NAMED_SLOTS; ++result.slot)
             if (same_name(cells[5], slots[result.slot])) break;
-        if (result.slot==CODOL_PERK_SLOTS) return -1;
+#ifdef CODOL_319
+        if (result.slot==CODOL_PERK_NAMED_SLOTS && same_name(cells[5], "no_slot")) result.slot=CODOL_PERK_NO_SLOT;
+#endif
+        if (result.slot==CODOL_PERK_NAMED_SLOTS) return -1;
         *out=result; return 1;
     }
     return 0;
@@ -51,19 +54,48 @@ static int valid(const codol_perk_definition_t *definition)
     return definition && definition->slot<CODOL_PERK_SLOTS &&
         definition->id>0 && definition->id<=INT32_MAX;
 }
+#ifdef CODOL_319
+/* a "no_slot" perk: the extra slot that holds its id, else (want_free) the first free one, else -1 */
+static int extra_slot(const codol_perk_state_t *state, uint32_t id, int want_free)
+{
+    unsigned slot; int free_slot=-1;
+    for (slot=CODOL_PERK_NO_SLOT; slot<CODOL_PERK_SLOTS; ++slot) {
+        if (state->id[slot]==id) return (int)slot;
+        if (!state->id[slot] && free_slot<0) free_slot=(int)slot;
+    }
+    return want_free ? free_slot : -1;
+}
+#endif
 int CODOL_SetPerk(codol_perk_state_t *state, const codol_perk_definition_t *definition)
 {
     if (!state || !valid(definition)) return 0;
+#ifdef CODOL_319
+    if (definition->slot>=CODOL_PERK_NO_SLOT) {
+        int slot=extra_slot(state,definition->id,1);
+        if (slot<0) return 0;
+        state->id[slot]=definition->id; return 1;
+    }
+#endif
     state->id[definition->slot]=definition->id; return 1;
 }
 int CODOL_HasPerk(const codol_perk_state_t *state, const codol_perk_definition_t *definition, int *out)
 {
     if (!state || !out || !valid(definition)) return 0;
+#ifdef CODOL_319
+    if (definition->slot>=CODOL_PERK_NO_SLOT) { *out=extra_slot(state,definition->id,0)>=0; return 1; }
+#endif
     *out=state->id[definition->slot]==definition->id; return 1;
 }
 int CODOL_UnsetPerk(codol_perk_state_t *state, const codol_perk_definition_t *definition)
 {
     if (!state || !valid(definition)) return 0;
+#ifdef CODOL_319
+    if (definition->slot>=CODOL_PERK_NO_SLOT) {
+        int slot=extra_slot(state,definition->id,0);
+        if (slot>=0) state->id[slot]=0;
+        return 1;
+    }
+#endif
     state->id[definition->slot]=0; return 1;
 }
 void CODOL_ClearPerks(codol_perk_state_t *state)
@@ -76,7 +108,7 @@ int CODOL_OverlayPlayerPerks(codol_player_fields_t *out, const codol_perk_state_
     unsigned slot, field;
     if (!out || !state) return 0;
     next=*out;
-    for (slot=0; slot<CODOL_PERK_SLOTS; ++slot) {
+    for (slot=0; slot<CODOL_PERK_NAMED_SLOTS; ++slot) {
         if (state->id[slot]>255) return 0;
         for (field=0; field<CODOL_PLAYER_FIELDS; ++field) {
             const codol_player_field_t *definition=CODOL_PlayerField(field);

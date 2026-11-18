@@ -1,6 +1,7 @@
 /* QA 3.3.3.3 client movement decoding. See codol_qa_usermove.h for evidence.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_qa_usermove.h"
+#include "codol_319_csmap.h"
 #include <limits.h>
 #include <math.h>
 #include <string.h>
@@ -32,6 +33,10 @@ int CODOL_ReadQAUsercmd(codol_msg_t *m, uint32_t key,
     uint16_t extra = 0;
     uint32_t k, fire, upper;
     unsigned expected = 7, i;
+    /* CoD Online 3.19.26.22 (MSG_WriteDeltaUsercmdKey sub_66F410) writes the same command with the three weapon
+     * fields 11 bits wide (weapon numbers grew with its weapon list); read at QA's 10 every 3.19 move failed and
+     * the player was held at the spawn point. */
+    const unsigned wbits = CODOL_319Enabled() ? 11 : 10;
 
     if (!m || !from || !to) return 0;
     r = *m;
@@ -57,9 +62,9 @@ int CODOL_ReadQAUsercmd(codol_msg_t *m, uint32_t key,
             c.angles[2] = qa_delta_short(&r, k, from->angles[2]);
             upper = qa_delta_bits(&r, k, from->buttons >> 1, 29);
             c.buttons = upper * 2 | fire;
-            c.weapon = (uint16_t)qa_delta_bits(&r, k, from->weapon, 10);
-            c.offHandIndex = (uint16_t)qa_delta_bits(&r, k, from->offHandIndex, 10);
-            c.altModeWeapon = (uint16_t)qa_delta_bits(&r, k, from->altModeWeapon, 10);
+            c.weapon = (uint16_t)qa_delta_bits(&r, k, from->weapon, wbits);
+            c.offHandIndex = (uint16_t)qa_delta_bits(&r, k, from->offHandIndex, wbits);
+            c.altModeWeapon = (uint16_t)qa_delta_bits(&r, k, from->altModeWeapon, wbits);
             if (c.buttons & 0x20000) {
                 for (i = 0; i < 2; ++i)
                     c.selectedLocation[i] = qa_delta_byte(&r, k, from->selectedLocation[i]);

@@ -1,5 +1,6 @@
 #include "codol_xmodel_native.h"
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 _Static_assert(sizeof(XRigidVertList_t)==12,"native rigid list ABI");
@@ -259,18 +260,32 @@ int CODOL_BuildNativeModelMesh(unsigned material_count,const codol_xmodel_lods_t
 fail:
     CODOL_FreeNativeModelMesh(&mesh); return 0;
 }
+static char mesh_failure[64];
 int CODOL_LoadNativeModelMesh(const char *name,codol_native_model_mesh_t *out)
 {
     const codol_mounted_model_skeleton_t *skeleton;
     const codol_mounted_model_geometry_t *geometry;
     const codol_mounted_model_surfaces_t *sources[4]={0};
     unsigned i; int status;
+    mesh_failure[0]=0;
     if (!out) return -1;
     status=CODOL_LoadMountedXModelSkeleton(name,&skeleton); if(status!=1) return status;
     status=CODOL_LoadMountedXModelGeometry(name,&geometry); if(status!=1) return status;
     for(i=geometry->lods.first;i<geometry->lods.count;++i) {
         if (!geometry->lods.lods[i].surface_count) continue;
-        status=CODOL_LoadMountedModelSurfaces(name,i,sources+i); if(status!=1) return -1;
+        status=CODOL_LoadMountedModelSurfaces(name,i,sources+i);
+        if(status!=1) {
+            snprintf(mesh_failure,sizeof(mesh_failure),"surfaces of LOD %u: %s",i,
+                status ? CODOL_MountedModelSurfacesFailure() : "absent");
+            return -1;
+        }
     }
-    return CODOL_BuildNativeModelMesh(skeleton->skeleton.surfaces,&geometry->lods,sources,out) ? 1 : -1;
+    if (!CODOL_BuildNativeModelMesh(skeleton->skeleton.surfaces,&geometry->lods,sources,out)) {
+        snprintf(mesh_failure,sizeof(mesh_failure),"mesh build");
+        return -1;
+    }
+    return 1;
 }
+/* Why the last CODOL_LoadNativeModelMesh failed, for the caller's log line ("" if it did not). */
+const char *CODOL_NativeModelMeshFailure(void) { return mesh_failure; }
+void CODOL_ResetNativeModelMeshFailure(void) { mesh_failure[0]=0; }

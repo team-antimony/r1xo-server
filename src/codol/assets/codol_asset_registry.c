@@ -422,6 +422,13 @@ int CODOL_MountQAArchives(const char *const *paths,size_t count,const char *clie
 {
     return mount_archives(paths,count,client_exe,failed_index,failed_asset,1,CODOL_QA_ARCHIVE_GROUP,1);
 }
+/* CoD Online 3.19.26.22 zones (version 461), appended like QA's but mounted before them, so a name both ship
+ * resolves to 3.19's definition (codoMP_319: every 3.19 weapon by its own data, CODOL_LoadMountedQAWeapon). */
+int CODOL_Mount319Archives(const char *const *paths,size_t count,const char *client_exe,
+                           size_t *failed_index,unsigned *failed_asset)
+{
+    return mount_archives(paths,count,client_exe,failed_index,failed_asset,1,CODOL_319_ARCHIVE_GROUP,1);
+}
 /* How many archives of a mount group are currently live. A restart of the
  * same map can reuse them instead of re-opening, decrypting and replaying
  * every zone: mount_archives retires the old group rather than freeing it
@@ -666,10 +673,10 @@ static const char *dependency_asset_name(const archive_t *archive,const codol_as
     header=asset->type==0 ? 68 : asset->type==1 ? 72 : asset->type==2 ? 88 : asset->type==3 ? 48 : asset->type==4 ? 360 : asset->type==11 ? 12 : asset->type==12 ? 136 : asset->type==13 ? 48 : asset->type==16 ? 16 : asset->type==18 ? 84 : asset->type==20 ? 116 : asset->type==28 ? 0xbfc : asset->type==30 ? 32 : asset->type==39 ? 12 : asset->type==40 ? 112 : asset->type==41 ? 0x314 : asset->type==43 ? 12 : 96;
     /* QA 3.3.3.3 zones: weapon 0xE28, tracer 116 and material 104 bytes, the material's name at +16
      * (codol_load_blocks.c QA branches); the name is still the first inline string after the header. */
-    if (archive && archive->zone.version==423u)
+    if (archive && CODOL_QA_LAYOUT(archive->zone.version))
         header=asset->type==28 ? 0xe28 : asset->type==40 ? 116 : asset->type==5 ? 104 : header;
     if (asset->size<header) return NULL;
-    p=asset->data+(archive && archive->zone.version==423u && asset->type==5 ? 16 : 0);
+    p=asset->data+(archive && CODOL_QA_LAYOUT(archive->zone.version) && asset->type==5 ? 16 : 0);
     ref=(uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;
     if (ref==UINT32_MAX) { p=asset->data+header; available=asset->size-header; }
     else {
@@ -735,34 +742,39 @@ static int prepare_dependency_index(archive_t *archive)
 }
 /* DB_LinkXAssetEntry's leading comma denotes a reference, not an overriding
  * definition. Search real definitions newest first, including inline assets. */
+/* one archive's definition of (type, name): 1 found */
+static int find_dependency_in_archive(archive_t *archive,unsigned type,const char *name,codol_asset_t *out)
+{
+    const codol_asset_t *winner=NULL; size_t i;
+    if(prepare_dependency_index(archive)) {
+        size_t mask=archive->dependency_index_capacity-1;
+        size_t slot=dependency_name_hash(type,name)&mask;
+        const dependency_index_entry_t *entry;
+        while((entry=&archive->dependency_index[slot])->asset) {
+            if(entry->asset->type==type && asset_name_equal(entry->name,name)) {
+                *out=*entry->asset;return 1;
+            }
+            slot=(slot+1)&mask;
+        }
+        return 0;
+    }
+    for (i=0;i<archive->blocks.asset_alias_count;++i) {
+        const codol_asset_t *asset=&archive->blocks.asset_aliases[i].asset;
+        const char *candidate;
+        if (asset->type!=type) continue;
+        candidate=dependency_asset_name(archive,asset);
+        if (!candidate || candidate[0]==',' || !asset_name_equal(candidate,name)) continue;
+        if (!winner || asset->data>winner->data) winner=asset;
+    }
+    if (winner) { *out=*winner; return 1; }
+    return 0;
+}
 static archive_t *find_dependency_definition(unsigned type,const char *name,codol_asset_t *out)
 {
     archive_t *archive;
     if (!name || !*name) return NULL;
-    for (archive=archives;archive;archive=archive->next) {
-        const codol_asset_t *winner=NULL; size_t i;
-        if(prepare_dependency_index(archive)) {
-            size_t mask=archive->dependency_index_capacity-1;
-            size_t slot=dependency_name_hash(type,name)&mask;
-            const dependency_index_entry_t *entry;
-            while((entry=&archive->dependency_index[slot])->asset) {
-                if(entry->asset->type==type && asset_name_equal(entry->name,name)) {
-                    *out=*entry->asset;return archive;
-                }
-                slot=(slot+1)&mask;
-            }
-            continue;
-        }
-        for (i=0;i<archive->blocks.asset_alias_count;++i) {
-            const codol_asset_t *asset=&archive->blocks.asset_aliases[i].asset;
-            const char *candidate;
-            if (asset->type!=type) continue;
-            candidate=dependency_asset_name(archive,asset);
-            if (!candidate || candidate[0]==',' || !asset_name_equal(candidate,name)) continue;
-            if (!winner || asset->data>winner->data) winner=asset;
-        }
-        if (winner) { *out=*winner; return archive; }
-    }
+    for (archive=archives;archive;archive=archive->next)
+        if (find_dependency_in_archive(archive,type,name,out)) return archive;
     return NULL;
 }
 static uint32_t world_u32(const uint8_t *p)
@@ -1008,7 +1020,7 @@ int CODOL_LoadMountedWeaponHideTags(const char *name,codol_weapon_hide_tags_t *o
      * script-string IDs belong to this zone, not the engine's SL table. */
     for(i=0;i<32;++i) {
         /* QA 3.3.3.3 definitions keep the same 32 indices at +0x38. */
-        const uint8_t *p=weapon.asset.data+(archive->zone.version==423u ? 0x38 : 0x3c)+2*i;
+        const uint8_t *p=weapon.asset.data+(CODOL_QA_LAYOUT(archive->zone.version) ? 0x38 : 0x3c)+2*i;
         unsigned index=(unsigned)p[0]|(unsigned)p[1]<<8;
         if(!index) continue;
         if(!archive->script_strings && !CODOL_ReadScriptStrings(&archive->zone,&archive->script_strings)) return -1;
@@ -1605,6 +1617,211 @@ static int weapon_asset_slot(const archive_t *archive,const codol_asset_t *weapo
 }
 static unsigned qa_weapon_fail_offset;
 unsigned CODOL_MountedQAWeaponFailureOffset(void) { return qa_weapon_fail_offset; }
+/* 3.19.26.22 (461) weapons: the 4124-byte header maps onto QA's 3624 by runs (QA start, shift; private convert461.c
+ * g_weapon_runs, derived from the 256 weapons both clients' common_mp hold). A 3.19 offset outside every run is a field
+ * QA has no slot for: walked, not kept. */
+static const struct { unsigned short qa,shift; } weapon_runs_319[]={
+    {0x000,0},{0x038,4},{0x08c,12},{0x158,28},{0x16c,36},{0x238,52},{0x24c,60},{0x318,76},
+    {0x478,268},{0x4a4,288},{0x578,308},{0x6d8,312},{0x700,316},{0x70c,317},{0x713,319},{0x716,320},{0x8c0,324},
+    {0x8fc,336},{0xa6c,344},{0xb80,348},{0xc6c,352},{0xd20,356},{0xd43,360},{0xd84,361},{0xd85,362},{0xd8c,363},
+    {0xd9e,364},{0xda9,365},{0xdb2,402},{0xdb8,408},{0xe1c,416}};
+#define WEAPON_319_BYTES 4124u
+/* QA's pointer slots (CODOL_LoadMountedQAWeapon's table): a 3.19 dependency is kept only where QA has one */
+static int qa_weapon_pointer_slot(unsigned qa)
+{
+    static const unsigned short slots[][2]={
+        {0x010,10},{0x078,56},{0x158,56},{0x238,56},{0x3b8,16},{0x418,16},{0x498,3},{0x4a4,53},{0x580,4},
+        {0x590,2},{0x66c,6},{0x688,1},{0x690,1},{0x69c,4},{0x6b4,1},{0x6bc,1},{0x6cc,1},{0x7dc,4},{0x8b0,1},{0x8b4,1},
+        {0x910,1},{0x918,2},{0x920,2},{0xa38,2},{0xa58,1},{0xa5c,1},{0xa60,3},{0xb24,1},{0xb2c,1},{0xb28,1},{0xb30,1},
+        {0xb80,2},{0xba4,2},{0xc44,2},{0xc4c,2},{0xc6c,1},{0xc70,1},{0xc74,1},{0xc84,9},{0xca8,2},{0xcf0,6},
+        {0xd20,1},{0xd30,2},{0xd3c,3},{0xd60,2},{0xe08,1},{0xe18,1}};
+    unsigned i;
+    for(i=0;i<sizeof(slots)/sizeof(slots[0]);++i)
+        if(qa>=slots[i][0] && qa<slots[i][0]+4u*slots[i][1] && !((qa-slots[i][0])&3)) return 1;
+    return 0;
+}
+static int qa_offset_of_319(unsigned v)
+{
+    unsigned r,n=sizeof(weapon_runs_319)/sizeof(weapon_runs_319[0]);
+    for(r=0;r<n;++r) {
+        unsigned start=weapon_runs_319[r].qa,end=r+1<n ? weapon_runs_319[r+1].qa : CODOL_QA_WEAPON_SIZE_BYTES;
+        if(v>=start+weapon_runs_319[r].shift && v<end+weapon_runs_319[r].shift) return (int)(v-weapon_runs_319[r].shift);
+    }
+    return -1;
+}
+static void weapon_header_319_to_qa(const uint8_t *v,uint8_t *qa)
+{
+    unsigned r,n=sizeof(weapon_runs_319)/sizeof(weapon_runs_319[0]);
+    memset(qa,0,CODOL_QA_WEAPON_SIZE_BYTES);
+    for(r=0;r<n;++r) {
+        unsigned start=weapon_runs_319[r].qa,end=r+1<n ? weapon_runs_319[r+1].qa : CODOL_QA_WEAPON_SIZE_BYTES;
+        unsigned src=start+weapon_runs_319[r].shift;
+        if(src>=WEAPON_319_BYTES) continue;
+        if(src+(end-start)>WEAPON_319_BYTES) end=start+(WEAPON_319_BYTES-src);
+        memcpy(qa+start,v+src,end-start);
+    }
+    {
+        /* QA's iHoldFireTime / iDetonateTime (+0x70c, +0x710) sit inside the byte-packed run: the byte map lands
+         * them one byte off, so take 3.19's aligned ints (+0x848, +0x84c: 100 molotov, 200 claymore, 1899 monkey bomb) */
+        uint32_t w;
+        memcpy(&w,v+0x848,4); memcpy(qa+0x70c,&w,4);
+        memcpy(&w,v+0x84c,4); memcpy(qa+0x710,&w,4);
+        /* enums 3.19 added, as the closest engine kind (the 3.19 PM_Weapon keeps its own values): weapon class 13
+         * (bow, sparrow: projectile) -> rocket launcher (QA 7); fire type 8 (ranger, the Pecheneg's alt) -> single
+         * shot, 9 (minigun spin-up) -> full auto */
+        memcpy(&w,qa+0x480,4); if(w==13) { w=7; memcpy(qa+0x480,&w,4); }
+        memcpy(&w,qa+0x48c,4); if(w==8) { w=1; memcpy(qa+0x48c,&w,4); } else if(w==9) { w=0; memcpy(qa+0x48c,&w,4); }
+    }
+}
+/* the QA-layout copies handed out, kept for the life of the process (one per 3.19 weapon asked for) */
+static struct { const uint8_t *source; uint8_t *qa; } weapon_319_headers[2048];
+static unsigned weapon_319_header_count;
+static const uint8_t *weapon_319_qa_header(const uint8_t *source)
+{
+    unsigned i;
+    for(i=0;i<weapon_319_header_count;++i) if(weapon_319_headers[i].source==source) return weapon_319_headers[i].qa;
+    if(weapon_319_header_count>=sizeof(weapon_319_headers)/sizeof(weapon_319_headers[0])) return NULL;
+    if(!(weapon_319_headers[i].qa=malloc(CODOL_QA_WEAPON_SIZE_BYTES))) return NULL;
+    weapon_header_319_to_qa(source,weapon_319_headers[i].qa);
+    weapon_319_headers[i].source=source; ++weapon_319_header_count;
+    return weapon_319_headers[i].qa;
+}
+/* CODOL_319ZoneWeaponRecord's view of the walk: each string field's text by 3.19 offset / 4, NULL when unused */
+static const char **weapon_319_string_sink;
+/* the 461 walk: replay_weapon_461's order (codol_load_blocks.c, 3.19 sub_490170) */
+static int load_mounted_weapon_461(archive_t *archive,codol_qa_mounted_weapon_t *result)
+{
+    enum { STRING,MODEL,EFFECT,MATERIAL,SOUND,SOUND_ARRAY,SOUND_LIST,POINTS4,POINTS6,PHYSICS,PRESET,TRACER };
+    static const unsigned short fields[][3]={
+        {0,4,STRING},{16,10,MODEL},{124,62,STRING},{372,62,STRING},{620,62,STRING},
+        {1028,16,EFFECT},{1124,16,EFFECT},{1188,16,EFFECT},{1316,16,EFFECT},{1444,5,EFFECT},
+        {1464,1,STRING},{1472,1,STRING},{1476,53,SOUND},{1688,5,SOUND_LIST},{1708,2,SOUND_ARRAY},
+        {1716,4,EFFECT},
+        {1732,2,MATERIAL},{1952,6,MATERIAL},{1980,1,MATERIAL},{1988,1,MATERIAL},{2000,4,MATERIAL},
+        {2024,1,STRING},{2032,1,STRING},{2048,1,STRING},{2332,4,MATERIAL},
+        {2544,1,PHYSICS},{2548,1,PRESET},{2656,1,MODEL},{2664,2,EFFECT},{2672,2,SOUND},
+        {2952,2,EFFECT},{2984,1,EFFECT},{2988,1,SOUND},{2992,5,EFFECT},
+        {3196,1,STRING},{3204,1,POINTS4},{3200,1,STRING},{3208,1,POINTS6},
+        {3292,2,STRING},{3328,2,STRING},{3488,2,STRING},{3496,3,TRACER},
+        {3532,1,SOUND},{3536,1,EFFECT},{3540,1,STRING},{3556,1,SOUND},{3560,4,SOUND},{3576,4,SOUND},
+        {3592,2,SOUND},{3664,6,SOUND},{3716,1,STRING},{3732,2,STRING},{3744,4,MATERIAL},
+        {3784,1,POINTS4},{3788,1,POINTS6},{3880,3,STRING},{4000,1,STRING},{4016,1,STRING}
+    };
+    static const unsigned asset_types[]={0,4,30,5,0,0,11,0,0,1,0,40};
+    const uint8_t *h=result->asset.data,*qa;
+    size_t pos=WEAPON_319_BYTES;
+    unsigned i,j,k,array=0;
+    if(result->asset.size<pos) { qa_weapon_fail_offset=0xf001; return -1; }
+    for(i=0;i<sizeof(fields)/sizeof(fields[0]);++i) for(j=0;j<fields[i][1];++j) {
+        unsigned offset=fields[i][0]+4*j,kind=fields[i][2]; uint32_t ref=world_u32(h+offset);
+        int qa_offset=qa_offset_of_319(offset),ok=1;
+        codol_weapon_dependency_t scratch,*entry=&scratch;
+        memset(&scratch,0,sizeof(scratch));
+        if(kind==SOUND_ARRAY) {
+            codol_asset_t source=result->asset; size_t cursor=pos,start; int pooled=ref!=UINT32_MAX;
+            if(ref) {
+                if(pooled) {
+                    if(((ref-1)>>28)!=3) ok=0;
+                    else { source=(codol_asset_t){0,archive->blocks.data[3],archive->blocks.written[3]}; cursor=(ref-1)&0xfffffff; }
+                }
+                if(ok && (cursor>source.size || source.size-cursor<31*4)) ok=0;
+                if(ok) {
+                    start=cursor; cursor+=31*4;
+                    for(k=0;ok && k<31;++k)
+                        ok=weapon_sound(archive,&source,&cursor,pooled,world_u32(source.data+start+4*k),
+                                        array<2 ? result->sound_arrays[array]+k : &scratch.name);
+                    if(ok && !pooled) pos=cursor;
+                }
+            }
+            ++array;
+            if(!ok) { qa_weapon_fail_offset=offset; return -1; }
+            continue;
+        }
+        if(qa_offset>=0 && offset>=16 && qa_weapon_pointer_slot((unsigned)qa_offset)) {
+            if(result->count>=CODOL_QA_WEAPON_DEPENDENCIES) { qa_weapon_fail_offset=0xf002; return -1; }
+            entry=result->entries+result->count++; entry->offset=(unsigned)qa_offset;
+        }
+        switch(kind) {
+        case STRING:
+            entry->kind=CODOL_WEAPON_DEP_STRING; ok=weapon_string(archive,&result->asset,&pos,ref,&entry->name);
+            if(ok && offset<16) result->strings[offset/4]=entry->name;
+            if(ok && weapon_319_string_sink) weapon_319_string_sink[offset/4]=entry->name;
+            break;
+        case SOUND: entry->kind=CODOL_WEAPON_DEP_SOUND; ok=weapon_sound(archive,&result->asset,&pos,0,ref,&entry->name); break;
+        case POINTS4: case POINTS6: {
+            const uint8_t *base=result->asset.data; size_t size=result->asset.size,at=pos;
+            entry->kind=CODOL_WEAPON_DEP_POINTS;
+            entry->point_count=xanim_u16(h+(kind==POINTS4 ? 0xec4 : 0xec6));
+            if(!ref) break;
+            if(ref!=UINT32_MAX) {
+                if(((ref-1)>>28)!=3) { ok=0; break; }
+                base=archive->blocks.data[3]; size=archive->blocks.written[3]; at=(ref-1)&0xfffffff;
+            }
+            if(at>size || entry->point_count>(size-at)/8) { ok=0; break; }
+            entry->points=base+at;
+            if(ref==UINT32_MAX) pos+=8*entry->point_count;
+            break;
+        }
+        default: ok=weapon_asset_slot(archive,&result->asset,&pos,ref,asset_types[kind],entry); break;
+        }
+        if(!ok) { qa_weapon_fail_offset=offset; return -1; }
+    }
+    if(pos!=result->asset.size) { qa_weapon_fail_offset=WEAPON_319_BYTES; return -1; }
+    if(!result->strings[0] || !*result->strings[0]) { qa_weapon_fail_offset=0xf003; return -1; }
+    /* everything after reads the header at QA offsets (scalars, hide tags at +0x38): hand out QA's layout */
+    if(!(qa=weapon_319_qa_header(h))) { qa_weapon_fail_offset=0xf004; return -1; }
+    result->asset.data=qa; result->asset.size=CODOL_QA_WEAPON_SIZE_BYTES;
+    for(i=0;i<32;++i) {
+        const uint8_t *p=qa+0x38+2*i;
+        unsigned index=(unsigned)p[0]|(unsigned)p[1]<<8;
+        if(!index) continue;
+        if(!archive->script_strings && !CODOL_ReadScriptStrings(&archive->zone,&archive->script_strings)) return -1;
+        if(index>=archive->zone.string_count || !archive->script_strings[index].text ||
+           !*archive->script_strings[index].text) { qa_weapon_fail_offset=0x38+2*i; return -1; }
+        result->hide_tags[i]=archive->script_strings[index].text;
+    }
+    return 1;
+}
+/* Whether any mounted 3.19 (461) archive defines an asset of this type and name: -1 when no 461 archive is
+ * mounted at all (the caller cannot tell), else 1 / 0. */
+int CODOL_319ZoneHasAsset(unsigned type,const char *name)
+{
+    archive_t *archive;
+    int any=0;
+    codol_asset_t asset;
+    if(!name || !*name) return 0;
+    for(archive=archives;archive;archive=archive->next) {
+        if(!CODOL_319_LAYOUT(archive->zone.version)) continue;
+        any=1;
+        if(find_dependency_in_archive(archive,type,name,&asset)) return 1;
+    }
+    return any ? 0 : -1;
+}
+/* A 3.19 (461) weapon's own 4124-byte record from the mounted 3.19 zones, for codoMP_319's 3.19 PM_Weapon: the
+ * record as the zone holds it (pointer fields still zone references) and, through the same walk as
+ * load_mounted_weapon_461, the text of every string field by offset / 4 (strings[WEAPON_319_BYTES / 4], NULL where
+ * none). Only 461 archives are searched, newest mount first, so a QA weapon of the same name never stands in.
+ * 1 found, 0 absent, -1 the walk rejected it. The strings live while the archive stays mounted: copy what is kept. */
+int CODOL_319ZoneWeaponRecord(const char *name,uint8_t *out,const char **strings)
+{
+    archive_t *archive;
+    if(!name || !*name || !out || !strings) return -1;
+    memset(strings,0,(WEAPON_319_BYTES/4)*sizeof(*strings));
+    for(archive=archives;archive;archive=archive->next) {
+        codol_qa_mounted_weapon_t result;
+        int status;
+        if(!CODOL_319_LAYOUT(archive->zone.version)) continue;
+        memset(&result,0,sizeof(result));
+        if(!find_dependency_in_archive(archive,28,name,&result.asset)) continue;
+        if(result.asset.size<WEAPON_319_BYTES) return -1;
+        memcpy(out,result.asset.data,WEAPON_319_BYTES);
+        weapon_319_string_sink=strings;
+        status=load_mounted_weapon_461(archive,&result);
+        weapon_319_string_sink=NULL;
+        return status==1 ? 1 : -1;
+    }
+    return 0;
+}
 int CODOL_LoadMountedQAWeapon(const char *name,codol_qa_mounted_weapon_t *out)
 {
     /* Same order as replay_weapon_qa (codol_load_blocks.c), which follows qa3333 sub_4915B0. */
@@ -1633,7 +1850,12 @@ int CODOL_LoadMountedQAWeapon(const char *name,codol_qa_mounted_weapon_t *out)
     if(!name || !*name || !out) return -1;
     memset(&result,0,sizeof(result));
     archive=find_dependency_definition(28,name,&result.asset);
-    if(!archive || archive->zone.version!=423u) return 0;
+    if(!archive || !CODOL_QA_LAYOUT(archive->zone.version)) return 0;
+    if(CODOL_319_LAYOUT(archive->zone.version)) {
+        int status=load_mounted_weapon_461(archive,&result);
+        if(status==1) *out=result;
+        return status;
+    }
     if(result.asset.size<pos) return -1;
     for(i=0;i<4;++i)
         if(!weapon_string(archive,&result.asset,&pos,world_u32(result.asset.data+4*i),result.strings+i)) {
@@ -1737,7 +1959,7 @@ int CODOL_LoadMountedGlassMap(const char *name,codol_glass_map_source_t *out)
     fa=find_dependency_definition(20,name,&fx);
     if (!ga) {
         /* QA: no GameWorldMp; the FxWorld carries the glass on its own */
-        if (!fa || fx.version!=423u) return 0;
+        if (!fa || !CODOL_QA_LAYOUT(fx.version)) return 0;
         if (!CODOL_ReadGlassMap(NULL,NULL,&fa->blocks,&fx,out)) {
             Com_PrintWarning(CON_CHANNEL_SERVER,"CoDOL glass map %s: %s (QA fx size %u)\n",
                 name,CODOL_GlassMapFailure(),(unsigned)fx.size);
@@ -2231,6 +2453,10 @@ int CODOL_LoadEnginePhysicsPreset(const char *name,const struct PhysPreset **out
     cached->definition=source.asset.data; cached->next=archive->physics_presets; archive->physics_presets=cached;
     *out=&cached->native.preset; return 1;
 }
+/* The reason the last CODOL_LoadMountedModelSurfaces failed (CODOL_MountedModelSurfacesFailure). */
+static const char *surfaces_failure="";
+static int surfaces_failed(const char *why) { surfaces_failure=why; return -1; }
+const char *CODOL_MountedModelSurfacesFailure(void) { return surfaces_failure; }
 int CODOL_LoadMountedModelSurfaces(const char *name,unsigned lod,const codol_mounted_model_surfaces_t **out)
 {
     const codol_mounted_model_skeleton_t *model;
@@ -2247,15 +2473,15 @@ int CODOL_LoadMountedModelSurfaces(const char *name,unsigned lod,const codol_mou
     status=CODOL_LoadMountedXModelSkeleton(name,&model); if (status!=1) return status;
     cached=(model_cache_t *)model;
     if (cached->surfaces[lod]) { *out=cached->surfaces[lod]; return 1; }
-    if (!CODOL_ReadXModelLods(&cached->source,&lods)) return -1;
+    if (!CODOL_ReadXModelLods(&cached->source,&lods)) return surfaces_failed("LOD table");
     if (lod<lods.first || lod>=lods.count) return 0;
     expected=lods.lods+lod;
-    if ((unsigned)expected->surface_index+expected->surface_count>model->skeleton.surfaces) return -1;
-    if (!CODOL_XModelInlineSurfaceAssets(&cached->source,assets)) return -1;
+    if ((unsigned)expected->surface_index+expected->surface_count>model->skeleton.surfaces) return surfaces_failed("surface range");
+    if (!CODOL_XModelInlineSurfaceAssets(&cached->source,assets)) return surfaces_failed("inline surface assets");
     if (!assets[lod].data) {
-        if (!expected->surfaces_reference) return expected->surface_count ? -1 : 0;
+        if (!expected->surfaces_reference) return expected->surface_count ? surfaces_failed("no surfaces reference") : 0;
         if (!CODOL_ResolveSurfaceAlias(&cached->archive->blocks,
-            expected->surfaces_reference,assets+lod)) return -1;
+            expected->surfaces_reference,assets+lod)) return surfaces_failed("surfaces alias");
     }
     surface_archive=cached->archive;
     surface_name=dependency_asset_name(surface_archive,assets+lod);
@@ -2264,10 +2490,10 @@ int CODOL_LoadMountedModelSurfaces(const char *name,unsigned lod,const codol_mou
         if (definition) {
             surface_archive=definition;
             surface_name=dependency_asset_name(surface_archive,assets+lod);
-        } else if(surface_name[0]==',') return -1;
+        } else if(surface_name[0]==',') return surfaces_failed("surfaces defined in no mounted zone");
     }
     pending=calloc(1,sizeof(*pending)); if (!pending) return -1;
-    if (!CODOL_ReadModelSurfaces(assets+lod,&pending->source)) { free(pending); return -1; }
+    if (!CODOL_ReadModelSurfaces(assets+lod,&pending->source)) { free(pending); return surfaces_failed("surfaces read"); }
     /* A pooled name borrows its retained archive, as do the array block views. */
     if (!pending->source.name && surface_name) {
         pending->source.name=surface_name;
@@ -2282,12 +2508,12 @@ int CODOL_LoadMountedModelSurfaces(const char *name,unsigned lod,const codol_mou
             !asset_name_equal(replacement.name,pending->source.name) ||
             replacement.count!=expected->surface_count) {
             CODOL_FreeModelSurfaces(&replacement); CODOL_FreeStreamModel(&stream);
-            CODOL_FreeModelSurfaces(&pending->source); free(pending); return -1;
+            CODOL_FreeModelSurfaces(&pending->source); free(pending); return surfaces_failed("streamed surfaces");
         }
         CODOL_FreeModelSurfaces(&pending->source); pending->source=replacement;
     }
     if (pending->source.count!=expected->surface_count) {
-        CODOL_FreeModelSurfaces(&pending->source); free(pending); return -1;
+        CODOL_FreeModelSurfaces(&pending->source); free(pending); return surfaces_failed("surface count");
     }
     if (stream.storage[0]) {
         memcpy(pending->blocks,stream.blocks,sizeof(pending->blocks)); cached->streams[lod]=stream;
@@ -2383,6 +2609,12 @@ static void free_missing_materials(void)
         CODOL_FreeNativeMaterial(&entry->native); free(entry);
     }
 }
+/* Which stage refused a model, so a "model ... failed: -1" names its cause. */
+static int model_stage_failed(const char *name,const char *stage)
+{
+    Com_PrintWarning(CON_CHANNEL_FILES,"CoDOL model %s: %s failed\n",name ? name : "<null>",stage);
+    return -1;
+}
 int CODOL_LoadMountedCollisionXModel(const char *name,codol_bone_string_acquire_t acquire,
     codol_bone_string_release_t release,void *context,const XModel **out)
 {
@@ -2393,6 +2625,7 @@ int CODOL_LoadMountedCollisionXModel(const char *name,codol_bone_string_acquire_
     xMaterial_t *materials[256]={0};
     model_cache_t *cached; collision_model_cache_t *pending;
     int status;
+    CODOL_ResetNativeModelMeshFailure();
     if (!out || !acquire || !release) return -1;
     status=CODOL_LoadMountedXModelSkeleton(name,&skeleton); if(status!=1) return status;
     cached=(model_cache_t *)skeleton;
@@ -2400,10 +2633,12 @@ int CODOL_LoadMountedCollisionXModel(const char *name,codol_bone_string_acquire_
         if (CODOL_BindMountedModelBoneHandles(name,acquire,release,context,&handles,&count)!=1) return -1;
         *out=&cached->collision_model->core.model; return 1;
     }
-    if (CODOL_LoadMountedXModelGeometry(name,&geometry)!=1 ||
-        CODOL_LoadMountedModelMaterials(name,&slots)!=1 || slots->count>256) return -1;
+    if (CODOL_LoadMountedXModelGeometry(name,&geometry)!=1) return model_stage_failed(name,"geometry");
+    if (CODOL_LoadMountedModelMaterials(name,&slots)!=1 || slots->count>256) return model_stage_failed(name,"material slots");
     pending=calloc(1,sizeof(*pending)); if(!pending) return -1;
-    if (CODOL_LoadNativeModelMesh(name,&pending->mesh)!=1) goto fail;
+    if (CODOL_LoadNativeModelMesh(name,&pending->mesh)!=1) {
+        model_stage_failed(name,*CODOL_NativeModelMeshFailure() ? CODOL_NativeModelMeshFailure() : "mesh"); goto fail;
+    }
     for(i=0;i<pending->mesh.count;++i) {
         unsigned slot=pending->mesh.material_indices[i];
         codol_mounted_model_material_t source; const Material_t *material; int found;
@@ -2414,12 +2649,16 @@ int CODOL_LoadMountedCollisionXModel(const char *name,codol_bone_string_acquire_
             if(!(materials[slot]=missing_material(name,source.name))) goto fail;
             continue;
         }
-        if(found!=1 || CODOL_LoadEngineMaterial(source.name,&material)!=1) goto fail;
+        if(found!=1 || CODOL_LoadEngineMaterial(source.name,&material)!=1) {
+            model_stage_failed(name,source.name ? source.name : "material"); goto fail;
+        }
         materials[slot]=(xMaterial_t *)material;
     }
     if (CODOL_BindMountedModelBoneHandles(name,acquire,release,context,&handles,&count)!=1 ||
         !CODOL_BuildNativeModelCore(skeleton,geometry,handles,count,&pending->core) ||
-        !CODOL_BindNativeModelMesh(&pending->core,&pending->mesh,materials,slots->count)) goto fail;
+        !CODOL_BindNativeModelMesh(&pending->core,&pending->mesh,materials,slots->count)) {
+        model_stage_failed(name,"bones/core/mesh binding"); goto fail;
+    }
     cached->collision_model=pending; *out=&pending->core.model; return 1;
 fail:
     CODOL_FreeNativeModelCore(&pending->core); CODOL_FreeNativeModelMesh(&pending->mesh);
@@ -2440,10 +2679,10 @@ int CODOL_LoadMountedPhysicsXModel(const char *name,codol_bone_string_acquire_t 
     if (!cached->physics_ready) {
         if (cached->core.physics_preset_reference &&
             (CODOL_LoadMountedModelPhysics(name,0,&dependency)!=1 ||
-             CODOL_LoadEnginePhysicsPreset(dependency.name,&preset)!=1)) return -1;
+             CODOL_LoadEnginePhysicsPreset(dependency.name,&preset)!=1)) return model_stage_failed(name,"physics preset");
         if (cached->core.physics_map_reference &&
             (CODOL_LoadMountedModelPhysics(name,1,&dependency)!=1 ||
-             CODOL_LoadEnginePhysicsMap(dependency.name,&map)!=1)) return -1;
+             CODOL_LoadEnginePhysicsMap(dependency.name,&map)!=1)) return model_stage_failed(name,"physics map");
         /* Publish both dependencies together; static-only users keep their view. */
         cached->physics_model=*base;
         cached->physics_model.physPreset=(struct PhysPreset *)preset;
@@ -2502,10 +2741,49 @@ int CODOL_LoadEngineRawFileFromVersion(const char *name, uint32_t version, const
     return load_engine_rawfile(name, version, out);
 }
 
+#ifdef CODOL_319
+/* codoMP_319: the tables listed in codol_319Tables come from the 3.19 client's own dump (codol_319TablesPath), so
+ * perks resolve to 3.19's ability ids and values (QA's ids diverge from 42 on; Sleight of Hand is 0.5 in 3.19). */
+const char *Cvar_VariableStringBuffer(const char *var_name, char *buffer, int bufsize);   /* cvar.h */
+static int load_319_table(const char *name, const codol_engine_table_t **out)
+{
+    char dir[260], list[512], file[128];
+    const char *p;
+    size_t n = strlen(name), i;
+    int status;
+    Cvar_VariableStringBuffer("codol_319TablesPath", dir, sizeof(dir));
+    Cvar_VariableStringBuffer("codol_319Tables", list, sizeof(list));
+    if (!dir[0] || !list[0] || n + 1 > sizeof(file)) return 0;
+    for (p = list; *p;) {
+        size_t len;
+        while (*p == ' ') ++p;
+        len = strcspn(p, " ");
+        if (len == n && !_strnicmp(p, name, n)) break;
+        p += len;
+    }
+    if (!*p) return 0;
+    for (i = 0; i <= n; ++i) file[i] = name[i] == '/' ? '_' : name[i];
+    status = CODOL_LoadReferenceStringTable(dir, file, out);
+    {
+        static char reported[8][64]; static unsigned count; unsigned k;
+        for (k = 0; k < count && strcmp(reported[k], name); ++k) {}
+        if (k == count && count < 8) {
+            snprintf(reported[count++], sizeof(reported[0]), "%s", name);
+            Com_Printf(CON_CHANNEL_SYSTEM, "3.19 table %s from %s/%s: %s (%d rows)\n", name, dir, file,
+                       status == 1 ? "loaded" : "NOT loaded, using the zones", status == 1 ? (int)(*out)->rowCount : 0);
+        }
+    }
+    return status == 1 ? 1 : 0;
+}
+#endif
+
 static int load_engine_string_table(const char *name, uint32_t version, const codol_engine_table_t **out)
 {
     archive_t *archive;
     if (!name || !out) return -1;
+#ifdef CODOL_319
+    if (!version && load_319_table(name, out) == 1) return 1;
+#endif
     for (archive = archives; archive; archive = archive->next) {
         table_cache_t *cached;
         unsigned index;

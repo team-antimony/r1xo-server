@@ -5,6 +5,13 @@ fork started from follows the releases.
 
 ## 2026.11.11
 
+- codoMP_319: `bg_legacyAnims` (sent to r1-mod clients with the movement settings) gives MW2 guns MW2's weapon
+  times and MW2's switch back (the gun being put away is ready at once) and rebolt by reload, matching the r1-mod
+  client's prediction (`src/codol/r319/codol_319_iw4_timings.c`, `iw4_weapon_times.h`); rcon `codol_weaptimings`.
+- codoMP_319: a class gun held under its plain number while its attachment build goes live at spawn stays in the
+  hands (it used to drop to empty hands and the next gun until the player swapped).
+- codoMP_319: the weapon-time adjust no longer reads an unset ability value as an index (a server crash on a
+  raise or drop).
 - Killcams for QA clients: the killcam state, the killer's card and the vision reset are sent while a client watches
   an archived frame (`codol_qaKillcamState`), so the client shows its own killcam and the slow-motion final killcam.
 - Chat: `say` and `say_team` from QA clients reach everyone under the sender's name (`codol_qaChatMode`), with
@@ -21,6 +28,22 @@ fork started from follows the releases.
   player loads the map (Plutonium / TeknoMW3 style). `tools/server.cfg.example` is a dedicated host's configuration
   (name, message of the day, admin-tool and performance settings), run with `+exec server.cfg`.
 - Match variables sent to r1-mod clients: weapon swap style, the staged-reload clip fix and the server's client mod.
+- Elevators, iw4x's: `bg_elevators` (0 off, the default and QA's own; 1 normal, IW4's: the ground fix-up takes a
+  spot even when the trace down from it starts solid; 2 easy: also a spot that is itself solid, and stance changes
+  ignore headroom). Sent to r1-mod clients with the other movement settings; r1-mod predicts 0-2.
+- Joining from another PC: the server holds its own match key (`r1_matchKey`, random per run) and hands it to a
+  player's backend on `getmatchkey`, gated by `r1_joinPassword` (empty = anyone); `getinfo`, `getstatus`,
+  `getmatchkey` and `rcon` are answered from any address. Ported from the hosting line; the local key file
+  (`codol_securityKeyPath`) still works beside it.
+- Bullet settings, iw4x's: `bg_surfacePenetration` (default 0; above 0, the depth every surface lets a bullet
+  through, for weapons that penetrate at all) and `bg_bulletRange` (default 8192, how far a bullet travels). Server
+  only: clients still draw their own impacts with the stock depths, so a shot through a thick wall can hit without
+  an exit mark. In both the QA server and codoMP_319 (`src/codol/weapon/codol_bullet_dvars.c`).
+- Bot names from a file (V2 style): `sv_botNames` (default `botnames.txt`, in `main/`, the mod folder or the home
+  folder) holds one name per line, `//` or `#` for comments, colour codes allowed. The training bots take them in a
+  new random order every map, and two bots never share a name (a name already in use is swapped for an unused one
+  from the file, or numbered: "Soap 2"). Without the file, bots keep their old names ("Training 1").
+  `tools/botnames.txt` names them after the developers of the IW4 client scene: alterIWnet and IW4x.
 - Net code:
   - Windows frame pacing asks for a 1 ms timer; frames no longer land on 15.6 ms ticks (snapshot arrival jitter at
     the client fell from 7.0 ms to 2-4.5 ms standard deviation).

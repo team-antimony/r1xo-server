@@ -1,6 +1,8 @@
 /* QA 3.3.3.3 configstring namespace translation. See codol_qa_csmap.h.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
+#include <ctype.h>
 #include "codol_qa_csmap.h"
+#include "codol_319_csmap.h"
 #include "codol_configstrings.h"
 #include "codol_vehicle_assets.h"
 #include "codol_sv_state.h"
@@ -297,6 +299,22 @@ static int qa_translate(unsigned c1_index, const char *value, unsigned *qa_index
      * drops the client unless it becomes weapon index slot-5443 ("181 %s %d %d"); a name the
      * QA zones lack registers as 0. Only QA's own net-const weapons are safe. */
     if (!strcmp(ranges[r].cat, "wep")) return 0;
+    /* 3.19: a sound slot's name is registered by the client on arrival, and an alias it does not have plays as a
+     * null alias list: 3.19's sound player (0x4DAE70 via 0x4DB270) read +0x18 of it and the client crashed on
+     * mp_nuked's emitter sounds (emt_wind_flat_surface and four more, 2026-11-17 23:42). Only names a mounted 3.19
+     * zone defines as a sound (asset type 11) get a slot; the rest are not published, and their sound events are
+     * dropped like any other name without a slot. With no 3.19 zone mounted nothing can be checked: as before. */
+    if (CODOL_319Enabled() && !strcmp(ranges[r].cat, "snd") && CODOL_319ZoneHasAsset(11, value) == 0) {
+        static char reported[64][64];
+        static unsigned nreported;
+        unsigned k;
+        for (k = 0; k < nreported && Q_stricmp(reported[k], value); ++k) {}
+        if (k == nreported && nreported < 64) {
+            Q_strncpyz(reported[nreported++], value, sizeof(reported[0]));
+            Com_Printf(CON_CHANNEL_SERVER, "3.19: sound '%s' is in no mounted 3.19 zone; not sent (it crashed the client)\n", value);
+        }
+        return 0;
+    }
     /* this server already placed the name */
     for (i = first; i < last; ++i)
         if (dynamic[i] && !Q_stricmp(dynamic[i], value)) { *qa_index = i; return 1; }
@@ -438,6 +456,13 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
         unsigned long wire = strtoul(cmd + 2, NULL, 10);
         int engine = wire ? CODOL_WeaponToEngine((unsigned)wire) : 0;
         int qa = engine > 0 ? CODOL_QAWeaponFromEngine((unsigned)engine) : 0;
+        if (CODOL_319Enabled()) {
+            /* 3.19: its own weapon number for the same name (codol_319_csmap.h) */
+            int id = engine > 0 ? CODOL_319WeaponForClient(qa_rewrite_client, (unsigned)engine) : 0;
+            if (id <= 0) return 0;
+            Com_sprintf(out, out_size, "a %d", id);
+            return 1;
+        }
         if (qa <= 0) return 0;
         /* the receiving client's own id: its akimbo gun is a variant of its own (codol_qa_loadout.h) */
         Com_sprintf(out, out_size, "a %d", CODOL_QAWeaponHeldIdFor(qa_rewrite_client, (unsigned)engine));
@@ -453,7 +478,11 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
      * line as a game message (f, the feed that shows joins and server prints), 2 sends V/W unchanged, 0 drops
      * it as before. The line already carries the sender's name ("<name>^7: <text>"). */
     if ((cmd[0] == 'V' || cmd[0] == 'W') && cmd[1] == ' ') {
-        int mode = Cvar_VariableIntegerValue("codol_qaChatMode");
+        int mode;
+        /* 3.19 draws chat itself: CG_ServerCommand 0x613A40 cases V (unless the dvar at 0x1C24DE8 hides all chat)
+         * and W copy the line and push it to its chat display (sub_6114D0, sub_6103A0). */
+        if (CODOL_319Enabled()) { Q_strncpyz(out, cmd, out_size); return 1; }
+        mode = Cvar_VariableIntegerValue("codol_qaChatMode");
         if (mode <= 0) return 0;
         Q_strncpyz(out, cmd, out_size);
         if (mode == 1) out[0] = 'f';
@@ -465,7 +494,11 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
          * the menu to close, and r did not take the loadout screen down. Name the class menu. */
         unsigned qa;
         int constant;
-        if (CODOL_QATranslateConfigstring(CODOL_CS_MENUS + 1, "changeclass", &qa, &constant) &&
+        if (CODOL_319Enabled()) {
+            int n = CODOL_319MenuSlot("changeclass");
+            if (n >= 0) Com_sprintf(out, out_size, "v %d", n);
+            else Q_strncpyz(out, "r", out_size);
+        } else if (CODOL_QATranslateConfigstring(CODOL_CS_MENUS + 1, "changeclass", &qa, &constant) &&
             qa >= 4291 && qa < 4291 + 64)
             Com_sprintf(out, out_size, "v %u", qa - 4291);
         else
@@ -481,6 +514,13 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
         if (cmd[1] != ' ') return 0;
         slot = strtoul(cmd + 2, NULL, 10);
         name = CODOL_ServerMenuName((unsigned)slot);
+        if (CODOL_319Enabled()) {
+            /* 3.19 numbers its own fixed menu list (codol_319_csmap.c); a menu it lacks is not sent */
+            int n = name ? CODOL_319MenuSlot(name) : -1;
+            if (n < 0) return 0;
+            Com_sprintf(out, out_size, "%c %d", cmd[0] == 'v' ? 'v' : 'u', n);
+            return 1;
+        }
         if (!name || !name[0] ||
             !CODOL_QATranslateConfigstring(CODOL_CS_MENUS + (unsigned)slot, name, &qa, &constant) ||
             qa < 4291 || qa >= 4291 + 64)
@@ -934,6 +974,13 @@ int CODOL_QAPartIndex(const char *name)
     return 0;
 }
 
+/* QA part (attachment) name of a QA part number, NULL when unknown */
+const char *CODOL_QAPartNameOf(unsigned index)
+{
+    (void)CODOL_QAPartIndex(NULL);   /* loads the table */
+    return index && index < QA_PART_NAMES ? part_name[index] : NULL;
+}
+
 unsigned CODOL_QAPlainWeapon(unsigned qa)
 {
     unsigned first;
@@ -970,6 +1017,15 @@ unsigned CODOL_QADefaultArmsModel(void)
 static const char *qa_weapon_count_value(void)
 {
     static char text[16];
+    if (CODOL_319Enabled()) {
+        /* 3.19 (cgame sub_590A60, configstring 12246): CG_RegisterWeapon for 1 .. count - 1 at load and for each new
+         * id when it grows. Its weapons are its own 1223 net-consts, so the count is 1224 (CODOL_319_COMPOSED_FIRST);
+         * composed guns (1224+) register through the client's own queue (sub_59B560) as their names arrive. QA's
+         * count (468) left every 3.19 gun above 467 without world models: no player was drawn holding one, plain or
+         * composed (2026-11-18). */
+        Com_sprintf(text, sizeof(text), "%u", (unsigned)CODOL_319_COMPOSED_FIRST);
+        return text;
+    }
     if (!composed_loaded) load_composed();
     Com_sprintf(text, sizeof(text), "%u", composed_first + composed_count + variant_count);
     return text;
@@ -982,15 +1038,47 @@ const char *CODOL_QAWeaponName(unsigned qa_id)
     return constants[index] ? constants[index] : dynamic[index];
 }
 
+/* name -> QA weapon id, remembered: the search compares up to 900 slots twice each, and start-up asks it for every
+ * weapon (about a third of the start-up time, 2026-11-16). A hit is checked against the slot's current name, so a
+ * slot renamed since only costs the search again; a name not found is never remembered. */
+#define QA_NAME_CACHE 2048
+static struct { unsigned hash; unsigned short id; } qa_name_cache[QA_NAME_CACHE];
+static unsigned qa_name_hash(const char *name)
+{
+    unsigned h = 2166136261u;
+    for (; *name; ++name) h = (h ^ (unsigned char)tolower((unsigned char)*name)) * 16777619u;
+    return h ? h : 1u;
+}
+static int qa_weapon_slot_is(unsigned id, const char *name)
+{
+    unsigned i = QA_WEAPON_BASE + id;
+    return id && id < 900 && i < QA_CS_COUNT &&
+           ((constants[i] && !Q_stricmp(constants[i], name)) || (dynamic[i] && !Q_stricmp(dynamic[i], name)));
+}
+
 int CODOL_QAWeaponIdForName(const char *name)
 {
-    unsigned i;
+    unsigned i, h, k, slot;
     if (!loaded) load();
     if (!name || !name[0]) return 0;
+    h = qa_name_hash(name);
+    for (k = 0; k < 8; ++k) {
+        slot = (h + k) & (QA_NAME_CACHE - 1);
+        if (qa_name_cache[slot].hash == h && qa_weapon_slot_is(qa_name_cache[slot].id, name))
+            return qa_name_cache[slot].id;
+    }
     for (i = QA_WEAPON_BASE + 1; i < QA_WEAPON_BASE + 900 && i < QA_CS_COUNT; ++i)
         if ((constants[i] && !Q_stricmp(constants[i], name)) ||
-            (dynamic[i] && !Q_stricmp(dynamic[i], name)))
-            return (int)(i - QA_WEAPON_BASE);
+            (dynamic[i] && !Q_stricmp(dynamic[i], name))) {
+            unsigned id = i - QA_WEAPON_BASE;
+            for (k = 0, slot = h & (QA_NAME_CACHE - 1); k < 8; ++k) {
+                unsigned s2 = (h + k) & (QA_NAME_CACHE - 1);
+                if (!qa_name_cache[s2].hash || qa_name_cache[s2].hash == h) { slot = s2; break; }
+            }
+            qa_name_cache[slot].hash = h;
+            qa_name_cache[slot].id = (unsigned short)id;
+            return (int)id;
+        }
     return -1;
 }
 
@@ -1058,10 +1146,18 @@ int CODOL_QARewriteConfigstringCommand(const char *cmd, char *out, size_t out_si
     if (*p != ' ' && *p != '\0') return -1;
     value = *p ? p + 1 : p;
     if (index == CODOL_CS_WEAPON_COUNT) {
-        if (Com_sprintf(out, out_size, "d %u %s", QA_CS_WEAPON_COUNT, qa_weapon_count_value()) < 0) return 0;
+        int slot = CODOL_319Enabled() ? CODOL_319ConfigstringIndex(QA_CS_WEAPON_COUNT) : (int)QA_CS_WEAPON_COUNT;
+        if (slot < 0) return 0;
+        if (Com_sprintf(out, out_size, "d %u %s", (unsigned)slot, qa_weapon_count_value()) < 0) return 0;
         return 1;
     }
     if (!CODOL_QATranslateConfigstring((unsigned)index, value, &qa, &constant) || constant) return 0;
+    if (CODOL_319Enabled()) {
+        /* 3.19.26.22 clients: the QA slot renumbered (codol_319_csmap.h); none, or a 3.19 net-const: dropped */
+        int slot = CODOL_319ConfigstringIndex(qa);
+        if (slot < 0) return 0;
+        qa = (unsigned)slot;
+    }
     if (Com_sprintf(out, out_size, "d %u %s", qa, value) < 0) return 0;
     return 1;
 }
@@ -1077,6 +1173,34 @@ static unsigned qa_place_hud_string(unsigned c1_index)
     unsigned qa;
     int constant = 0;
     char cmd[MAX_STRING_CHARS];
+    if (name && CODOL_319Enabled()) {
+        /* 3.19 localizes only the short faction names (Ember Forge's dedrun takes MP_TASKFORCE_SHORT_NAME /
+         * MP_OPFORCE_COMPOSITE_SHORT_NAME from 3.19's mp/scriptClientData.csv); the long ones from C1's
+         * factiontable showed as raw keys at the top of the screen when a match began (2026-11-17) */
+        static const char *const team[][2] = {
+            {"MP_TASKFORCE_NAME", "MP_TASKFORCE_SHORT_NAME"}, {"MP_OPFORCE_COMPOSITE_NAME", "MP_OPFORCE_COMPOSITE_SHORT_NAME"},
+            {"MP_MILITIA_NAME", "MP_MILITIA_SHORT_NAME"}, {"MP_SEALS_UDT_NAME", "MP_SEALS_UDT_SHORT_NAME"},
+            {"MP_US_ARMY_NAME", "MP_US_ARMY_SHORT_NAME"},
+        };
+        static unsigned placed_slot[sizeof(team) / sizeof(team[0])];
+        unsigned t;
+        for (t = 0; t < sizeof(team) / sizeof(team[0]); ++t)
+            if (!strcmp(name, team[t][0])) {
+                /* placed once: the lookup by the renamed string never finds it again and re-sent the "d" on every
+                 * frame (545 reliable commands in a minute, 2026-11-17) */
+                if (placed_slot[t]) return placed_slot[t];
+                name = team[t][1];
+                if (qa_translate(c1_index, name, &qa, &constant, 1) && qa > 952 && qa <= 952 + 1023) {
+                    if (!constant) {
+                        Com_sprintf(cmd, sizeof(cmd), "%cd %u %s", 2, qa, name);
+                        SV_GameSendServerCommand(-1, 1, cmd);
+                    }
+                    placed_slot[t] = qa - 952;
+                    return placed_slot[t];
+                }
+                return 0;
+            }
+    }
     if (!name || !name[0] || !qa_translate(c1_index, name, &qa, &constant, 1) || qa <= 952 || qa > 952 + 1023)
         return 0;
     if (!constant) {
@@ -1104,6 +1228,16 @@ int CODOL_QATranslateHud(codol_hud_state_t *hud, unsigned *missing)
                 uint32_t *v = &hud->elements[a][e].field[refs[r].field];
                 unsigned qa = 0;
                 if (!*v) continue;
+                if (refs[r].field == 4 && CODOL_319Enabled() && *v < refs[r].limit) {
+                    /* 3.19 numbers its HUD materials itself (net-consts from 4873): the QA slot named another
+                     * material or none there, and the hitmarker never showed (2026-11-17) */
+                    const char *name = CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(),
+                        CODOL_ServerInheritedConfigstrings(), refs[r].c1_base + *v);
+                    int id = CODOL_319MaterialId(name);
+                    if (id <= 0) ++lost;
+                    *v = id > 0 ? (uint32_t)id : 0;
+                    continue;
+                }
                 if (*v < refs[r].limit && !qa_lookup(refs[r].c1_base + *v, refs[r].qa_base, &qa) &&
                     refs[r].qa_base == 952)
                     qa = qa_place_hud_string(refs[r].c1_base + *v);

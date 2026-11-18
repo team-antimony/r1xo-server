@@ -45,8 +45,8 @@ static int ability_value(const playerState_t *ps, unsigned id, float *value)
 
 static void report_once(unsigned id, const char *what)
 {
-    static unsigned char reported[128];
-    if(id>=128 || reported[id]) return;
+    static unsigned char reported[CODOL_ABILITY_IDS];
+    if(id>=CODOL_ABILITY_IDS || reported[id]) return;
     reported[id]=1;
     Com_PrintWarning(CON_CHANNEL_SERVER,
         "CoDOL ability %u: %s; using unmodified value\n",id,what);

@@ -31,7 +31,7 @@ int CODOL_ReadAbilityDefinition(const codol_engine_table_t *table,const char *na
     for(row=table->rowCount-1;row>=0;--row) {
         const char *const *cells=table->values+(size_t)row*table->columnCount;
         if(!cells[1] || !same_name(cells[1],name)) continue;
-        if(!index_value(cells[0],128,&result.id) || !cells[2] || !cells[3]) return -1;
+        if(!index_value(cells[0],CODOL_ABILITY_IDS,&result.id) || !cells[2] || !cells[3]) return -1;
         if(*cells[2]) {
             if(!index_value(cells[2],CODOL_ABILITY_VALUES,&slot)) return -1;
             result.value_slot=(int)slot;
@@ -48,14 +48,14 @@ int CODOL_ReadAbilityDefinition(const codol_engine_table_t *table,const char *na
 }
 static int valid_definition(const codol_ability_definition_t *definition)
 {
-    return definition && definition->id<128 && definition->value_slot>=-1 &&
+    return definition && definition->id<CODOL_ABILITY_IDS && definition->value_slot>=-1 &&
         definition->value_slot<CODOL_ABILITY_VALUES &&
         (!definition->has_default || (definition->value_slot>=0 && isfinite(definition->default_value)));
 }
 int CODOL_ReadAbilityValueSlot(const codol_engine_table_t *table,unsigned id,unsigned *out)
 {
     char key[4]; int row;
-    if(!table || !out || id>=128 || table->rowCount<0 || table->columnCount<3 ||
+    if(!table || !out || id>=CODOL_ABILITY_IDS || table->rowCount<0 || table->columnCount<3 ||
        (table->rowCount && !table->values) ||
        (size_t)table->rowCount>SIZE_MAX/sizeof(*table->values)/(size_t)table->columnCount) return -1;
     snprintf(key,sizeof(key),"%u",id);
@@ -74,7 +74,7 @@ int CODOL_GetActiveAbilityValue(const codol_client_abilities_t *state,const codo
                                unsigned id,float *out)
 {
     unsigned slot;
-    if(!state || !out || id>=128) return -1;
+    if(!state || !out || id>=CODOL_ABILITY_IDS) return -1;
     if(!(state->masks[id>>5] & (UINT32_C(0x80000000)>>(id&31)))) return 0;
     if(CODOL_ReadAbilityValueSlot(table,id,&slot)!=1 || !isfinite(state->values[slot])) return -1;
     *out=state->values[slot]; return 1;

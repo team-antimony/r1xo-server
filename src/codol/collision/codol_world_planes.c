@@ -29,8 +29,11 @@ static int image(const uint8_t *b,size_t size,size_t *p,int qa)
     }
     return 1;
 }
+/* 3.19 (461): 1612 bytes, one more dword before the cell count (3.19 sub_4979F0), so fields from +52 sit 4 later */
+static size_t world_shift(const codol_asset_t *asset)
+{ return CODOL_319_LAYOUT(asset->version) ? 4 : 0; }
 static size_t world_header(const codol_asset_t *asset)
-{ return asset->version==423u ? 0x648 : 0x274; }
+{ return CODOL_QA_LAYOUT(asset->version) ? 0x648+world_shift(asset) : 0x274; }
 const char *CODOL_WorldBaseName(const codol_asset_t *asset)
 {
     size_t p,start;
@@ -67,11 +70,11 @@ int CODOL_ReadWorldPlanes(const codol_asset_t *asset,codol_world_planes_t *out)
             const uint8_t *sky=b+skies+16*i;
             uint32_t ref=u32(sky+8);
             if (u32(sky+4) && !take(&p,size,u32(sky),4)) return 0;
-            if ((ref==UINT32_MAX || ref==UINT32_MAX-1) && !image(b,size,&p,asset->version==423u)) return 0;
+            if ((ref==UINT32_MAX || ref==UINT32_MAX-1) && !image(b,size,&p,CODOL_QA_LAYOUT(asset->version))) return 0;
         }
     } else if (count) return 0;
     /* This entry owns inline planes; pooled planes need a different owner. */
-    if (u32(b+0x38)!=UINT32_MAX) return 0;
+    if (u32(b+0x38+world_shift(asset))!=UINT32_MAX) return 0;
     result.offset=p; result.count=u32(b+8);
     if (!take(&p,size,result.count,20)) return 0;
     *out=result; return 1;

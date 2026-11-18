@@ -144,6 +144,7 @@ void CODOL_Scr_GetLoadoutItemType(scr_entref_t);
 /* Weapon-name helpers for composed names, which carry no underscores for
  * IW4's getBaseWeaponName/getWeaponAttachments to split. */
 void CODOL_Scr_GetWeaponBaseName(void);
+void CODOL_Scr_GetEquipmentInfo(void);
 void CODOL_Scr_GetWeaponAttachmentNames(void);
 #endif
 #endif

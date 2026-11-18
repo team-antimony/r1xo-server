@@ -33,7 +33,7 @@ int CODOL_BuildNativeMaterial(const codol_mounted_model_material_t *source,codol
      * +28..+30 (the bytes 1.1.1.13 keeps at +5..+7); gameFlags and
      * surfaceTypeBits are not located and stay zero. Nothing on the server
      * reads them. */
-    if (source->asset.version==423u) {
+    if (CODOL_QA_LAYOUT(source->asset.version)) {
         result.material.info.sortKey=(char)h[28];
         result.material.info.textureAtlasRowCount=(char)h[29];
         result.material.info.textureAtlasColumnCount=(char)h[30];

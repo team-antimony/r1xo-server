@@ -43,6 +43,28 @@ extern void __cdecl GScr_AddEntity(gentity_t *ent);
 /* _g_client_script_cmd_mp.asm G_InitializeAmmo(gentity_s*, int, unsigned char, int):
  * eax = ent, edx = weapon, cl = model, the fourth argument on the stack. */
 extern int __attribute__((regparm(3))) G_InitializeAmmo(gentity_t *ent, int weapon, unsigned char model, int flags);
+
+/* Who dropped each weapon entity (codoMP_319: a dropped composed gun is sent as the dropper's composed id, with its
+ * parts and camo, instead of the plain base gun). Drop_Weapon's two callers come through here: the script dropItem
+ * (death drops) and Touch_Item's swap (_g_items.asm). The weapon is kept so a reused entity number never matches. */
+static struct { int client, weapon; } dropped_by[MAX_GENTITIES];
+gentity_t *__cdecl CODOL_DropWeaponTracked(gentity_t *ent, int weapon, unsigned char model, unsigned int tag)
+{
+    gentity_t *drop = Drop_Weapon(ent, weapon, model, tag);
+    if (drop) {
+        int n = (int)(drop - g_entities);
+        if (n >= 0 && n < MAX_GENTITIES) {
+            dropped_by[n].client = ent && ent->client ? ent->client->ps.clientNum : -1;
+            dropped_by[n].weapon = weapon;
+        }
+    }
+    return drop;
+}
+int CODOL_DroppedWeaponOwner(int entnum, int weapon)
+{
+    if (entnum < 0 || entnum >= MAX_GENTITIES || !weapon || dropped_by[entnum].weapon != weapon) return -1;
+    return dropped_by[entnum].client;
+}
 extern void __cdecl Weapon_Throw_Grenade(gentity_t *ent, int weapon, unsigned char model, codol_weaponParms_t *parms);
 
 static void grant(const playerState_t *ps, unsigned weapon, unsigned char model)
@@ -141,7 +163,7 @@ void CODOL_PlayerCmd_dropItem(scr_entref_t ref)
          * (tag_weapon_right). */
         unsigned int tag = Scr_GetNumParam() > 1 ? Scr_GetConstLowercaseString(1)
                                                  : scr_const.tag_weapon_right;
-        GScr_AddEntity(Drop_Weapon(ent, weapon,
+        GScr_AddEntity(CODOL_DropWeaponTracked(ent, weapon,
             (unsigned char)CODOL_WeaponBitsModelGet(&ent->client->ps, (unsigned)weapon), tag));
         return;
     }

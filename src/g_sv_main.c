@@ -35,6 +35,7 @@
 #include "codol_script_fog.h"
 #include "codol_script_player_builtins.h"
 #include "codol_movement_dvars.h"
+#include "codol_bullet_dvars.h"
 #endif
 
 #include <string.h>
@@ -699,6 +700,7 @@ void __cdecl G_RegisterCvars()
 	 g_speed = Cvar_RegisterInt("g_speed", 190, 1, 6000, 0, "Player's global movement speed is set here");
 #ifdef CODOL_SERVER
 	 CODOL_RegisterMovementDvars();
+	 CODOL_RegisterBulletDvars();
 #endif
 	 g_disabledefcmdprefix = Cvar_RegisterBool("g_disabledefcmdprefix", qtrue, 0, "Disable the interpretation of the !-sign as command");
 	 g_allowConsoleSay = Cvar_RegisterBool("g_allowConsoleSay", qtrue, 0, "Flag whether to allow chat from ingame console");

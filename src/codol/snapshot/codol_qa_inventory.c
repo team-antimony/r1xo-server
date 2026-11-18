@@ -1,6 +1,8 @@
 /* QA 3.3.3.3 inventory for the snapshot tail. See codol_qa_inventory.h.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
+#include <ctype.h>
 #include "codol_qa_inventory.h"
+#include "codol_319_csmap.h"
 #include "codol_qa_csmap.h"
 #include "codol_qa_gamestate.h"
 #include "codol_qa_loadout.h"
@@ -8,6 +10,7 @@
 #include "codol_engine_state.h"
 #include "codol_weapon_registry.h"
 #include "codol_weapon_native.h"
+#include "codol_qa_weapon_native.h"
 #include "codol_weapon_bits.h"
 #include "codol_weapon_state.h"
 #include "codol_weapon_compose.h"
@@ -252,7 +255,7 @@ int CODOL_QAWeaponIsGun(unsigned qa_id)
  * after that snapshot's commands were collected, and a weapon id the client has not
  * registered faults its weapon model builder (0x44547E reads def+0x34 of a null def). */
 #define QA_PUBLISHED_MAX 256
-static struct { int id; int ready; int seq[MAX_CLIENTS]; } published[QA_PUBLISHED_MAX];
+static struct { int id; int ready; int acked_at; int seq[MAX_CLIENTS]; } published[QA_PUBLISHED_MAX];
 static unsigned published_count;
 
 void CODOL_QAMarkAnnounced(int id)
@@ -261,6 +264,7 @@ void CODOL_QAMarkAnnounced(int id)
     if (published_count >= QA_PUBLISHED_MAX) return;
     published[published_count].id = id;
     published[published_count].ready = 0;
+    published[published_count].acked_at = 0;
     for (c = 0; c < MAX_CLIENTS; ++c) published[published_count].seq[c] = svs.clients[c].reliableSequence;
     ++published_count;
 }
@@ -270,7 +274,15 @@ int CODOL_QAAnnouncedUsable(int id)
     unsigned p, c;
     for (p = 0; p < published_count && published[p].id != id; ++p) {}
     if (p >= published_count) return 1;     /* in every gamestate since: not announced mid-match */
-    if (published[p].ready) return 1;
+    if (published[p].ready == 1) return 1;
+    if (published[p].ready == 2) {
+        /* every client has acknowledged the command, but a client runs it only when it processes its next
+         * snapshot, and its engine reads the playerstate weapon of that snapshot first: a 3.19 client handed a
+         * fresh composed id in that window crashed at 0x4287EB (null weapon def, live 2026-11-17). One second. */
+        if (svs.time - published[p].acked_at < 1000 && svs.time >= published[p].acked_at) return 0;
+        published[p].ready = 1;
+        return 1;
+    }
     for (c = 0; c < MAX_CLIENTS && c < (unsigned)sv_maxclients->integer; ++c) {
         const client_t *cl = &svs.clients[c];
         if (cl->state < CS_CONNECTED || cl->netchan.remoteAddress.type == NA_BOT) continue;
@@ -278,8 +290,9 @@ int CODOL_QAAnnouncedUsable(int id)
         if (cl->reliableSequence < published[p].seq[c]) continue;
         if (cl->reliableAcknowledge < published[p].seq[c]) return 0;
     }
-    published[p].ready = 1;
-    return 1;
+    published[p].ready = 2;
+    published[p].acked_at = svs.time;
+    return 0;
 }
 
 /* The client's weapon part tables (codol_qaWeaponPartsPath, see CODOL_QAWeaponHeldId): one row
@@ -714,6 +727,228 @@ int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id)
     return CODOL_QAWeaponToC1Wire(qa_id);
 }
 
+/* CoD Online 3.19.26.22 clients name weapons by 3.19's own numbers (configstring 5960 + n, codol_319_csmap.h):
+ * the weapon of that name this player owns, else any definition of that name; 0 when the server has none. */
+int CODOL_319WeaponToC1WireOwned(const playerState_t *ps, unsigned id319)
+{
+    const char *name = id319 ? CODOL_319WeaponName(id319) : NULL;
+    unsigned weapon;
+    if (ps && id319 >= CODOL_319_COMPOSED_FIRST)
+        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
+            if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_319WeaponForClient(ps->clientNum, weapon) == (int)id319)
+                return CODOL_WeaponToWire(weapon);
+    if (!name) return 0;
+    if (ps)
+        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon) {
+            const struct WeaponDef *def;
+            if (!CODOL_WeaponBitsOwned(ps, weapon) || !(def = BG_GetWeaponDef((int)weapon))) continue;
+            if (def->szInternalName && !Q_stricmp(def->szInternalName, name)) return CODOL_WeaponToWire(weapon);
+        }
+    for (weapon = 1; (int)weapon < BG_GetNumWeapons(); ++weapon) {
+        const struct WeaponDef *def = BG_GetWeaponDef((int)weapon);
+        if (def && def->szInternalName && !Q_stricmp(def->szInternalName, name)) return CODOL_WeaponToWire(weapon);
+    }
+    return 0;
+}
+
+/* The 3.19 weapon number a player's held engine weapon goes out as. A gun the server composes from parts (its held
+ * QA id names a "*<tag> <base> <b> <c> <part> ..." string) is published to 3.19 clients as the same composition
+ * with 3.19's numbers: the base is the 3.19 gun of the engine weapon's name, parts are matched by name
+ * (CODOL_QAPartNameOf -> CODOL_319PartIndex), in a free 3.19 weapon slot (CODOL_319ComposedSlot). 3.19's plain
+ * definitions of such guns carry only a placeholder model (cheytac_mp, cheytachw_mp, csg12_mp share one): sent
+ * plain, the hands held nothing. */
+/* A 3.19 gun's declared default parts from 3.19's own mp/coWeapItemsWEA.csv (r1-mod cx_tables319 dump,
+ * <dir of codol_319TypesPath>r1-mod_tables319\mp_coWeapItemsWEA.csv): from column 10, (group, item, flag) triples,
+ * an item counts when its flag is "y". Returns how many were written, -1 when the table or the gun's row is missing
+ * (not a composable gun). */
+static int defaults319(const char *gun, char items[][48], int max)
+{
+    static char *text;
+    static int tried;
+    const char *row, *end;
+    size_t glen;
+    int n = 0, col = 0;
+    if (!gun || !*gun) return -1;
+    if (!tried) {
+        const cvar_t *types = Cvar_FindVar("codol_319TypesPath");
+        char path[300];
+        const char *slash;
+        FILE *f;
+        long size;
+        tried = 1;
+        if (!types || !types->string[0]) return -1;
+        slash = strrchr(types->string, 0x5C);   /* backslash */
+        if (!slash) slash = strrchr(types->string, '/');
+        if (!slash) return -1;
+        Com_sprintf(path, sizeof(path), "%.*sr1-mod_tables319/mp_coWeapItemsWEA.csv", (int)(slash - types->string + 1), types->string);
+        if (!(f = fopen(path, "rb"))) return -1;
+        fseek(f, 0, SEEK_END); size = ftell(f); fseek(f, 0, SEEK_SET);
+        if (size > 0 && (text = malloc((size_t)size + 2)) != NULL) {
+            text[0] = '\n';
+            text[fread(text + 1, 1, (size_t)size, f) + 1] = 0;
+        }
+        fclose(f);
+    }
+    if (!text) return -1;
+    glen = strlen(gun);
+    for (row = text; (row = strstr(row, gun)) != NULL; row += glen)
+        if (row[-1] == '\n' && row[glen] == ',') break;
+    if (!row) return -1;
+    end = strpbrk(row, "\r\n");
+    if (!end) end = row + strlen(row);
+    {
+        const char *cell[64];
+        size_t cl[64];
+        const char *c = row;
+        while (c < end && col < 64) {
+            const char *comma = memchr(c, ',', (size_t)(end - c));
+            if (!comma) comma = end;
+            cell[col] = c; cl[col] = (size_t)(comma - c); ++col;
+            c = comma + 1;
+        }
+        {
+            int k;
+            for (k = 10; k + 2 < col && n < max; k += 3)
+                if (cl[k + 1] && cl[k + 1] < 48 && cl[k + 2] == 1 && (cell[k + 2][0] == 'y' || cell[k + 2][0] == 'Y')) {
+                    memcpy(items[n], cell[k + 1], cl[k + 1]);
+                    items[n][cl[k + 1]] = 0;
+                    ++n;
+                }
+        }
+    }
+    return n;
+}
+
+int CODOL_319WeaponForClient(int client, unsigned engine)
+{
+    int plain = CODOL_319WeaponFromEngine(engine), held, created = 0, slot;
+    const char *name;
+    char copy[200], text[160], *tok;
+    size_t len;
+    unsigned field = 0, parts = 0;
+    if (plain <= 0 || client < 0) return plain;
+    held = CODOL_QAWeaponHeldIdFor(client, engine);
+    name = held > 0 ? CODOL_QAWeaponName((unsigned)held) : NULL;
+    if (!name || name[0] != '*') {
+        /* The 3.19 client numbers composed weapons itself (from 1224, in registration order, a composed gun's
+         * alternate fire taking the index after it) and checks every weapon configstring against its own index:
+         * "*a 270 0 0 <defaults>" announced in 1229 landed at the client's 1230 (error 181, live 2026-11-17)
+         * until CODOL_319ComposedSlot reserved those alternate-fire indices. */
+        /* A gun held plain goes out wearing its declared default parts (the groups its coweapitemswea record flags
+         * "y"), the way a 3.19 loadout gun always does: 3.19's builder sub_431810 reads "*<tag> <base> <flag>
+         * <int> <part slot>..." with every token after the fourth a part. Plain, cheytachw_mp (CheyTac wings) had no
+         * model at all (live 2026-11-17). Cached per 3.19 gun: 0 unknown, -1 none, else the composed slot. */
+        static int default_slot[4096];
+        char defs[16][48];
+        int count, k;
+        const char *gun = CODOL_319WeaponName((unsigned)plain);
+        if (plain >= 4096) return plain;
+        if (default_slot[plain] < 0) return plain;
+        if (!default_slot[plain]) {
+            /* A gun with a row but no default part (model1887_mp, launchers, bows, knives: 132 rows) still goes out
+             * composed, as "*a <id> 0 0": 3.19's builder (sub_431810 -> sub_430F40) puts the base body from the
+             * marketplace item in first, whatever the parts. Plain, the record's own gun / world model is one shared
+             * placeholder (+16/+24 identical on every gun), so a plain M1887 had no viewmodel and no world gun
+             * (spectating, 2026-11-18). */
+            count = defaults319(gun, defs, 16);
+            if (count < 0) {
+                default_slot[plain] = -1;
+                return plain;
+            }
+            len = (size_t)Com_sprintf(text, sizeof(text), "*a %d 0 0", plain);
+            for (k = 0; k < count; ++k) {
+                int p319 = CODOL_319PartIndex(defs[k]);
+                char piece[16];
+                if (p319 <= 0) continue;
+                Com_sprintf(piece, sizeof(piece), " %d", p319);
+                if (len + strlen(piece) + 1 >= sizeof(text)) break;
+                strcpy(text + len, piece); len += strlen(piece);
+                ++parts;
+            }
+            slot = CODOL_319ComposedSlot(text, &created);
+            if (slot <= 0) { default_slot[plain] = -1; return plain; }
+            if (created) {
+                SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+                CODOL_QAMarkAnnounced(300000 + slot);
+                Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s defaults, %u part(s)): %s\n", slot, gun, parts, text);
+            }
+            default_slot[plain] = slot;
+        }
+        return CODOL_QAAnnouncedUsable(300000 + default_slot[plain]) ? default_slot[plain] : plain;
+    }
+    Q_strncpyz(copy, name, sizeof(copy));
+    text[0] = 0; len = 0;
+    for (tok = strtok(copy, " "); tok; tok = strtok(NULL, " "), ++field) {
+        char piece[48];
+        if (field == 0) Com_sprintf(piece, sizeof(piece), "%s", tok);
+        else if (field == 1) Com_sprintf(piece, sizeof(piece), " %d", plain);
+        else if (field <= 3) Com_sprintf(piece, sizeof(piece), " %s", tok);
+        else {
+            int p319 = CODOL_319PartIndex(CODOL_QAPartNameOf((unsigned)atoi(tok)));
+            if (p319 <= 0) continue;
+            Com_sprintf(piece, sizeof(piece), " %d", p319);
+            ++parts;
+        }
+        if (len + strlen(piece) + 1 >= sizeof(text)) break;
+        strcpy(text + len, piece); len += strlen(piece);
+    }
+    if (field < 4) return plain;
+    slot = CODOL_319ComposedSlot(text, &created);
+    if (slot <= 0) return plain;
+    if (created) {
+        SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+        CODOL_QAMarkAnnounced(300000 + slot);
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s, %u part(s)): %s\n", slot, name, parts, text);
+    }
+    /* Only once every client has acknowledged the "d" that names it: a 3.19 client handed a weapon id its cgame
+     * had not registered yet drew the HUD weapon name from a null weapon info and crashed (0x458190, class 3,
+     * 2026-11-16). Until then the plain gun stands in. */
+    if (!CODOL_QAAnnouncedUsable(300000 + slot)) return plain;
+    return slot;
+}
+
+/* The 3.19 number of an engine weapon (by its internal name), 0 when 3.19 has no weapon of that name. */
+int CODOL_319WeaponFromEngine(unsigned engine)
+{
+    const struct WeaponDef *def = engine && (int)engine < BG_GetNumWeapons() ? BG_GetWeaponDef((int)engine) : NULL;
+    codol_composed_weapon_t composed;
+    const char *base = NULL;
+    if (!def || !def->szInternalName) return 0;
+    /* an engine-composed gun ("*a <base> <flag> <item> <variant> ...", bots' and scripts' loadouts) has no 3.19
+     * name of its own: its base gun's (it went out as 0, and the bots held nothing, 2026-11-16) */
+    if (CODOL_ParseComposedWeaponName(def->szInternalName, &composed) == 1 &&
+        CODOL_ComposedWeaponBaseName(composed.base, &base) == 1 && base)
+        return CODOL_319WeaponId(base);
+    {
+        int id = CODOL_319WeaponId(def->szInternalName);
+        if (id > 0) return id;
+    }
+    /* A gun's alternate fire (the engine's altWeaponIndex of another weapon) has no 3.19 name of its own: 3.19 calls
+     * it "altfire" + the gun's name (309 csg12sscny_mp -> 142 altfirecsg12sscny_mp). Sent as 0, 3.19's PM_Weapon
+     * looped on a switch to weapon 0 (the Liberty's alt fire, key 3, live 2026-11-17). Cached per engine weapon. */
+    {
+        /* results, misses included, until the number of registered weapons changes (a miss may not last while
+         * the level loads); scanning every weapon each frame cost the server noticeably (live 2026-11-17) */
+        static int alt_cache[2048], cache_stamp;
+        unsigned p;
+        int result = -1;
+        if (cache_stamp != BG_GetNumWeapons()) { memset(alt_cache, 0, sizeof(alt_cache)); cache_stamp = BG_GetNumWeapons(); }
+        if (engine < 2048 && alt_cache[engine]) return alt_cache[engine] > 0 ? alt_cache[engine] : 0;
+        for (p = 1; (int)p < BG_GetNumWeapons() && result < 0; ++p) {
+            const struct WeaponDef *pd = BG_GetWeaponDef((int)p);
+            int gun;
+            const char *gun_name;
+            char alt[96];
+            if (p == engine || !pd || pd->altWeaponIndex != engine) continue;
+            if ((gun = CODOL_319WeaponFromEngine(p)) <= 0 || !(gun_name = CODOL_319WeaponName((unsigned)gun))) continue;
+            Com_sprintf(alt, sizeof(alt), "altfire%s", gun_name);
+            if ((gun = CODOL_319WeaponId(alt)) > 0) result = gun;
+        }
+        if (engine < 2048) alt_cache[engine] = result;
+        return result > 0 ? result : 0;
+    }
+}
+
 int CODOL_QAWeaponToC1Wire(unsigned qa_id)
 {
     int engine = CODOL_QAWeaponToEngine(qa_id);
@@ -753,8 +988,55 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
         int qa, ammo_key, clip_key;
         if (!CODOL_WeaponBitsOwned(ps, weapon)) continue;
         if (slot == 15) return 0;
-        qa = CODOL_QAWeaponFromEngine(weapon);
+        qa = CODOL_319Enabled() ? 0 : CODOL_QAWeaponFromEngine(weapon);   /* the 3.19 branch below has no use for it */
         def = (int)weapon < BG_GetNumWeapons() ? BG_GetWeaponDef((int)weapon) : NULL;
+        if (CODOL_319Enabled()) {
+            int akey319, ckey319;
+            /* 3.19.26.22: the weapon, its clip and its reserve under 3.19's number of the same name
+             * (codol_319_csmap.h); a weapon 3.19 lacks is left out */
+            int id = def ? CODOL_319WeaponForClient(ps->clientNum, weapon) : 0;
+            if (id <= 0) continue;
+            u.weapon_index[slot] = (uint16_t)id;
+            u.weapon_flags[slot] = 0;
+            {
+                const codol_ps_ext_t *ext = CODOL_PlayerStateExtConst(ps);
+                if (ext && weapon < CODOL_PS_EXT_WEAPON_BITS &&
+                    (ext->weaponold[weapon >> 5] & (UINT32_C(1) << (weapon & 31))))
+                    u.weapon_flags[slot] |= 1;
+            }
+            if (CODOL_WeaponBitsRechamberTest(ps, weapon) ||
+                (weapon == (unsigned)ps->weapon && ps->weaponstate == CODOL_WEAPONSTATE_RECHAMBERING))
+                u.weapon_flags[slot] |= 8;
+            ++slot;
+            {
+                int ak = id, ck = id;
+                if (CODOL_319WeaponKeys((unsigned)id, &ak, &ck)) {
+                    if (ak <= 0) ak = id;
+                    if (ck <= 0) ck = id;
+                }
+                akey319 = ak; ckey319 = ck;
+            }
+            if (def->iAmmoIndex >= 0 && def->iAmmoIndex < 128 && reserves < 16) {
+                for (i = 0; i < reserves; ++i) if (u.reserve_type[i] == (uint16_t)akey319) break;
+                if (i < reserves) goto clip319;
+                u.reserve_type[reserves] = (uint16_t)akey319;
+                u.reserve_ammo[reserves] = (uint16_t)(ps->ammo[def->iAmmoIndex] < 0 ? 0 :
+                    ps->ammo[def->iAmmoIndex] > 4095 ? 4095 : ps->ammo[def->iAmmoIndex]);
+                ++reserves;
+            }
+clip319:
+            if (def->iClipIndex >= 0 && def->iClipIndex < 128 && clips < 16) {
+                int count = ps->ammoclip[def->iClipIndex];
+                for (i = 0; i < clips; ++i) if (u.clip_index[i] == (int16_t)ckey319) break;
+                if (i < clips) continue;
+                u.clip_index[clips] = (int16_t)ckey319;
+                u.clip_presence[clips] = 3;
+                u.clip_ammo[clips][0] = (uint16_t)(count < 0 ? 0 : count > 511 ? 511 : count);
+                u.clip_ammo[clips][1] = 0;
+                ++clips;
+            }
+            continue;
+        }
         if (qa <= 0 || !def) {
             Com_DPrintf(CON_CHANNEL_SERVER, "QA inventory: held weapon %u (%s) has no QA id; skipped\n",
                         weapon, def && def->szInternalName ? def->szInternalName : "?");
@@ -858,10 +1140,30 @@ static const char *const qt_names[QT_COUNT] = {
  * Per engine weapon: 1 quick, 0 not, -1 no QA row (the server's own rule stands). */
 static signed char qa_quick_target[4096];
 static const void *qa_quick_target_def[4096];
-#define QA_TIME_ROWS 1024
+#define QA_TIME_ROWS 2048   /* 3.19 clients: 1,135 rows (r1-mod cx_weaptimes319) */
 #define QA_TIME_COLUMNS 48
 static struct { char name[48]; int v[QT_COUNT]; } qa_times[QA_TIME_ROWS];
 static unsigned qa_time_count;
+/* row by name: an index over the rows (fixed once loaded), case-insensitive, so CODOL_QAApplyWeaponTimes no
+ * longer compares every row for every weapon */
+#define QA_TIME_INDEX 4096
+static short qa_time_index[QA_TIME_INDEX];   /* row + 1, 0 = empty */
+static unsigned qa_time_hash(const char *name)
+{
+    unsigned h = 2166136261u;
+    for (; *name; ++name) h = (h ^ (unsigned char)tolower((unsigned char)*name)) * 16777619u;
+    return h;
+}
+static unsigned qa_time_row(const char *name)
+{
+    unsigned k, h = qa_time_hash(name);
+    for (k = 0; k < QA_TIME_INDEX; ++k) {
+        int row = qa_time_index[(h + k) & (QA_TIME_INDEX - 1)] - 1;
+        if (row < 0) break;
+        if (!Q_stricmp(qa_times[row].name, name)) return (unsigned)row;
+    }
+    return qa_time_count;
+}
 static int qa_times_state;          /* 0 untried, 1 loaded, -1 absent */
 static const void *qa_times_patched[4096];
 
@@ -897,6 +1199,14 @@ static void load_qa_times(void)
         for (c = 2; c < columns; ++c) {
             int value = (int)strtol(p, &p, 10);
             if (column_field[c] >= 0) qa_times[qa_time_count].v[column_field[c]] = value;
+        }
+        {
+            unsigned k, h = qa_time_hash(qa_times[qa_time_count].name);
+            for (k = 0; k < QA_TIME_INDEX; ++k) {
+                short *e = &qa_time_index[(h + k) & (QA_TIME_INDEX - 1)];
+                if (!*e) { *e = (short)(qa_time_count + 1); break; }
+                if (!Q_stricmp(qa_times[*e - 1].name, qa_times[qa_time_count].name)) break; /* first row wins */
+            }
         }
         ++qa_time_count;
     }
@@ -941,6 +1251,13 @@ void CODOL_QAApplyWeaponTimes(void)
         case WEAPCLASS_PISTOL: case WEAPCLASS_ROCKETLAUNCHER: break;
         default: continue;
         }
+        if (CODOL_319Enabled()) {
+            /* 3.19.26.22 clients predict their own definition of the same name: codol_qaWeaponTimesPath then
+             * names r1-mod's cx_weaptimes319 dump (QA's columns, rows by 3.19 weapon name), and a definition
+             * takes the row of its own name. The 3.19 guns' definitions carry the 3.19 name (stand-in clones). */
+            name = def->szInternalName;
+            r = name ? qa_time_row(name) : qa_time_count;
+        } else {
         qa = CODOL_QAWeaponFromEngine((unsigned)i);
         if (qa <= 0) {
             if (qa_times_patched[i] != def)
@@ -950,7 +1267,8 @@ void CODOL_QAApplyWeaponTimes(void)
             continue;
         }
         name = CODOL_QAWeaponName(CODOL_QAPlainWeapon((unsigned)qa));
-        for (r = 0; name && r < qa_time_count && Q_stricmp(qa_times[r].name, name); ++r) {}
+        r = name ? qa_time_row(name) : qa_time_count;
+        }
         if (!name || r == qa_time_count) {
             if (qa_times_patched[i] != def)
                 Com_DPrintf(CON_CHANNEL_SERVER, "QA weapon times: no row for %s (%d, QA %s)\n",
@@ -968,6 +1286,27 @@ void CODOL_QAApplyWeaponTimes(void)
         if (qa_times_patched[i] == def && qa_times[r].v[QT_FIRE] > 0 && def->iFireTime == qa_times[r].v[QT_FIRE])
             continue;
         qa_times_patched[i] = def;
+        if (CODOL_319Enabled()) {
+            /* the 3.19 definition of the same name in QA's layout (r1-mod cx_weapdefs319): reload type, clip and
+             * ammo, damage, recoil, spread and timings from the gun the client predicts (a stand-in's shell reload
+             * against 3.19's magazine reload cancelled every reload). Pointers stay the server's own. */
+            const uint8_t *rec = CODOL_319WeaponRecord(name);
+            if (rec) {
+                codol_qa_weapon_extras_t ext;
+                weapFireType_t keep = def->fireType;
+                uint32_t raw = (uint32_t)rec[0x48c] | (uint32_t)rec[0x48d] << 8 | (uint32_t)rec[0x48e] << 16 |
+                               (uint32_t)rec[0x48f] << 24;
+                if (CODOL_ApplyQANativeWeaponScalars(rec, CODOL_QA_WEAPON_SIZE, def, &ext)) {
+                    def->fireType = raw <= 1 ? (weapFireType_t)raw : raw == 2 ? (weapFireType_t)3 : keep;
+                    Com_DPrintf(CON_CHANNEL_SERVER, "3.19 weapon definition: %s (%d) clip %d reload %s, fire %d\n",
+                                name, i, def->iClipSize, def->bSegmentedReload ? "segmented" : "magazine",
+                                def->iFireTime);
+                } else {
+                    Com_Printf(CON_CHANNEL_SERVER, "3.19 weapon definition: %s rejected at QA +0x%x\n", name,
+                               CODOL_QANativeWeaponFailureOffset());
+                }
+            }
+        }
         {
             const int *v = qa_times[r].v;
             /* a duration of zero means QA has no such animation, and the server keeps its own;
@@ -1000,11 +1339,18 @@ void CODOL_QAApplyWeaponTimes(void)
             /* QA def+1164 uses C1's numbering (0 full auto, 1 single, 2..4 burst, 5 double
              * barrel, 6 spin-up; sub_424830). The client predicts its own trigger rules, so a
              * gun the two games class differently fired or held on one side only. */
-            if (v[QT_FIRE_TYPE] >= 0 && v[QT_FIRE_TYPE] <= 6 && (int)def->fireType != v[QT_FIRE_TYPE]) {
-                Com_Printf(CON_CHANNEL_SERVER, "QA weapon times: %s fire type %d -> %d (client %s)\n",
-                           def->szInternalName ? def->szInternalName : "?", (int)def->fireType,
-                           v[QT_FIRE_TYPE], name);
-                def->fireType = (weapFireType_t)v[QT_FIRE_TYPE];
+            {
+                /* 3.19 numbers fire types its own way: famas/m16/m93 (3-round burst, the server's 3) are 2 there;
+                 * 0 full auto and 1 single agree. Its 3, 4, 5 and 8 (15 guns) are not mapped yet: the server keeps
+                 * its own type for them. */
+                int type = v[QT_FIRE_TYPE];
+                if (CODOL_319Enabled())
+                    type = type == 0 || type == 1 ? type : type == 2 ? 3 : -1;
+                if (type >= 0 && type <= 6 && (int)def->fireType != type) {
+                    Com_Printf(CON_CHANNEL_SERVER, "QA weapon times: %s fire type %d -> %d (client %s)\n",
+                               def->szInternalName ? def->szInternalName : "?", (int)def->fireType, type, name);
+                    def->fireType = (weapFireType_t)type;
+                }
             }
 #undef QA_DURATION
 #undef QA_DELAY

@@ -65,7 +65,7 @@ class QABridge(unittest.TestCase):
         cls.compile_command = [CC, '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2',
             '-I'+str(ROOT/'src'), '-I'+str(ROOT/'src/codol/net'), '-I'+str(ROOT/'src/codol/snapshot'),
             str(source), str(ROOT/'src/codol/net/codol_msg.c'),
-            str(ROOT/'src/codol/snapshot/codol_configstrings.c'),
+            str(ROOT/'src/codol/snapshot/codol_configstrings.c'), str(ROOT/'src/codol/snapshot/codol_319_csmap.c'),
             str(ROOT/'src/codol/snapshot/codol_qa_gamestate.c'),
             str(ROOT/'src/codol/snapshot/codol_qa_playerstate.c'), str(ROOT/'src/codol/snapshot/codol_qa_entities.c'), str(ROOT/'src/codol/snapshot/codol_delta.c'), str(ROOT/'src/codol/snapshot/codol_player_arrays.c'), '-o', str(cls.exe)]
 

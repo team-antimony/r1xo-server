@@ -793,6 +793,7 @@ qboolean SV_UseUids();
 int SV_GetUid(unsigned int);
 void SV_SetUid(unsigned int clnum, unsigned int uid);
 gentity_t* SV_AddBotClient(char* requested_name);
+void SV_SetBotNameDvars(void);
 gentity_t* SV_RemoveBot();
 void SV_AddBan(baninfo_t* baninfo);
 

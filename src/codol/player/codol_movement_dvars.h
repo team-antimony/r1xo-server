@@ -46,6 +46,9 @@ float CODOL_MovementNoclipScale(void);
 float CODOL_MovementUfoScale(void);
 /* PM_CheckLadder: every surface is a ladder (bg_climbAnything) */
 int CODOL_MovementClimbAnything(void);
+/* bg_elevators (iw4x): 0 off (C1/QA: the ground trace after leaving a solid must not start solid either),
+ * 1 normal (IW4: that second check is skipped), 2 easy (the first one too, and stance changes ignore headroom) */
+int CODOL_MovementElevators(void);
 /* SV_ClipMoveToEntity: players moving through each other (bg_playerCollision
  * 0). Only for a client's movement trace (passEntityNum a client, mask with
  * CONTENTS_PLAYERCLIP) against another client, never for shots. */

@@ -295,6 +295,11 @@ int CODOL_ApplyQANativeWeaponScalars(const uint8_t *qa, size_t size, struct Weap
     def.weapClass = (weapClass_t)qa_classes[weapon_class]; def.penetrateType = qa_penetration[penetration];
     def.offhandClass = qa_offhand[offhand]; def.fireType = qa_fire_types[fire]; def.playerAnimType = (int)anim;
     def.projExplosion = (weapProjExposion_t)explosion;
+    /* A QA grenade with a fuse detonates on that fuse: the engine's G_FireGrenade takes the supplied fuse (or the
+     * cooked time) only with timedDetonation set (0x5ac), else it falls back to a 30 s timer (level.time + 0x7530).
+     * QA's byte +0xd91 reads 0 on the 3.19 skins (fragholiday_grenade_mp, pink_concussion_grenade_mp), which then
+     * never went off in a match while the C1 base grenades did (2026-11-17). */
+    if (def.weapType == WEAPTYPE_GRENADE && def.fuseTime > 0 && !def.timedDetonation) def.timedDetonation = 1;
     def.guidedMissileType = guidance < MISSILE_GUIDANCE_COUNT ? (guidedMissileType_t)guidance
                                                               : MISSILE_GUIDANCE_NONE;
     /* The engine's two-point damage holds the curve's endpoints until the bullet path evaluates the curve. */

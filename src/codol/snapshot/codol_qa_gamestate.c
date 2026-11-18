@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "codol_319_csmap.h"
 #ifdef CODOL_SERVER
 #include "cvar.h"
 #include "codol_crypto.h"
@@ -343,6 +344,122 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
     }
     CODOL_WriteByte(&wire, 0);              /* svc_snapshot */
     CODOL_WriteLong(&wire, server_time);
+    if (CODOL_319Enabled()) {
+        /* CoD Online 3.19.26.22, first cut: CL_ParseSnapshot sub_471E90 has QA's shape (serverTime, deltaNum,
+         * snapFlags, player state sub_671D80, actor commands sub_471D80, actors sub_471980, entities sub_471010,
+         * clients sub_471560, glass sub_4475F0). Written here: always a full snapshot, the player state (QA fields
+         * renumbered for 3.19 in CODOL_WriteQAPlayerStateFields), its 17 trailing section gates all empty (QA has
+         * 14: stats with a 17-bit mask, clips, weapons, reserves, three more lists, HUD and four new lists), no
+         * actors, no entities (3.19's entity tables are 24 x 63 against QA's 23 x 61), one client entry with no
+         * changed field (3.19's client table is reordered, 87 fields), no glass, and 3.19's end of message 5. */
+        CODOL_WriteByte(&wire, 0);          /* deltaNum: full */
+        /* A full snapshot with flag 8 becomes the baseline (sub_471E90 stores it at 0xC89A490); one without it is
+         * read against that baseline. The server's own flags already put 8 on the baseline frame only
+         * (SV_QASnapFlags). Setting 8 on every snapshot (2026-11-16) left the 3.19 view black while the player
+         * could move: suspected a per-snapshot reset in cgame. */
+        CODOL_WriteByte(&wire, snap_flags);
+        if (ps) {
+            if (!CODOL_WriteQAPlayerStateFields(&wire, ps))
+                QA_SNAPSHOT_FAIL("3.19 playerstate fields could not be encoded");
+        } else {
+            CODOL_WriteBits(&wire, 0, 1);   /* deltaPlayerState */
+            CODOL_WriteBits(&wire, 0, 1);   /* predicted */
+            CODOL_WriteBits(&wire, 0, 8);   /* changed field count (246 fields -> 8 bits) */
+        }
+        if (ps && ps->arrays) {
+            /* the inventory (sub_671D80 after the fields): stats gate (17-bit mask in 3.19; not sent), clips
+             * (4-bit slot, 11-bit weapon, 2047 = none, per hand a bit + 9-bit count), weapons (15 slots: present,
+             * index bit + 11-bit weapon, 5 record bits, a new 12-bit value sent as 0), reserves (4-bit slot,
+             * 11-bit weapon, 12-bit count): QA's sections with 3.19's widths; weapon numbers are 3.19's
+             * (CODOL_QABuildPlayerArrays in 3.19 mode). The other 13 gates stay empty. */
+            const codol_player_array_updates_t *u = ps->arrays;
+            unsigned hand, any = 0;
+            CODOL_WriteBits(&wire, 0, 1);                       /* stats */
+            for (i = 0; i < 16; ++i) if (u->clip_mask & (1u << i)) {
+                CODOL_WriteBits(&wire, 1, 1);
+                CODOL_WriteBits(&wire, i, 4);
+                CODOL_WriteBits(&wire, u->clip_index[i] < 0 ? 2047u : (uint32_t)u->clip_index[i] & 2047u, 11);
+                for (hand = 0; hand < 2; ++hand) {
+                    int present = !!(u->clip_presence[i] & (1u << hand));
+                    CODOL_WriteBits(&wire, present, 1);
+                    if (present) CODOL_WriteBits(&wire, u->clip_ammo[i][hand] & 511u, 9);
+                }
+                any = 1;
+            }
+            CODOL_WriteBits(&wire, 0, 1);                       /* clips: end (or none) */
+            (void)any;
+            CODOL_WriteBits(&wire, !!u->weapons_mask, 1);
+            if (u->weapons_mask) for (i = 0; i < 15; ++i) {
+                int present = !!(u->weapons_mask & (1u << i));
+                CODOL_WriteBits(&wire, present, 1);
+                if (!present) continue;
+                present = !!(u->weapon_index_mask & (1u << i));
+                CODOL_WriteBits(&wire, present, 1);
+                if (present) CODOL_WriteBits(&wire, u->weapon_index[i] & 2047u, 11);
+                CODOL_WriteBits(&wire, u->weapon_flags[i] & 31u, 5);
+                CODOL_WriteBits(&wire, 0, 12);
+            }
+            for (i = 0; i < 16; ++i) if (u->reserve_mask & (1u << i)) {
+                CODOL_WriteBits(&wire, 1, 1);
+                CODOL_WriteBits(&wire, i, 4);
+                CODOL_WriteBits(&wire, u->reserve_type[i] & 2047u, 11);
+                CODOL_WriteBits(&wire, u->reserve_ammo[i] & 4095u, 12);
+            }
+            CODOL_WriteBits(&wire, 0, 1);                       /* reserves: end (or none) */
+            for (i = 0; i < 13; ++i) CODOL_WriteBits(&wire, 0, 1);
+        } else {
+            for (i = 0; i < 17; ++i) CODOL_WriteBits(&wire, 0, 1);
+        }
+        CODOL_WriteBits(&wire, 0, 1);       /* actor animation commands absent */
+        CODOL_WriteBits(&wire, 0, 1);       /* actors: list end */
+        CODOL_WriteBits(&wire, 0, 1);       /* entity number: not previous + 1 */
+        CODOL_WriteBits(&wire, 1, 1);       /*   absolute number */
+        CODOL_WriteBits(&wire, 2047, 11);   /*   2047 = end of entities */
+        if (client_mode && (client_mode == 1 || (clients && nclients))) {
+            int slot = client_mode == 2 ? clients[0].slot : 0;
+            if (slot < 0 || slot > 31) QA_SNAPSHOT_FAIL("3.19 client entry slot %d", slot);
+            CODOL_WriteBits(&wire, 1, 1);   /* clients: another entry */
+            if (slot == 0) {
+                CODOL_WriteBits(&wire, 1, 1);   /* index = previous + 1 */
+            } else {
+                CODOL_WriteBits(&wire, 0, 1);
+                CODOL_WriteBits(&wire, (uint32_t)slot, 5);
+            }
+            CODOL_WriteBits(&wire, 0, 1);   /*   not removed */
+            if (0 && client_mode == 2 && clients[0].appearance && clients[0].char_type) { /* worse on 3.19 (2026-11-16): off */
+                /* 3.19 client fields (table 0xDA8078, 87): 17 character type (+336, 4 bits), 18 gender (+340, 1),
+                 * 19 skin (+344, 1; QA's is 2 bits). The 3.19 character items are twelve 32-bit item ids
+                 * (fields 21..32, +76..+120), not QA's 21 packed look fields, and are not sent yet: with none
+                 * the client drew a jacket without hands. Same encoding as QA's entries (lastChanged in 7 bits,
+                 * unary field gaps, a nonzero bit, then the value's low bits and whole bytes). */
+                static const uint8_t index[3] = {17, 18, 19}, bits[3] = {4, 1, 1};
+                uint32_t value[3];
+                unsigned a, prev = (unsigned)-1, k;
+                value[0] = clients[0].char_type & 15u;
+                value[1] = clients[0].gender & 1u;
+                value[2] = clients[0].skin & 1u;
+                CODOL_WriteBits(&wire, 1, 1);           /*   struct changed */
+                CODOL_WriteBits(&wire, index[2], 7);    /*   lastChanged */
+                for (a = 0; a < 3; ++a) {
+                    for (k = 1; k < index[a] - prev; ++k) CODOL_WriteBits(&wire, 0, 1);
+                    CODOL_WriteBits(&wire, 1, 1);
+                    prev = index[a];
+                    CODOL_WriteBits(&wire, value[a] ? 1u : 0u, 1);
+                    if (value[a]) CODOL_WriteBits(&wire, value[a], bits[a]);
+                }
+            } else {
+                CODOL_WriteBits(&wire, 0, 1);   /*   struct unchanged */
+            }
+        }
+        CODOL_WriteBits(&wire, 0, 1);       /* clients: list end */
+        CODOL_WriteBits(&wire, 0, 1);       /* glass absent */
+        CODOL_WriteByte(&wire, 5);          /* 3.19 end of message */
+        if (wire.failed)
+            QA_SNAPSHOT_FAIL("3.19 message buffer overflow or bad value after %u bytes", (unsigned)wire.size);
+        msg->cursize = (int)wire.size;
+        msg->bit = (int)wire.bit;
+        return 1;
+    }
     CODOL_WriteByte(&wire, qa_delta.num);   /* deltaNum: 0 = full snapshot */
     CODOL_QADeltaTraceLine("S %u d%u f%u n%u old%u\n", (unsigned)server_time, (unsigned)qa_delta.num,
                            (unsigned)snap_flags, (unsigned)nentities, (unsigned)qa_delta.old_n);
@@ -470,10 +587,22 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
                  * then the field's width). Field 23 = team (offset 4, 3 bits) always. */
                 static const uint8_t look_index[21] = {20,21,22,27,31,32,33,34,35,36,43,44,45,46,47,48,49,50,51,52,53};
                 static const uint8_t look_bits[21] = {10,10,10,10,10,10,10,6,6,6,6,6,6,10,10,10,10,6,6,6,6};
-                uint8_t fi[32], fb[32];
-                uint32_t fv[32];
+                uint8_t fi[80], fb[80];
+                uint32_t fv[80];
                 unsigned nf = 0, a, b, field_prev;
                 const codol_qa_client_t *e = &clients[k];
+                if (e->abilities) {
+                    /* masks: fields 2..6, 32 bits; values: fields 7..15 then 55..75, floats
+                     * (width 0, written below as a full word). Zero words are left out. */
+                    for (a = 0; a < CODOL_QA_ABILITY_MASKS_QA; ++a)
+                        if (e->ability_masks[a]) { fi[nf] = (uint8_t)(2 + a); fb[nf] = 32; fv[nf++] = e->ability_masks[a]; }
+                    for (a = 0; a < CODOL_QA_ABILITY_VALUES_QA; ++a) {
+                        uint32_t word;
+                        memcpy(&word, &e->ability_values[a], sizeof(word));
+                        if (!word) continue;
+                        fi[nf] = (uint8_t)(a < 9 ? 7 + a : 55 + (a - 9)); fb[nf] = 0; fv[nf++] = word;
+                    }
+                }
                 if (e->appearance) {
                     fi[nf] = 16; fb[nf] = 4; fv[nf++] = e->char_type & 15u;
                     if (e->gender) { fi[nf] = 18; fb[nf] = 1; fv[nf++] = e->gender & 1u; }
@@ -497,7 +626,11 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
                     CODOL_WriteBits(&wire, 1, 1);
                     field_prev = fi[a];
                     CODOL_WriteBits(&wire, fv[a] ? 1u : 0u, 1);
-                    if (fv[a]) {
+                    if (fv[a] && !fb[a]) {
+                        /* float field: not the 13-bit integer form, the whole word */
+                        CODOL_WriteBits(&wire, 1, 1);
+                        CODOL_WriteLong(&wire, fv[a]);
+                    } else if (fv[a]) {
                         /* low (n & 7) bits in the bit stream, then whole bytes (MSG xor read) */
                         unsigned low = fb[a] & 7u, shift;
                         if (low) CODOL_WriteBits(&wire, fv[a] & ((1u << low) - 1u), low);
@@ -525,7 +658,7 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
 #else
     CODOL_WriteBits(&wire, 0, 1);           /* glass absent */
 #endif
-    CODOL_WriteByte(&wire, 6);              /* svc_EOF */
+    CODOL_WriteByte(&wire, CODOL_319Enabled() ? 5 : 6); /* svc_EOF (3.19: 5, see CODOL_WriteQAGamestate) */
     if (wire.failed) {
         QA_SNAPSHOT_FAIL("message buffer overflow or bad value after %u bytes", (unsigned)wire.size);
     }

@@ -18,7 +18,30 @@ int main(int argc, char **argv)
     float center[3] = {0.0f, 0.0f, 0.0f};
     int scene = 0;
     int arg;
+    unsigned shock_index = 0, shock_duration = 0;
+    int shock_time = 0;
 
+    /* Shellshock form: shock <index> <time> <duration>, then placement lines, no clients. */
+    if (argc == 5 && !strcmp(argv[1], "shock")) {
+        shock_index = (unsigned)strtoul(argv[2], NULL, 10);
+        shock_time = atoi(argv[3]);
+        shock_duration = (unsigned)strtoul(argv[4], NULL, 10);
+        argc = 1;
+    }
+    /* Ability form: abil <slot> <team> <mask word 0..4 hex>x5 <value slot> <value>, one client. */
+    if (argc == 11 && !strcmp(argv[1], "abil")) {
+        int w;
+        unsigned value_slot = (unsigned)strtoul(argv[9], NULL, 10);
+        clients[0].slot = (uint8_t)atoi(argv[2]);
+        clients[0].team = (uint8_t)atoi(argv[3]);
+        clients[0].abilities = 1;
+        for (w = 0; w < CODOL_QA_ABILITY_MASKS; ++w)
+            clients[0].ability_masks[w] = (uint32_t)strtoul(argv[4 + w], NULL, 16);
+        if (value_slot >= CODOL_QA_ABILITY_VALUES) return 4;
+        clients[0].ability_values[value_slot] = (float)atof(argv[10]);
+        nclients = 1;
+        argc = 1;
+    }
     /* Scene form: cx cy cz nents, then nents stdin lines, then placement lines. */
     if (argc == 6 && !strcmp(argv[1], "scene")) {
         scene = 1;
@@ -64,6 +87,9 @@ int main(int argc, char **argv)
         ps.view_height_target = target;
         ps.speed = speed; ps.gravity = gravity;
         ps.bob_cycle = (time * 7u) & 0xFFu;   /* zero for some vectors: then the field is not sent */
+        ps.shellshock_index = shock_index;
+        ps.shellshock_time = shock_time;
+        ps.shellshock_duration = shock_duration;
         int ok = scene ?
             CODOL_WriteQASnapshotMessageScene(&msg, 0, time, 8, &ps, clients, nclients,
                                               nents ? center : NULL, ents, nents, NULL, 0) :

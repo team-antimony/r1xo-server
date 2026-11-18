@@ -44,7 +44,8 @@ void NET_UDPPacketEvent(netadr_t* from, void* data, int len, int buflen)
            (((byte*)data)[0] == 0xff && ((byte*)data)[1] == 0xff &&
             ((byte*)data)[2] == 0xff && ((byte*)data)[3] == 0xff) &&
            (from->type == NA_LOOPBACK ||
-            (from->type == NA_IP && from->ip[0] == 127)))
+            (from->type == NA_IP && from->ip[0] == 127) ||
+            CODOL_NetworkRemoteQuery(data, len)))
         {
                 msg_t localOob;
                 MSG_InitReadOnly(&localOob, data, len);

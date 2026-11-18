@@ -32,3 +32,4 @@ set scr_dm_timelimit "10"
 set scr_dm_scorelimit "1500"
 set scr_game_allowkillcam "1"
 set scr_codol_bots "0"                 // bots to add; 0 for a public server
+set sv_botNames "botnames.txt"         // bot names, one per line, in main\ (tools\botnames.txt: the alterIWnet and IW4x developers; empty: "Training 1"...)

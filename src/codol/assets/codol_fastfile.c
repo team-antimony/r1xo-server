@@ -15,6 +15,7 @@
 #define FF_HEADER 0x115u
 #define FF_VERSION_C1 334u
 #define FF_VERSION_QA 423u
+#define FF_VERSION_319 461u   /* CoD Online 3.19.26.22: same container and key as QA (checked 2026-11-17) */
 #define FF_BLOCK 0x2000u
 
 static void wipe(void *p, size_t n)
@@ -71,11 +72,11 @@ int CODOL_OpenFastFile(codol_zone_t *out, const char *path, const char *client_e
     unsigned_file = !memcmp(raw, "IWffu100", 8);
     version = (uint32_t)raw[8] | (uint32_t)raw[9] << 8 | (uint32_t)raw[10] << 16 | (uint32_t)raw[11] << 24;
     if ((!unsigned_file && memcmp(raw, "IWff0100", 8)) ||
-        (version != FF_VERSION_C1 && version != FF_VERSION_QA)) goto done;
+        (version != FF_VERSION_C1 && version != FF_VERSION_QA && version != FF_VERSION_319)) goto done;
     body_size = file_size - FF_HEADER;
     if (!body_size || (!unsigned_file && (body_size % FF_BLOCK || body_size < 3 * FF_BLOCK))) goto done;
     /* Same container and key; the 256-byte key blob at 0x15 is OAEP in 1.1.1.13, PKCS #1 v1.5 in QA. */
-    unwrapped = version == FF_VERSION_QA ?
+    unwrapped = version == FF_VERSION_QA || version == FF_VERSION_319 ?
         CODOL_DecryptClientMaterialPkcs1(client_exe, raw + 0x15, key_iv, sizeof(key_iv)) :
         CODOL_DecryptClientMaterial(client_exe, raw + 0x15, key_iv, sizeof(key_iv));
     if (!unwrapped || mbedtls_aes_setkey_enc(&aes, key_iv, 192)) goto done;

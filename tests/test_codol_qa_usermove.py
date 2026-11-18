@@ -321,6 +321,7 @@ if __name__ == '__main__':
                '-I' + str(src), *['-I' + str(d) for d in sorted((src / 'codol').iterdir()) if d.is_dir()],
                str(ROOT / 'tests/test_codol_qa_usermove.c'),
                str(src / 'codol/net/codol_qa_usermove.c'),
+               str(src / 'codol/snapshot/codol_319_csmap.c'),
                str(src / 'codol/net/codol_msg.c'),
                '-o', str(EXE)]
         print('COMPILE:', subprocess.list2cmdline(cmd), flush=True)

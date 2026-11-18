@@ -450,6 +450,7 @@ void CODOL_Scr_GetLoadoutCamo(scr_entref_t ref);
 void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref);
 void CODOL_Scr_GetLoadoutItemType(scr_entref_t ref);
 void CODOL_Scr_GetWeaponBaseName(void);
+void CODOL_Scr_GetEquipmentInfo(void);
 void CODOL_Scr_GetWeaponAttachmentNames(void);
 void CODOL_Scr_SetClientMatchDataDef(void);
 void CODOL_Scr_GetClientMatchDataDef(void);

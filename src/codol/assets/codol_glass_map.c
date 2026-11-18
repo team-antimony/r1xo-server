@@ -41,7 +41,7 @@ int CODOL_ReadGlassMap(const codol_load_blocks_t *gb,const codol_asset_t *g,
     /* QA 3.3.3.3 ships no GameWorldMp (its type 17/18 slots carry no payload): the placements come from the
      * FxWorld alone and every piece starts intact, which is all the 12-byte server records hold at load
      * (damage 0, no break direction or impact). */
-    if (!g && out && f && f->version==423u) {
+    if (!g && out && f && CODOL_QA_LAYOUT(f->version)) {
         static const uint8_t intact[CODOL_GLASS_MAX_PIECES*12];
         if (f->type!=20 || f->size<116) return GLASS_FAIL("FxWorld header absent");
         fs=marker(fb,f,UINT32_MAX-1);

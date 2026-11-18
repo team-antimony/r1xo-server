@@ -31,7 +31,7 @@ static int merge(const codol_client_abilities_t *script,const codol_perk_effects
 {
     unsigned id,slot;
     codol_client_abilities_t result=*script;
-    for(id=0;id<128;++id) {
+    for(id=0;id<CODOL_ABILITY_IDS;++id) {
         uint32_t bit=UINT32_C(0x80000000)>>(id&31);
         if(!(perk->abilities.masks[id>>5]&bit)) continue;
         /* Explicit script activation owns its value; otherwise the perk's
@@ -55,7 +55,7 @@ int CODOL_GetScriptAbilities(unsigned client,codol_client_abilities_t *out)
 int CODOL_GetSelectedPerkValue(const playerState_t *ps,unsigned id,float *out)
 {
     unsigned client;
-    if(!ps || !out || id>=128)return 0;
+    if(!ps || !out || id>=CODOL_ABILITY_IDS)return 0;
     client=(unsigned)ps->clientNum;
     if(client>=MAX_CLIENTS || !level.clients || client>=(unsigned)level.maxclients ||
        ps!=&level.clients[client].ps ||
@@ -115,6 +115,12 @@ int CODOL_CommitPerkState(unsigned client,const codol_perk_state_t *selection)
     apply_category_ability_floor(&effective);
     ext->abilities=effective;ext->abilities_known=1;return 1;
 }
+/* modMoveSpeedScale: C1 / QA id 42; CoD Online 3.19 id 139 (its 42 is modExplosiveBullets) */
+#ifdef CODOL_319
+#define MOVE_SPEED_ID 139u
+#else
+#define MOVE_SPEED_ID 42u
+#endif
 void CODOL_UpdatePerkMoveSpeed(playerState_t *ps,float base)
 {
     unsigned client;
@@ -123,8 +129,8 @@ void CODOL_UpdatePerkMoveSpeed(playerState_t *ps,float base)
     client=(unsigned)ps->clientNum;
     if(client<MAX_CLIENTS && level.clients && client<(unsigned)level.maxclients &&
        ps==&level.clients[client].ps &&
-       (sources[client].perk.server_value_masks[42>>5]&(UINT32_C(0x80000000)>>(42&31))))
-        scale=sources[client].perk.server_values[42];
+       (sources[client].perk.server_value_masks[MOVE_SPEED_ID>>5]&(UINT32_C(0x80000000)>>(MOVE_SPEED_ID&31))))
+        scale=sources[client].perk.server_values[MOVE_SPEED_ID];
     /* Write once at the session->playerstate producer, so native movement and
      * the C1 snapshot's +254 use the same combined weapon/script/perk scale. */
     ps->moveSpeedScaleMultiplier=base*scale;

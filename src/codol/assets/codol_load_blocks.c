@@ -227,7 +227,8 @@ int CODOL_ReplayModelSurfaces(codol_load_blocks_t *stream,uint32_t *reference)
     *stream=plan; *reference=result; return 1;
 }
 /* QA 3.3.3.3 (fastfile version 423) layouts that differ from 1.1.1.13, from qa3333.exe's loaders. */
-#define QA_ZONE(s) ((s)->version==423u)
+#define QA_ZONE(s) CODOL_QA_LAYOUT((s)->version)
+#define R319_ZONE(s) CODOL_319_LAYOUT((s)->version)
 /* Image 0x4b92d0/load-def 0x4b9250; water 0x4b95a0. QA sub_487CC0: 52 bytes, name at +48, same
  * 16-byte load definition at +0 (sub_487BE0/sub_487C40). */
 static int replay_image(codol_load_blocks_t *s,int apply,uint32_t *reference)
@@ -304,10 +305,12 @@ static int replay_technique_set(codol_load_blocks_t *s,int apply,uint32_t *refer
 {
     const uint8_t *h=s->source+s->source_position;
     const unsigned techniques=QA_ZONE(s) ? 16 : 12;
+    /* 3.19 (461): 49 technique slots, 212 bytes (a new technique at 46; private zone319.c techniques461) */
+    const unsigned slots=R319_ZONE(s) ? 49 : 48;
     unsigned i,j,k;
-    if (!reserve(s,0,QA_ZONE(s) ? 208 : 204,4,1,apply,reference) || !CODOL_PushLoadBlock(s,3)) return 0;
+    if (!reserve(s,0,R319_ZONE(s) ? 212 : QA_ZONE(s) ? 208 : 204,4,1,apply,reference) || !CODOL_PushLoadBlock(s,3)) return 0;
     if (read32(h)==UINT32_MAX && !replay_string(s,apply)) return 0;
-    for (i=0;i<48;++i) if (read32(h+techniques+4*i)==UINT32_MAX) {
+    for (i=0;i<slots;++i) if (read32(h+techniques+4*i)==UINT32_MAX) {
         const uint8_t *technique,*passes;
         unsigned count;
         if (!(technique=replay_bytes(s,1,8,4,apply))) return 0;
@@ -394,7 +397,9 @@ static int replay_asset_reference(codol_load_blocks_t *s,uint32_t reference,int 
 static int replay_material(codol_load_blocks_t *s,int apply,uint32_t *reference)
 {
     const uint8_t *h=s->source+s->source_position,*textures;
-    const unsigned qa=QA_ZONE(s),name=qa ? 16 : 0,techset=qa ? 88 : 80,arrays=qa ? 92 : 84,counts=qa ? 80 : 72;
+    /* 3.19 (461): the state-bits array at +0x20 has 49 entries, so the three counts sit one byte later (+0x51) */
+    const unsigned qa=QA_ZONE(s),name=qa ? 16 : 0,techset=qa ? 88 : 80,arrays=qa ? 92 : 84,
+                   counts=R319_ZONE(s) ? 81 : qa ? 80 : 72;
     uint32_t ignored;
     unsigned i;
     if (!reserve(s,0,qa ? 104 : 96,4,1,apply,reference) || !CODOL_PushLoadBlock(s,3)) return 0;
@@ -719,6 +724,10 @@ int CODOL_ReplaySoundAsset(codol_load_blocks_t *stream,unsigned type,uint32_t *r
     }
     *stream=plan; *reference=result; return 1;
 }
+/* 3.19 (461) GfxWorld, 1612 bytes (3.19 sub_498120 -> sub_4979F0): QA's layout and record sizes with one more
+ * dword before the cell count, so every header field from QA's +52 on sits 4 bytes later (cells +56, draw +84,
+ * light grid +168, sun materials +272, outdoor image +1396, DPVS +1440 / +1548, last array +1604). */
+#define WORLD_SHIFT(s) (R319_ZONE(s) ? 4u : 0u)
 /* GfxWorld prefix through cells: C1 0x4c7fe0..0x4c81be, QA 0x4993c0
  * (1608-byte header; 48-byte cells with a second byte list at +40/+44).
  * Keep block 3 entered for the following draw-data stage; this is not a
@@ -728,8 +737,8 @@ static int replay_world_visibility(codol_load_blocks_t *s,int apply,uint32_t *re
     const uint8_t *h=s->source+s->source_position,*skies,*counts=NULL,*trees,*nodes,*cells,*portals;
     uint32_t count,i,j,ignored;
     uint64_t runtime;
-    const unsigned qa=QA_ZONE(s),cell_stride=qa ? 48 : 40;
-    if (!reserve(s,0,qa ? 1608 : 628,4,1,apply,reference) || !CODOL_PushLoadBlock(s,3)) return 0;
+    const unsigned qa=QA_ZONE(s),cell_stride=qa ? 48 : 40,w=WORLD_SHIFT(s);
+    if (!reserve(s,0,qa ? 1608+w : 628,4,1,apply,reference) || !CODOL_PushLoadBlock(s,3)) return 0;
     for (i=0;i<8;i+=4) if (read32(h+i)==UINT32_MAX && !replay_string(s,apply)) return 0;
     count=read32(h+20);
     if (count>INT32_MAX) return 0;
@@ -741,15 +750,15 @@ static int replay_world_visibility(codol_load_blocks_t *s,int apply,uint32_t *re
             if (!replay_asset_reference(s,read32(sky+8),apply,replay_image)) return 0;
         }
     }
-    if (read32(h+56)==UINT32_MAX && !replay_bytes(s,read32(h+8),20,4,apply)) return 0;
-    if (read32(h+60) && !replay_bytes(s,read32(h+12),2,2,apply)) return 0;
-    count=read32(h+52);
+    if (read32(h+w+56)==UINT32_MAX && !replay_bytes(s,read32(h+8),20,4,apply)) return 0;
+    if (read32(h+w+60) && !replay_bytes(s,read32(h+12),2,2,apply)) return 0;
+    count=read32(h+w+52);
     if (count>INT32_MAX || !CODOL_PushLoadBlock(s,2)) return 0;
     runtime=(uint64_t)count*2048;
-    if (read32(h+64) && (runtime>SIZE_MAX || !reserve(s,2,(size_t)runtime,4,1,apply,&ignored))) return 0;
+    if (read32(h+w+64) && (runtime>SIZE_MAX || !reserve(s,2,(size_t)runtime,4,1,apply,&ignored))) return 0;
     if (!CODOL_PopLoadBlock(s)) return 0;
-    if (read32(h+68) && !(counts=replay_bytes(s,count,4,4,apply))) return 0;
-    if (read32(h+72)) {
+    if (read32(h+w+68) && !(counts=replay_bytes(s,count,4,4,apply))) return 0;
+    if (read32(h+w+72)) {
         if (!(trees=replay_bytes(s,count,4,128,apply))) return 0;
         for (i=0;i<count;++i) if (read32(trees+4*i)) {
             uint32_t n;
@@ -761,7 +770,7 @@ static int replay_world_visibility(codol_load_blocks_t *s,int apply,uint32_t *re
             }
         }
     }
-    if (read32(h+76)) {
+    if (read32(h+w+76)) {
         if (!(cells=replay_bytes(s,count,cell_stride,4,apply))) return 0;
         for (i=0;i<count;++i) {
             const uint8_t *cell=cells+(size_t)i*cell_stride;
@@ -878,14 +887,14 @@ static int replay_world_light_grid(codol_load_blocks_t *s,const uint8_t *g,int a
 }
 /* Offset of the GfxWorld fields after the sun: the QA header grows by 980
  * bytes between the sun and the outdoor image. */
-#define WORLD_LATE(s) (QA_ZONE(s) ? 980u : 0u)
+#define WORLD_LATE(s) (QA_ZONE(s) ? 980u+WORLD_SHIFT(s) : 0u)
 /* C1 0x4c81e3..0x4c86c8: world models/materials, scene allocations,
  * shadow geometry and light-region hulls. QA 0x4993c0 moves the models
  * and material memory by 12 bytes and loads four sun materials. */
 static int replay_world_scene(codol_load_blocks_t *s,const uint8_t *h,int apply)
 {
-    const uint8_t *records,*hulls,*early=h+(QA_ZONE(s) ? 12 : 0);
-    uint64_t counts[8],cells=read32(h+52),words=(cells+31)/32,non_sun=0;
+    const uint8_t *records,*hulls,*early=h+(QA_ZONE(s) ? 12+WORLD_SHIFT(s) : 0);
+    uint64_t counts[8],cells=read32(h+WORLD_SHIFT(s)+52),words=(cells+31)/32,non_sun=0;
     static const unsigned strides[8]={4,4,6,4,32768,4,4,1};
     uint32_t i,j,n,lights=read32(h+32),sun=read32(h+28),ignored,suns=QA_ZONE(s) ? 4 : 2;
     if (read32(early+212) && !replay_bytes(s,read32(early+208),60,4,apply)) return 0;
@@ -974,7 +983,7 @@ static int replay_world_dpvs(codol_load_blocks_t *s,const uint8_t *h,int apply)
     if (!replay_world_zero(s,read32(p+96),surfaces,QA_ZONE(s) ? 16 : 8,8,apply) ||
         !replay_world_zero(s,read32(p+100),read32(p+48),4,128,apply)) return 0;
     for (i=0;i<2;++i)
-        if (!replay_world_zero(s,read32(d+16+4*i),(uint64_t)read32(h+52)*read32(d+4*i),4,4,apply)) return 0;
+        if (!replay_world_zero(s,read32(d+16+4*i),(uint64_t)read32(h+WORLD_SHIFT(s)+52)*read32(d+4*i),4,4,apply)) return 0;
     /* The client interleaves both dynamic categories for each view. */
     for (i=0;i<3;++i) for (j=0;j<2;++j)
         if (!replay_world_zero(s,read32(d+24+12*j+4*i),read32(d+4*j),32,16,apply)) return 0;
@@ -985,8 +994,8 @@ static int replay_world(codol_load_blocks_t *s,int apply,uint32_t *reference)
     const uint8_t *h=s->source+s->source_position;
     const unsigned qa=QA_ZONE(s),late=WORLD_LATE(s);
     if (!replay_world_visibility(s,apply,reference) ||
-        !(qa ? replay_world_draw_qa(s,h+80,apply) : replay_world_draw(s,h+80,apply)) ||
-        !replay_world_light_grid(s,h+(qa ? 164 : 152),apply) || !replay_world_scene(s,h,apply) ||
+        !(qa ? replay_world_draw_qa(s,h+WORLD_SHIFT(s)+80,apply) : replay_world_draw(s,h+80,apply)) ||
+        !replay_world_light_grid(s,h+(qa ? 164+WORLD_SHIFT(s) : 152),apply) || !replay_world_scene(s,h,apply) ||
         !replay_world_dpvs(s,h,apply)) return 0;
     if (read32(h+late+620) && !replay_bytes(s,read32(h+late+616),56,4,apply)) return 0;
     return CODOL_PopLoadBlock(s);
@@ -1525,9 +1534,59 @@ static int replay_weapon_qa(codol_load_blocks_t *s,int apply,uint32_t *reference
     }
     return CODOL_PopLoadBlock(s);
 }
+/* 3.19.26.22 (461) weapon, 4124 bytes: 3.19's own reading order (3.19 sub_490170, as private convert461.c weapon461
+ * follows it). Script-string ids (+60, +868.., +1092, +1252, +1284, +1380) stream nothing. Point graphs take their
+ * counts from +0xEC4 / +0xEC6. */
+static int replay_weapon_461(codol_load_blocks_t *s,int apply,uint32_t *reference)
+{
+    enum { STRING,MODEL,EFFECT,MATERIAL,SOUND,SOUND_ARRAY,SOUND_LIST,POINTS4,POINTS6,PHYSICS,PRESET,TRACER };
+    static const unsigned short fields[][3]={
+        {0,4,STRING},{16,10,MODEL},{124,62,STRING},{372,62,STRING},{620,62,STRING},
+        {1028,16,EFFECT},{1124,16,EFFECT},{1188,16,EFFECT},{1316,16,EFFECT},{1444,5,EFFECT},
+        {1464,1,STRING},{1472,1,STRING},{1476,53,SOUND},{1688,5,SOUND_LIST},{1708,2,SOUND_ARRAY},
+        {1716,4,EFFECT},
+        {1732,2,MATERIAL},{1952,6,MATERIAL},{1980,1,MATERIAL},{1988,1,MATERIAL},{2000,4,MATERIAL},
+        {2024,1,STRING},{2032,1,STRING},{2048,1,STRING},{2332,4,MATERIAL},
+        {2544,1,PHYSICS},{2548,1,PRESET},{2656,1,MODEL},{2664,2,EFFECT},{2672,2,SOUND},
+        {2952,2,EFFECT},{2984,1,EFFECT},{2988,1,SOUND},{2992,5,EFFECT},
+        {3196,1,STRING},{3204,1,POINTS4},{3200,1,STRING},{3208,1,POINTS6},
+        {3292,2,STRING},{3328,2,STRING},{3488,2,STRING},{3496,3,TRACER},
+        {3532,1,SOUND},{3536,1,EFFECT},{3540,1,STRING},{3556,1,SOUND},{3560,4,SOUND},{3576,4,SOUND},
+        {3592,2,SOUND},{3664,6,SOUND},{3716,1,STRING},{3732,2,STRING},{3744,4,MATERIAL},
+        {3784,1,POINTS4},{3788,1,POINTS6},{3880,3,STRING},{4000,1,STRING},{4016,1,STRING}
+    };
+    const uint8_t *h=s->source+s->source_position,*names;
+    unsigned i,j,k,offset,kind;
+    uint32_t ref;
+    if (!reserve(s,0,4124,4,1,apply,reference) || !CODOL_PushLoadBlock(s,3)) return 0;
+    for (i=0;i<sizeof(fields)/sizeof(fields[0]);++i) for (j=0;j<fields[i][1];++j) {
+        offset=fields[i][0]+4*j; kind=fields[i][2]; ref=read32(h+offset);
+        switch (kind) {
+        case STRING: if (ref==UINT32_MAX && !replay_string(s,apply)) return 0; break;
+        case MODEL: if (!replay_asset_reference(s,ref,apply,replay_model)) return 0; break;
+        case EFFECT: if (!replay_asset_reference(s,ref,apply,replay_effect)) return 0; break;
+        case MATERIAL: if (!replay_asset_reference(s,ref,apply,replay_material)) return 0; break;
+        case PHYSICS: if (!replay_asset_reference(s,ref,apply,replay_physics_map_asset)) return 0; break;
+        case PRESET: if (!replay_asset_reference(s,ref,apply,replay_preset_asset)) return 0; break;
+        case TRACER: if (!replay_asset_reference(s,ref,apply,replay_tracer)) return 0; break;
+        case SOUND: if (!replay_sound_name(s,ref,apply)) return 0; break;
+        case SOUND_LIST: if (!replay_asset_reference(s,ref,apply,replay_sound_alias)) return 0; break;
+        case SOUND_ARRAY:
+            if (ref!=UINT32_MAX) break;
+            if (!(names=replay_bytes(s,31,4,4,apply))) return 0;
+            for (k=0;k<31;++k) if (!replay_sound_name(s,read32(names+4*k),apply)) return 0;
+            break;
+        case POINTS4: case POINTS6:
+            if (ref==UINT32_MAX && !replay_bytes(s,read16(h+(kind==POINTS4 ? 0xec4 : 0xec6)),8,4,apply)) return 0;
+            break;
+        }
+    }
+    return CODOL_PopLoadBlock(s);
+}
 static int replay_weapon(codol_load_blocks_t *s,int apply,uint32_t *reference)
 {
     enum { STRING,MODEL,EFFECT,MATERIAL,SOUND,SOUND_ARRAY,POINTS,PHYSICS,TRACER };
+    if (R319_ZONE(s)) return replay_weapon_461(s,apply,reference);
     if (QA_ZONE(s)) return replay_weapon_qa(s,apply,reference);
     static const unsigned fields[][3]={
         {0,4,STRING},{0x10,11,MODEL},{0x7c,144,STRING},
@@ -1838,6 +1897,9 @@ static int replay_weapon_attachment(codol_load_blocks_t *s,int apply,uint32_t *r
                  * and for 39, 42 and 43. */
                 type=fields[12*i];
                 string=(type<16 && (type<4 || type>9)) || type==39 || type==42 || type==43;
+                /* 3.19 (3.19 sub_491A80): 40, 41, 43 and 44 instead (one type was inserted before them) */
+                if (R319_ZONE(s))
+                    string=(type<16 && (type<4 || type>9)) || type==40 || type==41 || type==43 || type==44;
             } else {
                 type=read32(fields+12*i+4);
                 string=type<16 || type>INT32_MAX || type==39;
@@ -1880,9 +1942,10 @@ static int replay_impact_table(codol_load_blocks_t *s,int apply,uint32_t *refere
     if (read32(h)==UINT32_MAX && !replay_string(s,apply)) return 0;
     if (read32(h+4)) {
         /* QA sub_490FB0: 19 records of 35 effects (2660 bytes); C1 has 16 */
-        const unsigned records=QA_ZONE(s) ? 19 : 16;
-        if (!(effects=replay_bytes(s,records,140,4,apply))) return 0;
-        for (i=0;i<35*records;++i)
+        /* 3.19 (461): 19 records of 39 effects (2964 bytes; private convert461.c impact461) */
+        const unsigned records=QA_ZONE(s) ? 19 : 16,per=R319_ZONE(s) ? 39 : 35;
+        if (!(effects=replay_bytes(s,records,4*per,4,apply))) return 0;
+        for (i=0;i<per*records;++i)
             if (!replay_asset_reference(s,read32(effects+4*i),apply,replay_effect)) return 0;
     }
     return CODOL_PopLoadBlock(s);
@@ -2013,7 +2076,7 @@ int CODOL_ReplayZoneAsset(const codol_zone_t *zone,unsigned index,codol_load_blo
         stream->source_position>zone->size || extent>zone->size-stream->source_position) return -1;
     /* QA's asset list is MW3's from 14 on: 14 aipaths, 17 glass_map and 18 vehicle_track have no load
      * operation in qa3333's dispatch (sub_49A320 only clears the header pointer), so they carry no payload. */
-    if (zone->version==423u && (type==14 || type==17 || type==18)) return extent==0 ? 1 : -1;
+    if (CODOL_QA_LAYOUT(zone->version) && (type==14 || type==17 || type==18)) return extent==0 ? 1 : -1;
     switch (type) {
     case 0: loader=replay_preset_asset; break;
     case 1: loader=replay_physics_map_asset; break;
@@ -2029,11 +2092,11 @@ int CODOL_ReplayZoneAsset(const codol_zone_t *zone,unsigned index,codol_load_blo
     case 12: loader=replay_sound_curve; break;
     case 13: loader=replay_loaded_sound; break;
     case 14: loader=replay_collision; break;
-    case 15: loader=zone->version==423u ? replay_collision_qa : replay_collision; break;
+    case 15: loader=CODOL_QA_LAYOUT(zone->version) ? replay_collision_qa : replay_collision; break;
     case 16: loader=replay_common_world; break;
     case 18: loader=replay_game_world_mp; break;
     /* QA's MapEnts (sub_48D9A0) is the 36-byte form without stages, which moved into clipMap_t */
-    case 19: loader=zone->version==423u ? replay_addon_map_entities : replay_map_entities; break;
+    case 19: loader=CODOL_QA_LAYOUT(zone->version) ? replay_addon_map_entities : replay_map_entities; break;
     case 20: loader=replay_effect_world; break;
     case 21: loader=replay_world; break;
     case 22: loader=replay_light_definition; break;
@@ -2062,19 +2125,19 @@ int CODOL_ReplayZoneAsset(const codol_zone_t *zone,unsigned index,codol_load_blo
     case 41: loader=replay_vehicle; break;
     case 42: loader=replay_addon_map_entities; break;
     case 43: loader=replay_weapon_attachment; break;
-    case 44: if (zone->version!=423u) return 0; loader=replay_net_const_strings; break;
+    case 44: if (!CODOL_QA_LAYOUT(zone->version)) return 0; loader=replay_net_const_strings; break;
     default: return 0;
     }
     /* CODOL_ReadXModelExtent is an independent 1.1.1.13 parser (fixed material/image sizes); QA zones rely on
      * the replay's own check below that the asset ends exactly at its extent. */
-    if (type==4 && zone->version!=423u) {
+    if (type==4 && !CODOL_QA_LAYOUT(zone->version)) {
         codol_asset_t asset={4,zone->data+stream->source_position,extent};
         size_t consumed;
         if (!CODOL_ReadXModelExtent(&asset,&consumed) || consumed!=extent) return -1;
     }
     /* QA directory entries may name an asset loaded earlier: a back-reference with no payload (sub_492D60 and
      * its siblings resolve any pointer other than -1/-2 without reading the stream). */
-    if (ref<UINT32_MAX-1) return zone->version==423u && extent==0 ? 1 : -1;
+    if (ref<UINT32_MAX-1) return CODOL_QA_LAYOUT(zone->version) && extent==0 ? 1 : -1;
     for (pass=0;pass<2;++pass) {
         plan=*stream;
         /* Restrict reads to this asset even when later asset bytes exist. */

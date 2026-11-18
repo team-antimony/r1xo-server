@@ -14,6 +14,9 @@
  * the client sent through CODOL_ExecutedUsercmd.
  */
 #ifdef CODOL_SERVER
+#ifdef CODOL_319
+#include "codol_319_pmweapon.h"
+#endif
 #include "codol_pmove_c1.h"
 #include "codol_pmove_trace.h"
 #include "codol_abilities.h"
@@ -573,6 +576,27 @@ static void update_predicted_weapon_eflags(codol_pmove_c1_t *move)
     }
 }
 
+/* The hand state in C1 / QA / 3.19 numbering for the ADS rules below. In codoMP_319 with the native 3.19
+ * PM_Weapon the player's 3.19 block holds it as it is (+716). Re-deriving it from the engine's (weaponstate,
+ * weapAnim) failed for every 3.19 drop: the 3.19 animation (toggle bits 0x400 / 0x800) is not an engine pair, the
+ * rules took the state as unknown and held PMF_ADS, so the server kept ADS through weapon swaps while the client
+ * lerped out (prediction log 2026-11-17). */
+#ifdef CODOL_319
+const unsigned char *CODOL_319PmWeaponState(int client);   /* codol_319_pmweapon_bridge.c */
+#endif
+static int resolve_weapon_state(const playerState_t *ps,unsigned *state)
+{
+#ifdef CODOL_319
+    const unsigned char *block=CODOL_319PmWeaponState(ps->clientNum);
+    if(block) {
+        int st;
+        memcpy(&st,block+716,4);
+        if(st>=0 && st<64) { *state=(unsigned)st; return 1; }
+    }
+#endif
+    return CODOL_ResolveEngineWeaponState((unsigned)ps->weaponstate,(unsigned)ps->weapAnim,state);
+}
+
 /* C1 0x418240 PM_UpdateAimDownSightFlag followed by 0x415332
  * PM_UpdateAdsFlag. These flags must exist before PM_CmdScale: rebuilding
  * them only in the later weapon pass makes ADS movement one command late. */
@@ -588,10 +612,10 @@ static void update_aim_down_sight_flag(codol_pmove_c1_t *move)
         (unsigned)ps->offHandIndex : (unsigned)ps->weapon);
     unsigned flags=(unsigned)ps->pm_flags;
     unsigned state=0;
-    int state_known=CODOL_ResolveEngineWeaponState((unsigned)ps->weaponstate,
-                                                    (unsigned)ps->weapAnim,&state);
+    int state_known=resolve_weapon_state(ps,&state);
+    /* 31..33: dive (3.19 PM_IsAdsAllowed 0x421C60 refuses those too) */
     int blocked_state=(state>=1 && state<=5) || (state>=13 && state<=21) ||
-                      state==29 || state==30;
+                      state==29 || state==30 || (state>=31 && state<=33);
     /* C1 BG_PlayerCanAds 0x0041817b: once ps->eFlags carries the turret pair
      * the answer is dvar "209" alone and the weapon definition is never
      * consulted.  turret_minigun_mp ships aimDownSight == 0, so the def test
@@ -636,8 +660,7 @@ static void update_ads_flag(codol_pmove_c1_t *move)
     playerState_t *ps=move->ps;
     unsigned flags=(unsigned)ps->pm_flags;
     unsigned state=0;
-    int state_known=CODOL_ResolveEngineWeaponState((unsigned)ps->weaponstate,
-                                                    (unsigned)ps->weapAnim,&state);
+    int state_known=resolve_weapon_state(ps,&state);
     /* Same reasoning as update_aim_down_sight_flag: C1 0x00415332 reads the
      * state, it cannot fail to classify it, and dropping PMF_ADS for one
      * command is visible as an ADS/sway snap. */
@@ -1405,7 +1428,13 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
          * Its CoDOL tail advances/publishes hand 1 exactly once. */
         if(move.ps->pm_type!=C1_PM_NOCLIP && move.ps->pm_type!=C1_PM_UFO &&
            move.ps->pm_type!=C1_PM_SPECTATOR &&
-           move.ps->pm_type!=C1_PM_INTERMISSION) {
+           move.ps->pm_type!=C1_PM_INTERMISSION
+#ifdef CODOL_319
+           /* codoMP_319: 3.19's own PM_Weapon (its ADS, zoom and hold breath included) runs instead when
+            * codol_319NativeWeapons is 1 (codol_319_pmweapon_bridge.c) */
+           && !CODOL_319PmWeaponFrame(pm,&move.local)
+#endif
+           ) {
             codol_hold_breath_save_t breath;
             update_ads_lerp_c1(&move);
             /* C1 PM_Weapon 0x41dbfb: PM_UpdateVariableZoom 0x418480 runs
@@ -1869,7 +1898,8 @@ static int stance_clear(struct pmove_t *pm, unsigned want)
     memset(&tr,0,sizeof(tr));
     PM_playerTrace(pm,&tr,pm->ps->origin,mins,maxs,pm->ps->origin,
                    pm->ps->clientNum,pm->tracemask&~0x02004000);
-    clear = !tr.allsolid;
+    /* bg_elevators easy (iw4x's PM_Trace hook in PM_CheckDuck): a stance change never fails for headroom */
+    clear = !tr.allsolid || CODOL_MovementElevators()==2;
 
     /* A refused stand-up is a hard, reproducible, localised failure -- worth
      * far more than a 0.03-unit median. The user reported being unable to leave
@@ -2148,6 +2178,10 @@ static int stance_request_c1(struct pmove_t *pm,int *blocked)
     if((b&C1_BUTTON_PRONE) && !(ps->pm_flags&C1_PMF_RESPAWNED)) {
         if(can_prone_c1(pm)) {
             ps->pm_flags=(ps->pm_flags&~C1_PMF_CROUCH)|C1_PMF_PRONE;
+            /* QA 0x419683 stamps the prone time on every command its request
+             * runs; its hand gate holds fire 500 ms from it (see
+             * CODOL_WeaponStateProneWithholds). */
+            CODOL_WeaponStateNoteProne(ps,pm->cmd.serverTime);
             return 1;
         }
         *blocked=1;

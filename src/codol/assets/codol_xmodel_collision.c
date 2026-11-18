@@ -60,7 +60,7 @@ int CODOL_ReadXModelCollision(const codol_asset_t *asset,codol_xmodel_collision_
         s->triangle_count=u32(raw+4);
         if (!u32(raw) && s->triangle_count) goto fail;
         /* QA sub_48a660 loads the triangles only for -1; any other pointer refers to triangles already loaded */
-        if (asset->version==423u && u32(raw)!=UINT32_MAX) {
+        if (CODOL_QA_LAYOUT(asset->version) && u32(raw)!=UINT32_MAX) {
             if (s->triangle_count) s->triangle_reference=u32(raw);
             continue;
         }

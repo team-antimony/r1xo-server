@@ -440,6 +440,41 @@ int CODOL_WeaponStateBlocksAds(const playerState_t *ps)
            !(ps->eFlags & (int)PLAYER_EFLAG_TURRET_MASK);
 }
 
+/* ---- going prone (QA 3.3.3.3 only) -------------------------------------
+ *
+ * QA's stance code stamps ps+0x1ac with the command time whenever its prone
+ * request is taken (0x419683, every command the request runs), and its hand
+ * gate 0x425250 then refuses the shot while
+ *   weaponstate not a dive phase (QA 31..33),
+ *   ps->commandTime - ps+0x1ac < 500,
+ *   viewHeightCurrent > 11 and viewHeightLerpDown != 0,
+ * i.e. for half a second while the view is still going down into prone. C1
+ * has neither the field (its +0x1ac is the view-lock type) nor the rule, so
+ * this server fired a shot the QA client would not predict: no sound and no
+ * flash, but a hit. The time is kept here and published to QA as field 97. */
+static int prone_time[MAX_CLIENTS];
+void CODOL_WeaponStateNoteProne(const playerState_t *ps, int time)
+{
+    if(ps && (unsigned)ps->clientNum < MAX_CLIENTS) prone_time[ps->clientNum] = time;
+}
+int CODOL_WeaponStateProneTime(const playerState_t *ps)
+{
+    return ps && (unsigned)ps->clientNum < MAX_CLIENTS ? prone_time[ps->clientNum] : 0;
+}
+int CODOL_WeaponStateProneWithholds(const playerState_t *ps)
+{
+    int since;
+    if(!ps || (unsigned)ps->clientNum >= MAX_CLIENTS) return 0;
+    if(ps->weaponstate >= 28 && ps->weaponstate <= 30) return 0;   /* dive (QA 31..33) */
+    since = ps->commandTime - prone_time[ps->clientNum];
+    return since < 500 && ps->viewHeightCurrent > 11.0f && ps->viewHeightLerpDown != 0;
+}
+
+/* Shot trace state (codol_debugTrace): last trigger level, the time of its last
+ * down (index 1) and up (index 0) edge, and the last shot, per client. */
+static int shot_trace_held[MAX_CLIENTS], shot_trace_edge[MAX_CLIENTS][2], shot_trace_last[MAX_CLIENTS];
+static int shot_trace_lines;
+
 /* The same question for the retained machine's own hand, which has no pmove in
  * hand at the point the request chain asks. */
 int CODOL_WeaponStateFireRequest(const playerState_t *ps, unsigned hand)
@@ -1434,6 +1469,19 @@ void CODOL_WeaponStateRecordShot(playerState_t *ps, unsigned hand, unsigned last
     unsigned slot;
     if(!state || hand >= CODOL_WEAPON_HANDS) return;
     def = weapon_def(ps->weapon);
+    if(CODOL_TRACE_ON() && (unsigned)ps->clientNum < MAX_CLIENTS &&
+       !CODOL_ClientIsBotClient((unsigned)ps->clientNum) && shot_trace_lines < 3000) {
+        unsigned c = (unsigned)ps->clientNum;
+        ++shot_trace_lines;
+        Com_Printf(CON_CHANNEL_SERVER, "CoDOL shot: c%u t%d FIRE %s hand %u state %d time %d delay %d "
+                   "held %d since-down %d since-up %d since-shot %d count %u flags %x ground %d vh %.1f\n",
+                   c, ps->commandTime, def && def->szInternalName ? def->szInternalName : "?", hand,
+                   ps->weaponstate, ps->weaponTime, ps->weaponDelay, shot_trace_held[c],
+                   ps->commandTime - shot_trace_edge[c][1], ps->commandTime - shot_trace_edge[c][0],
+                   ps->commandTime - shot_trace_last[c], (unsigned)ps->weaponShotCount, (unsigned)ps->weapFlags,
+                   ps->groundEntityNum, ps->viewHeightCurrent);
+        shot_trace_last[c] = ps->commandTime;
+    }
     /* C1 0x41b8d2 refuses the last-shot variant for a double-barrel weapon,
      * whatever the magazine did. */
     if(last_shot && def && def->fireType == 5) last_shot = 0;
@@ -2697,6 +2745,25 @@ void CODOL_WeaponStateUpdate(struct pmove_t *pm, struct pml_t *pml)
         /* Every PM_Weapon pass ends here, so the first substep of a command
          * is recorded even when nothing asked for an offhand edge in it. */
         if(bound && input.raw_valid) (void)first_substep(ps, &input, pm);
+        /* Shot trace (codol_debugTrace, humans): trigger edges as the server executes them, so
+         * a shot the client did not show can be matched to the clicks that led to it. */
+        if(CODOL_TRACE_ON() && bound && (unsigned)ps->clientNum < MAX_CLIENTS &&
+           !CODOL_ClientIsBotClient((unsigned)ps->clientNum)) {
+            unsigned c = (unsigned)ps->clientNum;
+            int held = (input.raw_buttons & CODOL_BUTTON_PRIMARY_TRIGGER) != 0;
+            if(held != shot_trace_held[c]) {
+                shot_trace_held[c] = held;
+                shot_trace_edge[c][held] = ps->commandTime;
+                if(shot_trace_lines < 3000) {
+                    ++shot_trace_lines;
+                    Com_Printf(CON_CHANNEL_SERVER, "CoDOL shot: c%u t%d trigger %s state %d time %d delay %d "
+                               "vh %.1f down %d prone-since %d\n",
+                               c, ps->commandTime, held ? "down" : "up", ps->weaponstate,
+                               ps->weaponTime, ps->weaponDelay, ps->viewHeightCurrent, ps->viewHeightLerpDown,
+                               ps->commandTime - prone_time[c]);
+                }
+            }
+        }
     }
     msec = pml->msec;
     if(msec < 0) msec = 0;

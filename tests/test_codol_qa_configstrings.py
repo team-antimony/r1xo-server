@@ -174,7 +174,7 @@ class QANative(unittest.TestCase):
         result = subprocess.run([CC, '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2',
             '-I'+str(ROOT/'src/codol/net'), '-I'+str(ROOT/'src/codol/snapshot'),
             str(source), str(ROOT/'src/codol/net/codol_msg.c'),
-            str(ROOT/'src/codol/snapshot/codol_configstrings.c'), '-o', str(cls.executable)], capture_output=True)
+            str(ROOT/'src/codol/snapshot/codol_configstrings.c'), str(ROOT/'src/codol/snapshot/codol_319_csmap.c'), '-o', str(cls.executable)], capture_output=True)
         if result.returncode:
             raise AssertionError(result.stderr.decode(errors='replace'))
 

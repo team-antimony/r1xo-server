@@ -25,8 +25,11 @@
 
 static const char *bounce_names[] = { "disabled", "enabled", "double", NULL };
 static const char *all_angle_names[] = { "disabled", "simple", "all surfaces", NULL };
+static const char *elevator_names[] = { "off", "normal", "easy", NULL }; /* iw4x's bg_elevators */
 
-static cvar_t *bg_bounces, *bg_bouncesAllAngles, *bg_disableLandingSlowdown, *bg_bunnyHopAuto;
+static cvar_t *bg_bounces, *bg_bouncesAllAngles, *bg_disableLandingSlowdown, *bg_bunnyHopAuto, *bg_elevators;
+/* bg_legacyAnims: MW2 (IW4) weapon behaviour on codoMP_319 (r319/codol_319_iw4_timings.c: the times); registered by every build, acted on by codoMP_319 */
+static cvar_t *bg_legacyAnims;
 static cvar_t *bg_playerCollision, *bg_playerEjection, *g_playerCollisionEjectSpeed, *bg_climbAnything;
 static cvar_t *player_duckedSpeedScale, *player_proneSpeedScale, *cg_noclip_scaler, *cg_ufo_scaler;
 static cvar_t *bg_weaponSwapStyle, *bg_weaponAnimFix, *r1_clientMod;
@@ -51,6 +54,9 @@ void CODOL_RegisterMovementDvars(void)
     g_playerCollisionEjectSpeed = Cvar_RegisterInt("g_playerCollisionEjectSpeed", 25, 0, 32000, 0,
                                                    "Speed at which to push intersecting players away from each other");
     bg_climbAnything = Cvar_RegisterBool("bg_climbAnything", qfalse, 0, "Treat any surface as a ladder");
+    /* iw4x's values; 0 here (C1 and QA have the later games' check), iw4x defaults to normal (IW4's own) */
+    bg_elevators = Cvar_RegisterEnum("bg_elevators", elevator_names, 0, 0,
+                                     "Elevators glitch settings: off, normal (IW4), easy");
     player_duckedSpeedScale = Cvar_RegisterFloat("player_duckedSpeedScale", 0.65f, 0.0f, 5.0f, 0,
                                                  "The scale applied to the player speed when ducking");
     player_proneSpeedScale = Cvar_RegisterFloat("player_proneSpeedScale", 0.15f, 0.0f, 5.0f, 0,
@@ -67,6 +73,8 @@ void CODOL_RegisterMovementDvars(void)
                                           "Weapon swap clips: 0 QA, 1 IW4 quick drop and raise");
     bg_weaponAnimFix = Cvar_RegisterInt("bg_weaponAnimFix", 1, 0, 1, 0,
                                         "Staged reloads keep one clip family: 1 on, 0 stock QA");
+    bg_legacyAnims = Cvar_RegisterInt("bg_legacyAnims", 0, 0, 1, 0,
+                                      "Legacy (MW2 / IW4) weapon behaviour: 0 3.19, 1 MW2 (IW4) for MW2 guns (codoMP_319 and r1-mod 3.19 clients)");
     /* the r1-mod client mod (mods\<name>) this server's players should load; r1-mod loads it back in the lobby */
     r1_clientMod = Cvar_RegisterString("r1_clientMod", "", 0, "Client mod players load (r1-mod mods folder name)");
 
@@ -88,12 +96,13 @@ static void client_values(char *out, size_t size)
 {
     snprintf(out, size,
              "bg_bounces %d|bg_bouncesAllAngles %d|bg_disableLandingSlowdown %d|bg_bunnyHopAuto %d|"
-             "bg_playerCollision %d|bg_climbAnything %d|player_duckedSpeedScale %g|player_proneSpeedScale %g|"
-             "cg_noclip_scaler %g|cg_ufo_scaler %g|bg_weaponSwapStyle %d|bg_weaponAnimFix %d|r1_clientMod %s",
+             "bg_playerCollision %d|bg_climbAnything %d|bg_elevators %d|player_duckedSpeedScale %g|player_proneSpeedScale %g|"
+             "cg_noclip_scaler %g|cg_ufo_scaler %g|bg_weaponSwapStyle %d|bg_weaponAnimFix %d|bg_legacyAnims %d|r1_clientMod %s",
              bg_bounces->integer, bg_bouncesAllAngles->integer, bg_disableLandingSlowdown->boolean,
-             bg_bunnyHopAuto->boolean, bg_playerCollision->boolean, bg_climbAnything->boolean,
+             bg_bunnyHopAuto->boolean, bg_playerCollision->boolean, bg_climbAnything->boolean, bg_elevators->integer,
              player_duckedSpeedScale->value, player_proneSpeedScale->value, cg_noclip_scaler->value,
-             cg_ufo_scaler->value, bg_weaponSwapStyle->integer, bg_weaponAnimFix->integer, clean_mod_name());
+             cg_ufo_scaler->value, bg_weaponSwapStyle->integer, bg_weaponAnimFix->integer, bg_legacyAnims->integer,
+             clean_mod_name());
 }
 
 void CODOL_ResetMovementDvarsClient(unsigned client)
@@ -129,6 +138,11 @@ void CODOL_UpdateMovementDvars(unsigned client)
         *space=0;
         SV_GameSendServerCommand((int)client,1,va("s %s \"%s\"",name,space+1));
     }
+}
+
+int CODOL_LegacyAnimsMode(void)
+{
+    return bg_legacyAnims ? bg_legacyAnims->integer : 0;
 }
 
 int CODOL_MovementRejectStep(int jump_step, float normal_z)
@@ -183,6 +197,11 @@ float CODOL_MovementUfoScale(void)
 int CODOL_MovementClimbAnything(void)
 {
     return bg_climbAnything && bg_climbAnything->boolean;
+}
+
+int CODOL_MovementElevators(void)
+{
+    return bg_elevators ? bg_elevators->integer : 0;
 }
 
 int CODOL_MovementSkipPlayerClip(int pass_entity, int touch_entity, int contentmask)

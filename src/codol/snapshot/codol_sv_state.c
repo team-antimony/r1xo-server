@@ -113,6 +113,17 @@ int CODOL_SetServerInfo(const char *map,const char *gametype,unsigned max_client
     /* CG_ParseServerinfo465c27 stores key2482 for CG_Init's animlist loader.
      * Use the captured map-start mask, not a cvar that can change mid-map. */
     length=snprintf(info,sizeof(info),"\\g_gametype\\%s\\mapname\\%s\\2485\\%u\\2492\\%s\\2482\\%u",gametype,map,max_clients,hostname,server_animlist_flags);
+#if defined(CODOL_319) && defined(CODOL_SERVER)
+    /* r1-mod turns its client-side weapon presentation (cx_weappredict) off against a server running 3.19's own
+     * PM_Weapon, read from this configstring: the only serverinfo a 3.19 client keeps, so the key goes here (without
+     * it cx_weappredict stayed on and reloads / rechambers ran ~1.43x fast, 2026-11-18). */
+    if(length>=0 && (size_t)length<sizeof(info)) {
+        extern const char *Cvar_VariableStringBuffer(const char *var_name,char *buffer,int bufsize);
+        char native[8];
+        Cvar_VariableStringBuffer("codol_319NativeWeapons",native,sizeof(native));
+        if(native[0]=='1') length+=snprintf(info+length,sizeof(info)-(size_t)length,"\\codol_319NativeWeapons\\1");
+    }
+#endif
     return length>=0 && (size_t)length<sizeof(info) && CODOL_SetConfigstring(&configstrings,0,info);
 }
 

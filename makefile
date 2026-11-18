@@ -16,10 +16,15 @@
 GAME ?= codol
 ifeq ($(GAME),codol)
 TARGETNAME=codol_dedrun
+else ifeq ($(GAME),codol319)
+# codoMP_319: the server for CoD Online 3.19.26.22 clients (build 1649370). Same engine, its own wire format:
+# 3.19 gamestate, snapshot, entity / client / player-state tables, events and ids (src/codol/r319). No QA client
+# can join it, and the QA build (GAME=codol) has none of the 3.19 code.
+TARGETNAME=codoMP_319
 else ifeq ($(GAME),iw4ol)
 TARGETNAME=iw4ol_dedrun
 else
-$(error GAME must be codol or iw4ol)
+$(error GAME must be codol, codol319 or iw4ol)
 endif
 
 ###################################################################
@@ -70,6 +75,8 @@ BSD_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 pthread m execinfo stdc++
 IW4OL_DEFINES=IW4OL_UPDATE BUILD_NUMBER=$(BUILD_NUMBER) BUILD_BRANCH=$(BUILD_BRANCH) BUILD_REVISION=$(BUILD_REVISION)
 ifeq ($(GAME),codol)
 IW4OL_DEFINES+=CODOL_SERVER
+else ifeq ($(GAME),codol319)
+IW4OL_DEFINES+=CODOL_SERVER CODOL_319
 endif
 
 ########################
@@ -90,6 +97,9 @@ ASSETS_DIR=$(SRC_DIR)/xassets
 # working from anywhere; object files stay flat in $(OBJ_DIR).
 CODOL_DIR=$(SRC_DIR)/codol
 CODOL_AREAS=net snapshot player weapon vehicle script assets collision stats
+ifeq ($(GAME),codol319)
+CODOL_AREAS+=r319
+endif
 CODOL_DIRS=$(addprefix $(CODOL_DIR)/,$(CODOL_AREAS))
 CODOL_INC=-I$(SRC_DIR) $(addprefix -I,$(CODOL_DIRS))
 EXTERNAL=mbedtls tomcrypt
@@ -159,7 +169,7 @@ endif
 
 #####################
 # Source files lists.
-ifeq ($(GAME),codol)
+ifneq ($(filter codol codol319,$(GAME)),)
 NASMFLAGS+=-dCODOL_SERVER
 endif
 TARGET=$(addprefix $(BIN_DIR)/,$(TARGETNAME)$(BIN_EXT))
@@ -209,7 +219,7 @@ print-objects:
 
 # defines this new target for tagging and releasing
 .PHONY: release
-ifeq ($(GAME),codol)
+ifneq ($(filter codol codol319,$(GAME)),)
 release:
 	$(error CoDOL is an incomplete port; the upstream publishing target is disabled)
 else

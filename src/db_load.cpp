@@ -3438,6 +3438,21 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, const char *name, bool
        * mp_mideast's 133-bone mid_wires_02_anim) cannot become a native model. The client draws it; the server
        * stands it in with the void model below, as it does for an absent one. Anything else stays fatal. */
       const codol_mounted_model_skeleton_t *skeleton = NULL;
+#ifdef CODOL_319
+      /* A 3.19 model whose geometry is streamed from the client's loose files (lf_*.ifs, main\models\<model>_lodNnn,
+       * mp_raid's mp_vehicle_hummv): 3.19 keeps those encrypted with the IIPS file cipher this server cannot
+       * decrypt yet. The client draws the model; the server stands it in with the void model (no collision). */
+      if (name && strstr(CODOL_NativeModelMeshFailure(), "streamed surfaces")) {
+        static char reported[32][64]; static unsigned reported_count; unsigned i; bool seen = false;
+        for (i = 0; i < reported_count; ++i) if (!strcmp(reported[i], name)) { seen = true; break; }
+        if (!seen) {
+          if (reported_count < 32) Q_strncpyz(reported[reported_count++], name, sizeof(reported[0]));
+          Com_PrintWarning(CON_CHANNEL_FILES, "CoDOL model %s: its 3.19 streamed geometry is not readable; using void on the server\n", name);
+        }
+        if (CODOL_LoadEnginePhysicsXModel("void", &model) == 1) translated.model = const_cast<XModel *>(model);
+        return translated;
+      }
+#endif
       if (!name || CODOL_LoadMountedXModelSkeleton(name, &skeleton) != 1 || !skeleton || skeleton->skeleton.bones <= 128) {
         Com_Error(ERR_DROP, "CoDOL model %s has invalid or unsupported native dependencies", name ? name : "<null>");
         return translated;

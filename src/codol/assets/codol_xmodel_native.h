@@ -93,6 +93,8 @@ typedef struct {
 int CODOL_BuildNativeModelMesh(unsigned,const codol_xmodel_lods_t *,
     const codol_mounted_model_surfaces_t *const [4],codol_native_model_mesh_t *);
 int CODOL_LoadNativeModelMesh(const char *,codol_native_model_mesh_t *);
+const char *CODOL_NativeModelMeshFailure(void);
+void CODOL_ResetNativeModelMeshFailure(void);
 void CODOL_FreeNativeModelMesh(codol_native_model_mesh_t *);
 /* Attach an assembled mesh using its original material-slot mapping. Mesh and
  * material assets must outlive the core. Atomic replacement; does not publish. */

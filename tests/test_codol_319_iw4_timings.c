@@ -1,0 +1,105 @@
+/* Offline check of codol_319_iw4_timings.c on the client's real 3.19 records (r1-mod_weapdefs319_raw.bin):
+ * mode 1 writes MW2's times into MW2 guns only (skins and an attachment build included), mode 0 gives every record
+ * back byte for byte. Build (msys mingw32):
+ *   gcc -m32 -std=gnu11 -Isrc -Isrc/codol/r319 -Isrc/codol/snapshot -DTEST_IW4T tests/test_codol_319_iw4_timings.c
+ *       src/codol/r319/codol_319_iw4_timings.c -o build/test_iw4t.exe
+ *   build/test_iw4t.exe D:/CODOL_v3.19.26.22/r1-mod_weapdefs319_raw.bin */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include "iw4_weapon_times.h"
+
+#define N 2048
+#define SIZE 4124
+#define FIRST 1224
+int r319_dword_1988B50[N];
+static char names[N][64];
+static unsigned char *orig[N];
+static int mode;
+static const char *composed[4] = {"*a 0 0 0 9321", ""};   /* base filled in main */
+static char composed0[64];
+
+const char *CODOL_319WeaponName(unsigned id) { return id < N && names[id][0] ? names[id] : NULL; }
+unsigned CODOL_319ComposedCount(void) { return 2; }
+const char *CODOL_319ComposedText(unsigned i) { return i < 2 ? composed[i] : NULL; }
+int CODOL_LegacyAnimsMode(void) { return mode; }
+void Com_Printf(int ch, const char *fmt, ...)
+{
+    va_list a;
+    (void)ch;
+    va_start(a, fmt);
+    vprintf(fmt, a);
+    va_end(a);
+}
+void CODOL_319Iw4TimingsUpdate(void);
+void CODOL_319Iw4TimingsStatus(void);
+
+static int field(int id, int f)
+{
+    int v;
+    memcpy(&v, (unsigned char *)(size_t)r319_dword_1988B50[id] + iw4t_off319[f], 4);
+    return v;
+}
+
+int main(int argc, char **argv)
+{
+    FILE *fp = fopen(argc > 1 ? argv[1] : "r1-mod_weapdefs319_raw.bin", "rb");
+    unsigned char head[8], name[64];
+    unsigned count, i, bad = 0, mw2 = 0, other = 0;
+    int cheytac = 0, f, id;
+    if (!fp) return 2;
+    fread(head, 1, 8, fp);
+    memcpy(&count, head + 4, 4);
+    r319_dword_1988B50[0] = (int)(size_t)calloc(1, SIZE);
+    for (i = 0; i < count && i + 1 < FIRST; ++i) {
+        unsigned char *rec = malloc(SIZE);
+        fread(name, 1, 64, fp);
+        fread(rec, 1, SIZE, fp);
+        strncpy(names[i + 1], (char *)name, 63);
+        r319_dword_1988B50[i + 1] = (int)(size_t)rec;
+        if (!strcmp((char *)name, "cheytac_mp")) cheytac = (int)i + 1;
+    }
+    fclose(fp);
+    /* an attachment build of the CheyTac, its record copied from the base (as the glue does) */
+    snprintf(composed0, sizeof(composed0), "*a %d 0 0 9321", cheytac);
+    composed[0] = composed0;
+    r319_dword_1988B50[FIRST] = (int)(size_t)malloc(SIZE);
+    memcpy((void *)(size_t)r319_dword_1988B50[FIRST], (void *)(size_t)r319_dword_1988B50[cheytac], SIZE);
+    for (id = 0; id < N; ++id)
+        if (r319_dword_1988B50[id]) {
+            orig[id] = malloc(SIZE);
+            memcpy(orig[id], (void *)(size_t)r319_dword_1988B50[id], SIZE);
+        }
+
+    mode = 1;
+    CODOL_319Iw4TimingsUpdate();
+    for (id = 1; id < N; ++id) {
+        int gun;
+        if (!r319_dword_1988B50[id]) continue;
+        gun = id >= FIRST ? iw4t_find("cheytac_mp") : (names[id][0] ? iw4t_find(names[id]) : -1);
+        if (id > FIRST) gun = -1;
+        if (gun >= 0) {
+            ++mw2;
+            for (f = 0; f < IW4T_FIELDS; ++f)
+                if (field(id, f) != iw4t_gun[gun].ms[f]) { ++bad; printf("not written: %d %s %s\n", id, names[id], iw4t_field[f]); }
+        } else {
+            ++other;
+            if (memcmp(orig[id], (void *)(size_t)r319_dword_1988B50[id], SIZE)) { ++bad; printf("changed: %d %s\n", id, names[id]); }
+        }
+    }
+    printf("cheytac %d quickRaise %d (MW2 250), attachment build quickRaise %d\n", cheytac,
+           field(cheytac, 13), field(FIRST, 13));
+    CODOL_319Iw4TimingsStatus();
+
+    mode = 0;
+    CODOL_319Iw4TimingsUpdate();
+    for (id = 0; id < N; ++id)
+        if (r319_dword_1988B50[id] && memcmp(orig[id], (void *)(size_t)r319_dword_1988B50[id], SIZE)) {
+            ++bad;
+            printf("not restored: %d %s\n", id, names[id]);
+        }
+    CODOL_319Iw4TimingsStatus();
+    printf("%u MW2 records, %u others, %u problems\n", mw2, other, bad);
+    return bad != 0;
+}

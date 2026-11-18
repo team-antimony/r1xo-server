@@ -283,6 +283,45 @@ int CODOL_LoadStartupArchives(void)
         /* QA 3.3.3.3 common zones at the lowest precedence (CODOL_MountQAArchives): weapons only QA ships, such as
          * csg12ss_mp, become loadable while every 1.1.1.13 name resolves as before. Optional: a failure is reported
          * and the server continues without them. code_post_gfx_mp waits for marketplacedata (asset type 45). */
+#ifdef CODOL_319
+        {
+            /* codoMP_319: the 3.19.26.22 common zones first, so every 3.19 weapon (1,221 of the client's 1,222 network
+             * weapons build) is defined by 3.19's own data rather than a QA namesake or a stand-in. The marketplace
+             * zones come first (lowest precedence within the group: a later path wins), as in the client's own
+             * start-up order: 3.19 map zones name models only they define (mp_cargoship's GfxWorld references
+             * ",com_bunker_table", which common_marketplace_lite carries) */
+            static const char *const v319_names[]={ "common_marketplace_lite","common_marketplace_lite1",
+                "common_mp","common_gametype_mp" };
+            enum { V319_ZONES=sizeof(v319_names)/sizeof(v319_names[0]) };
+            char v319_storage[V319_ZONES][MAX_OSPATH]; const char *v319_paths[V319_ZONES]; cvar_t *v319_dir;
+            Com_StartupVariable("codol_319ZonePath");
+            v319_dir=Cvar_RegisterString("codol_319ZonePath","",CVAR_INIT,
+                "3.19.26.22 fastfile directory (client_shipRetail/<language>); empty mounts no 3.19 zones");
+            Com_StartupVariable("codol_319MapZonePath");
+            Cvar_RegisterString("codol_319MapZonePath","",CVAR_INIT,
+                "More 3.19.26.22 map zone directories (semicolon list), searched after codol_319ZonePath");
+            Com_StartupVariable("codol_319MapZones");
+            Cvar_RegisterBool("codol_319MapZones",qtrue,0,
+                "Load each map from its 3.19.26.22 zone when one is found (0: the QA / 1.1.1.13 zone)");
+            Com_StartupVariable("codol_319MarketplaceZones");
+            Cvar_RegisterBool("codol_319MarketplaceZones",qtrue,CVAR_INIT,
+                "Mount 3.19's common_marketplace_lite(1) zones too (models some 3.19 maps reference, e.g. mp_cargoship)");
+            if(v319_dir && *v319_dir->string) {
+                cvar_t *market=Cvar_FindVar("codol_319MarketplaceZones");
+                size_t v_failed=0,first=(market && !market->boolean) ? 2 : 0; unsigned v_asset=UINT32_MAX; int n;
+                for(i=first;i<V319_ZONES;++i) {
+                    n=snprintf(v319_storage[i],sizeof(v319_storage[i]),"%s/%s.ff",v319_dir->string,v319_names[i]);
+                    if(n<0 || (size_t)n>=sizeof(v319_storage[i])) break;
+                    v319_paths[i]=v319_storage[i];
+                }
+                if(i==V319_ZONES && CODOL_Mount319Archives(v319_paths+first,V319_ZONES-first,key_path,&v_failed,&v_asset))
+                    Com_Printf(CON_CHANNEL_SYSTEM,"CoDOL 3.19 archives mounted (before QA): %u from %s\n",(unsigned)(V319_ZONES-first),v319_dir->string);
+                else
+                    Com_PrintWarning(CON_CHANNEL_SYSTEM,"CoDOL 3.19 archive mount failed: %s (asset %u); continuing without them\n",
+                        i==V319_ZONES ? v319_paths[first+v_failed] : v319_dir->string,v_asset);
+            }
+        }
+#endif
         static const char *const qa_names[]={ "common_mp","localized_common_mp","common_gametype_mp",
             "localized_common_gametype_mp" };
         char qa_storage[4][MAX_OSPATH]; const char *qa_paths[4]; cvar_t *qa_dir;
@@ -451,6 +490,40 @@ const char *CODOL_ZoneTypeForMap(const char *map)
  * (mp_afghan, mp_crash_tropical, mp_nuked, ...) number brush models and glass differently in their 1.1.1.13
  * zone, so the server loads the same zone the client does. codol_c1MapZones 1 keeps the 1.1.1.13 zone of a
  * map both ship, as before. */
+#ifdef CODOL_319
+/* codoMP_319: a map zone from the 3.19.26.22 client's own files first -- codol_319ZonePath (its
+ * client_shipRetail/<language>), then each directory of codol_319MapZonePath (semicolon list; zones that
+ * 3.19 keeps only inside its .ifs archives, such as mp_hardhat_sh, copied out as stored). The client
+ * predicts and traces against its own clipMap, inline (brush) model numbering included, so the server
+ * has to load that same zone; QA's zone of a map both ship numbers brush models differently
+ * (mp_terminal_cls). codol_319MapZones 0 goes back to the QA / 1.1.1.13 choice below. */
+static int map_zone_path_319(const char *name,char *out,size_t capacity)
+{
+    static const char *const vars[]={ "codol_319ZonePath","codol_319MapZonePath" };
+    cvar_t *enabled=Cvar_FindVar("codol_319MapZones");
+    char candidate[MAX_OSPATH];
+    size_t v;
+    if(enabled && !enabled->boolean) return 0;
+    for(v=0;v<2;++v) {
+        cvar_t *dirs=Cvar_FindVar(vars[v]);
+        const char *s=dirs ? dirs->string : NULL;
+        while(s && *s) {
+            const char *end=strchr(s,';');
+            size_t len=end ? (size_t)(end-s) : strlen(s);
+            int n;
+            if(len) {
+                n=snprintf(candidate,sizeof(candidate),"%.*s/%s.ff",(int)len,s,name);
+                if(n>0 && (size_t)n<sizeof(candidate) && (size_t)n<capacity && FS_FileExistsOSPath(candidate)) {
+                    memcpy(out,candidate,(size_t)n+1);
+                    return 1;
+                }
+            }
+            s=end ? end+1 : NULL;
+        }
+    }
+    return 0;
+}
+#endif
 int CODOL_BuildMapZonePath(const char *name,char *out,size_t capacity)
 {
     cvar_t *qa=Cvar_FindVar("codol_qaZonePath");
@@ -458,6 +531,9 @@ int CODOL_BuildMapZonePath(const char *name,char *out,size_t capacity)
     char candidate[MAX_OSPATH];
     int n;
     if(!CODOL_BuildZonePath(name,out,capacity)) return 0;
+#ifdef CODOL_319
+    if(map_zone_path_319(name,out,capacity)) return 1;
+#endif
     if(!qa || !*qa->string || (c1_first && c1_first->integer && FS_FileExistsOSPath(out))) return 1;
     n=snprintf(candidate,sizeof(candidate),"%s/%s.ff",qa->string,name);
     if(n<0 || (size_t)n>=sizeof(candidate) || (size_t)n>=capacity || !FS_FileExistsOSPath(candidate)) return 1;

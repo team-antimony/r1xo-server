@@ -6,10 +6,10 @@
 typedef struct {
     /* All perk-owned modifier bits; only declared wire value slots are used. */
     codol_client_abilities_t abilities;
-    uint32_t server_masks[4];
+    uint32_t server_masks[CODOL_ABILITY_MASK_WORDS];
     /* Includes slotless numeric parameters of client-visible flag effects. */
-    uint32_t server_value_masks[4];
-    float server_values[128];
+    uint32_t server_value_masks[CODOL_ABILITY_MASK_WORDS];
+    float server_values[CODOL_ABILITY_IDS];
 } codol_perk_effects_t;
 
 /* Rebuild from the currently selected eight perk IDs, never from pro-link

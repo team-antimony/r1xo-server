@@ -465,6 +465,12 @@ void CODOL_WeaponStateReloadRequest(playerState_t *ps);
 /* The retained fire path records its own shot so the recoil consumer below can
  * tell whose kick-restriction window applies to each queued fire event. */
 void CODOL_WeaponStateRecordShot(playerState_t *ps, unsigned hand, unsigned last_shot);
+/* Going prone (QA 3.3.3.3 only): the stance code notes the command time its prone
+ * request ran (QA ps+0x1ac, field 97); the hand gate refuses the shot for 500 ms
+ * of that while the view still lowers (QA 0x425250). */
+void CODOL_WeaponStateNoteProne(const playerState_t *ps, int time);
+int CODOL_WeaponStateProneTime(const playerState_t *ps);
+int CODOL_WeaponStateProneWithholds(const playerState_t *ps);
 /* BG_WeaponFireRecoil's kick-restriction read. Returns the restriction of the
  * hand that produced the fire event now being served, consuming that record;
  * with nothing recorded it is the engine's own ps->weaponRestrictKickTime. */

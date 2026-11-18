@@ -90,6 +90,7 @@
 #include "codol_sv_state.h"
 #include "codol_qa_gamestate.h"
 #include "codol_qa_csmap.h"
+#include "codol_319_csmap.h"
 #include "codol_qa_inventory.h"
 #include "codol_replicated_dvars.h"
 #include "codol_sv_weapons.h"
@@ -227,7 +228,10 @@ permServerStatic_t	psvs;	// persistant even if server does shutdown
 qboolean svsHeaderValid;
 
 
-#define SV_OUTPUTBUF_LENGTH 1024
+/* rcon replies are sent each time this fills. At 1024 bytes `status` with 5 players came in two packets, and
+ * IW4M-Admin, reading only the first, saw slots 2..4 leave and rejoin (welcome message again, 2026-11-17).
+ * An out-of-band packet carries up to MAX_MSGLEN (128 KB); 16 KB holds a full server's status. */
+#define SV_OUTPUTBUF_LENGTH 16384
 
 /*
 cvar_t	*sv_fps = NULL;			// time rate for running non-clients
@@ -725,8 +729,26 @@ void __cdecl SV_AddServerCommand(client_t *client, int type, const char *cmd)
     /* Binary commands (0x01 + hex playerdata) are already in the QA form, and so is a command
      * marked 0x02 (QA numbering written by the QA layer itself, e.g. a composed weapon variant
      * published mid-match): the marker is dropped and the text goes out as it is. */
-    if ( CODOL_QAGamestateProbeEnabled() && cmd[0] == 2 ) {
+    if ( CODOL_QAGamestateProbeEnabled() && cmd[0] == 3 ) {
+        /* 3.19 numbering already (a composed 3.19 weapon published by codol_qa_inventory.c): sent as it is */
         cmd++;
+    } else if ( CODOL_QAGamestateProbeEnabled() && cmd[0] == 2 ) {
+        cmd++;
+        /* 3.19.26.22 clients: a QA-numbered "d <index> <value>" still needs 3.19's numbering, and a slot 3.19 holds
+         * as a net-const must not be sent (the client ends the join with XBOXLIVE_CANTJOINSESSION, sub_514540:
+         * a composed weapon variant at QA 5898 is a 3.19 weapon constant). */
+        if ( CODOL_319Enabled() && cmd[0] == 'd' && cmd[1] == ' ' ) {
+            static char d319[MAX_STRING_CHARS];
+            char *rest;
+            long qa = strtol(cmd + 2, &rest, 10);
+            int slot = qa >= 0 && rest != cmd + 2 ? CODOL_319ConfigstringIndex((unsigned)qa) : -1;
+            if ( slot < 0 ) {
+                Com_DPrintf(CON_CHANNEL_SERVER, "3.19 reliable drop -> %s: %.80s\n", client->name, cmd);
+                return;
+            }
+            Com_sprintf(d319, sizeof(d319), "d %d%s", slot, rest);
+            cmd = d319;
+        }
     } else if ( CODOL_QAGamestateProbeEnabled() && cmd[0] != 1 ) {
         static char qa_cmd[MAX_STRING_CHARS];
         int rewritten;
@@ -1272,6 +1294,34 @@ __optimize3 __regparm1 void SVC_Status( netadr_t *from ) {
     }
     NET_OutOfBandPrint( NS_SERVER, from, "statusResponse\n%s\n%s", infostring, status );
 }
+
+#ifdef CODOL_SERVER
+/*
+================
+SVC_MatchKey
+
+"getmatchkey [password]" from a player's backend before it starts a join: the session key this server
+holds (r1_matchKey), which the backend puts in the StartGame it gives its client, so a player on another
+machine can open a bdDTLS association here. Replies "matchkey <key hex> <security id hex>", or
+"matchkey refused" (wrong r1_joinPassword) / "matchkey unavailable" (no match key).
+Ported from the hosting line (afdaa37) on 2026-11-18.
+================
+*/
+static void SVC_MatchKey( netadr_t *from ) {
+    char key[33], id[17];
+    int status;
+    if ( SVC_RateLimitAddress( from, 4, sv_queryIgnoreTime->integer*1000 ) ) return;
+    if ( SVC_RateLimit( &querylimit.infoBucket, 100, 100000 ) ) return;
+    status = CODOL_NetworkMatchKey( SV_Cmd_Argc() > 1 ? SV_Cmd_Argv(1) : "", key, id );
+    if ( status == 1 ) {
+        NET_OutOfBandPrint( NS_SERVER, from, "matchkey %s %s", key, id );
+        Com_Printf( CON_CHANNEL_SERVER, "Match key handed to %s\n", NET_AdrToString(from) );
+    } else {
+        NET_OutOfBandPrint( NS_SERVER, from, status == 0 ? "matchkey refused" : "matchkey unavailable" );
+    }
+    memset( key, 0, sizeof(key) );
+}
+#endif
 
 
 /*
@@ -2392,9 +2442,11 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
     } else if (!Q_stricmp(c, "connect")) {
         SV_DirectConnect( from );
 #ifdef CODOL_SERVER
+    } else if (!Q_stricmp(c, "getmatchkey")) {
+        SVC_MatchKey( from );
     } else if (!Q_stricmp(c, "gamestateupdate")) {
         // QA client progress notice while loading; no reply is expected.
-        if(CODOL_NetworkAuthenticated(from)) {
+        if(CODOL_NetworkAuthenticated(from) || CODOL_319Enabled()) { /* codoMP_319: plaintext 3.19 peers too */
             const cvar_t *resend = Cvar_FindVar("codol_qaResendGamestate");
             int i, step = SV_Cmd_Argc() > 1 ? atoi(SV_Cmd_Argv(1)) : 0;
             Com_Printf(CON_CHANNEL_SERVER,"QA gamestateupdate %s from %s\n",
@@ -2416,7 +2468,7 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
     } else if (!Q_stricmp(c, "heartbeat")) {
         int i;
         static const byte response[] = "\xff\xff\xff\xffheartbeatresponse";
-        if(CODOL_NetworkAuthenticated(from)) {
+        if(CODOL_NetworkAuthenticated(from) || CODOL_319Enabled()) { /* codoMP_319: plaintext 3.19 peers too */
             for(i = 0; i < sv_maxclients->integer; ++i) {
                 client_t *cl = &svs.clients[i];
                 if(cl->state >= CS_CONNECTED && CODOL_ClientStatsUpload(i) &&
@@ -3776,6 +3828,8 @@ void SV_InitCvarsOnce(void){
         "Colour of ^; text for r1-mod clients, \"r g b\" from 0 to 1 (IW4x style); sent in the server info");
     Cvar_RegisterString("sv_motd", "", 0,
         "Message of the day (Plutonium / TeknoMW3 style): sent in the getinfo reply, r1-mod shows it with the server name while a player loads the map. Colour codes ^0..^9 work");
+    Cvar_RegisterString("sv_botNames", "botnames.txt", 0,
+        "File of bot names (V2 style): one per line, // or # comments; looked up in main/ or the mod folder, then fs_homepath. Empty: bots are named bot<slot>");
     Cvar_RegisterString("r1_endgame", "0", 0, "Set by the endgame command: the scripts end the match and clear it");
 
     sv_master[0] = Cvar_RegisterString("sv_master1", "", 0, "A masterserver name");
@@ -6452,6 +6506,8 @@ void SV_SpawnServer(const char *mapname)
 
 
   Sys_LoadWatchdogPhase("G_InitGame");
+  /* the training-bot script reads its name pool from these dvars once per level */
+  SV_SetBotNameDvars();
   SV_InitGameProgs(savedPersist);
 
   Sys_LoadWatchdogPhase("settling frames");

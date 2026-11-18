@@ -28,7 +28,7 @@ int CODOL_ReadDynamicEntities(const codol_asset_t *collision,const codol_load_bl
     for(category=0;category<2;++category) {
         codol_dynamic_records_t records;
         /* u16 dynEntCount[2]: +168, or +196 in QA's MW3 clipMap */
-        result.count[category]=u16(collision->data+(collision->version==423u ? 196 : 168)+2*category);
+        result.count[category]=u16(collision->data+(CODOL_QA_LAYOUT(collision->version) ? 196 : 168)+2*category);
         if(!result.count[category]) continue;
         if(!CODOL_ResolveDynamicRecords(blocks,collision,category,&records) ||
             records.count!=result.count[category] || !records.reference ||

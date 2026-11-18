@@ -50,6 +50,7 @@
 #include "codol_script_model_animation.h"
 #include "codol_model_animation.h"
 #include "codol_script_profiler.h"
+#include "codol_script_footstep.h"
 #include "codol_script_rank_experience.h"
 #include "codol_script_precache.h"
 #include "codol_script_combat_builtins.h"
@@ -694,6 +695,7 @@ void Scr_AddStockMethods()
     Scr_AddMethod("codol_getvoiceprefix", CODOL_Scr_GetVoicePrefix, 0);
     Scr_AddMethod("codol_getloadoutitemtype", CODOL_Scr_GetLoadoutItemType, 0);
     Scr_AddFunction("codol_getweaponbasename", CODOL_Scr_GetWeaponBaseName, 0);
+    Scr_AddFunction("codol_getequipmentinfo", CODOL_Scr_GetEquipmentInfo, 0);
     Scr_AddFunction("codol_getweaponattachmentnames", CODOL_Scr_GetWeaponAttachmentNames, 0);
     Scr_AddMethod("closepopupmenu", CODOL_Scr_ClosePopupMenu, 0);
 #else
@@ -1195,6 +1197,8 @@ void Scr_AddStockMethods()
     Scr_AddFunction("precachempanim", CODOL_Scr_PrecacheMpAnim, 0);
     Scr_AddMethod("scriptmodelplayanim", CODOL_ScrCmd_ScriptModelPlayAnim, 0);
     Scr_AddMethod("scriptmodelclearanim", CODOL_ScrCmd_ScriptModelClearAnim, 0);
+    Scr_AddFunction("setfootstepeffect", CODOL_Scr_SetFootstepEffect, 0);
+    Scr_AddFunction("setfootstepeffectsmall", CODOL_Scr_SetFootstepEffectSmall, 0);
     Scr_AddFunction("prof_begin", CODOL_Scr_ProfBegin, 0);
     Scr_AddFunction("prof_end", CODOL_Scr_ProfEnd, 0);
     CODOL_ScriptStartupExtra_Register();

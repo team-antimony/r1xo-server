@@ -96,6 +96,7 @@ int CODOL_QATranslateHud(struct codol_hud_state_s *hud, unsigned *missing);
 /* Forget dynamic slot assignments (map change). */
 void CODOL_QAResetConfigstringMap(void);
 
+const char *CODOL_QAPartNameOf(unsigned index);
 #ifdef __cplusplus
 }
 #endif

@@ -165,7 +165,7 @@ int CODOL_ReadCollisionLayout(const codol_asset_t *asset, codol_collision_layout
     unsigned brush_count;
     if (!asset || !out || !asset->data || (asset->type != 14 && asset->type != 15) ||
         asset->size < p || asset->size > CODOL_ASSET_LIMIT) return 0;
-    if (asset->version == 423u) return read_collision_layout_qa(asset, out);
+    if (CODOL_QA_LAYOUT(asset->version)) return read_collision_layout_qa(asset, out);
     b = asset->data; size = asset->size;
     for (i = 0; i < 64; ++i) h[i] = u32(b+4*i);
     if (h[0] == UINT32_MAX && !string(b, size, &p)) return 0;
@@ -257,6 +257,6 @@ int CODOL_ReadCollisionMapEntities(const codol_asset_t *asset, codol_map_entitie
 {
     size_t offset;
     if (!out || !CODOL_LocateCollisionMapEntities(asset, &offset)) return 0;
-    return asset->version == 423u ? CODOL_ReadAddonMapEntities(asset->data+offset, asset->size-offset, out) :
+    return CODOL_QA_LAYOUT(asset->version) ? CODOL_ReadAddonMapEntities(asset->data+offset, asset->size-offset, out) :
         CODOL_ReadMapEntities(asset->data+offset, asset->size-offset, out);
 }

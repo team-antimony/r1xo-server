@@ -56,12 +56,13 @@ int CODOL_BuildPerkEffects(const codol_perk_state_t *selection,
     const codol_engine_table_t *perk_table,
     const codol_engine_table_t *ability_table,codol_perk_effects_t *out)
 {
-    contribution_t contributions[128]={{0}};
+    contribution_t contributions[CODOL_ABILITY_IDS]={{0}};
     codol_perk_effects_t result={0};
     int value_owners[CODOL_ABILITY_VALUES];
-    unsigned selected,id;
+    unsigned selected,id,last_column=21,valued_until=21;
     if(!selection || !out || !valid_table(perk_table,22) ||
         !valid_table(ability_table,7))return -1;
+    if(perk_table->columnCount>=25) { last_column=23; valued_until=24; }
     for(id=0;id<CODOL_ABILITY_VALUES;++id)value_owners[id]=-1;
     for(selected=0;selected<CODOL_PERK_SLOTS;++selected) {
         char key[16];
@@ -73,23 +74,27 @@ int CODOL_BuildPerkEffects(const codol_perk_state_t *selection,
         perk=find_row(perk_table,0,key);
         if(!perk)return 0;
         if(CODOL_ReadPerkDefinition(perk_table,perk[1],&perk_definition)!=1 ||
-            perk_definition.id!=selection->id[selected] || perk_definition.slot!=selected)
+            perk_definition.id!=selection->id[selected] ||
+            (perk_definition.slot!=selected &&
+             !(perk_definition.slot>=CODOL_PERK_NAMED_SLOTS && selected>=CODOL_PERK_NAMED_SLOTS)))
             return -1;
-        for(column=15;column<=21;column+=2) {
+        /* QA/C1: four modifiers at 15, 17, 19, 21, the last without a value. CoD Online 3.19 (28 columns): five
+         * pairs, name at 15..23, value at 16..24 (specialty_engineer's fifth is modCrateReroll at 23). */
+        for(column=15;column<=last_column;column+=2) {
             const char *const *ability;
             codol_ability_definition_t definition;
             double delta=0;
             int has_delta=0;
             if(!perk[column])return -1;
             if(!*perk[column]) {
-                if(column<21 && (!perk[column+1] || *perk[column+1]))return -1;
+                if(column<valued_until && (!perk[column+1] || *perk[column+1]))return -1;
                 continue;
             }
             ability=find_row(ability_table,1,perk[column]);
             if(!ability)return 0;
             if(CODOL_ReadAbilityDefinition(ability_table,perk[column],&definition)!=1)
                 return -1;
-            if(column<21 && !number(perk[column+1],&delta,&has_delta))return -1;
+            if(column<valued_until && !number(perk[column+1],&delta,&has_delta))return -1;
             id=definition.id;
             if(contributions[id].row && contributions[id].row!=ability)return -1;
             contributions[id].row=ability;
@@ -98,7 +103,7 @@ int CODOL_BuildPerkEffects(const codol_perk_state_t *selection,
             if(!isfinite(contributions[id].sum))return -1;
         }
     }
-    for(id=0;id<128;++id) {
+    for(id=0;id<CODOL_ABILITY_IDS;++id) {
         const char *const *row=contributions[id].row;
         codol_ability_definition_t definition;
         double base,min,max,value;

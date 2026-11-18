@@ -493,6 +493,24 @@ qboolean Sys_LoadWatchdogInterruptMain(void)
 #endif
 }
 
+/* the last access violation any thread raised (first chance), for the SIGSEGV report above */
+static struct { DWORD eip, address, write, esp, ebp, eax, ebx, ecx, edx, esi, edi; } lastFault;
+static LONG WINAPI CODOL_RecordFault(EXCEPTION_POINTERS *info)
+{
+    if (info && info->ExceptionRecord && info->ContextRecord &&
+        info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+    {
+        const CONTEXT *c = info->ContextRecord;
+        lastFault.write = info->ExceptionRecord->NumberParameters > 1 ? (DWORD)info->ExceptionRecord->ExceptionInformation[0] : 0;
+        lastFault.address = info->ExceptionRecord->NumberParameters > 1 ? (DWORD)info->ExceptionRecord->ExceptionInformation[1] : 0;
+        lastFault.esp = c->Esp; lastFault.ebp = c->Ebp;
+        lastFault.eax = c->Eax; lastFault.ebx = c->Ebx; lastFault.ecx = c->Ecx;
+        lastFault.edx = c->Edx; lastFault.esi = c->Esi; lastFault.edi = c->Edi;
+        lastFault.eip = c->Eip;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 static void CODOL_CrashSignalHandler(int sig)
 {
     HANDLE fh;
@@ -517,6 +535,19 @@ static void CODOL_CrashSignalHandler(int sig)
 
     CrashReport_Open(&fh);
     CrashReport_Header(fh, name);
+    /* The CRT turns an access violation into SIGSEGV before the unhandled-exception filter sees it, and this
+     * handler's own backtrace starts in the CRT: the faulting instruction is the one the vectored handler saw. */
+    if (lastFault.eip)
+    {
+        CrashReport_Line(fh, "fault   eip %08x (%s) %s %08x  esp %08x ebp %08x",
+                         (unsigned int)lastFault.eip,
+                         Sys_SymbolizeAddress((const void *)(size_t)lastFault.eip, sym, sizeof(sym)),
+                         lastFault.write ? "writing" : "reading", (unsigned int)lastFault.address,
+                         (unsigned int)lastFault.esp, (unsigned int)lastFault.ebp);
+        CrashReport_Line(fh, "        eax %08x ebx %08x ecx %08x edx %08x esi %08x edi %08x",
+                         (unsigned int)lastFault.eax, (unsigned int)lastFault.ebx, (unsigned int)lastFault.ecx,
+                         (unsigned int)lastFault.edx, (unsigned int)lastFault.esi, (unsigned int)lastFault.edi);
+    }
 
     count = Sys_CaptureBacktrace(frames, CODOL_CRASH_MAXFRAMES);
     CrashReport_Line(fh, "frame chain:");
@@ -537,6 +568,8 @@ static void CODOL_CrashSignalHandler(int sig)
     Com_CloseLogFiles();
     _exit(3);
 }
+
+
 
 /*
 ==============
@@ -605,6 +638,7 @@ void Sys_InstallCrashHandler(void)
                  SEM_NOOPENFILEERRORBOX);
 
     previousFilter = SetUnhandledExceptionFilter(CODOL_UnhandledExceptionFilter);
+    AddVectoredExceptionHandler(1, CODOL_RecordFault);
 
     signal(SIGABRT, CODOL_CrashSignalHandler);
     signal(SIGSEGV, CODOL_CrashSignalHandler);

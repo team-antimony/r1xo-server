@@ -17,6 +17,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* one layout for every unit: sv_snapshot.c includes this under the engine headers' pack(1) */
+#pragma pack(push, 8)
 
 #define CODOL_QA_ENTITY_WORLD 2046
 #define CODOL_QA_ENTITY_NONE 2047
@@ -58,6 +60,12 @@ typedef struct {
      * C1 animation numbering incl. the 0x400 restart toggle), 121 fire latch (640, 1 bit). Field 9
      * was written with the weapon id, which the client played as the viewmodel animation. */
     uint32_t weapon_anim, weapon_latch;
+    /* 3.19.26.22 clients: the clip the server's own definition plays for weapon_anim (WeaponDef szXAnims), so the
+     * writer can send 3.19's slot of the same clip (codol_319_csmap.h CODOL_319AnimSlot) */
+    const char *weapon_anim_clip;
+    /* codoMP_319 with codol_319NativeWeapons: the client's 3.19 playerState block (3.19's own PM_Weapon ran on it);
+     * the weapon fields go out from it as they are, NULL otherwise */
+    const unsigned char *weap319;
     uint32_t weap_flags;   /* QA weapFlags (ps+840): only 0x2, offhand in use, is published */
     /* From the C1 aim/flag overlays (C1 offset -> QA offset): 28 eFlags (C1 0xec -> 240, -98),
      * 6 aimSpreadScale (C1 0x34c -> 848, float), 192/193 spreadOverride / its state (C1
@@ -70,6 +78,12 @@ typedef struct {
      * QA event byte + g_typeParamBits[event]-bit parameter); QA event numbers, 0 = empty slot. */
     uint32_t event_sequence;
     uint32_t events[4], event_params[4];
+    /* codoMP_319: events[] hold 3.19 event numbers / parameters and go out (3.19 g_typeParamBits widths). Set only
+     * for a viewer who does not predict this player state (spectating, killcam): the player's own client predicts its
+     * events, so they stay out for it. */
+    uint32_t events319;   /* 32-bit: this struct is built under pack(1) in sv_snapshot.c and read with default packing (a uint8_t here shifted every later field, crash 2026-11-18) */
+    /* use hint (67 cursorHint, 78 its entity): 0 = none sent */
+    uint32_t cursor_hint, cursor_hint_ent;
     /* weapState[0] timers the client's weapon code reads every frame: 3 weaponTime (-16),
      * 44 weaponDelay (-16), 87 weaponShotCount (3 bits), 189 weaponRestrictKickTime (-16);
      * 41 weapCommon.fWeaponPosFrac (ADS fraction, float) */
@@ -97,8 +111,29 @@ typedef struct {
     uint32_t bob_cycle;
     /* 84 corpseIndex (232, 3 bits; C1 +0xe4): the death camera (sub_51C770, pm_type >= 8) sits on
      * corpse entity 19 + this index. Unsent it was 0: the camera went to whichever body was in
-     * corpse slot 0, usually somewhere else on the map. 8 = none. */
+     * corpse slot 0, usually somewhere else on the map. 8 = none. The server keeps the corpse-info
+     * slot instead; sv_snapshot.c sends the body's entity slot (SV_QACorpseIndex). */
     uint32_t corpse_index;
+    /* Shellshock: 105 shellshockIndex (ps+1452, 4 bits, QA shellshock configstring slot 4275+n),
+     * 103 shellshockTime (ps+1456, time), 104 shellshockDuration (ps+1460, 16 bits, hint 2).
+     * While pm_flags has 0x8000, QA PM_CmdScale (0x416AA0) slows the move to 0.4 when that slot's
+     * shock has bg_shock_movement, as the server's pmove does. Unsent, the client looked at slot 0,
+     * predicted full speed while the server moved the player at 0.4, and every snapshot pulled it
+     * back: a crawl and a jitter for the length of a flash, concussion or explosion shock. */
+    uint32_t shellshock_index, shellshock_duration;
+    int32_t shellshock_time;
+    /* 97 (ps+428, time): when the prone request last ran. QA's hand gate (0x425250) holds fire
+     * for 500 ms of it while the view still lowers; unsent (0) the client's own stamp was wiped by
+     * the next snapshot, so it and the server disagreed on the shot. */
+    int32_t prone_time;
+    /* Knife lunge (QA ps+1192..1200): 149 meleeChargeYaw (code -100), 150 meleeChargeDist (8 bits), 148
+     * meleeChargeTime (time code, the lunge's remaining ms). QA's PM_MeleeCharge (0x41CA20) starts the lunge
+     * from these while pm_flags has 0x10000; unsent they were 0 in every snapshot, so the client restarted
+     * a zero-length lunge each time while the server carried the player the whole distance: a jerk, a lunge
+     * too far or fast, and a melee the client had not drawn (2026-11-16). */
+    float melee_charge_yaw;
+    uint32_t melee_charge_dist;
+    int32_t melee_charge_time;
     /* sprintState (C1 0x238.. -> QA 572..): 101 sprintButtonUpRequired, 93 sprintDelay (hint-2,
      * 1 bit), 35/36 lastSprintStart/End (times), 43 sprintStartMaxLength (588, 16 bits). The client
      * predicts sprint (and the sprint weapon states) from these; absent, each snapshot restarted
@@ -157,4 +192,5 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
 #ifdef __cplusplus
 }
 #endif
+#pragma pack(pop)
 #endif

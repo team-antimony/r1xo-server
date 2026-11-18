@@ -6470,6 +6470,16 @@ BG_PlayerHasCompatibleWeapon_40:
 BG_GetSurfacePenetrationDepth:
 	push ebp
 	mov ebp, esp
+%ifdef CODOL_SERVER
+	; iw4x bg_surfacePenetration (codol_bullet_dvars.c): a value above 0 is the depth
+	; of every surface, the default surface included, instead of the weapon's table
+	extern CODOL_SurfacePenetration
+	call CODOL_SurfacePenetration
+	fldz
+	fucomip st0, st1
+	jb BG_GetSurfacePenetrationDepth_custom
+	fstp st0
+%endif
 	mov ecx, [ebp+0xc]
 	test ecx, ecx
 	jz BG_GetSurfacePenetrationDepth_10
@@ -6486,6 +6496,11 @@ BG_GetSurfacePenetrationDepth_10:
 	fldz
 	pop ebp
 	ret
+%ifdef CODOL_SERVER
+BG_GetSurfacePenetrationDepth_custom:
+	pop ebp
+	ret
+%endif
 
 
 ;BG_PlayerWeaponsFull_Primaries(playerState_s const*)
@@ -7811,6 +7826,25 @@ PM_Weapon_710:
 	jz PM_Weapon_CoDOLSpunUp
 	xor bl, bl
 PM_Weapon_CoDOLSpunUp:
+	; QA 3.3.3.3's hand gate 0x425250 also refuses the shot for 500 ms after
+	; the player went prone while the view is still lowering (ps+0x1ac prone
+	; time, 0x419683). C1 has no such rule, so the server fired a shot the QA
+	; client would not, and it played no sound or flash. ESI is the
+	; playerState; only BL changes.
+	extern CODOL_WeaponStateProneWithholds
+	pushad
+	mov eax, esp
+	and esp, 0xfffffff0
+	sub esp, 0x10
+	mov [esp+0xc], eax
+	mov [esp], esi
+	call CODOL_WeaponStateProneWithholds
+	mov esp, [esp+0xc]
+	test eax, eax
+	popad
+	jz PM_Weapon_CoDOLNotGoingProne
+	xor bl, bl
+PM_Weapon_CoDOLNotGoingProne:
 %endif
 	mov eax, [ebp-0x58]
 	test eax, eax

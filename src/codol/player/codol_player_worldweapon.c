@@ -60,6 +60,14 @@ void CODOL_ResetPlayerWorldWeaponEntity(unsigned number)
         if(owners[client].child[hand].number==number+1)
             memset(&owners[client].child[hand],0,sizeof(owners[client].child[hand]));
 }
+int CODOL_PlayerWorldWeaponOwner(unsigned entity)
+{
+    unsigned client,hand;
+    for(client=0;client<MAX_CLIENTS;++client)for(hand=0;hand<2;++hand)
+        if(owners[client].child[hand].number==entity+1 && child_entity(&owners[client].child[hand]))
+            return (int)client;
+    return -1;
+}
 static int using_knife(const playerState_t *ps)
 {
     unsigned anim=(unsigned)ps->torsoAnim&~0x400u; uint32_t flags;

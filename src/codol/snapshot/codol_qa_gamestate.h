@@ -120,6 +120,11 @@ int CODOL_WriteQASnapshotMessageGame(msg_t *msg, uint32_t reliable_ack,
 /* One entry per client, ascending slot, each carrying only field 23 (team).
  * Other client fields remain absent; name/model/rank are not invented. */
 #define CODOL_QA_MAX_CLIENTS 32
+/* room for CoD Online 3.19 (6 masks, 36 values); the QA writer sends its own 5 / 30 */
+#define CODOL_QA_ABILITY_MASKS 6
+#define CODOL_QA_ABILITY_VALUES 36
+#define CODOL_QA_ABILITY_MASKS_QA 5
+#define CODOL_QA_ABILITY_VALUES_QA 30
 typedef struct {
     uint8_t slot;   /* client number 0..31 */
     uint8_t team;   /* 3-bit team value */
@@ -132,6 +137,15 @@ typedef struct {
     uint8_t appearance;
     uint8_t char_type, gender, skin;
     uint16_t look[21];
+    /* Ability modifiers (perks). QA CG (0x525940) copies them from the entry whose slot is the
+     * playerState's clientNum into ps+0x4CC.. (masks: client fields 2..6, offsets 136..152,
+     * id -> word id>>5, bit 0x80000000>>(id&31), as C1) and ps+0x4E0.. (30 values: fields 7..15
+     * then 55..75, offsets 156..272; slot = mp/coAbilityModifiersTable.csv column 2, the same
+     * slot as C1's for every C1 value). QA's pmove runs the weapon clock with them (sub_4249C0:
+     * reload, raise/drop, fire states; sub_428490: sprint-out), as the server does. */
+    uint8_t abilities;
+    uint32_t ability_masks[CODOL_QA_ABILITY_MASKS];
+    float ability_values[CODOL_QA_ABILITY_VALUES];
 } codol_qa_client_t;
 /* Strict decimal "type gender skin [key0..key10]"; omitted keys are empty.
  * Rejects invalid ranges, signs and trailing tokens. Preserves slot/team and

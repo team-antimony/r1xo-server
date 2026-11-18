@@ -48,6 +48,7 @@
 #include "codol_sv_state.h"
 #include "codol_qa_gamestate.h"
 #include "codol_qa_inventory.h"
+#include "codol_319_csmap.h"
 #include "codol_qa_csmap.h"
 #include "codol_loop_sound.h"
 #include "codol_qa_anims.h"
@@ -220,6 +221,22 @@ static int SV_QATraceMissiles(void)
 }
 int CODOL_MapZoneIsQA(const char *name);   /* codol_asset_commands.c */
 
+/* a flag dvar read on every snapshot or entity: the pointer kept, read by its type (Cvar_VariableIntegerValue
+ * looked it up by name and took the cvar lock each time) */
+static int SV_QAFlag(const cvar_t **slot, const char *name)
+{
+    const cvar_t *v = *slot ? *slot : (*slot = Cvar_FindVar(name));
+    if (!v) return 0;
+    switch (v->type) {
+    case CVAR_BOOL: return v->boolean;
+    case CVAR_FLOAT: return (int)v->value;
+    case CVAR_INT: return v->integer;
+    case CVAR_STRING: return v->string ? atoi(v->string) : 0;
+    default: return 0;
+    }
+}
+#define SV_QA_FLAG(name) ({ static const cvar_t *flag_slot_; SV_QAFlag(&flag_slot_, name); })
+
 /* Brush models (doors, movers, Highrise's crane arms and platform) name an inline model of the map's
  * clipMap, which the QA client looks up in its own. QA's prediction traced one and faulted in the
  * clip code (0x589F07 from 0x58A650/0x58ACC0: a leaf whose brush range ran past the brush array)
@@ -231,7 +248,7 @@ static int SV_QABrushModelsMatch(void)
     static char map[MAX_QPATH];
     static int match;
     const char *current = sv_mapname ? sv_mapname->string : "";
-    if (Cvar_VariableIntegerValue("codol_qaNoBrushModels")) return 0;
+    if (SV_QA_FLAG("codol_qaNoBrushModels")) return 0;
     if (strcmp(map, current)) {
         Q_strncpyz(map, current, sizeof(map));
         match = CODOL_MapZoneIsQA(current);
@@ -304,6 +321,26 @@ static unsigned char qa_c1_field_at(unsigned c1_type, unsigned offset)
         built[t] = 1;
     }
     return map[t][offset];
+}
+
+/* QA corpseIndex (ps+0xe8). QA's death camera (sub_51C770, pm_type >= 8) sits on centity
+ * 19 + corpseIndex: in QA it is the body's entity slot. C1's ps+e4 is the corpse-info slot
+ * (G_GetFreePlayerCorpseIndex), a separate choice from the body's entity (G_SpawnPlayerClone
+ * rotates through 19..26 on its own), so sent as is the camera sat on whichever body held
+ * that entity slot: another player's, somewhere else on the map. Send the body's entity slot. */
+int G_PlayerCorpseEntityNum(unsigned index);
+static uint32_t SV_QACorpseIndex(int client, unsigned slot)
+{
+    static int logged[MAX_CLIENTS];
+    int entnum = G_PlayerCorpseEntityNum(slot);
+    uint32_t qa = entnum >= 19 && entnum < 27 ? (uint32_t)(entnum - 19) : slot;
+    if (client >= 0 && client < MAX_CLIENTS && entnum >= 0 &&
+        logged[client] != (int)(slot | (unsigned)entnum << 4) && qa != slot) {
+        logged[client] = (int)(slot | (unsigned)entnum << 4);
+        Com_DPrintf(CON_CHANNEL_SERVER, "QA death camera: client %d corpse slot %u is entity %d -> corpseIndex %u\n",
+                    client, slot, entnum, qa);
+    }
+    return qa;
 }
 
 static int SV_QABuildGenericEntity(const entityState_t *es, unsigned recipient,
@@ -412,7 +449,7 @@ static int SV_QABuildGenericEntity(const entityState_t *es, unsigned recipient,
             int w = CODOL_QAWeaponHeldId((unsigned)es->lerp.u.scriptMover.weaponIndex);
             entry->field[i] = w > 0 ? (uint32_t)w : 0;
         } else if (qa_offset == 228 && qa_type == 6 && es->lerp.u.scriptMover.weaponIndex &&
-                   !Cvar_VariableIntegerValue("codol_qaWorldGunLink") &&
+                   !SV_QA_FLAG("codol_qaWorldGunLink") &&
                    (int)(entry->field[i] & 0xFFFFu) - 1 != qa_viewed_client &&
                    (int)(entry->field[i] & 0xFFFFu) - 1 != (int)recipient) {
             /* Link word (C1 0x0e8: parent + 1, tag << 16). QA skips a gun linked to a player
@@ -459,7 +496,7 @@ static int SV_QABuildGenericEntity(const entityState_t *es, unsigned recipient,
         /* codol_qaWorldGunParts 0: the hand model is the per-base composed gun without parts
          * (the held weapon keeps its variant), to tell a part list the world assembly cannot
          * build from a missing gun entity. */
-        if (weapon && !Cvar_VariableIntegerValue("codol_qaWorldGunParts")) {
+        if (weapon && !SV_QA_FLAG("codol_qaWorldGunParts")) {
             int base = CODOL_QAComposedWeapon(CODOL_QAPlainWeapon(weapon));
             if (base > 0) weapon = (unsigned)base;
         }
@@ -535,6 +572,329 @@ static int SV_QABuildGenericEntity(const entityState_t *es, unsigned recipient,
     entry->server_time = server_time;
     return 1;
 }
+#ifdef CODOL_319
+/* ---- codoMP_319: entities in 3.19's entityState (codol_319_entities.h) ----
+ * Every 3.19 field is filled from the engine's wire state (CODOL_QASeedEntity, the C1 layout the engine keeps) at
+ * the offset the generated table names for it (tools/r319/gen_319_entity_tables.py), then the values that name
+ * something are put in 3.19's numbering: weapons (CODOL_319WeaponId / per player CODOL_319WeaponForClient),
+ * models and effects by name (r1-mod_ncs319.tsv), dynamic sounds and effects by slot, player animations by name
+ * (codol_319_anims.h), events by name (codol_319_event_map.inc). A value 3.19 cannot name leaves the entity or
+ * the event out. */
+#include "codol_319_entities.h"
+#include "codol_player_worldweapon.h"
+#include "codol_319_pmweapon.h"
+#include "codol_319_anims.h"
+#include "codol_319_snapshot.h"
+#define SV_319_SOUND_BASE 3624      /* 3.19 sound n = configstring 3624 + n (QA 3107 + 517) */
+#define SV_319_EFFECT_BASE 4136     /* 3.19 effect n = configstring 4136 + n */
+#define SV_319_MODEL_BASE 2568
+
+/* engine model configstring slot (C1 wire numbering) -> 3.19 model number; 0 when 3.19 cannot name it */
+static unsigned SV_319Model(unsigned c1_slot)
+{
+    const char *name;
+    unsigned qa;
+    int id, cs;
+    if (!c1_slot) return 0;
+    name = CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(), CODOL_ServerInheritedConfigstrings(),
+                                          CODOL_CS_MODELS + c1_slot);
+    if (name && name[0] && (id = CODOL_319ModelId(name)) > 0) return (unsigned)id;
+    if (!CODOL_QALookupSlot(CODOL_CS_MODELS + c1_slot, 2051, &qa)) return 0;
+    cs = CODOL_319ConfigstringIndex(2051 + qa);
+    return cs > SV_319_MODEL_BASE && cs < SV_319_MODEL_BASE + 1024 ? (unsigned)(cs - SV_319_MODEL_BASE) : 0;
+}
+
+static unsigned SV_319Effect(unsigned c1_slot)
+{
+    const char *name;
+    unsigned qa;
+    int id, cs;
+    if (!c1_slot) return 0;
+    name = CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(), CODOL_ServerInheritedConfigstrings(),
+                                          CODOL_CS_EFFECTS + c1_slot);
+    if (name && name[0] && (id = CODOL_319EffectId(name)) > 0) return (unsigned)id;
+    if (!CODOL_QALookupConstantSlot(CODOL_CS_EFFECTS + c1_slot, 3619, &qa)) return 0;
+    cs = CODOL_319ConfigstringIndex(3619 + qa);
+    return cs > SV_319_EFFECT_BASE && cs < SV_319_EFFECT_BASE + 512 ? (unsigned)(cs - SV_319_EFFECT_BASE) : 0;
+}
+
+/* 3.19's sound aliases are net-consts without configstring slots (r1-mod_ncs319.tsv index -1); the server's own
+ * (dynamic) sounds are configstrings 3624 + n, 8-bit in entities */
+static unsigned SV_319Sound(unsigned c1_slot)
+{
+    unsigned qa;
+    int cs;
+    if (!c1_slot || !CODOL_QALookupSlot(CODOL_CS_SOUNDS + c1_slot, 3107, &qa)) return 0;
+    cs = CODOL_319ConfigstringIndex(3107 + qa);
+    return cs > SV_319_SOUND_BASE && cs < SV_319_SOUND_BASE + 512 ? (unsigned)(cs - SV_319_SOUND_BASE) : 0;
+}
+
+/* the client whose own events are being translated (-1: an entity's), for its per-player weapon ids */
+static int sv_319_event_client = -1;
+int CODOL_DroppedWeaponOwner(int entnum, int weapon);   /* codol_weapon_give.c: who dropped this weapon entity, -1 */
+
+/* One line whenever the 3.19 weapon a client's player state (kind 0) or its entity (kind 1) carries changes. */
+static void SV_319TraceWeapon(int kind, int client, unsigned engine, int id)
+{
+    static int last[3][MAX_CLIENTS];
+    const struct WeaponDef *def;
+    const char *name319;
+    if (client < 0 || client >= MAX_CLIENTS || last[kind][client] == id + 1) return;
+    last[kind][client] = id + 1;
+    def = engine && (int)engine < BG_GetNumWeapons() ? BG_GetWeaponDef((int)engine) : NULL;
+    name319 = id > 0 ? (id >= CODOL_319_COMPOSED_FIRST ? CODOL_319ComposedText((unsigned)(id - CODOL_319_COMPOSED_FIRST))
+                                                        : CODOL_319WeaponName((unsigned)id)) : NULL;
+    Com_Printf(CON_CHANNEL_SERVER, "3.19 weapon: client %d %s engine %u (%s) -> %d (%s)\n", client,
+               kind == 2 ? "world gun" : kind ? "entity" : "playerstate", engine, def && def->szInternalName ? def->szInternalName : "-",
+               id, name319 ? name319 : "-");
+}
+
+/* An event parameter in 3.19's numbering: 1 = *out, 0 = 3.19 cannot name it (the event is not sent). */
+static int SV_319EventParam(unsigned ev, uint32_t param, uint32_t *out)
+{
+    const char *name = CODOL_319EventName(ev);
+    *out = param;
+    if (!strcmp(name, "EV_SOUND_ALIAS") || !strcmp(name, "EV_SOUND_ALIAS_AS_MASTER") || !strcmp(name, "EV_STOPSOUND"))
+        return !param || (*out = SV_319Sound(param)) != 0;
+    if (!strcmp(name, "EV_PLAY_FX") || !strcmp(name, "EV_TIMED_FX"))
+        return !param || (*out = SV_319Effect(param)) != 0;
+    if (strstr(name, "FX_ON_TAG") || strstr(name, "FX_ON_CUSTOMIZATION_TAG") || strstr(name, "PROCEDURAL_LINE_FX"))
+        return 0;                                   /* effect + tag packed: not mapped yet */
+    if (!strcmp(name, "EV_ITEM_PICKUP") || !strcmp(name, "EV_AMMO_PICKUP") ||
+        !strcmp(name, "EV_WEAPON_SWITCH_STARTED") || !strcmp(name, "EV_PULLBACK_WEAPON") ||
+        !strcmp(name, "EV_PREP_OFFHAND") || !strcmp(name, "EV_USE_OFFHAND") || !strcmp(name, "EV_SWITCH_OFFHAND")) {
+        int item = !strcmp(name, "EV_ITEM_PICKUP") || !strcmp(name, "EV_AMMO_PICKUP");
+        int offhand = strstr(name, "OFFHAND") != NULL;
+        unsigned weapon = item ? CODOL_ItemIndexWeapon(param) : param;
+        int w = !weapon ? 0 : offhand || sv_319_event_client < 0 ? CODOL_319WeaponFromEngine(weapon)
+                                      : CODOL_319WeaponForClient(sv_319_event_client, weapon);
+        if (weapon && w <= 0) return 0;
+        *out = (uint32_t)w;
+        return 1;
+    }
+    if (!strcmp(name, "EV_OBITUARY")) return 0;     /* 3.19's parameter (12 bits) is not mapped yet */
+    return 1;
+}
+
+/* Set the field at a 3.19 offset of e's table (when the type has it). */
+static void sv_319_set(codol_319_entity_t *e, unsigned offset, uint32_t value)
+{
+    int i = CODOL_319EntityFieldAt(e->etype, offset);
+    if (i > 0) e->field[i] = value;
+}
+
+static uint32_t sv_319_get(const codol_319_entity_t *e, unsigned offset)
+{
+    int i = CODOL_319EntityFieldAt(e->etype, offset);
+    return i > 0 ? e->field[i] : 0;
+}
+
+static void SV_319Events(const entityState_t *es, codol_319_entity_t *e)
+{
+    unsigned k;
+    for (k = 0; k < 4; ++k) {
+        uint32_t ev, p;
+        int n;
+        memcpy(&ev, &es->events[k], sizeof(ev));
+        memcpy(&p, &es->eventParms[k], sizeof(p));
+        n = ev ? CODOL_319EventFromEngine(ev) : 0;
+        if (n <= 0 || !SV_319EventParam((unsigned)n, p, &p)) continue;
+        sv_319_set(e, CODOL_319_ES_EVENT0 + 8 * k, (uint32_t)n);
+        e->event_param[k] = p;
+    }
+}
+
+/* the entity's 3.19 eType, or -1 when it is not sent */
+static int SV_319EntityType(const entityState_t *es, unsigned c1_type)
+{
+    if (es->eType >= ET_EVENTS) {
+        int ev = CODOL_319EventFromEngine((unsigned)(es->eType - ET_EVENTS));
+        return ev > 0 ? CODOL_319_ET_EVENTS + ev : -1;
+    }
+    if (es->eType == ET_PLAYER) return CODOL_319_ET_PLAYER;
+    /* 3.19 eTypes 0..21 are QA's: the engine's (C1) 0..9 as they are, 10..20 one up (ET_PROCEDURAL_LINE_FX
+     * inserted at 10); actors (19..21), planes (14, rows the reader takes unlisted) and 3.19's new 22 not sent */
+    if (c1_type < 10) return (int)c1_type;
+    if (c1_type <= 20 && c1_type + 1 != 14 && c1_type + 1 < 19) return (int)c1_type + 1;
+    return -1;
+}
+
+static int SV_319BuildEntity(const entityState_t *es, unsigned recipient, codol_319_entity_t *e,
+                             uint32_t server_time, int viewed_client, int archived)
+{
+    codol_entity_state_t c1;
+    unsigned primary = 0, i;
+    int type, brush = es->solid == SOLID_BMODEL;
+    if (brush && !SV_QABrushModelsMatch()) return 0;
+    if (!CODOL_QASeedEntity(es, recipient, &c1, &primary)) return 0;
+    if ((type = SV_319EntityType(es, c1.type)) < 0) return 0;
+    memset(e, 0, sizeof(*e));
+    e->number = (unsigned)es->number;
+    e->etype = (unsigned)type;
+    e->server_time = server_time;
+    for (i = 1; i < CODOL_319_ENTITY_FIELDS; ++i) {
+        const short *f = CODOL_319EntityField(e->etype, i);
+        unsigned k;
+        if (!f || f[3] < 0 || f[1] == -94 || f[1] == -55) continue;
+        k = qa_c1_field_at(c1.type, (unsigned)f[3]);
+        if (k < CODOL_ENTITY_FIELDS) e->field[i] = c1.field[k];
+    }
+    if (type == CODOL_319_ET_PLAYER) {
+        int w;
+        unsigned current = 0, prim = 0;
+        if (es->clientNum < 0 || es->clientNum > 63) return 0;
+        {
+            /* codol_319EntityPlainWeapons 1: the plain base gun on player entities (experiment: do composed world
+             * guns draw on other players? 2026-11-18, bots never showed a gun in hand) */
+            static const cvar_t *plain;
+            if (!plain) plain = Cvar_FindVar("codol_319EntityPlainWeapons");
+            w = plain && plain->integer ? CODOL_319WeaponFromEngine((unsigned)es->weapon)
+                                        : CODOL_319WeaponForClient(es->number, (unsigned)es->weapon);
+        }
+        if (w > 0) current = (unsigned)w;
+        SV_319TraceWeapon(1, es->number, (unsigned)es->weapon, w);
+        w = CODOL_319WeaponForClient(es->number, primary);
+        if (w > 0) prim = (unsigned)w;
+        {
+            /* The high word is the gun whose model is drawn in the player's hands (C1 BG_PlayerStateToEntityState
+             * 40d0fd writes word +d6 = the current weapon, or for an alternate fire mode, inventory type 3, its parent
+             * gun). The engine's "primary" binding went there unconditionally - usually 0 - so no player was ever
+             * drawn holding a gun on 3.19 (2026-11-18). */
+            unsigned drawn = current;
+            const unsigned char *def = current ? CODOL_319PmWeaponDef((int)current) : NULL;
+            int inventory_type = 0;
+            if (def) memcpy(&inventory_type, def + 1416, 4);
+            if (inventory_type == 3) {
+                int parent = 0;
+                memcpy(&parent, def + 3720, 4);   /* the alternate fire's link back to its gun */
+                drawn = parent > 0 ? (unsigned)parent : (prim ? prim : current);
+            }
+            sv_319_set(e, CODOL_319_ES_WEAPON, (current & 0xFFFFu) | (drawn & 0xFFFFu) << 16);
+        }
+        {
+            /* +104 (16 bits) exists only on 3.19 player and corpse entities and is never filled from the engine;
+             * script movers draw their weapon from the same offset. codol_319EntityWeapon104 1 puts the held gun
+             * there (experiment 2026-11-18: no player was ever drawn holding a gun) */
+            static const cvar_t *w104;
+            if (!w104) w104 = Cvar_FindVar("codol_319EntityWeapon104");
+            if (w104 && w104->integer) sv_319_set(e, 104, current & 0xFFFFu);
+        }
+        w = CODOL_319WeaponFromEngine(CODOL_EntityStateHeldOffhand(es));
+        sv_319_set(e, 96, w > 0 ? (uint32_t)w : 0);
+        sv_319_set(e, CODOL_319_ES_LEGS, CODOL_319PlayerAnim(sv_319_get(e, CODOL_319_ES_LEGS)));
+        sv_319_set(e, CODOL_319_ES_TORSO, CODOL_319PlayerAnim(sv_319_get(e, CODOL_319_ES_TORSO)));
+        /* mantle: played by name on the legs, restarted at each new mantle, torso to 0 (see the QA builder) */
+        if (es->clientNum < MAX_CLIENTS) {
+            static unsigned toggle[MAX_CLIENTS];
+            static int mantling[MAX_CLIENTS];
+            const playerState_t *ps = SV_GameClientNum(es->clientNum);
+            const char *name = ps && (es->lerp.eFlags & 0x10000) ? CODOL_MantleAnimName(ps) : NULL;
+            unsigned anim = name ? CODOL_319PlayerAnimByName(name) : 0;
+            if (anim) {
+                if (!mantling[es->clientNum]) toggle[es->clientNum] ^= 0x400u;
+                mantling[es->clientNum] = 1;
+                sv_319_set(e, CODOL_319_ES_LEGS, anim | toggle[es->clientNum]);
+                sv_319_set(e, CODOL_319_ES_TORSO, sv_319_get(e, CODOL_319_ES_TORSO) & 0x400u);
+            } else {
+                mantling[es->clientNum] = 0;
+            }
+        }
+        /* the killer a killcam follows: events only, its body hidden (eFlags 0x10, as QA) */
+        if (archived && es->number == viewed_client) sv_319_set(e, 8, sv_319_get(e, 8) | 0x10u);
+    } else if (type >= CODOL_319_ET_EVENTS &&
+               !strcmp(CODOL_319EventName((unsigned)type - CODOL_319_ET_EVENTS), "EV_OBITUARY")) {
+        /* 3.19 CG obituary sub_531080 (EV_OBITUARY, CG_EntityEvent 0x532910 case 143): victim +132, attacker +136
+         * (a client 0..18, else world), parameter & 0xFFF = the killer's 3.19 weapon id, or 1700 + means of death
+         * (killicon: 8 melee, 9 headshot, 11 dogs, 13 crush, 14 falling, 15 suicide, 16 died, 18 impact: the
+         * engine's / QA's numbering with 11 inserted). */
+        int w = es->index ? CODOL_319WeaponFromEngine((unsigned)es->weapon) : 0;
+        int mod = es->eventParm;
+        uint32_t attacker = (uint32_t)es->attackerEntityNum;
+        if (es->otherEntityNum < 0 || es->otherEntityNum > 18 || mod < 0 || mod > 99) return 0;
+        if (es->attackerEntityNum < 0 || es->attackerEntityNum > 18) attacker = 2046;
+        if (mod >= 11) ++mod;
+        sv_319_set(e, 132, (uint32_t)es->otherEntityNum);
+        sv_319_set(e, 136, attacker);
+        sv_319_set(e, CODOL_319_ES_EVENT_PARM, w > 0 && w < 1700 ? (uint32_t)w : 1700u + (uint32_t)mod);
+    } else if (type >= CODOL_319_ET_EVENTS) {
+        uint32_t p = sv_319_get(e, CODOL_319_ES_EVENT_PARM);
+        if (!SV_319EventParam((unsigned)type - CODOL_319_ET_EVENTS, p, &p)) return 0;
+        sv_319_set(e, CODOL_319_ES_EVENT_PARM, p);
+    } else {
+        uint32_t v;
+        if ((type == 0 || type == 2) && !brush && (v = sv_319_get(e, 156)) != 0) {
+            if (!(v = SV_319Model(v))) return 0;               /* a model the client cannot name */
+            sv_319_set(e, 156, v);
+        }
+        if (type == 3) {
+            /* dropped weapon: 3.19's item +156 is a 12-bit weapon id, composed ids included, so a gun its dropper
+             * held composed (parts, camo) is sent as that player's composed id (CODOL_DroppedWeaponOwner records the
+             * dropper at Drop_Weapon); otherwise the plain base gun */
+            unsigned engine_weapon = CODOL_ItemIndexWeapon(es->index);
+            int owner = CODOL_DroppedWeaponOwner(es->number, (int)engine_weapon);
+            int w = owner >= 0 && owner < MAX_CLIENTS ? CODOL_319WeaponForClient(owner, engine_weapon)
+                                                      : CODOL_319WeaponFromEngine(engine_weapon);
+            if (w <= 0) return 0;
+            sv_319_set(e, 156, (uint32_t)w);
+        }
+        if ((v = sv_319_get(e, CODOL_319_ES_WEAPON)) != 0) {
+            /* a corpse keeps its player's gun as that player had it (composed: parts, camo), not the plain base */
+            int w = !es->weapon ? 0 :
+                    type == 2 && es->clientNum >= 0 && es->clientNum < MAX_CLIENTS ?
+                        CODOL_319WeaponForClient(es->clientNum, (unsigned)es->weapon) :
+                        CODOL_319WeaponFromEngine((unsigned)es->weapon);
+            sv_319_set(e, CODOL_319_ES_WEAPON, w > 0 ? (uint32_t)w : 0);
+            if (type == 2) {
+                static const cvar_t *w104c;
+                if (!w104c) w104c = Cvar_FindVar("codol_319EntityWeapon104");
+                if (w104c && w104c->integer) sv_319_set(e, 104, w > 0 ? (uint32_t)w & 0xFFFFu : 0);
+            }
+        }
+        if (type == 6 && !brush) {
+            /* script mover: model at +92, weapon at +104 (a player's world gun on its hand tag) */
+            if ((v = sv_319_get(e, 92)) != 0 && !(v = SV_319Model(v))) return 0;
+            sv_319_set(e, 92, v);
+            if (es->lerp.u.scriptMover.weaponIndex) {
+                /* A player's gun in third person is only ever this linked mover: 3.19's player DObj attach callback
+                 * (cgame 0x4534A0) adds the knife / left-hand models alone, and the mover draws its +104 weapon through
+                 * sub_51FE00, which builds parts only for a composed ("*") weapon. A plain 3.19 id draws the record's
+                 * shared placeholder model, i.e. nothing: no one was seen holding a gun (2026-11-18). So the gun goes
+                 * out as its owner's composed id, the one that player's own view uses (11 bits here). */
+                unsigned engine_weapon = (unsigned)es->lerp.u.scriptMover.weaponIndex;
+                int owner = CODOL_PlayerWorldWeaponOwner((unsigned)es->number);
+                int w = owner >= 0 ? CODOL_319WeaponForClient(owner, engine_weapon) : 0;
+                /* The gun of the player this view looks through (yourself, or whom you follow) is the viewmodel's
+                 * job: its player entity is not sent, so 3.19 would draw the mover at its own origin, at the camera. */
+                if (owner >= 0 && owner == viewed_client) return 0;
+                if (w <= 0 || w > 0x7FF) w = CODOL_319WeaponFromEngine(engine_weapon);
+                if (owner >= 0) SV_319TraceWeapon(2, owner, engine_weapon, w);
+                sv_319_set(e, 104, w > 0 ? (uint32_t)w : 0);
+                /* Link word +236 (C1 0x0e8: parent + 1, tag << 16). 3.19 places a linked mover on the parent's
+                 * tag named by configstring 12248 + tag (cgame 0x523950), a range not checked against the server's
+                 * tag numbering yet; unlinked it draws where G_GeneralLink puts it each frame (as the QA path does,
+                 * codol_qaWorldGunLink). codol_319WorldGunLink 1 sends the link. */
+                if (owner >= 0 && !SV_QA_FLAG("codol_319WorldGunLink"))
+                    sv_319_set(e, 236, sv_319_get(e, 236) & ~(UINT32_C(0xFFFFFF) | (UINT32_C(2) << 24)));
+            }
+        }
+        if ((type == 8 || type == 9) && (v = sv_319_get(e, 228)) != 0) {
+            if (!(v = SV_319Effect(v))) return 0;
+            sv_319_set(e, 228, v);
+        }
+        if (type == 2) {                                        /* corpse legs / torso */
+            sv_319_set(e, CODOL_319_ES_LEGS, CODOL_319PlayerAnim(sv_319_get(e, CODOL_319_ES_LEGS)));
+            sv_319_set(e, CODOL_319_ES_TORSO, CODOL_319PlayerAnim(sv_319_get(e, CODOL_319_ES_TORSO)));
+        }
+        if (type == 13 || type == 15) return 0;                 /* helicopters / vehicles: definitions not mapped */
+    }
+    /* looping sound (engine +0x8c, 3.19 +144): a dynamic sound slot or none */
+    if (sv_319_get(e, CODOL_LOOP_SOUND_ENTITY_FIELD + 4))
+        sv_319_set(e, CODOL_LOOP_SOUND_ENTITY_FIELD + 4, SV_319Sound(sv_319_get(e, CODOL_LOOP_SOUND_ENTITY_FIELD + 4)));
+    if (type < CODOL_319_ET_EVENTS) SV_319Events(es, e);
+    return 1;
+}
+#endif
+
 extern void SV_CodolTraceAckPublication(client_t *cl, const char *kind, int packet,
                                          int wireAck, qboolean transmitted, qboolean recovered);
 /* Readiness describes a completed native snapshot, live or archived. The
@@ -1291,6 +1651,7 @@ static const codol_qa_client_t *SV_QAAppearance(void)
 }
 
 const char *CODOL_QAClientOperator(unsigned client);   /* codol_qa_loadout.c */
+int CODOL_QAClientCharacterSlots(unsigned client, int slots[9]);   /* codol_qa_loadout.c */
 const char *CODOL_QAOperatorName(unsigned index);
 
 /* The operator bot `slot` wears: entry slot % n of the codol_qaBotOperators list, else one of the first
@@ -1334,7 +1695,7 @@ static const codol_qa_client_t *SV_QAPlayerAppearance(int slot, const codol_qa_c
     const char *op;
     if (slot < 0 || slot >= MAX_CLIENTS) return shared;
     if (svs.clients[slot].netchan.remoteAddress.type == NA_BOT)
-        op = Cvar_VariableIntegerValue("codol_qaSharedBotLook") ? NULL : SV_QABotOperator(slot);
+        op = SV_QA_FLAG("codol_qaSharedBotLook") ? NULL : SV_QABotOperator(slot);
     else
         op = CODOL_QAClientOperator((unsigned)slot);
     if (!op) return shared;
@@ -1347,6 +1708,159 @@ static const codol_qa_client_t *SV_QAPlayerAppearance(int slot, const codol_qa_c
     }
     return resolved[slot] ? &looks[slot] : shared;
 }
+
+#ifdef CODOL_319
+/* codoMP_319: the marketplace item id of the character client `slot` wears (client field 20, +124), from the
+ * operator the QA path already settles on (playerdata upload for a player, codol_qaBotOperators for a bot) looked up
+ * by name in codol_qaMarketplacePath ("<id>,cha_<name>,cha,..."); cha_INFbaseA (545) when it has none. */
+unsigned CODOL_319CharacterItem(int slot)
+{
+    static char loaded_path[MAX_OSPATH];
+    static char names[256][48];
+    static unsigned ids[256], count;
+    const cvar_t *path = Cvar_FindVar("codol_qaMarketplacePath");
+    const char *op = NULL;
+    unsigned i, fallback = 545;
+    if (path && strcmp(loaded_path, path->string)) {
+        char line[512];
+        FILE *f = fopen(path->string, "rb");
+        Q_strncpyz(loaded_path, path->string, sizeof(loaded_path));
+        count = 0;
+        while (f && count < 256 && fgets(line, sizeof(line), f)) {
+            char *name = strchr(line, ','), *end;
+            if (!name || strncmp(name + 1, "cha_", 4)) continue;
+            end = strchr(name + 1, ',');
+            if (!end || strncmp(end, ",cha,", 5)) continue;
+            *end = 0;
+            Q_strncpyz(names[count], name + 1, sizeof(names[count]));
+            ids[count++] = (unsigned)strtoul(line, NULL, 10);
+        }
+        if (f) fclose(f);
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 characters: %u in %s\n", count, loaded_path);
+    }
+    if (slot >= 0 && slot < MAX_CLIENTS)
+        op = svs.clients[slot].netchan.remoteAddress.type == NA_BOT ? SV_QABotOperator(slot)
+                                                                    : CODOL_QAClientOperator((unsigned)slot);
+    for (i = 0; i < count; ++i) {
+        if (!Q_stricmp(names[i], "cha_INFbaseA")) fallback = ids[i];
+        if (op && !Q_stricmp(names[i], op)) return ids[i] & 0xFFFFu;
+    }
+    return fallback;
+}
+
+/* Operators' customization lists, from r1-mod `cx_chars319` (codol_319CharsPath, r1-mod_chars319.tsv): per operator
+ * item id, its list of item ids in the client's own order. cgame sub_80E600 dresses a player from the client entry's
+ * operator (+124) and a 384-bit mask at +76..+123: bit i (word i >> 5, 1 << (i & 31)) = list item i worn. Gender
+ * (+340, 0 male / 1 female; cgame stores it + 1 and picks each part's model variant with it, sub_80DEF0) comes from
+ * 3.19's mp/coCharItemsCha.csv column 26, by the operator name the dump carries. */
+#define SV_319_OPERATORS 128
+#define SV_319_OPERATOR_ITEMS 384
+static struct {
+    unsigned id, count;
+    unsigned short items[SV_319_OPERATOR_ITEMS];
+    int gender;   /* -1 unknown */
+} sv_319_operators[SV_319_OPERATORS];
+static unsigned sv_319_operator_count;
+
+static int SV_319OperatorGender(const char *name)
+{
+    char path[MAX_OSPATH], line[1024];
+    const cvar_t *dir = Cvar_FindVar("codol_319TablesPath");
+    FILE *f;
+    int gender = -1;
+    if (!dir || !dir->string[0] || !name) return -1;
+    Com_sprintf(path, sizeof(path), "%s/mp_cocharitemscha.csv", dir->string);
+    if (!(f = fopen(path, "rb"))) return -1;
+    while (fgets(line, sizeof(line), f)) {
+        char *cell[32];
+        unsigned n = 0;
+        char *p = line;
+        cell[n++] = p;
+        while (*p && n < 32) {
+            if (*p == ',') { *p = 0; cell[n++] = p + 1; }
+            ++p;
+        }
+        if (n > 26 && !Q_stricmp(cell[0], name)) { gender = cell[26][0] == 'f' ? 1 : cell[26][0] == 'm' ? 0 : -1; break; }
+    }
+    fclose(f);
+    return gender;
+}
+
+static void SV_319LoadOperators(void)
+{
+    static char loaded[MAX_OSPATH];
+    static int last_check;
+    const cvar_t *cv = Cvar_FindVar("codol_319CharsPath");
+    FILE *f;
+    char *line;
+    if (!cv || !cv->string[0]) { sv_319_operator_count = 0; loaded[0] = 0; return; }
+    if (!strcmp(loaded, cv->string) && svs.time - last_check < 5000 && svs.time >= last_check) return;
+    last_check = svs.time;
+    if (!strcmp(loaded, cv->string) && sv_319_operator_count) return;
+    Q_strncpyz(loaded, cv->string, sizeof(loaded));
+    sv_319_operator_count = 0;
+    if (!(f = fopen(cv->string, "rb"))) return;
+    line = malloc(16384);
+    while (line && sv_319_operator_count < SV_319_OPERATORS && fgets(line, 16384, f)) {
+        char *tab = strchr(line, '\t'), *list, *p, *name = NULL;
+        unsigned id = (unsigned)strtoul(line, NULL, 10), n = 0;
+        if (!id || !tab || !(list = strchr(tab + 1, '\t'))) continue;
+        ++list;
+        sv_319_operators[sv_319_operator_count].id = id;
+        for (p = list; *p && *p != '\t' && *p != '\n' && n < SV_319_OPERATOR_ITEMS;) {
+            sv_319_operators[sv_319_operator_count].items[n++] = (unsigned short)strtoul(p, &p, 10);
+            if (*p == ',') ++p;
+        }
+        sv_319_operators[sv_319_operator_count].count = n;
+        /* the item record's strings: the first "cha_" one is the operator name */
+        for (p = list; (p = strchr(p, '\t')) != NULL;) {
+            char *q = strchr(++p, ':');
+            if (q && !Q_stricmpn(q + 1, "cha_", 4)) {
+                char *end = q + 1 + strcspn(q + 1, "\t\r\n");
+                *end = 0;
+                name = q + 1;
+                /* the record names the operator's icon: cha_<name>_item_icon */
+                if (strlen(name) > 10 && !Q_stricmp(name + strlen(name) - 10, "_item_icon")) name[strlen(name) - 10] = 0;
+                break;
+            }
+        }
+        sv_319_operators[sv_319_operator_count].gender = SV_319OperatorGender(name);
+        ++sv_319_operator_count;
+    }
+    free(line);
+    fclose(f);
+    Com_Printf(CON_CHANNEL_SERVER, "3.19 operators: %u customization lists from %s\n", sv_319_operator_count, cv->string);
+}
+
+/* The look client `slot` sends: operator item id (field 20), worn-items mask (fields 21..32) and gender (field 18,
+ * -1 = not known). Players: their playerdata upload's selected character (slot 0 operator, 1..8 worn items); bots
+ * and players without an upload: CODOL_319CharacterItem with its default parts. */
+void CODOL_319CharacterLook(int slot, unsigned *op, uint32_t mask[12], int *gender)
+{
+    int slots[9], i, have = 0;
+    unsigned k;
+    memset(mask, 0, 12 * sizeof(uint32_t));
+    *gender = -1;
+    SV_319LoadOperators();
+    if (slot >= 0 && slot < MAX_CLIENTS && svs.clients[slot].netchan.remoteAddress.type != NA_BOT)
+        have = CODOL_QAClientCharacterSlots((unsigned)slot, slots);
+    *op = have ? (unsigned)slots[0] : CODOL_319CharacterItem(slot);
+    for (k = 0; k < sv_319_operator_count && sv_319_operators[k].id != *op; ++k) {}
+    if (k == sv_319_operator_count) {
+        /* an operator 3.19 has no list for: keep the old path's choice (its name lookup has a fallback) */
+        if (have && sv_319_operator_count) *op = CODOL_319CharacterItem(slot);
+        return;
+    }
+    *gender = sv_319_operators[k].gender;
+    if (!have) return;
+    for (i = 1; i < 9; ++i) {
+        unsigned j;
+        if (!slots[i]) continue;
+        for (j = 0; j < sv_319_operators[k].count; ++j)
+            if (sv_319_operators[k].items[j] == (unsigned)slots[i]) { mask[j >> 5] |= UINT32_C(1) << (j & 31); break; }
+    }
+}
+#endif
 
 /* ACK+EOF until the client has its gamestate; then, if enabled, the empty QA snapshot. */
 static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
@@ -1408,6 +1922,32 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                 placement.speed = (uint32_t)ps->speed;
                 placement.gravity = (uint32_t)ps->gravity;
                 placement.predicted = 1;
+                placement.weap319 = NULL;
+                placement.events319 = 0;
+                placement.cursor_hint = 0;
+                placement.cursor_hint_ent = CODOL_QA_ENTITY_NONE;
+#ifdef CODOL_319
+                /* the use hint over a dropped gun or a use trigger: 3.19 shows "pick up / swap" from it (sub_45A510) */
+                if (ps->cursorHint > 0 && ps->cursorHintEntIndex >= 0 && ps->cursorHintEntIndex < ENTITYNUM_WORLD) {
+                    /* 1..3 icons; C1's icon 4 would read as weapon 0 in 3.19 (hint - 4), so it is not sent */
+                    if (ps->cursorHint < 4) placement.cursor_hint = (uint32_t)ps->cursorHint;
+                    else if (ps->cursorHint > 4) {
+                        int w = CODOL_319WeaponFromEngine((unsigned)(ps->cursorHint - 4));
+                        if (w > 0) placement.cursor_hint = 4u + (uint32_t)w;
+                    }
+                    if (placement.cursor_hint) placement.cursor_hint_ent = (uint32_t)ps->cursorHintEntIndex;
+                }
+#endif
+#ifdef CODOL_319
+                placement.weap319 = CODOL_319PmWeaponState(ps->clientNum);
+                /* an archived frame (killcam): SV_GetArchivedClientInfo moved its clocks forward by the archive
+                 * displacement it also added to deltaTime, so the frame's own command time is commandTime - deltaTime;
+                 * the killer's 3.19 weapon state from then, not its live one */
+                if (G_GetClientArchiveTime((int)(cl - svs.clients)) > 0 && ps->deltaTime > 0) {
+                    const unsigned char *then = CODOL_319PmWeaponStateAt(ps->clientNum, ps->commandTime - ps->deltaTime);
+                    if (then) placement.weap319 = then;
+                }
+#endif
                 placement.weap_flags = 0;
                 placement.other_flags = (uint32_t)ps->otherFlags;
                 /* killcam: the archive displacement SV_GetArchivedClientInfo put in deltaTime, and the entity
@@ -1416,10 +1956,37 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                 placement.delta_time = 0;
                 placement.killcam_entity = CODOL_QA_ENTITY_NONE;
                 if (G_GetClientArchiveTime((int)(cl - svs.clients)) > 0 && ps->deltaTime != 0 &&
-                    Cvar_VariableIntegerValue("codol_qaKillcamState") != 0) {
+                    SV_QA_FLAG("codol_qaKillcamState") != 0) {
                     placement.delta_time = ps->deltaTime;
                     placement.killcam_entity = ps->killCamEntity >= 0 && ps->killCamEntity < ENTITYNUM_WORLD ?
                                                ps->killCamEntity : CODOL_QA_ENTITY_NONE;
+                }
+                /* shellshock (codol_qa_playerstate.h): the shock the server's pmove slows the player
+                 * for while pm_flags has 0x8000, named by QA's own shellshock configstring slot */
+                placement.shellshock_index = placement.shellshock_duration = 0;
+                placement.shellshock_time = 0;
+                placement.prone_time = CODOL_WeaponStateProneTime(ps);
+                placement.melee_charge_yaw = ps->meleeChargeYaw;
+                placement.melee_charge_dist = ps->meleeChargeDist > 0 ? (uint32_t)ps->meleeChargeDist : 0u;
+                placement.melee_charge_time = ps->meleeChargeTime;
+                if (ps->shellshockIndex > 0 && ps->shellshockIndex < CODOL_SHELLSHOCK_SLOTS) {
+                    unsigned shock = 0;
+                    if (CODOL_QALookupSlot(CODOL_CS_SHELLSHOCKS + (unsigned)ps->shellshockIndex, 4275, &shock) &&
+                        shock > 0 && shock < 16) {
+                        placement.shellshock_index = shock;
+                        placement.shellshock_time = ps->shellshockTime;
+                        placement.shellshock_duration = ps->shellshockDuration < 0 ? 0u :
+                            ps->shellshockDuration > 0xFFFF ? 0xFFFFu : (uint32_t)ps->shellshockDuration;
+                    } else if (ps->pm_flags & 0x8000) {
+                        static int shock_reported[CODOL_SHELLSHOCK_SLOTS];
+                        if (!shock_reported[ps->shellshockIndex]) {
+                            const char *shock_name = CODOL_GetConfigstring(CODOL_ServerConfigstrings(),
+                                CODOL_CS_SHELLSHOCKS + (unsigned)ps->shellshockIndex);
+                            shock_reported[ps->shellshockIndex] = 1;
+                            Com_Printf(CON_CHANNEL_SERVER, "QA shellshock %d (\"%s\") has no QA slot; the client cannot predict its slowdown\n",
+                                       ps->shellshockIndex, shock_name ? shock_name : "");
+                        }
+                    }
                 }
                 /* the ladder the server's pmove found, which QA's ladder move climbs against */
                 placement.ladder_vec[0] = placement.ladder_vec[1] = placement.ladder_vec[2] = 0.0f;
@@ -1530,9 +2097,19 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             if (CODOL_WeaponStateOffhandSlot(ps, slot, &weapon) && weapon &&
                                 (int)weapon < BG_GetNumWeapons() && (odef = BG_GetWeaponDef((int)weapon)) &&
                                 odef->inventoryType == WEAPINVENTORY_OFFHAND && odef->offhandClass)
-                                qa_off = CODOL_QAWeaponFromEngine(weapon);
+                                qa_off = CODOL_319Enabled() ? CODOL_319WeaponFromEngine(weapon)
+                                                            : CODOL_QAWeaponFromEngine(weapon);
                             placement.offhand_slot[slot] = qa_off > 0 ? (uint32_t)qa_off : 0;
                         }
+                    }
+                    /* 3.19.26.22 clients number weapons from their own fixed list (codol_319_csmap.h): the held
+                     * gun and the offhand go by name */
+                    if (CODOL_319Enabled()) {
+                        int w319 = CODOL_319WeaponForClient(ps->clientNum, held_engine);
+                        int o319 = CODOL_319WeaponFromEngine((unsigned)ps->offHandIndex);
+                        placement.weapon = w319 > 0 ? (uint32_t)w319 : 0;
+                        SV_319TraceWeapon(0, ps->clientNum, held_engine, w319);
+                        placement.offhand = o319 > 0 ? (uint32_t)o319 : 0;
                     }
                     /* Engine weaponstate is the IW3 enum (+ CoDOL 27 offhand detonate, 28..30 dive);
                      * QA uses IW4's, which inserts DROPPING_ALT at 5: states 5..26 move up one
@@ -1632,6 +2209,25 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                          * client fired while the server, like QA's own pin, held the gun at
                          * weaponTime 1. So the delay is sent as QA has it after the bolt: 0 unless a
                          * bolt timer ends well inside the pump. */
+                        placement.weapon_anim_clip = NULL;
+                        if (CODOL_319Enabled() && held_engine && (int)held_engine < BG_GetNumWeapons()) {
+                            const struct WeaponDef *adef = BG_GetWeaponDef((int)held_engine);
+                            unsigned aslot = placement.weapon_anim & 0x1FFu;
+                            if (adef && aslot < 33) placement.weapon_anim_clip = adef->szXAnims[aslot];
+                            if (adef && CODOL_319TraceWeaponAnims()) {
+                                /* once per definition: its 33 clip names, to map the server's animation numbers */
+                                static const struct WeaponDef *listed[64];
+                                unsigned li, k;
+                                for (li = 0; li < 64 && listed[li] && listed[li] != adef; ++li) {}
+                                if (li < 64 && !listed[li]) {
+                                    listed[li] = adef;
+                                    for (k = 0; k < 33; ++k)
+                                        Com_Printf(CON_CHANNEL_SERVER, "3.19 server clip %s %u %s\n",
+                                                   adef->szInternalName ? adef->szInternalName : "?", k,
+                                                   adef->szXAnims[k] ? adef->szXAnims[k] : "-");
+                                }
+                            }
+                        }
                         if (placement.weaponstate == 7 && placement.weapon_delay > 0 &&
                             placement.weapon_delay + 50 > placement.weapon_time)
                             placement.weapon_delay = 0;
@@ -1726,7 +2322,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             for (k = 0; k < CODOL_PLAYER_FIELDS; ++k) {
                                 unsigned off = CODOL_PlayerField(k)->offset;
                                 uint32_t v = af.field[k];
-                                if (off == 0x0e4) placement.corpse_index = v & 7u;
+                                if (off == 0x0e4) placement.corpse_index = SV_QACorpseIndex(ps->clientNum, v & 7u);
                                 else if (off == 0x0c0) placement.legs_timer = v & 0xFFFFu;
                                 else if (off == 0x0c4) placement.legs_anim = CODOL_QAPlayerAnim(v);
                                 else if (off == 0x0c8) placement.torso_timer = v & 0xFFFFu;
@@ -1778,6 +2374,25 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             placement.events[k] = qa > 0 ? (uint32_t)qa : 0;
                             placement.event_params[k] = qa > 0 ? param : 0;
                         }
+#ifdef CODOL_319
+                        /* 3.19 clients: the QA numbers are never sent. A viewer who does not predict this player
+                         * state (following another player, or in a killcam) plays its fire / reload / switch
+                         * events only from here: the player's own entity is left out of its snapshot, so without
+                         * them a spectated or replayed gun fired silently with no flash (2026-11-18 audit). */
+                        placement.events319 = 0;
+                        if (ps->clientNum != (int)(cl - svs.clients) || G_GetClientArchiveTime((int)(cl - svs.clients)) > 0) {
+                            placement.events319 = 1;
+                            for (k = 0; k < 4; ++k) {
+                                int n = ps->events[k] ? CODOL_319EventFromEngine((unsigned)ps->events[k]) : 0;
+                                uint32_t param = 0;
+                                sv_319_event_client = ps->clientNum;
+                                if (n > 0 && !SV_319EventParam((unsigned)n, (uint32_t)ps->eventParms[k], &param)) n = 0;
+                                sv_319_event_client = -1;
+                                placement.events[k] = n > 0 ? (uint32_t)n : 0;
+                                placement.event_params[k] = n > 0 ? param : 0;
+                            }
+                        }
+#endif
                     }
                     placement.arrays = CODOL_QABuildPlayerArrays(ps, &qa_arrays) ? &qa_arrays : NULL;
                 }
@@ -1793,7 +2408,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                      * rcon, so a bad element can be switched off without a restart. */
                     /* typed read: a +set/set cvar is a string cvar, whose ->integer is the
                      * string pointer (cvar_t value union), never 0 */
-                    int hud_mode = Cvar_VariableIntegerValue("codol_qaHud");
+                    int hud_mode = SV_QA_FLAG("codol_qaHud");
                     int ok = hud_mode &&
                              CODOL_CollectServerHud(&qa_hud, &ps->hud) && CODOL_QATranslateHud(&qa_hud, &missing);
                     /* codol_qaHud 2: material elements only (the hitmarker and other shaders); the
@@ -1852,6 +2467,51 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                         memset(&clients[nclients], 0, sizeof(clients[nclients]));
                         clients[nclients].slot = (uint8_t)slot;
                         clients[nclients].team = (uint8_t)((unsigned)cs->team & 7u);
+                        /* The viewed player's abilities (perks), which QA copies into the playerState it
+                         * predicts with. Without them the client ran the gun's reload, raise/drop, fire and
+                         * sprint-out clocks at 1x while the server ran them scaled: the server's shot came
+                         * first (after a sprint, after landing), the client never predicted it, and QA
+                         * plays the local player's shots only from its own prediction: a kill with no
+                         * sound and no muzzle flash. C1 masks are words 0..3 of QA's five; C1's 23 value
+                         * slots are QA's slots 0..22 (both mp/coAbilityModifiersTable.csv, column 2). */
+                        if (ps && slot == ps->clientNum) {
+                            codol_ps_ext_t ability_state;
+                            CODOL_PlayerStateExtFetch(&ability_state, ps);
+                            if (ability_state.abilities_known) {
+                                unsigned w;
+                                clients[nclients].abilities = 1;
+                                /* QA's table names ids 0..41 as C1's does and diverges from 42 (C1 42
+                                 * modMoveSpeedScale is QA's modExplosiveBullets, C1 52 modFallDamageScale
+                                 * QA's modFriendlyRadarOnly; read from a running QA client 2026-11-16), so
+                                 * only ids 0..41 are forwarded: word 0 and the top ten bits of word 1. */
+#ifdef CODOL_319
+                                /* codoMP_319 builds them from 3.19's own tables (codol_319Tables): every id and
+                                 * all six words are the client's, as the server's PM_Weapon block has them */
+                                for (w = 0; w < CODOL_ABILITY_MASK_WORDS && w < CODOL_QA_ABILITY_MASKS; ++w)
+                                    clients[nclients].ability_masks[w] = ability_state.abilities.masks[w];
+#else
+                                clients[nclients].ability_masks[0] = ability_state.abilities.masks[0];
+                                clients[nclients].ability_masks[1] = ability_state.abilities.masks[1] & UINT32_C(0xFFC00000);
+#endif
+                                for (w = 0; w < CODOL_ABILITY_VALUES && w < CODOL_QA_ABILITY_VALUES; ++w)
+                                    clients[nclients].ability_values[w] =
+                                        isfinite(ability_state.abilities.values[w]) ? ability_state.abilities.values[w] : 0.0f;
+                                {
+                                    static uint32_t logged_masks[MAX_CLIENTS][CODOL_ABILITY_MASK_WORDS];
+                                    if (slot < MAX_CLIENTS &&
+                                        memcmp(logged_masks[slot], ability_state.abilities.masks, sizeof(logged_masks[slot]))) {
+                                        memcpy(logged_masks[slot], ability_state.abilities.masks, sizeof(logged_masks[slot]));
+                                        Com_Printf(CON_CHANNEL_SERVER, "QA abilities: client %d masks %08x %08x %08x %08x "
+                                                   "(reload %.2f recovery %.2f switch %.2f fire %.2f ads %.2f)\n", slot,
+                                                   ability_state.abilities.masks[0], ability_state.abilities.masks[1],
+                                                   ability_state.abilities.masks[2], ability_state.abilities.masks[3],
+                                                   ability_state.abilities.values[1], ability_state.abilities.values[6],
+                                                   ability_state.abilities.values[11], ability_state.abilities.values[12],
+                                                   ability_state.abilities.values[5]);
+                                    }
+                                }
+                            }
+                        }
                         /* Refreshed once before this loop, only when the cvar changes. Every client:
                          * the client's first-person arms and every third-person body come from it
                          * (without it bots render invisible). Use a complete outfit (body, boots,
@@ -1904,6 +2564,86 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                         }
                         ++nclients;
                     }
+#ifdef CODOL_319
+                    {
+                        /* codoMP_319: the visible entities in 3.19's entityState, other players' client
+                         * entries in 3.19's client table, then the 3.19 message (codol_319_snapshot.h).
+                         * Origins are encoded around configstring 16 as the gamestate sent it. Full
+                         * snapshots only for now (deltaNum 0; the baseline frame 0x08 goes out empty). */
+                        static codol_319_entity_t ents319[CODOL_319_MAX_ENTITIES];
+                        size_t n319 = 0;
+                        float center[3] = {0.0f, 0.0f, 0.0f};
+                        int have_center = 0;
+                        const cvar_t *mc = Cvar_FindVar("codol_qaMapCenter");
+                        const char *cs16 = (mc && mc->string && *mc->string) ? mc->string :
+                            CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(),
+                                CODOL_ServerInheritedConfigstrings(), 16);
+                        codol_319_snapshot_t snap;
+                        if (cs16 && *cs16 && sscanf(cs16, "%f %f %f", &center[0], &center[1], &center[2]) == 3) {
+                            snapshotEntityNumbers_t eNums;
+                            const clientSnapshot_t *frame = &cl->frames[cl->netchan.outgoingSequence & PACKET_MASK];
+                            int archived = G_GetClientArchiveTime((int)(cl - svs.clients)) > 0 &&
+                                           frame->num_entities > 0 && svsHeader.numSnapshotEntities > 0;
+                            int k, j, count;
+                            have_center = 1;
+                            memset(&eNums, 0, sizeof(eNums));
+                            if (!archived)
+                                SV_AddEntitiesVisibleFromPoint(ps->origin, (int)(cl - svs.clients), &eNums);
+                            count = archived ? frame->num_entities : eNums.numSnapshotEntities;
+                            qa_viewed_client = ps->clientNum;
+                            for (k = 0; k < count && n319 < CODOL_319_MAX_ENTITIES; ++k) {
+                                const entityState_t *es = archived ?
+                                    &svsHeader.snapshotEntities[(frame->first_entity + k) % svsHeader.numSnapshotEntities] :
+                                    &SV_GentityNum(eNums.snapshotEntities[k])->s;
+                                codol_319_entity_t entry;
+                                if (es->number < 0 || es->number >= 2047) continue;
+                                /* the receiver is drawn from its player state; a killcam's followed killer is
+                                 * sent for its events (SV_319BuildEntity hides its body) */
+                                if (es->eType == ET_PLAYER && es->number == ps->clientNum && !archived) continue;
+                                if (!SV_319BuildEntity(es, (unsigned)(cl - svs.clients), &entry, (uint32_t)svs.time,
+                                                       ps->clientNum, archived))
+                                    continue;
+                                for (j = (int)n319; j > 0 && ents319[j - 1].number > entry.number; --j)
+                                    ents319[j] = ents319[j - 1];
+                                ents319[j] = entry;
+                                ++n319;
+                            }
+                        }
+                        if (SV_QASnapFlags(cl) & 0x08) nclients = n319 = 0;
+                        memset(&snap, 0, sizeof(snap));
+                        snap.reliable_ack = (uint32_t)cl->lastClientCommand;
+                        snap.server_time = (uint32_t)svs.time;
+                        snap.snap_flags = SV_QASnapFlags(cl);
+                        snap.cmds = cmds;
+                        snap.ncmds = n;
+                        snap.ps = &placement;
+                        snap.clients = clients;
+                        snap.nclients = nclients;
+                        snap.center = have_center ? center : NULL;
+                        snap.entities = ents319;
+                        snap.nentities = have_center ? n319 : 0;
+                        {
+                            int ok = CODOL_Write319Snapshot(msg, &snap);
+                            if (!ok) {
+                                static int last_report[MAX_CLIENTS];
+                                int slot = (int)(cl - svs.clients);
+                                if (svs.time - last_report[slot] > 2000) {
+                                    last_report[slot] = svs.time;
+                                    Com_Printf(CON_CHANNEL_SERVER, "3.19 snapshot for client %d not written: %s\n",
+                                               slot, CODOL_319SnapshotFailure());
+                                }
+                            } else if (CODOL_319EntitiesSkipped()) {
+                                static int last_skip;
+                                if (svs.time - last_skip > 5000) {
+                                    last_skip = svs.time;
+                                    Com_DPrintf(CON_CHANNEL_SERVER, "3.19 snapshot: %u entities left out (%s)\n",
+                                                CODOL_319EntitiesSkipped(), CODOL_319EntitiesFailure());
+                                }
+                            }
+                            return ok;
+                        }
+                    }
+#else
                     {
                         /* ET_GENERAL entities only: every other eType uses a
                          * field table this port has not crosswalked, and the
@@ -1946,7 +2686,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             count = archived ? frame->num_entities : eNums.numSnapshotEntities;
                             /* codol_qaEntityTypes 1: every entity kind with a verified QA table,
                              * not only players and the origin of a general entity */
-                            int entity_types = Cvar_VariableIntegerValue("codol_qaEntityTypes");
+                            int entity_types = SV_QA_FLAG("codol_qaEntityTypes");
                             qa_viewed_client = ps->clientNum;
                             for (k = 0; k < count && nents < CODOL_QA_MAX_ENTITIES; ++k) {
                                 const entityState_t *es = archived ?
@@ -2028,8 +2768,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             uint8_t flags = SV_QASnapFlags(cl);
                             qa_frame_t *mine = &qa_frames[slot][seq & (QA_FRAME_RING - 1)];
                             mine->valid = 0;
-                            codol_qa_delta_trace = Cvar_VariableIntegerValue("codol_qaDeltaEntities") == 2;
-                            if (Cvar_VariableIntegerValue("codol_qaDeltaEntities") != 0) {
+                            codol_qa_delta_trace = SV_QA_FLAG("codol_qaDeltaEntities") == 2;
+                            if (SV_QA_FLAG("codol_qaDeltaEntities") != 0) {
                                 int back = seq - cl->deltaMessage;
                                 const qa_frame_t *base = &qa_frames[slot][cl->deltaMessage & (QA_FRAME_RING - 1)];
                                 int why = (flags & 0x08) || !have_center ? 6 :
@@ -2069,6 +2809,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             return ok;
                         }
                     }
+#endif
                 }
             }
         }

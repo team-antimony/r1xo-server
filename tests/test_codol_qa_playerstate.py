@@ -101,6 +101,51 @@ class PlacementSnapshot(unittest.TestCase):
             self.assertEqual(m.byte(), 6)
             self.assertFalse(m.overflow)
 
+    def test_shellshock_reaches_the_client(self):
+        # QA ps+1452 shellshockIndex (105), +1456 shellshockTime (103), +1460 shellshockDuration
+        # (104, hint 2): what QA PM_CmdScale 0x416AA0 reads to slow a shocked player as the server does.
+        v = (90000, 10.0, 20.0, 4.0, 0.0, 0.0, 60.0, 60, 190, 800)
+        for index, start, duration in [(3, 88000, 4500), (15, 89950, 65535), (0, 0, 0)]:
+            out = subprocess.run([str(EXE), 'shock', str(index), str(start), str(duration)],
+                                 input=' '.join(str(x) for x in v) + '\n', text=True,
+                                 capture_output=True, check=True).stdout.splitlines()
+            m = MSG(bytes.fromhex(out[0].split(' bit=')[0])[4:])
+            self.assertEqual(m.byte(), 0)
+            dec = ORACLE.Snapshots(profile())
+            dec.snapshot(m, 1)
+            ps = dec.frames[1]['ps']
+            self.assertEqual(ps.get(1452, 0), index, 'shellshockIndex')
+            self.assertEqual(ps.get(1456, 0), start, 'shellshockTime')
+            self.assertEqual(ps.get(1460, 0), duration, 'shellshockDuration')
+            self.assertEqual(ps[0], v[0], 'commandTime')
+            self.assertEqual(m.byte(), 6)
+            self.assertFalse(m.overflow)
+
+    def test_client_entry_carries_abilities(self):
+        # QA CG 0x525940 copies client offsets 136..152 (masks) and 156.. (30 values) into the
+        # playerState of the entry whose slot is ps.clientNum; its pmove scales the gun's clock by them.
+        v = (5000, 100.0, 200.0, 30.0, 45.0, 0.0, 60.0, 60, 190, 800)
+        cases = [(0, ['40100000', '0', '0', '0', '0'], 6, 1.25),      # reload + weapon recovery, slot 6
+                 (6, ['200', '8000', '1', '80000000', '0'], 12, 0.5),  # switch speed, rate of fire slot 12
+                 (3, ['0', '0', '0', '0', '0'], 22, 2.0)]              # a value with no mask, slot 22
+        for slot, masks, value_slot, value in cases:
+            out = subprocess.run([str(EXE), 'abil', str(slot), '2', *masks, str(value_slot), str(value)],
+                                 input=' '.join(str(x) for x in v) + '\n', text=True,
+                                 capture_output=True, check=True).stdout.splitlines()
+            m = MSG(bytes.fromhex(out[0].split(' bit=')[0])[4:])
+            self.assertEqual(m.byte(), 0)
+            dec = ORACLE.Snapshots(profile())
+            info = dec.snapshot(m, 1)
+            self.assertEqual(info['clients'], 1)
+            entry = dec.frames[1]['clients'][slot]
+            self.assertEqual(entry[4], 2, 'team')
+            for w, mask in enumerate(masks):
+                self.assertEqual(entry.get(136 + 4 * w, 0), int(mask, 16), f'mask word {w}')
+            offset = 156 + 4 * value_slot if value_slot < 9 else 192 + 4 * (value_slot - 9)
+            self.assertEqual(entry.get(offset, 0), fbits(value), f'value slot {value_slot}')
+            self.assertEqual(m.byte(), 6)
+            self.assertFalse(m.overflow)
+
     def test_full_scene_carries_entities(self):
         center = (-35.25, 72.0, 112.0)
         ents = [(0, 0, 100.0, 200.0, 30.0), (1, 0, -35.25, 72.0, 112.0),
@@ -166,7 +211,7 @@ if __name__ == '__main__':
                str(src / 'codol/snapshot/codol_qa_gamestate.c'),
                str(src / 'codol/snapshot/codol_qa_playerstate.c'),
                str(src / 'codol/snapshot/codol_qa_entities.c'), str(src / 'codol/snapshot/codol_delta.c'), str(src / 'codol/snapshot/codol_player_arrays.c'),
-               str(src / 'codol/snapshot/codol_configstrings.c'),
+               str(src / 'codol/snapshot/codol_configstrings.c'), str(src / 'codol/snapshot/codol_319_csmap.c'),
                str(src / 'codol/net/codol_msg.c'),
                '-o', str(EXE)]
         print('COMPILE:', subprocess.list2cmdline(cmd), flush=True)

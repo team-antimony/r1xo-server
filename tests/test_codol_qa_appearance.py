@@ -138,7 +138,7 @@ class Appearance(unittest.TestCase):
                    str(source), str(gamestate),
                    str(src / 'codol/snapshot/codol_qa_playerstate.c'),
                    str(src / 'codol/snapshot/codol_qa_entities.c'), str(src / 'codol/snapshot/codol_delta.c'), str(src / 'codol/snapshot/codol_player_arrays.c'),
-                   str(src / 'codol/snapshot/codol_configstrings.c'),
+                   str(src / 'codol/snapshot/codol_configstrings.c'), str(src / 'codol/snapshot/codol_319_csmap.c'),
                    str(src / 'codol/net/codol_msg.c'), '-o', str(cls.exe)]
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode:

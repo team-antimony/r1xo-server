@@ -85,6 +85,23 @@ void __cdecl Scr_ValidateLocalizedStringRef(int parmIndex, const char *token, in
 
 extern "C"{
 
+#ifdef CODOL_SERVER
+/* G_GetFreePlayerCorpseIndex and PlayerCmd_ClonePlayer read the slot's entity number at
+ * g_scr_data + 0x10c0 + slot * 0x4dc. */
+static_assert(offsetof(scr_data_t, playerCorpseInfo) + offsetof(corpseInfo_t, entnum) == 0x10c0 &&
+              sizeof(corpseInfo_t) == 0x4dc, "playerCorpseInfo layout differs from the assembly's");
+
+/* The body corpse-info slot <index> holds: its entity number, or -1 when the slot is free.
+ * The slot (G_GetFreePlayerCorpseIndex, published in ps+e4) and the body's entity
+ * (G_SpawnPlayerClone's own rotation through 19..26) are chosen apart, so the slot is not
+ * the entity minus 19. */
+int G_PlayerCorpseEntityNum(unsigned index)
+{
+  if ( index >= sizeof(g_scr_data.playerCorpseInfo) / sizeof(g_scr_data.playerCorpseInfo[0]) )
+    return -1;
+  return g_scr_data.playerCorpseInfo[index].entnum;
+}
+#endif
 
 void __cdecl GScr_PlaceSpawnPoint(scr_entref_t entref)
 {

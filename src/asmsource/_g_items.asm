@@ -3,6 +3,7 @@
 %include "src/asmsource/codol_weapon_bits.inc"
 ;Imports of g_items:
 	extern BG_GetWeaponDef
+	extern CODOL_DropWeaponTracked
 	extern G_rand
 	extern g_entities
 	extern pickupPrints
@@ -880,7 +881,7 @@ Touch_Item_240:
 	mov [esp+0x4], esi
 	mov edx, [ebp+0xc]
 	mov [esp], edx
-	call Drop_Weapon
+	call CODOL_DropWeaponTracked	; Drop_Weapon, recording the dropper (codol_weapon_give.c)
 	mov [ebp-0xd4], eax
 	test eax, eax
 	jz Touch_Item_400

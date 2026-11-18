@@ -198,7 +198,7 @@ int CODOL_AdvanceModelSurfacesStream(const uint8_t *b,size_t size,size_t *positi
 }
 int CODOL_AdvanceAssetStream(unsigned type,uint32_t version,const uint8_t *b,size_t size,size_t *position)
 {
-    if (version==423u) return CODOL_MeasureAssetStream(type,version,b,size,position);
+    if (CODOL_QA_LAYOUT(version)) return CODOL_MeasureAssetStream(type,version,b,size,position);
     switch (type) {
     case 0: return CODOL_AdvancePhysicsPresetStream(b,size,position);
     case 1: return CODOL_AdvancePhysicsMapStream(b,size,position);

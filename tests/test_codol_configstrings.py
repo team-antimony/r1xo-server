@@ -143,7 +143,7 @@ if __name__ == '__main__':
         target = Path(folder) / ('cfg.dll' if os.name == 'nt' else 'cfg.so')
         subprocess.run([os.environ.get('CC', 'gcc'), *CODOL_INCLUDE, '-std=c11', '-Wall', '-Wextra', '-Werror',
                         '-shared', '-fPIC', '-O2', str(ROOT/'src/codol/net/codol_msg.c'),
-                        str(ROOT/'src/codol/snapshot/codol_configstrings.c'), '-o', str(target)], check=True)
+                        str(ROOT/'src/codol/snapshot/codol_configstrings.c'), str(ROOT/'src/codol/snapshot/codol_319_csmap.c'), '-o', str(target)], check=True)
         LIB = C.CDLL(str(target))
         bank, msg = C.POINTER(Bank), C.POINTER(Msg)
         LIB.CODOL_ClearConfigstrings.argtypes = [bank]

@@ -46,6 +46,7 @@ typedef struct {
  * 1=ready, 0=absent/inactive, -1=invalid or required geometry unresolved
  * (including empty stream placeholders). Output and cache publication are atomic. */
 int CODOL_LoadMountedModelSurfaces(const char *,unsigned,const codol_mounted_model_surfaces_t **);
+const char *CODOL_MountedModelSurfacesFailure(void);
 #ifdef __cplusplus
 }
 #endif

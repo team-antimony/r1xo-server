@@ -88,7 +88,17 @@ int main(int argc, char **argv)
     if (argc < 4) { fprintf(stderr, "usage: %s <c1_keys.bin> <weapon[,weapon...]> <zone.ff>...\n", argv[0]); return 2; }
     /* The runtime mount replays and prepares each zone, as the server does. */
     if (!CODOL_MountRuntimeArchives((const char *const *)argv + 3, (size_t)(argc - 3), argv[1], &failed, &asset)) {
-        fprintf(stderr, "mount failed at %s (asset %u)\n", argv[3 + failed], asset); return 1;
+        codol_zone_t z; codol_asset_t a; unsigned k, types[64] = {0};
+        fprintf(stderr, "mount failed at %s (asset %u)\n", argv[3 + failed], asset);
+        memset(&z, 0, sizeof(z));
+        if (CODOL_OpenFastFile(&z, argv[3 + failed], argv[1])) {
+            if (CODOL_ZoneAsset(&z, asset, &a)) fprintf(stderr, "  asset %u: type %u, %u bytes\n", asset, a.type, (unsigned)a.size);
+            for (k = 0; k < asset && k < z.asset_count; ++k) if (CODOL_ZoneAsset(&z, k, &a) && a.type < 64) types[a.type]++;
+            fprintf(stderr, "  replayed before it:");
+            for (k = 0; k < 64; ++k) if (types[k]) fprintf(stderr, " %u:%u", k, types[k]);
+            fprintf(stderr, "\n");
+        }
+        return 1;
     }
     list = strdup(argv[2]);
     for (name = strtok(list, ","); name; name = strtok(NULL, ",")) if (!probe(name)) ++bad;

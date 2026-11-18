@@ -25,7 +25,7 @@ typedef struct {
 } peer_t;
 #pragma pack(pop)
 static peer_t peers[PEERS];
-static cvar_t *key_path, *session_id;
+static cvar_t *key_path, *session_id, *match_key_cvar, *join_password;
 static char configured_path[1024], configured_id[17];
 static int sessions_loaded;
 static uint32_t sessions_saved_at;
@@ -50,6 +50,11 @@ void CODOL_NetworkInit(void)
         "Native bdDTLS session-key file (exactly 16 bytes); empty enables plaintext diagnostics");
     session_id = Cvar_RegisterString("codol_securityId", "4600000000000000", 0,
         "Trusted lobby bdDTLS security ID as 16 hexadecimal digits");
+    match_key_cvar = Cvar_RegisterString("r1_matchKey", "auto", 0,
+        "Session key this server hands to joining players (getmatchkey): auto = random per run, "
+        "32 hex digits = that key, off = only codol_securityKeyPath");
+    join_password = Cvar_RegisterString("r1_joinPassword", "", 0,
+        "Password a player's backend must send with getmatchkey; empty = anyone may join");
     CODOL_DtlsSetQa(Cvar_RegisterBool("codol_dtlsQa", qfalse, 0,
         "1 = CoDOL 3.3.3.3 QA bdDTLS DATA records (SHA1 key, AES-128-CTR); 0 = 1.1.1.13 (Tiger-192, AES-192)")->boolean);
     Cvar_RegisterBool("codol_qaGamestateProbe", qfalse, 0,
@@ -58,6 +63,14 @@ void CODOL_NetworkInit(void)
         "Chat lines to QA clients: 0 dropped, 1 as game messages (drawn by the QA HUD), 2 as V/W chat lines");
     Cvar_RegisterInt("codol_qaDeltaEntities", 0, 0, 2, 0,
         "QA snapshots: 1 sends the entity list as a delta from the client's last acknowledged snapshot, 2 also traces every field to qa_delta_trace.log; 0 whole every time");
+    /* Read by name on every snapshot, entity or move; registered so they exist (0 = their behaviour when unset)
+     * and the readers can keep the pointer instead of a lookup each time. */
+    Cvar_RegisterInt("codol_qaNoBrushModels", 0, 0, 1, 0, "QA snapshots: 1 leaves brush-model entities out");
+    Cvar_RegisterInt("codol_qaHud", 0, 0, 2, 0, "QA HUD elements: 0 none, 1 all, 2 material elements only");
+    Cvar_RegisterInt("codol_qaEntityTypes", 0, 0, 255, 0, "QA snapshots: 1 sends entity types the client knows");
+    Cvar_RegisterInt("codol_qaDumpMore", 0, 0, 0x7fffffff, 0, "With codol_qaDumpSnapshots: dump this many more messages");
+    Cvar_RegisterInt("codol_qaResendGamestate", 0, 0, 0x7fffffff, 0, "Experiment: resend the QA gamestate on gamestateupdate");
+    Cvar_RegisterInt("codol_traceUsercmdBase", 0, 0, 2, 0, "Trace usercmds: 1 per command, 2 also per pmove substep");
     Cvar_RegisterInt("codol_qaKillcamState", 1, 0, 1, 0,
         "QA killcam: 1 sends deltaTime and killCamEntity so the client enters its killcam state; 0 archived view only");
     Cvar_RegisterString("codol_qaTypesPath", "", 0,
@@ -70,6 +83,36 @@ void CODOL_NetworkInit(void)
     Cvar_RegisterString("codol_qaNcsPath", "", 0,
         "QA net-const configstrings (index<TAB>category<TAB>name) dumped from a running QA client; "
         "drives the C1 -> QA configstring translation");
+#ifdef CODOL_319
+    Cvar_RegisterString("codol_319TypesPath", "", 0,
+        "the 3.19 client's net-const configstring types (r1-mod_cstypes319.bin, 12761 bytes, written by r1-mod); "
+        "3.19 net-const slots are then not sent");
+    Cvar_RegisterString("codol_319Arms", "fja_redsnake_ss_f_vmchar", 0,
+        "3.19 clients: the first-person arms model (a jacket *_vmchar); a name 3.19 does not hold is sent in model slot 1023");
+    Cvar_RegisterInt("codol_319WeaponAnims", 1, 0, 1, 0,
+        "3.19 clients: 0 leaves the weapon timing and animation player-state fields out (the client predicts them)");
+    Cvar_RegisterInt("codol_319TraceAnims", 0, 0, 1, 0, "3.19 clients: 1 logs the weapon animation slots sent");
+    Cvar_RegisterInt("codol_319TracePmWeapon", 0, 0, 1, 0, "1 logs each change of a client's 3.19 weapon / state / buttons and every event 3.19's PM_Weapon queues");
+    Cvar_RegisterInt("codol_319NativeWeapons", 0, 0, 1, CVAR_SERVERINFO,
+        "1 = run 3.19's own PM_Weapon for players (docs/CODOMP319_WEAPONS.md); 0 = the retained weapon code");
+    Cvar_RegisterString("codol_319AnimsPath", "", 0,
+        "the 3.19 client's player-animation names (index<TAB>name, r1-mod cx_anims319 -> r1-mod_player_anims319.tsv); "
+        "player legs / torso animations are sent by name in 3.19's numbering");
+    Cvar_RegisterInt("codol_319EntityPlainWeapons", 0, 0, 1, 0, "1 sends other players' held gun as its plain base gun (no attachments), for testing");
+    Cvar_RegisterInt("codol_319EntityWeapon104", 0, 0, 1, 0, "1 sends a player's / corpse's held gun in 3.19 entity field +104 too");
+    Cvar_RegisterInt("codol_319WorldGunLink", 0, 0, 1, 0,
+        "3.19 third-person guns: 1 = send the hand gun's link to its player (tag numbering unverified), "
+        "0 = send it unlinked at the server's hand position");
+    Cvar_RegisterInt("codol_319TraceMove", 0, 0, 1, 0, "1 logs a human player's engine movement state every 300 ms (weapon, pm_flags, inputs, yaw vs velocity)");
+    Cvar_RegisterString("codol_319CharsPath", "", 0,
+        "3.19 operators' customization lists (r1-mod cx_chars319 -> r1-mod_chars319.tsv): players are sent with the "
+        "items their selected character wears, not the operator's default parts");
+    Cvar_RegisterString("codol_319TablesPath", "", 0,
+        "folder of the 3.19 client's string tables (r1-mod cx_tables319 dump, mp/x.csv saved as mp_x.csv); the tables "
+        "named in codol_319Tables are read from there before the mounted zones");
+    Cvar_RegisterString("codol_319Tables", "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv", 0,
+        "string tables taken from codol_319TablesPath (space separated): 3.19's perks and ability ids differ from QA's");
+#endif
     Cvar_RegisterString("codol_qaDumpSnapshots", "", 0,
         "Write the first QA snapshot messages (hex, pre-netchan) to this file for offline decoding");
     Cvar_RegisterString("codol_qaWeaponKeysPath", "", 0,
@@ -132,6 +175,31 @@ static int hex(unsigned char c)
     if(c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
 }
+/* The match key (r1_matchKey): one session key the server holds itself and hands to every player's backend
+ * on request (getmatchkey), so a player on another machine can join. Each association still derives its own
+ * DATA key from its ECDH exchange; this is only the lobby security key those derivations take as input.
+ * Ported from the hosting line (afdaa37) on 2026-11-18. */
+static int hex_decode(byte *out, const char *in, size_t n);
+static void hex_encode(char *out, const byte *in, size_t n);
+static byte match_key[16];
+static int match_key_state;               /* 1 ready, 0 off, -1 invalid r1_matchKey */
+static char match_key_source[40];
+static int match_key_get(byte out[16])
+{
+    const char *value = match_key_cvar ? match_key_cvar->string : "off";
+    if (strcmp(value, match_key_source)) {
+        Q_strncpyz(match_key_source, value, sizeof(match_key_source));
+        erase(match_key, sizeof(match_key));
+        if (!*value || !Q_stricmp(value, "off")) match_key_state = 0;
+        else if (!Q_stricmp(value, "auto")) match_key_state = Sys_RandomBytes(match_key, 16) ? 1 : -1;
+        else match_key_state = strlen(value) == 32 && hex_decode(match_key, value, 16) ? 1 : -1;
+        if (match_key_state < 0)
+            Com_PrintWarning(CON_CHANNEL_NETWORK, "r1_matchKey must be auto, off or 32 hex digits; no match key\n");
+    }
+    if (match_key_state != 1) return 0;
+    if (out) memcpy(out, match_key, 16);
+    return 1;
+}
 static int configuration(byte id[8])
 {
     size_t i;
@@ -141,7 +209,7 @@ static int configuration(byte id[8])
         if (strlen(key_path->string) >= sizeof(configured_path) || strlen(session_id->string) != 16) return -1;
         strcpy(configured_path, key_path->string); strcpy(configured_id, session_id->string);
     }
-    if (!*configured_path) return 0;
+    if (!*configured_path && !match_key_get(NULL)) return 0;
     for(i = 0; i < 8; ++i) {
         int a = hex(configured_id[2*i]), b = hex(configured_id[2*i+1]);
         if(a < 0 || b < 0) return -1;
@@ -151,8 +219,8 @@ static int configuration(byte id[8])
 }
 static int read_key(byte out[16])
 {
-    byte data[17]; size_t n; FILE *file = fopen(configured_path, "rb"); int ok;
-    if(!file) return 0;
+    byte data[17]; size_t n; FILE *file; int ok;
+    if(!*configured_path || !(file = fopen(configured_path, "rb"))) return 0;
     n = fread(data, 1, sizeof(data), file); ok = n == 16 && !ferror(file);
     fclose(file); if(ok) memcpy(out, data, 16); erase(data, sizeof(data)); return ok;
 }
@@ -166,13 +234,42 @@ static int read_key(byte out[16])
 static peer_t *find(netadr_t *address, uint32_t now, int allocate);
 static size_t candidate_keys(const netadr_t *from, byte keys[CANDIDATES][16])
 {
-    size_t count = CODOL_AdmissionCandidates(from->ip, keys, CANDIDATES - 1);
-    if(!CODOL_AdmissionRequired() && read_key(keys[count])) {
-        size_t i;
-        for(i = 0; i < count && memcmp(keys[i], keys[count], 16); ++i);
-        if(i == count) ++count;
+    size_t count = CODOL_AdmissionCandidates(from->ip, keys, CANDIDATES - 2);
+    if(!CODOL_AdmissionRequired()) {
+        int source;
+        /* the lobby's securitykey.bin (local dev loop), then the key this server hands out */
+        for(source = 0; source < 2; ++source) {
+            size_t i;
+            if(!(source ? match_key_get(keys[count]) : read_key(keys[count]))) continue;
+            for(i = 0; i < count && memcmp(keys[i], keys[count], 16); ++i);
+            if(i == count) ++count;
+        }
     }
     return count;
+}
+int CODOL_NetworkRemoteQuery(const void *data, int len)
+{
+    static const char *const allowed[] = { "getmatchkey", "getinfo", "getstatus", "rcon" };
+    const byte *p = data; size_t i;
+    if(!p || len < 5 || p[0] != 0xff || p[1] != 0xff || p[2] != 0xff || p[3] != 0xff) return 0;
+    for(i = 0; i < sizeof(allowed) / sizeof(*allowed); ++i) {
+        size_t n = strlen(allowed[i]);
+        if((size_t)len - 4 >= n && !Q_stricmpn((const char *)p + 4, allowed[i], (int)n) &&
+           ((size_t)len - 4 == n || p[4 + n] == ' ' || p[4 + n] == '\n' || p[4 + n] == '\0'))
+            return 1;
+    }
+    return 0;
+}
+int CODOL_NetworkMatchKey(const char *password, char key_hex[33], char id_hex[17])
+{
+    byte key[16];
+    const char *expected = join_password ? join_password->string : "";
+    if(!key_hex || !id_hex || !session_id || strlen(session_id->string) != 16) return -1;
+    if(*expected && (!password || strcmp(password, expected))) return 0;
+    if(CODOL_AdmissionRequired() || !match_key_get(key)) return -1;
+    hex_encode(key_hex, key, 16); erase(key, sizeof(key));
+    Q_strncpyz(id_hex, session_id->string, 17);
+    return 1;
 }
 int CODOL_NetworkAdmission(const netadr_t *from, codol_admission_entry_t *out)
 {
@@ -387,7 +484,7 @@ int CODOL_NetworkReceive(netadr_t *from, const void *raw, int n)
     const byte *packet = raw;
     byte id[8], security[16] = {0}, private_key[28] = {0}, tag_bytes[2];
     byte keys[CANDIDATES][16];
-    byte response[114], plain[DATAGRAM];
+    byte response[114], plain[DATAGRAM], folded[189];
     uint16_t tag; uint32_t now; peer_t *p; int mode, result;
     size_t size; msg_t msg;
     int trace;
@@ -451,10 +548,29 @@ int CODOL_NetworkReceive(netadr_t *from, const void *raw, int n)
         if(trace) Com_DPrintf(CON_CHANNEL_NETWORK, "bdDTLS: NAT-traversal INTRO REQ from %s -> reply\n", NET_AdrToString(from));
         return 1;
     }
+    /* CoD Online 3.19.26.22 COOKIE_ECHO: 219 bytes, the QA/C1 189-byte message with the client's bdCommonAddr
+     * at 44 grown from 37 bytes (6 address slots) to 67 (11 slots, the size its StartGame reader also insists on).
+     * The address is not checked here, so the message is folded to the 189-byte form: the first 37 address bytes
+     * stay, and the security ID and public key (111, 119) move back to 81 and 89. Found 2026-11-16 with a 3.19
+     * client joining through the lobby's StartGame: INTRO and INIT matched, COOKIE_ECHO was dropped by size. */
+    if(packet[0] == 3 && packet[1] == 2 && n == 219) {
+        memcpy(folded, packet, 81);
+        memcpy(folded + 81, packet + 111, 108);
+        packet = folded;
+        n = 189;
+        if(trace) Com_DPrintf(CON_CHANNEL_NETWORK, "bdDTLS: 219-byte (3.19) COOKIE_ECHO from %s folded to 189 bytes\n", NET_AdrToString(from));
+    }
     now = Sys_Milliseconds();
     if(!sessions_loaded) load_sessions();
     p = find(from, now, packet[0] == 1 && packet[1] == 2 && n == 16);
     if(!p) {
+#ifdef CODOL_319
+        /* codoMP_319: a 3.19 client that holds no bdDTLS association with this server (r1-mod direct connect, or a
+         * lobby start whose handshake did not reach it) plays in plaintext netchan; its packets were dropped here
+         * and it timed out after connecting. Not ours: the plaintext path reads them (sends to it already fall
+         * back to plaintext in CODOL_NetworkSend). */
+        return 0;
+#endif
         if(trace) Com_DPrintf(CON_CHANNEL_NETWORK, "bdDTLS: %s has no association slot (type %u, %d bytes); dropped\n", NET_AdrToString(from), packet[0], n);
         return 1;
     }

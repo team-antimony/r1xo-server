@@ -509,8 +509,16 @@ Bullet_Fire:
 	cmp dword [esi+0x130], 0x3
 	jz Bullet_Fire_10
 	mov dword [ebp-0x48c], 0x1
+%ifdef CODOL_SERVER
+	; iw4x bg_bulletRange (codol_bullet_dvars.c) instead of the 8192 constant
+	extern CODOL_BulletRange
+	call CODOL_BulletRange
+	fstp dword [ebp-0x488]
+	movss xmm0, dword [ebp-0x488]
+%else
 	movss xmm0, dword [_float_8192_00000000]
 	movss [ebp-0x488], xmm0
+%endif
 Bullet_Fire_170:
 	mov dword [ebp-0x490], 0x0
 	lea edi, [ebp-0x128]

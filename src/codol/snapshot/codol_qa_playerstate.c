@@ -2,13 +2,17 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_qa_playerstate.h"
 #include "codol_qa_entities.h"
+#include "codol_319_csmap.h"
+#ifdef CODOL_319
+#include "codol_319_entities.h"
+#endif
 #include <math.h>
 #include <string.h>
 
 /* QA field codes (net field table, tests/qa_oracle/qa_netfields_aligned.json). */
 enum { QA_TIME = -97, QA_FLOAT = -88, QA_ANGLE = -87, QA_S8 = -8, QA_S16 = -16, QA_FLAGS30 = -98,
        QA_DELTA_ANGLE = -100, QA_ZERO_BIT_101 = -101, QA_ZERO_BIT_57 = -57, QA_FLOAT0 = 0,
-       QA_EVENT = -94, QA_EVSEQ = -75 };
+       QA_EVENT = -94, QA_EVSEQ = -75, QA_FLAGS31_319 = -102, QA_EVENT319 = -194 /* internal */ };
 
 /* Fields with change hint 2 are not gap-coded when below the last written index:
  * they follow the gap-coded list, always present (index, code). */
@@ -67,6 +71,18 @@ static void field(codol_msg_t *m, int code, uint32_t value, uint32_t param)
         }
         break;
     }
+#ifdef CODOL_319
+    case QA_EVENT319: {                         /* 3.19: the same form, 3.19's event numbers and widths */
+        unsigned bits = CODOL_319EventParamBits(value);
+        if (value >= CODOL_319_EVENTS) { m->failed = 1; break; }
+        CODOL_WriteBits(m, 1, 1); CODOL_WriteByte(m, (uint8_t)value);
+        if (bits) {
+            if (bits < 32) param &= (UINT32_C(1) << bits) - 1;
+            CODOL_WriteBits(m, 1, 1); CODOL_WriteBits(m, param, bits);
+        }
+        break;
+    }
+#endif
     case QA_EVSEQ:                              /* not a 1..8 step: xor byte */
         CODOL_WriteBits(m, 0, 1); CODOL_WriteByte(m, (uint8_t)value);
         break;
@@ -74,6 +90,7 @@ static void field(codol_msg_t *m, int code, uint32_t value, uint32_t param)
     case QA_FLOAT:  CODOL_WriteLong(m, value); break;
     case QA_ANGLE:  CODOL_WriteShort(m, value & 0xFFFFu); break;
     case QA_FLAGS30: CODOL_WriteBits(m, 1, 1); CODOL_WriteBits(m, value & 0x3FFFFFFFu, 30); break;
+    case QA_FLAGS31_319: CODOL_WriteBits(m, 1, 1); CODOL_WriteBits(m, value & 0x7FFFFFFFu, 31); break; /* 3.19 */
     case QA_S8:     width_value(m, 8, value); break;
     case QA_S16:    width_value(m, 16, value); break;
     case QA_DELTA_ANGLE:                        /* not a small step, not a 12-bit delta: i16 */
@@ -123,7 +140,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
         return 0;
     if (ps->view_height_target < -128 || ps->view_height_target > 127 ||
         ps->speed > 0xFFFFu || ps->gravity > 0xFFFFu || ps->client_num > 255u || ps->pm_type > 255u ||
-        ps->weapon > 0x3FFu || ps->offhand > 0x3FFu || ps->weaponstate > 63u)
+        ps->weapon > 0x7FFu || ps->offhand > 0x7FFu || ps->weaponstate > 63u)
         return 0;
 
 #define ADD(i_, c_, v_) do { f[n].index = (i_); f[n].code = (c_); f[n].value = (uint32_t)(v_); f[n].param = 0; ++n; } while (0)
@@ -156,7 +173,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     if (ps->last_sprint_start) ADD(35, QA_TIME, (uint32_t)ps->last_sprint_start);
     if (ps->last_sprint_end) ADD(36, QA_TIME, (uint32_t)ps->last_sprint_end);
     ADD(38, QA_S8, (uint32_t)(uint8_t)(int8_t)ps->view_height_target);
-    ADD(39, 10, ps->weapon & 0x3FFu);                    /* weapCommon.weapon */
+    ADD(39, 10, ps->weapon & 0x7FFu);                    /* weapCommon.weapon */
     /* 40 (ps+836) is the second (left-hand) weapon of an akimbo gun, taken from the usercmd
      * (sub_423B10); the offhand goes to 53. Nothing is sent for 40: no akimbo support yet. */
     ADD(41, QA_FLOAT, fbits(ps->pos_frac));              /* weapCommon.fWeaponPosFrac */
@@ -171,7 +188,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
      * hand from nothing and its gun never moved. */
     if (ps->dual_wield) ADD(51, 11, ps->hand1_anim & 0x7FFu);
     ADD(52, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->pm_time);
-    if (ps->offhand) ADD(53, 10, ps->offhand & 0x3FFu);  /* offHandIndex (ps+812) */
+    if (ps->offhand) ADD(53, 10, ps->offhand & 0x7FFu);  /* offHandIndex (ps+812) */
     /* 54 otherFlags (ps+16, 28 bits): the real 2.6.9.7 server sends 0x1000 (POF_PLAYER) while alive and
      * 0x2000 while spectating. Absent (0) the client takes its "no player entity" path every snapshot
      * (CG frame 0x527F37: otherFlags & 0x1800 == 0) and re-runs its respawn reset, which zeroes
@@ -188,13 +205,16 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(61, 16, CODOL_QA_ENTITY_NONE);                   /* viewlocked_entNum */
     if (ps->dual_wield) ADD(62, 6, ps->hand1_state & 63u);
     ADD(63, 16, ps->gravity);
+    /* 67 cursorHint (ps+588, 11 bits): 1..3 icons, 4 + weapon = "pick up / swap for <weapon>" (3.19 sub_45A510 reads
+     * the weapon definition hint - 4); only set for 3.19 clients, with the weapon in 3.19's numbering */
+    if (ps->cursor_hint) ADD(67, 11, ps->cursor_hint & 0x7FFu);
     ADD(68, 11, CODOL_QA_ENTITY_NONE);                   /* linkWeaponEnt */
     ADD(70, QA_DELTA_ANGLE, fangle(ps->delta_angles[0]));
     /* 77 weapFlags (ps+840, 22 bits). QA's offhand prepare and hold (sub_427630, sub_4277A0) set 0x2 and its
      * end (sub_427B70) clears it; the viewmodel shows the offhand while it is set. Unsent, every snapshot
      * reset the prediction to "not using the offhand" and a cooked grenade showed the gun. */
     if (ps->weap_flags & 0x2u) ADD(77, 22, ps->weap_flags & 0x2u);
-    ADD(78, 11, CODOL_QA_ENTITY_NONE);                   /* cursorHintEntIndex */
+    ADD(78, 11, ps->cursor_hint ? ps->cursor_hint_ent & 0x7FFu : CODOL_QA_ENTITY_NONE);   /* cursorHintEntIndex */
     if (ps->view_height_lerp_target)                     /* viewHeightLerpTarget */
         ADD(81, QA_S8, (uint32_t)(uint8_t)(int8_t)ps->view_height_lerp_target);
     ADD(83, 8, ps->pm_type);                             /* pm_type */
@@ -206,7 +226,11 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     if (ps->prone_direction != 0.0f) ADD(94, QA_FLOAT0, fbits(ps->prone_direction));          /* proneDirection */
     if (ps->prone_torso_pitch != 0.0f) ADD(95, QA_FLOAT0, fbits(ps->prone_torso_pitch));      /* proneTorsoPitch */
     if (ps->prone_direction_pitch != 0.0f) ADD(96, QA_FLOAT0, fbits(ps->prone_direction_pitch)); /* proneDirectionPitch */
+    if (ps->prone_time) ADD(97, QA_TIME, (uint32_t)ps->prone_time);              /* prone time (ps+428) */
     if (ps->mantle_flags) ADD(99, 8, ps->mantle_flags & 0xFFu);                  /* mantleState.flags */
+    /* shellshock (see the header); 104 shellshockDuration is a hint-2 field, written after the list */
+    if (ps->shellshock_time) ADD(103, QA_TIME, (uint32_t)ps->shellshock_time);    /* shellshockTime */
+    if (ps->shellshock_index) ADD(105, 4, ps->shellshock_index & 15u);           /* shellshockIndex */
     /* 106, the akimbo flag, is a hint-2 bit: written with the others after the list (below) */
     if (ps->dual_wield) {
         ADD(107, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->hand1_delay);
@@ -223,6 +247,9 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(137, 11, CODOL_QA_ENTITY_NONE);                  /* killCamLookAtEntity */
     if (ps->dual_wield) ADD(140, 3, ps->hand1_shot_count & 7u);
     if (ps->delta_time) ADD(142, 32, (uint32_t)ps->delta_time);                     /* deltaTime: in a killcam */
+    if (ps->melee_charge_time) ADD(148, QA_TIME, (uint32_t)ps->melee_charge_time);  /* meleeChargeTime (ps+1200) */
+    if (ps->melee_charge_yaw != 0.0f) ADD(149, QA_DELTA_ANGLE, fangle(ps->melee_charge_yaw)); /* meleeChargeYaw */
+    if (ps->melee_charge_dist) ADD(150, 8, ps->melee_charge_dist & 0xFFu);          /* meleeChargeDist (ps+1196) */
     if (ps->ladder_vec[0] != 0.0f) ADD(161, QA_FLOAT0, fbits(ps->ladder_vec[0]));   /* vLadderVec x (ps+176) */
     if (ps->dual_wield) {
         ADD(162, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->hand1_time);
@@ -247,6 +274,133 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
      * ps.viewangles composed with itself (yaw and pitch doubled: W off-axis, view flipping past 45 deg). */
     ADD(227, 11, CODOL_QA_ENTITY_NONE);
 #undef ADD
+    if (CODOL_319Enabled()) {
+        /* CoD Online 3.19.26.22 (sub_671D80, field table 0xDA8520, 246 fields): fields 0..191 are QA's in the same
+         * order and codes; animations (7, 9, 27, 51) are 12 bits, weapons (39, 40, 53) 11, weapFlags (77) 24,
+         * corpseIndex (84) 5, 118 11, the fire latches (121, 163) 3; otherFlags (54) is type -102 (a set bit, then
+         * 31 bits); past 191 fields were inserted: QA 192, 193, 195, 217, 227 are 3.19 193, 194, 196, 219, 231.
+         * Events (21..24) are left out until 3.19's event numbering is known. */
+        unsigned out = 0;
+        /* codol_319WeaponAnims 0 leaves the weapon timing and animation state out (3 weaponTime, 9 weapAnim,
+         * 17 weaponState, 44 weaponDelay, 87 shot count, 121 fire latch, 189 restrict kick and the second hand's
+         * 51, 62, 107, 140, 162, 163, 190): an experiment, the 3.19 viewmodel showed mismatched animations. */
+        const int send_anims = CODOL_319SendWeaponAnims();
+        for (i = 0; i < n; ++i) {
+            qa_field_t g = f[i];
+            if (g.code == QA_EVENT) {
+                if (!ps->events319) continue;
+                g.code = QA_EVENT319;
+            }
+            if (!send_anims)
+                switch (g.index) {
+                case 3: case 9: case 17: case 44: case 87: case 121: case 189:
+                case 51: case 62: case 107: case 140: case 162: case 163: case 190:
+                    continue;
+                default: break;
+                }
+            switch (g.index) {
+            case 7: case 27: g.code = 12; break;
+            case 9: case 51: {
+                /* weapAnim: 3.19's weapon animation list has 62 slots to QA's 56; QA slots 0..4 keep their number,
+                 * 5..55 are 2 higher in 3.19 (r1-mod private convert461.c, the three animation name tables), so
+                 * QA's fire / reload / raise played as other animations. Low 10 bits = slot; QA's restart toggle
+                 * 0x400 stays (3.19 counts bits 10..11, sub_421B90). */
+                /* the server's value: slot in the low 9 bits, restart toggle 0x200 (QA wstate log: 0x204 fire,
+                 * 0x218 sprint); 3.19 reads the slot from the low 10 bits and counts restarts in bits 10..11, so a
+                 * set toggle read as slot 512+ (no clip, the gun invisible) until the next animation */
+                uint32_t slot = g.value & 0x1FFu, toggle = (g.value & 0x200u) ? 0x400u : 0u, qa_slot = slot;
+                static uint32_t last_sent[2] = {0xFFFFFFFFu, 0xFFFFFFFFu};
+                {
+                    /* by clip name when 3.19's table for the held gun is known (r1-mod cx_weaptimes319 writes
+                     * r1-mod_weapon_anims319.tsv): the server's 33-slot definitions number clips unlike QA's 56 and
+                     * 3.19's 62, so the fixed shift below was right for some guns only (reloads cancelled) */
+                    const char *w319 = CODOL_319WeaponName(ps->weapon);
+                    int by_name = 0 && g.index == 9 && w319 && ps->weapon_anim_clip ? /* off: the server numbers clips QA's way, not by its 33-slot szXAnims (reload 13 read as raise) */
+                                  CODOL_319AnimSlot(w319, ps->weapon_anim_clip) : -1;
+                    /* The server's number is a slot of its own 33-slot (CoD4 layout) WeaponDef szXAnims, verified
+                     * 2026-11-16 by its clip names on csg12sscny_mp / cheytachw_mp against 3.19's 62-slot tables:
+                     * 1/2 idle, 3 fire, 4 hold, 5 last shot, 6 rechamber, 7/8 melee, 9 reload, 10 reload empty,
+                     * 11/12 reload start/end, 13 raise, 14 first raise, 15 drop, 16/17 alt raise/drop, 18-21 quick
+                     * and empty raise/drop, 22-24 sprint, 28-30 ADS fire / last shot / rechamber, 31/32 ADS up/down. */
+                    static const uint8_t to319[33] = {1, 1, 2, 3, 4, 7, 8, 9, 10, 11, 13, 15, 16, 17, 18, 20, 21, 22,
+                                                      24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 40, 41, 42, 56, 57};
+                    if (by_name >= 0) slot = (uint32_t)by_name;
+                    else if (slot < 33) slot = to319[slot];
+                }
+                /* the server publishes 0 while the gun is simply held; 3.19's slot 0 is empty (no clip, the arms
+                 * in their bind pose out of view: the gun showed only while firing), so 0 goes out as idle */
+                if (slot == 0) slot = 1;
+                {
+                    /* 3.19 counts animation restarts in two bits (+1 mod 4 per started animation, sub_421B90); the
+                     * server flips one bit (0x200) per start. A 0/1 translation disagreed with the client's own count
+                     * whenever it reached 2 or 3, and every disagreeing snapshot restarted the clip (every animation
+                     * choppy and cut short). Each flip of the server's bit advances a per-player 2-bit count. */
+                    static uint32_t last_raw[64][2], count[64][2];
+                    static unsigned char seen[64][2];
+                    unsigned c = ps->client_num & 63u, h = g.index == 51;
+                    uint32_t raw_toggle = toggle ? 1u : 0u;
+                    if (!seen[c][h]) { seen[c][h] = 1; last_raw[c][h] = raw_toggle; count[c][h] = raw_toggle; }
+                    else if (last_raw[c][h] != raw_toggle) { last_raw[c][h] = raw_toggle; count[c][h] = (count[c][h] + 1) & 3u; }
+                    toggle = count[c][h] << 10;
+                }
+                g.value = slot | toggle;
+                if (CODOL_319TraceWeaponAnims() && last_sent[g.index == 51] != g.value) {
+                    last_sent[g.index == 51] = g.value;
+                    CODOL_319Trace("3.19 weapAnim field %u: QA slot %u -> 3.19 slot %u (toggle %u)\n",
+                                   g.index, qa_slot, slot, toggle ? 1u : 0u);
+                }
+                g.code = 12;
+                break;
+            }
+            case 39: case 40: case 53: case 118: g.code = 11; break;
+            case 54: g.code = QA_FLAGS31_319; break;
+            case 56:   /* viewmodelIndex: a 3.19 model; codol_319Arms "none" sends 0 (the client's own choice) */
+                g.value = !_stricmp(CODOL_319ArmsName(), "none") ? 0u : (uint32_t)CODOL_319ArmsModel();
+                break;
+            case 77: g.code = 24; break;
+            case 84: g.code = 5; break;
+            case 121: case 163: g.code = 3; break;
+            case 192: g.index = 193; break;
+            case 193: g.index = 194; break;
+            case 195: g.index = 196; break;
+            case 217: g.index = 219; break;
+            case 227: g.index = 231; break;
+            default:
+                if (g.index > 191) { msg->failed = 1; return 0; }
+                break;
+            }
+            f[out++] = g;
+        }
+        n = out;
+        if (ps->weap319) {
+            /* Every field 3.19's weapon code maintains goes out from the 3.19 block the server's PM_Weapon runs on,
+             * encoded as the client's own field table says (index, block offset, code: r1-mod
+             * data/server/r319_ps_fields.json, the offsets the ported code writes from +600 on). It replaces a
+             * per-field translation that drifted from the block in one field after another (2026-11-17). */
+            static const struct { unsigned short index, off; short code; } own[] = {
+                {3, 704, -16}, {6, 1032, -88}, {9, 700, 12}, {17, 716, 6}, {30, 664, -88}, {39, 1016, 11},
+                {40, 1020, 11}, {41, 1028, -88}, {44, 708, -16}, {51, 728, 12}, {53, 996, 11}, {62, 744, 6},
+                {77, 1024, 24}, {87, 724, 3}, {107, 736, -16}, {121, 720, 3}, {140, 752, 3}, {148, 1396, -97},
+                {149, 1388, -100}, {150, 1392, 8}, {151, 1400, 14}, {152, 1404, 2}, {158, 1720, 0}, {162, 732, -16},
+                {163, 748, 3}, {172, 668, 16}, {189, 712, -16}, {190, 740, -16}, {208, 1724, 2}, {209, 1732, -57}, {220, 1036, 32},
+                {221, 672, 16}, {222, 676, 3}, {241, 1352, 5}, {245, 1356, 11}};
+            unsigned k2, j;
+            for (k2 = 0; k2 < sizeof(own) / sizeof(own[0]); ++k2) {
+                uint32_t value;
+                memcpy(&value, ps->weap319 + own[k2].off, 4);
+                if (own[k2].code > 0 && own[k2].code < 32) value &= (1u << own[k2].code) - 1u;
+                for (j = 0; j < n && f[j].index < own[k2].index; ++j) {}
+                if (j < n && f[j].index == own[k2].index) {
+                    f[j].value = value; f[j].code = own[k2].code; f[j].param = 0;
+                    continue;
+                }
+                if (!value || n >= sizeof(f) / sizeof(f[0])) continue;
+                memmove(f + j + 1, f + j, (n - j) * sizeof(f[0]));
+                f[j].index = own[k2].index; f[j].code = own[k2].code; f[j].value = value; f[j].param = 0;
+                ++n;
+            }
+        }
+    }
     count = f[n - 1].index + 1;
 
     w = *msg;
@@ -270,6 +424,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
                   hint2[k].index == 89 ? ps->view_height_lerp_down & 1u :     /* viewHeightLerpDown */
                   hint2[k].index == 93 ? ps->sprint_delay & 1u :              /* sprintState.sprintDelay */
                   hint2[k].index == 101 ? ps->sprint_button_up & 1u :         /* sprintButtonUpRequired */
+                  hint2[k].index == 104 ? ps->shellshock_duration & 0xFFFFu : /* shellshockDuration */
                   hint2[k].index == 106 ? ps->dual_wield & 1u : 0u,           /* weapCommon akimbo (ps+864) */
                   0);
     if (w.failed) {

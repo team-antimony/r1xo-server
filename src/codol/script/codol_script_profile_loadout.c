@@ -450,6 +450,7 @@ int CODOL_LoadoutMissingDefaultsUnconstructible(const codol_loadout_recipe_t *re
 }
 #ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
+#include "cscr_stringlist.h"
 /* Empty and unresolvable slots answer with the name IW4's own class table uses
  * for an absent choice. That is a representation of "this slot holds nothing",
  * not a substituted item: no default weapon, perk or attachment is invented. */
@@ -787,6 +788,77 @@ void CODOL_Scr_GetWeaponBaseName(void)
         Scr_Error(va("%s: composed base index %u is not a published weapon",method,record.base));return;
     }
     Scr_AddString(base);
+}
+/* codol_getEquipmentInfo( <weapon> )
+ * 3.19 (build 1649370) equipment families, ported from Ember Forge's codol_dedrun.exe (GScr_codol_getequipmentinfo
+ * 0x5465df and its 56-pair table at 0x871780), AGPL-3.0; Ember Forge's non-commercial terms apply as well.
+ * The QA/IW4 scripts recognise equipment by exact base names (claymore_mp, concussion_grenade_mp): a 3.19 skin
+ * (pink_concussion_grenade_mp, fragholiday_grenade_mp) was thrown but never handled as its kind (2026-11-17).
+ * Answers a struct { family, weapon } for a listed item, undefined for anything else, so a script's
+ * equipmentFamily() falls back to the name itself. Damage, inventory and appearance keep the item's own name. */
+static const char *const codol_equipment_family[][2]={
+    {"frag_grenade_mp","frag_grenade_mp"},{"fragtech_grenade_mp","frag_grenade_mp"},
+    {"fragshort_grenade_mp","frag_grenade_mp"},{"frag_cnygrenade_mp","frag_grenade_mp"},
+    {"frag_pinkgrenade_mp","frag_grenade_mp"},{"frag_redgrenade_mp","frag_grenade_mp"},
+    {"frag_snowgrenade_mp","frag_grenade_mp"},{"fragholiday_grenade_mp","frag_grenade_mp"},
+    {"fragpirate_grenade_mp","frag_grenade_mp"},{"fragzombie_grenade_mp","frag_grenade_mp"},
+    {"m24_grenade_mp","frag_grenade_mp"},{"medicinebottle_mp","frag_grenade_mp"},
+    {"peach_grenade_mp","frag_grenade_mp"},{"pumpkin_grenade_mp","frag_grenade_mp"},
+    {"stielhandgranate_mp","frag_grenade_mp"},{"stielhandgranateheavy_mp","frag_grenade_mp"},
+    {"white_phosphorus_grenade_mp","frag_grenade_mp"},{"silver_phosphorus_grenade_mp","frag_grenade_mp"},
+    {"gold_phosphorus_grenade_mp","frag_grenade_mp"},{"bluing_phosphorus_grenade_mp","frag_grenade_mp"},
+    {"navyblue_phosphorus_grenade_mp","frag_grenade_mp"},{"red_phosphorus_grenade_mp","frag_grenade_mp"},
+    {"semtex_mp","semtex_mp"},{"semtex_bluing_mp","semtex_mp"},{"semtex_pink_mp","semtex_mp"},
+    {"mag_grenade_mp","semtex_mp"},
+    {"flash_grenade_mp","flash_grenade_mp"},{"flash_grenade_bluing_mp","flash_grenade_mp"},
+    {"flash_grenade_navyblue_mp","flash_grenade_mp"},{"flash_grenade_zhunt_mp","flash_grenade_mp"},
+    {"flashzombie_grenade_mp","flash_grenade_mp"},{"silver_flashgrenade_mp","flash_grenade_mp"},
+    {"concussion_grenade_mp","concussion_grenade_mp"},{"pink_concussion_grenade_mp","concussion_grenade_mp"},
+    {"silver_concussion_grenade_mp","concussion_grenade_mp"},
+    {"emp_grenade_mp","emp_grenade_mp"},{"emp_grenade_bluing_mp","emp_grenade_mp"},
+    {"emp_grenade_silver_mp","emp_grenade_mp"},
+    {"smoke_grenade_mp","smoke_grenade_mp"},{"silver_smokegrenade_mp","smoke_grenade_mp"},
+    {"smoke_grenade_bdiamond_mp","smoke_grenade_mp"},{"smoke_grenade_bluing_mp","smoke_grenade_mp"},
+    {"smoke_grenade_holiday_mp","smoke_grenade_mp"},{"smoke_grenade_pink_mp","smoke_grenade_mp"},
+    {"smoke_grenade_red_mp","smoke_grenade_mp"},{"smoke_grenade_wolf_mp","smoke_grenade_mp"},
+    {"tabun_gas_mp","tabun_gas_mp"},{"tabun_gas_bluing_mp","tabun_gas_mp"},{"tabun_gas_silver_mp","tabun_gas_mp"},
+    {"tabun_gas_zhunt_mp","tabun_gas_mp"},
+    {"molotovcocktail_mp","molotovcocktail_mp"},
+    {"bouncingbetty_mp","bouncingbetty_mp"},{"bouncingbetty_mooncake_mp","bouncingbetty_mp"},
+    {"bouncingbetty_pink_mp","bouncingbetty_mp"},{"bouncingbetty_silver_mp","bouncingbetty_mp"},
+    {"concussion_betty_mp","concussion_betty_mp"},
+    /* r1-server additions (not in Ember Forge's table): the remaining 3.19 skins of items the scripts already handle,
+     * from mp_coMarketplaceItems 3.19 "equ" rows. molotovtdreward_mp was thrown without a fire area (2026-11-17). */
+    {"molotovtdreward_mp","molotovcocktail_mp"},
+    {"claymore_mp","claymore_mp"},{"claymorebluing_mp","claymore_mp"},{"claymorenavyblue_mp","claymore_mp"},
+    {"claymoresilver_mp","claymore_mp"},
+    {"c4_mp","c4_mp"},{"c4bluing_mp","c4_mp"},{"c4bomber_mp","c4_mp"},{"c4bombermr18zhunt_mp","c4_mp"},
+    {"scrambler_mp","scrambler_mp"},{"bluing_scrambler_mp","scrambler_mp"},{"navyblue_scrambler_mp","scrambler_mp"},
+    {"silver_scrambler_mp","scrambler_mp"},{"scrambler_reward_mp","scrambler_mp"},
+    {"trophy_mp","trophy_mp"},{"trophybluing_mp","trophy_mp"},{"trophydisco_mp","trophy_mp"},{"trophysd_mp","trophy_mp"},
+    {"silver_trophy_mp","trophy_mp"},
+};
+const char *CODOL_EquipmentFamily(const char *weapon)
+{
+    unsigned i;
+    if(!weapon) return NULL;
+    for(i=0;i<sizeof(codol_equipment_family)/sizeof(codol_equipment_family[0]);++i)
+        if(!Q_stricmp(weapon,codol_equipment_family[i][0])) return codol_equipment_family[i][1];
+    return NULL;
+}
+void CODOL_Scr_GetEquipmentInfo(void)
+{
+    static const char method[]="codol_getEquipmentInfo";
+    const char *name,*family;
+    unsigned key;
+    if(Scr_GetNumParam()!=1){Scr_Error(va("%s requires one weapon name",method));return;}
+    name=Scr_GetString(0);
+    if(!name || !(family=CODOL_EquipmentFamily(name))) return;   /* undefined: not a listed equipment item */
+    Scr_MakeArray();
+    Scr_AddString(family);
+    key=SL_GetString("family",0); Scr_AddArrayStringIndexed(key); SL_RemoveRefToString(key);
+    Scr_AddString(name);
+    key=SL_GetString("weapon",0); Scr_AddArrayStringIndexed(key); SL_RemoveRefToString(key);
 }
 /* codol_getWeaponAttachmentNames( <weapon> )
  * The attachment item names a composed name carries, in the order it carries

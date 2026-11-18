@@ -81,16 +81,18 @@ static int correct_allsolid(codol_pmove_c1_t *m,trace_t *tr)
     };
     vec3_t point,end;
     unsigned i;
+    /* bg_elevators (iw4x Elevators.cpp): 1 skips the second startsolid check as IW4 did, 2 the first one too */
+    int elevators=CODOL_MovementElevators();
     for(i=0;i<26;++i) {
         point[0]=m->ps->origin[0]+delta[i][0];
         point[1]=m->ps->origin[1]+delta[i][1];
         point[2]=m->ps->origin[2]+delta[i][2];
         trace_move(m,tr,point,point);
-        if(!tr->startsolid) {
+        if(!tr->startsolid || elevators==2) {
             copy3(m->ps->origin,point);
             copy3(end,point); end[2]-=1.25f;
             trace_move(m,tr,point,end);
-            if(tr->startsolid) continue;
+            if(tr->startsolid && elevators==0) continue;
             m->ps->origin[0]=point[0]+(end[0]-point[0])*tr->fraction;
             m->ps->origin[1]=point[1]+(end[1]-point[1])*tr->fraction;
             m->ps->origin[2]=point[2]+(end[2]-point[2])*tr->fraction;

@@ -62,6 +62,7 @@
 #include "codol_pure.h"
 #include "codol_stats.h"
 #include "codol_qa_inventory.h"
+#include "codol_319_csmap.h"
 #include "codol_qa_csmap.h"
 #include "codol_assets.h"
 #include "codol_script_profile_vm.h"
@@ -854,6 +855,34 @@ __optimize3 __regparm1 void SV_DirectConnect( netadr_t *from ) {
 #ifdef IW4OL_UPDATE
 
 
+#ifdef CODOL_SERVER
+/* per client, the weapon its latest command asked for in 3.19's own numbering (codoMP_319) */
+unsigned codol_319_requested_weapon[MAX_CLIENTS], codol_319_requested_weapon2[MAX_CLIENTS], codol_319_requested_offhand[MAX_CLIENTS];
+/* the last command received from each client, its weapon fields as sent (the next packet's delta base) */
+static uint16_t codol_319_last_weapon[MAX_CLIENTS], codol_319_last_offhand[MAX_CLIENTS], codol_319_last_alt[MAX_CLIENTS];
+static unsigned char codol_319_last_valid[MAX_CLIENTS];
+/* the whole last command: 3.19 encodes a packet's first command against its own last command, every field, not only
+ * the weapons. Angles taken from the live playerState instead read stale on every first command whose angle bits said
+ * "unchanged": the server's yaw alternated between two values and walking went sideways (Liberty alt fire, trace
+ * 2026-11-18). */
+static codol_usercmd_t codol_319_last_cmd[MAX_CLIENTS];
+static int codol_319_last_gamestate[MAX_CLIENTS];   /* valid only within the gamestate it was received in */
+/* the decoded packet's commands, in order: the 3.19 weapon fields of command i (see the execution loop) */
+static unsigned codol_319_cmd_weapon[64], codol_319_cmd_weapon2[64], codol_319_cmd_offhand[64];
+unsigned CODOL_319RequestedOffhand(int client)
+{
+    return client >= 0 && client < MAX_CLIENTS ? codol_319_requested_offhand[client] : 0;
+}
+unsigned CODOL_319RequestedWeapon(int client)
+{
+    return client >= 0 && client < MAX_CLIENTS ? codol_319_requested_weapon[client] : 0;
+}
+unsigned CODOL_319RequestedWeapon2(int client)
+{
+    return client >= 0 && client < MAX_CLIENTS ? codol_319_requested_weapon2[client] : 0;
+}
+#endif
+
 __optimize3 __regparm2 void SV_ReceiveStats(netadr_t *from, msg_t* msg){
 
 	unsigned short qport;
@@ -881,7 +910,12 @@ __optimize3 __regparm2 void SV_ReceiveStats(netadr_t *from, msg_t* msg){
              * names until it reads "statResponse 0" (0x6D7E10). */
             unsigned piece = qport & 0xff, total = (unsigned)(qport >> 8) | (unsigned)index << 8;
             uint32_t missing = 0;
-            if(!CODOL_NetworkAuthenticated(from) || msg->overflowed || index < 0 ||
+            /* codoMP_319: a 3.19 client that joined without a bdDTLS association (r1-mod direct connect, or a
+             * lobby start the server holds no session key for) talks plaintext from the address the connect
+             * admitted (SV_ReadPackets matched it); its upload was dropped here and it timed out at
+             * CS_CONNECTED. Accept it from that address. */
+            if(!CODOL_NetworkAuthenticated(from) && !CODOL_319Enabled()) return;
+            if(msg->overflowed || index < 0 ||
                msg->readcount > msg->cursize) return;
             if(!CODOL_ClientStatsMissing(clientnum)) {
                 /* already stored: just repeat the acknowledgement */
@@ -1501,6 +1535,23 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
                 qa = CODOL_QAWeaponFromEngine((unsigned)ps->offHandIndex);
                 wireBase.offHandIndex = (uint16_t)(qa > 0 ? qa : 0);
                 wireBase.altModeWeapon = 0;
+                if (CODOL_319Enabled()) {
+                    /* 3.19 clients encode against 3.19 weapon numbers (codol_319_csmap.h) */
+                    wireBase.weapon = (uint16_t)CODOL_319WeaponForClient(ps->clientNum, (unsigned)ps->weapon);
+                    wireBase.offHandIndex = (uint16_t)CODOL_319WeaponFromEngine((unsigned)ps->offHandIndex);
+                    /* The client encodes a packet's first command against its own last command: inherit the weapon
+                     * fields from the last one received, as it sent them. Built from the server's state, an unchanged
+                     * field decoded as the server's guess: every first command of a packet read "Liberty, second 0"
+                     * while the client held its alternate fire, and the switch restarted every other command
+                     * (2026-11-17). */
+                    if ((unsigned)clientNum < MAX_CLIENTS && codol_319_last_valid[clientNum] &&
+                        codol_319_last_gamestate[clientNum] == cl->gamestateMessageNum) {
+                        wireBase = codol_319_last_cmd[clientNum];
+                        wireBase.weapon = codol_319_last_weapon[clientNum];
+                        wireBase.offHandIndex = codol_319_last_offhand[clientNum];
+                        wireBase.altModeWeapon = codol_319_last_alt[clientNum];
+                    }
+                }
             }
         } else
             CODOL_DefaultWireUsercmdFromFields(received ? received->player : NULL,&wireBase);
@@ -1512,6 +1563,16 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
         (void)qaTrailer;
     } else if (!CODOL_ReadUsermoveMSGFrom(msg,key,(unsigned)cmdCount,&wireBase,
                              wireCmds,CODOL_MAX_USERCMDS,codolOrigin,&codolOriginTime)) return;
+    if (qa_move && CODOL_319Enabled() && cmdCount > 0 && (unsigned)clientNum < MAX_CLIENTS) {
+        /* the packet's last command as the client sent it (before the rewrite to C1 wire ids below): the next
+         * packet's first command is encoded against it */
+        codol_319_last_weapon[clientNum] = wireCmds[cmdCount - 1].weapon;
+        codol_319_last_offhand[clientNum] = wireCmds[cmdCount - 1].offHandIndex;
+        codol_319_last_alt[clientNum] = wireCmds[cmdCount - 1].altModeWeapon;
+        codol_319_last_cmd[clientNum] = wireCmds[cmdCount - 1];
+        codol_319_last_valid[clientNum] = 1;
+        codol_319_last_gamestate[clientNum] = cl->gamestateMessageNum;
+    }
     {
         /* set codol_traceUsercmdBase 1: one line per usermove with the delta
          * base and the first decoded command (compare with C1's own base at
@@ -1544,11 +1605,40 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
         if (qa_move) {
             /* QA names weapons by net-const slot; CODOL_ToEngineUsercmd expects C1 wire ids */
             int w;
+            if (CODOL_319Enabled()) {
+                /* codol_319TraceAnims: each change of a 3.19 client's buttons, to map its reload/inspect bits */
+                static uint32_t last_buttons[MAX_CLIENTS];
+                if (CODOL_319TraceWeaponAnims() && (unsigned)clientNum < MAX_CLIENTS &&
+                    last_buttons[clientNum] != wireCmds[i].buttons) {
+                    Com_Printf(CON_CHANNEL_SERVER, "3.19 buttons client %d: %08x -> %08x\n", clientNum,
+                               last_buttons[clientNum], wireCmds[i].buttons);
+                    last_buttons[clientNum] = wireCmds[i].buttons;
+                }
+            }
             wireCmds[i].buttons &= ~UINT32_C(0x10000000);
             {
                 static unsigned qa_last_cmd_weapon[MAX_CLIENTS];
                 unsigned requested = wireCmds[i].weapon;
-                w = CODOL_QAWeaponToC1WireOwned(ps, requested);
+                /* the 3.19 client's own weapon number, before it is rewritten to a C1 wire id below: codoMP_319's
+                 * PM_Weapon takes it as it is (a composed gun's alternate fire has no engine weapon at all) */
+                if (CODOL_319Enabled() && (unsigned)clientNum < MAX_CLIENTS) {
+                    codol_319_requested_weapon[clientNum] = requested;
+                    /* 3.19's MSG_WriteDeltaUsercmdKey (sub_66F410) writes the weapon fields as cmd+20, cmd+24, cmd+22:
+                     * the reader's "offHandIndex" is 3.19's +24 (the offhand) and its "altModeWeapon" is +22, the
+                     * second weapon of the pair (ps+1020; 0x424470 needs it for a type-3 alternate fire, else weapon 0) */
+                    codol_319_requested_weapon2[clientNum] = wireCmds[i].altModeWeapon;
+                    codol_319_requested_offhand[clientNum] = wireCmds[i].offHandIndex;
+                    /* per command too: the execution loop below sets the three again for the command it runs, so a
+                     * packet's earlier commands are not run with its last command's weapon requests (a switch, an
+                     * alternate-fire toggle or a throw landed on the wrong command or not at all, 2026-11-17) */
+                    if (i < 64) {
+                        codol_319_cmd_weapon[i] = requested;
+                        codol_319_cmd_weapon2[i] = wireCmds[i].altModeWeapon;
+                        codol_319_cmd_offhand[i] = wireCmds[i].offHandIndex;
+                    }
+                }
+                w = CODOL_319Enabled() ? CODOL_319WeaponToC1WireOwned(ps, requested)
+                                       : CODOL_QAWeaponToC1WireOwned(ps, requested);
                 if (requested != qa_last_cmd_weapon[clientNum]) {
                     qa_last_cmd_weapon[clientNum] = requested;
                     Com_Printf(CON_CHANNEL_SERVER, "CoDOL QA weapon request: client %d qa %u -> wire %d (holding engine %d)\n",
@@ -1556,9 +1646,13 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
                 }
             }
             wireCmds[i].weapon = (uint16_t)(w > 0 ? w : 0);
-            w = CODOL_QAWeaponToC1WireOwned(ps, wireCmds[i].offHandIndex);
+            w = CODOL_319Enabled() ? CODOL_319WeaponToC1WireOwned(ps, wireCmds[i].offHandIndex)
+                                   : CODOL_QAWeaponToC1WireOwned(ps, wireCmds[i].offHandIndex);
             wireCmds[i].offHandIndex = (uint16_t)(w > 0 ? w : 0);
-            w = CODOL_QAWeaponToC1WireOwned(ps, wireCmds[i].altModeWeapon);
+            /* 3.19 clients name the alternate fire in 3.19 numbers too (codoMP_319's PM_Weapon toggles alt mode
+             * only while this field is set, 0x42AA10); the QA lookup turned it into 0 */
+            w = CODOL_319Enabled() ? CODOL_319WeaponToC1WireOwned(ps, wireCmds[i].altModeWeapon)
+                                   : CODOL_QAWeaponToC1WireOwned(ps, wireCmds[i].altModeWeapon);
             wireCmds[i].altModeWeapon = (uint16_t)(w > 0 ? w : 0);
             /* QA never fills usercmd.weapon (cgameUserCmdWeapon stays 0); the C1 weapon code reads
              * this staged wire command, so a 0 here is a switch to "none" after the spawn gate. Hold
@@ -1703,6 +1797,13 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
         /* The raw CoDOL word belonging to this native command, staged for the
          * acceptance point below to bind or drop. */
         CODOL_StageNetworkCommandInput(clientNum, &wireCmds[i]);
+#ifdef CODOL_319
+        if (qa_move && (unsigned)clientNum < MAX_CLIENTS && i < 64) {
+            codol_319_requested_weapon[clientNum] = codol_319_cmd_weapon[i];
+            codol_319_requested_weapon2[clientNum] = codol_319_cmd_weapon2[i];
+            codol_319_requested_offhand[clientNum] = codol_319_cmd_offhand[i];
+        }
+#endif
 #endif
 
 #ifdef CODOL_SERVER
@@ -1867,6 +1968,124 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd ) {
 }
 
 
+/* V2-style custom bot names: sv_botNames names a text file with one name per line (blank lines and lines
+ * starting with // or # are skipped). It is looked up in the game search path (main/ or the mod folder) and
+ * then in fs_homepath, and re-read whenever it is needed, so edits apply from the next bot or map. Colour
+ * codes follow sv_allowColoredNames, as for players; names shorter than 3 characters are skipped.
+ *
+ * Two users: the training-bot script (_codol_bots.gsc) names its bots from scr_codol_botname0..15, which
+ * SV_SetBotNameDvars fills from the file (shuffled) at every map start, and addTestClient() without a name
+ * takes a random name no connected client is using. Either falls back to its old names ("Training N",
+ * "bot<slot>") when there is no file, the dvar is empty or the file holds no usable name. */
+#define SV_BOTNAMES_MAX 256
+#define SV_BOTNAME_DVARS 16
+static qboolean SV_BotNameInUse(const char *name)
+{
+    int k;
+    for (k = 0; k < sv_maxclients->integer; k++) {
+        if (svs.clients[k].state != CS_FREE && !Q_stricmp(svs.clients[k].name, name))
+            return qtrue;
+    }
+    return qfalse;
+}
+
+static int SV_LoadBotNames(char names[][33], int max, qboolean skipConnected)
+{
+    char file[MAX_QPATH];
+    char *buf = NULL;
+    int count = 0, len;
+    char *p, *line;
+    qboolean colors = Cvar_VariableIntegerValue("sv_allowColoredNames") ? qtrue : qfalse;
+
+    Cvar_VariableStringBuffer("sv_botNames", file, sizeof(file));
+    if (!file[0])
+        return 0;
+    len = FS_ReadFile(file, (void **)&buf);
+    if (len <= 0 || !buf) {
+        if (buf)
+            FS_FreeFile(buf);
+        buf = NULL;
+        len = FS_SV_ReadFile(file, (void **)&buf);
+    }
+    if (len <= 0 || !buf) {
+        if (buf)
+            FS_FreeFile(buf);
+        return 0;
+    }
+
+    for (p = buf; *p && count < max; ) {
+        char *end;
+        int k;
+        qboolean taken = qfalse;
+
+        line = p;
+        while (*p && *p != '\n' && *p != '\r')
+            p++;
+        end = p;
+        while (*p == '\n' || *p == '\r')
+            p++;
+        *end = '\0';
+        while (*line == ' ' || *line == '\t')
+            line++;
+        if (!line[0] || line[0] == '#' || (line[0] == '/' && line[1] == '/'))
+            continue;
+
+        ClientCleanName(line, names[count], 33, colors);
+        if (strlen(names[count]) < 3)
+            continue;
+        if (skipConnected && SV_BotNameInUse(names[count]))
+            taken = qtrue;
+        for (k = 0; !taken && k < count; k++) {
+            if (!Q_stricmp(names[k], names[count]))
+                taken = qtrue;
+        }
+        if (!taken)
+            count++;
+    }
+    FS_FreeFile(buf);
+    return count;
+}
+
+static unsigned int SV_BotNameRandom(unsigned int n)
+{
+    unsigned int r;
+    Com_RandomBytes((byte *)&r, sizeof(r));
+    return n ? r % n : 0;
+}
+
+static qboolean SV_PickBotName(char *out, int outSize)
+{
+    static char names[SV_BOTNAMES_MAX][33];
+    int count = SV_LoadBotNames(names, SV_BOTNAMES_MAX, qtrue);
+
+    if (count == 0)
+        return qfalse;
+    Q_strncpyz(out, names[SV_BotNameRandom((unsigned int)count)], outSize);
+    return qtrue;
+}
+
+void SV_SetBotNameDvars(void)
+{
+    static char names[SV_BOTNAMES_MAX][33];
+    char tmp[33];
+    int count = SV_LoadBotNames(names, SV_BOTNAMES_MAX, qfalse);
+    int i, j;
+
+    if (count == 0)
+        return;     /* leave the dvars alone: a launcher may have set them */
+    for (i = count - 1; i > 0; i--) {
+        j = (int)SV_BotNameRandom((unsigned int)(i + 1));
+        Q_strncpyz(tmp, names[i], sizeof(tmp));
+        Q_strncpyz(names[i], names[j], sizeof(names[i]));
+        Q_strncpyz(names[j], tmp, sizeof(names[j]));
+    }
+    for (i = 0; i < SV_BOTNAME_DVARS; i++)
+        Cvar_Set(va("scr_codol_botname%d", i), i < count ? names[i] : "");
+    Cvar_VariableStringBuffer("sv_botNames", tmp, sizeof(tmp));
+    Com_Printf(CON_CHANNEL_SERVER, "Bot names: %d of %d from %s\n", count < SV_BOTNAME_DVARS ? count : SV_BOTNAME_DVARS,
+               count, tmp);
+}
+
 gentity_t* SV_AddBotClient( char* requested_name ){
 
     int i;
@@ -1890,9 +2109,23 @@ gentity_t* SV_AddBotClient( char* requested_name ){
 		return NULL;		//No free slot
 
 	if(!requested_name){
-		Q_strncpyz(name,va("bot%d", i),sizeof(name));
+		if(!SV_PickBotName(name, sizeof(name)))
+			Q_strncpyz(name,va("bot%d", i),sizeof(name));
 	}else{
 		Q_strncpyz(name,requested_name,sizeof(name));
+		/* the training-bot script cycles its name pool, so with more bots than names it asks for one already
+		 * in use: take an unused one from sv_botNames, else number it ("Soap 2"); admin tools tell players
+		 * apart by name */
+		if(SV_BotNameInUse(name) && !SV_PickBotName(name, sizeof(name))){
+			int n;
+			for(n = 2; n < 100; n++){
+				char base[30];
+				Q_strncpyz(base, requested_name, sizeof(base));
+				Q_strncpyz(name, va("%s %d", base, n), sizeof(name));
+				if(!SV_BotNameInUse(name))
+					break;
+			}
+		}
 	}
 
 
@@ -2390,7 +2623,7 @@ void SV_SendClientGameState( client_t *client ) {
 	}
 
 #ifdef CODOL_SERVER
-    sapi = CODOL_NetworkAuthenticated(&client->netchan.remoteAddress);
+    sapi = CODOL_NetworkAuthenticated(&client->netchan.remoteAddress) || CODOL_319Enabled(); /* codoMP_319: plaintext 3.19 peers too */
     stats = CODOL_ClientStatsUpload((unsigned)(client - svs.clients)) != NULL;
 #else
 	sapi = SV_ConnectSApi(client);

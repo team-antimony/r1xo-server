@@ -23,6 +23,8 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
  * CODOL_QAOperatorAppearance fills the appearance fields of a QA client entry (type, gender, skin, packed
  * part keys) for an operator name, and CODOL_QAOperatorName lists the marketplace's operators by index. */
 const char *CODOL_QAClientOperator(unsigned client);
+/* the selected character's nine slots: 0 = operator item id, 1..8 = worn customization item ids (0 = empty) */
+int CODOL_QAClientCharacterSlots(unsigned client, int slots[9]);
 const char *CODOL_QAOperatorName(unsigned index);
 const char *CODOL_QALoadoutItemName(int item);
 /* The marketplace type ("wea", or "equ" for QA-only equipment) and group ("let", "tac", ...) of such an item.
