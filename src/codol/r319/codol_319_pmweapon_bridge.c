@@ -1036,6 +1036,12 @@ searched:
     /* the ADS bit 3.19's own PM_UpdateAimDownSightFlag set this run (glue, before PM_Weapon), back to the engine:
      * the snapshot and the engine's movement read pm_flags */
     eps->pm_flags = (eps->pm_flags & ~0x10) | (int)(get32(ps, PS319_PM_FLAGS) & 0x10u);
+    /* pm_flags 0x200 (prone-move lock): 3.19's weapon actions set it whenever they act prone (switch 0x423CF0, raise
+     * 0x424290, fire 0x426320, sprint 0x427290, melee 0x427C20, ...); the movement code holds locomotion while it is
+     * set and clears it once the hands are idle. Only the ADS bit came back, so the server let a prone player crawl
+     * while firing or aiming and the client, locked, was pulled along (client 0x211 / server 0x11 for the whole
+     * prone ADS, 2026-11-25). Set here; the engine's C1 prone filter clears it by the same rule. */
+    eps->pm_flags |= (int)(get32(ps, PS319_PM_FLAGS) & 0x200u);
     {
         /* every shot a real player's 3.19 PM_Weapon fired this command, with the command's time: lined up with the
          * client's r1-mod_wlog.tsv, it shows on which command client and server fire (SMG "fires too fast" on the
