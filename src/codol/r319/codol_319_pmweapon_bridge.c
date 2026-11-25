@@ -10,6 +10,8 @@
  * {event, parameter} x4 at +268) becomes the engine's event (inverse of codol_319_event_map.inc).
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifdef CODOL_319
+#include "codol_319_anims.h"
+#include "codol_animation_tables.h"
 #include "codol_engine_state.h"
 #include <math.h>
 #include "q_shared.h"
@@ -37,6 +39,8 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
+int __cdecl BG_AnimScriptEvent(struct playerState_s *ps, int event, int isContinue, int force);   /* _bg_animation_mp */
+extern void __cdecl BG_SetConditionValue(int client, int condition, unsigned long long value);
 
 /* bg_local.h is C++; the engine function that queues a playerState event */
 void __cdecl BG_AddPredictableEventToPlayerstate(int newEvent, unsigned int eventParm, struct playerState_s *ps);
@@ -96,6 +100,12 @@ static int engine_event_of[256];   /* 3.19 event -> engine BGEvent, -1 none */
  * lower": the offhand run is reordered, 3.19 inserts the offhand detonation at 20, and night vision / dive sit higher.
  * The old "st - 1" gave the engine dive states for night vision, OFFHAND_DETONATE for 3.19's 28 and no state at all
  * for inspect (34). */
+static int SV_319_ANIM_EVENTS_OFF(void)
+{
+    const cvar_t *v = Cvar_FindVar("codol_319AnimEvents");
+    return v && v->string && v->string[0] == '0' && !v->string[1];
+}
+
 static int engine_weaponstate_of_319(int st, int previous)
 {
     switch (st) {
@@ -936,6 +946,82 @@ searched:
                        eps->clientNum, eps->weapon, eps->fWeaponPosFrac, *(const float *)(ps + PS319_ADS),
                        eps->aimSpreadScale);
         if (engine > 0) BG_AddPredictableEventToPlayerstate(engine, parm & 0xFFu, eps);
+        {
+            /* Third-person body animations: the engine's PM_Weapon played them (BG_AnimScriptEvent: fire 2, reload 10,
+             * drop 6, raise 7, melee 0x11) and no longer runs, and the ported 3.19 calls have no playeranim script,
+             * so other players never threw, fired or reloaded with their body (2026-11-18). The engine plays them on
+             * its playerState, whose torso / legs go out to everyone. A throw is the fire event with the offhand as
+             * the weapon (the script picks the grenade animation by the weapon's class). */
+            int anim = -1, force = 1;
+            unsigned keep = eps->weapon;
+            switch (ev) {
+            case 54: case 55: case 56: case 57: case 58: case 59: {                 /* EV_SV_FIRE_WEAPON.. */
+                /* codol_319FireAnims: 1 (default) every shot plays the script's fire torso animation, 0 none, 2 all but
+                 * pistols (playerAnimType 2) and snipers (6). The "bend" seen on 2026-11-25 was the player state's
+                 * QA animation numbers (fixed in sv_snapshot.c), not these clips; 2 / 0 stay for comparison. */
+                static const cvar_t *fa;
+                const struct WeaponDef *fd = BG_GetWeaponDef((int)eps->weapon);
+                int mode = 1;
+                if (!fa) fa = Cvar_FindVar("codol_319FireAnims");
+                if (fa && fa->string && fa->string[0]) mode = fa->integer;
+                if (mode == 1 || (mode == 2 && !(fd && (fd->playerAnimType == 2 || fd->playerAnimType == 6)))) anim = 2;
+                break;
+            }
+            case 25: case 26: case 27: anim = 10; break;                            /* EV_RELOAD.. */
+            case 33: anim = 6; break;                                               /* EV_PUTAWAY_WEAPON */
+            case 31: case 32: anim = 7; force = 0; break;                           /* EV_(FIRST_)RAISE_WEAPON */
+            case 61: {                                                             /* EV_FIRE_MELEE */
+                /* 3.19's melee start (0x427C20) plays knife_melee (18) when the held definition has +40 set (every
+                 * gun checked), meleeattack (17) otherwise. knife_melee's clips (pt_melee_pistol_1, ...) carry anim
+                 * flag 0x100, which the client's 0x4081D0 needs before it hangs the knife-table row's world knife on
+                 * the hand (0x53F440 / 0x4534A0); meleeattack's gun bash has none, so no one ever saw the knife. */
+                const unsigned char *hd319 = CODOL_319PmWeaponDef((int)get32(ps, PS319_WEAPON));
+                int knife = 0;
+                if (hd319) memcpy(&knife, hd319 + 40, 4);
+                anim = knife ? 18 : 0x11;
+                break;
+            }
+            case 73: if (engine > 0 && parm) { anim = 2; eps->weapon = parm; } break;   /* EV_USE_OFFHAND: throw */
+            default: break;
+            }
+            if (anim >= 0 && !SV_319_ANIM_EVENTS_OFF()) {
+                /* The script picks the animation by the playerAnimType / weaponclass conditions (0 / 1) and, for a
+                 * shot, the ADS one (7, weapon_position). BG_AnimUpdatePlayerStateConditions set 0 / 1 from the engine's
+                 * held gun earlier in the frame, and 7 was set only by the engine's own PM_UpdateAimDownSightFlag, which
+                 * no longer runs on a 3.19 server. A throw (the offhand swapped into eps->weapon) therefore matched no
+                 * rule (torso "root"), and a shot read a stale ADS state (codol_319TraceTorso, 2026-11-25). Set all
+                 * three from the weapon of this event, and the held gun's back after a throw. */
+                const struct WeaponDef *od = BG_GetWeaponDef((int)eps->weapon);
+                const struct WeaponDef *hd = eps->weapon != keep && keep ? BG_GetWeaponDef((int)keep) : NULL;
+                if (od && od->playerAnimType >= 0 && od->playerAnimType < 64 && (int)od->weapClass >= 0 && (int)od->weapClass < 64) {
+                    BG_SetConditionValue(eps->clientNum, 0, UINT64_C(1) << od->playerAnimType);
+                    BG_SetConditionValue(eps->clientNum, 1, UINT64_C(1) << (int)od->weapClass);
+                }
+                BG_SetConditionValue(eps->clientNum, 7, (get32(ps, PS319_PM_FLAGS) & 0x10u) ? 1u : 0u);
+                BG_AnimScriptEvent(eps, anim, 0, force);
+                if (hd && hd->playerAnimType >= 0 && hd->playerAnimType < 64 && (int)hd->weapClass >= 0 && (int)hd->weapClass < 64) {
+                    BG_SetConditionValue(eps->clientNum, 0, UINT64_C(1) << hd->playerAnimType);
+                    BG_SetConditionValue(eps->clientNum, 1, UINT64_C(1) << (int)hd->weapClass);
+                }
+            }
+            if (anim >= 0) {
+                /* codol_319TraceTorso 1: the body animation each weapon event chose (third-person checks, 2026-11-25) */
+                static const cvar_t *tt;
+                if (!tt) tt = Cvar_FindVar("codol_319TraceTorso");
+                if (tt && tt->integer) {
+                    const struct WeaponDef *wd = BG_GetWeaponDef((int)eps->weapon);
+                    unsigned ti = (unsigned)eps->torsoAnim & 0x3FFu, li = (unsigned)eps->legsAnim & 0x3FFu;
+                    Com_Printf(CON_CHANNEL_SERVER, "3.19 animevent: client %d ev %u anim %d weapon %u %s type %d pm_flags 0x%x ads %d torso %s -> %u legs %s -> %u\n",
+                               eps->clientNum, ev, anim, (unsigned)eps->weapon, wd && wd->szInternalName ? wd->szInternalName : "-",
+                               wd ? wd->playerAnimType : -1, (unsigned)eps->pm_flags, (int)(eps->fWeaponPosFrac * 100.0f),
+                               ti < CODOL_AnimationCount ? (const char *)&CODOL_AnimationRecords[0x60 * ti] : "?",
+                               CODOL_319PlayerAnim(ti) & 0x3FFu,
+                               li < CODOL_AnimationCount ? (const char *)&CODOL_AnimationRecords[0x60 * li] : "?",
+                               CODOL_319PlayerAnim(li) & 0x3FFu);
+                }
+            }
+            eps->weapon = keep;
+        }
     }
     {
         /* the offhand the 3.19 block selected, back to the engine (which spawns the thrown or planted item): the
