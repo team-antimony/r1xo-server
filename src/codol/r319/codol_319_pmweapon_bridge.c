@@ -35,6 +35,7 @@
 #include "codol_playerstate_ext.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 
 /* bg_local.h is C++; the engine function that queues a playerState event */
@@ -1047,6 +1048,23 @@ static void load_anims(void)
     }
     memcpy(table + 0x1A000, &count, 4);
     Com_Printf(CON_CHANNEL_SERVER, "3.19 PM_Weapon: %u player animations\n", count);
+}
+
+/* codol_319TraceAds 1: the glue's per-command ADS line around reloads */
+int CODOL_319TraceAdsOn(void)
+{
+    static const cvar_t *ta;
+    if (!ta) ta = Cvar_FindVar("codol_319TraceAds");
+    return ta && ta->integer;
+}
+void CODOL_319TraceAdsLine(const char *fmt, ...)
+{
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    Com_Printf(CON_CHANNEL_SERVER, "%s", line);
 }
 
 /* 1 when the 3.19 code ran this frame (the caller skips the retained PM_Weapon), 0 to keep the retained path */

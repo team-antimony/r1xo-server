@@ -92,6 +92,14 @@ FIXUPS = {
     # skips the same rule in the client at 0x4237E8.
     '4237C0': [('if ( *(_BYTE *)(a3 + 3824) != 0 || *(int *)(a3 + 2108) > 0 )',
                 'if ( CODOL_LegacyAnimsMode() != 1 && (*(_BYTE *)(a3 + 3824) != 0 || *(int *)(a3 + 2108) > 0) )')],
+    # not a lost register: Hex-Rays types the weapon time and the reload-to-ADS time as unsigned (_DWORD), but the
+    # client compares their difference signed (jg). Unsigned, "time left - iPositionReloadTransTime > 0" held for the
+    # whole reload, so the server never let ADS start in the reload's last iPositionReloadTransTime ms while the
+    # client did: the ADS zoom restarted on every snapshot until the reload ended (2026-11-25).
+    '422A90': [('v7 == 8 && *(_DWORD *)(v2 + 704) - *(_DWORD *)(v4 + 3216) > 0',
+                'v7 == 8 && (int)(*(_DWORD *)(v2 + 704) - *(_DWORD *)(v4 + 3216)) > 0'),
+               ('v7 == 12 && *(_DWORD *)(v2 + 704) - *(_DWORD *)(v4 + 3216) > 0',
+                'v7 == 12 && (int)(*(_DWORD *)(v2 + 704) - *(_DWORD *)(v4 + 3216)) > 0')],
     '4041C0': [('r319_sub_404100(&v3, a1);', 'if ( r319_sub_404100(&v3, a1) == 0 ) return 0.0;')],
     # the same uninitialised ability read in the weapon-time adjust (perk scale ps+1448[idx] during raise/drop): a
     # garbage idx crashed 28962 on 2026-11-18 15:39; without a value the time is left unscaled

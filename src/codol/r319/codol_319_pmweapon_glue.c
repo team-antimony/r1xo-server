@@ -953,6 +953,8 @@ static int now_ms;
 void CODOL_319PmWeaponSetTime(int ms) { now_ms = ms; }
 int CODOL_319PmWeaponTime(void) { return now_ms; }
 
+int CODOL_319TraceAdsOn(void);
+void CODOL_319TraceAdsLine(const char *fmt, ...);
 int CODOL_319PmWeaponRun(void *pm, void *pml)
 {
     if (!initialized) init();
@@ -964,8 +966,22 @@ int CODOL_319PmWeaponRun(void *pm, void *pml)
      * engine, whose rule could not classify a 3.19 drop and held ADS through weapon swaps (server ADS 1.0 while
      * the client lerped out: the FOV jumps on swaps, prediction log 2026-11-17). */
     dvars[10].value.i = CODOL_TurretAdsAllowed();
-    r319_sub_421DE0((int)pm);
-    r319_sub_42B4E0((int *)pm, (int)pml);
+    {
+        /* codol_319TraceAds 1: around a reload (states 7..12), the block's ADS inputs and result per command (the
+         * post-reload ADS stutter, 2026-11-25) */
+        unsigned char *ps = *(unsigned char **)pm;
+        int st0 = *(int *)(ps + 716), t0 = *(int *)(ps + 704);
+        float a0 = *(float *)(ps + 1028);
+        r319_sub_421DE0((int)pm);
+        {
+            unsigned flags = *(unsigned *)(ps + 12);
+            r319_sub_42B4E0((int *)pm, (int)pml);
+            if (CODOL_319TraceAdsOn() && ((st0 >= 7 && st0 <= 12) || (*(int *)(ps + 716) >= 7 && *(int *)(ps + 716) <= 12)))
+                CODOL_319TraceAdsLine("3.19 ads: client %d msec %d state %d->%d time %d->%d pmf 0x%x ads %.3f->%.3f weapon %d trans %d flags %d %d %d wflags 0x%x\n",
+                           *(int *)(ps + 344), *(int *)((unsigned char *)pml + 40), st0, *(int *)(ps + 716), t0,
+                           *(int *)(ps + 704), flags, a0, *(float *)(ps + 1028), *(int *)(ps + 1016), r319_dword_1988B50[*(int *)(ps + 1016)] ? *(int *)(r319_dword_1988B50[*(int *)(ps + 1016)] + 3216) : -1, r319_dword_1988B50[*(int *)(ps + 1016)] ? *(unsigned char *)(r319_dword_1988B50[*(int *)(ps + 1016)] + 3806) : -1, r319_dword_1988B50[*(int *)(ps + 1016)] ? *(unsigned char *)(r319_dword_1988B50[*(int *)(ps + 1016)] + 3808) : -1, r319_dword_1988B50[*(int *)(ps + 1016)] ? *(unsigned char *)(r319_dword_1988B50[*(int *)(ps + 1016)] + 3824) : -1, *(unsigned *)(ps + 1024));
+        }
+    }
     in_frame = 0;
     return 1;
 }
