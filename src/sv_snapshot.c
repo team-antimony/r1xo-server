@@ -2323,9 +2323,12 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                                 uint32_t v = af.field[k];
                                 if (off == 0x0e4) placement.corpse_index = SV_QACorpseIndex(ps->clientNum, v & 7u);
                                 else if (off == 0x0c0) placement.legs_timer = v & 0xFFFFu;
-                                else if (off == 0x0c4) placement.legs_anim = CODOL_QAPlayerAnim(v);
+                                /* 3.19 clients number player animations their own way (CODOL_319PlayerAnim, as the
+                                 * entities): QA numbers here played pt_flinch_pistol_right for a pistol shot and
+                                 * pb_sprint_assault for the idle stance on the player's own body (third person, killcam) */
+                                else if (off == 0x0c4) placement.legs_anim = CODOL_319Enabled() ? CODOL_319PlayerAnim(v) : CODOL_QAPlayerAnim(v);
                                 else if (off == 0x0c8) placement.torso_timer = v & 0xFFFFu;
-                                else if (off == 0x0cc) placement.torso_anim = CODOL_QAPlayerAnim(v);
+                                else if (off == 0x0cc) placement.torso_anim = CODOL_319Enabled() ? CODOL_319PlayerAnim(v) : CODOL_QAPlayerAnim(v);
                                 else if (off == 0x238) placement.sprint_button_up = v & 1u;
                                 else if (off == 0x23c) placement.sprint_delay = v & 1u;
                                 else if (off == 0x240) placement.last_sprint_start = (int32_t)v;
@@ -2348,7 +2351,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             int *ps_mantling = ps_mantle_reset;
                             int c = ps->clientNum;
                             const char *name = CODOL_MantleAnimName(ps);
-                            unsigned anim = name ? CODOL_QAPlayerAnimByName(name) : 0;
+                            unsigned anim = !name ? 0 : CODOL_319Enabled() ? CODOL_319PlayerAnimByName(name) : CODOL_QAPlayerAnimByName(name);
                             if (anim && c >= 0 && c < MAX_CLIENTS) {
                                 if (!ps_mantling[c]) ps_toggle[c] ^= 0x400u;
                                 ps_mantling[c] = 1;
