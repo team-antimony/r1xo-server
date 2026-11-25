@@ -7,6 +7,7 @@
 #include "codol_319_entities.h"
 #endif
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 /* QA field codes (net field table, tests/qa_oracle/qa_netfields_aligned.json). */
@@ -131,8 +132,13 @@ static uint32_t entity_ref(int32_t value)
 int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_t *ps)
 {
     codol_msg_t w;
-    qa_field_t f[112];                     /* up to ~90 fields written; room for more */
+    /* Was f[112] with an unchecked ADD: the ADDs below alone reach ~125 entries when most fields are set (an akimbo
+     * switch with the knife row, events, offhands and killstreak HUD), which wrote past the array and killed the
+     * server with no crash report (2026-11-25). 256 is room for every field index the writer has; ADD refuses to
+     * write past it and the frame is then not written. */
+    qa_field_t f[256];
     unsigned n = 0, i, k, previous = 0, count;
+    int overflow = 0;
 
     if (!msg || !ps || msg->failed || !msg->data) return 0;
     if (!all_finite(ps->origin, 3) || !all_finite(ps->velocity, 3) || !isfinite(ps->yaw) ||
@@ -143,7 +149,8 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
         ps->weapon > 0x7FFu || ps->offhand > 0x7FFu || ps->weaponstate > 63u)
         return 0;
 
-#define ADD(i_, c_, v_) do { f[n].index = (i_); f[n].code = (c_); f[n].value = (uint32_t)(v_); f[n].param = 0; ++n; } while (0)
+#define ADD(i_, c_, v_) do { if (n >= sizeof(f) / sizeof(f[0])) { overflow = 1; break; } \
+        f[n].index = (i_); f[n].code = (c_); f[n].value = (uint32_t)(v_); f[n].param = 0; ++n; } while (0)
     ADD(0, QA_TIME, ps->command_time);
     if (ps->event_sequence) ADD(1, QA_EVSEQ, ps->event_sequence & 0xFFu);  /* eventSequence */
     ADD(3, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->weapon_time);
@@ -401,6 +408,11 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
                 ++n;
             }
         }
+    }
+    if (overflow || !n) {
+        static int reported;
+        if (!reported++) fprintf(stderr, "QA playerstate: more fields than the writer holds (%u); frame not written\n", n);
+        return 0;
     }
     count = f[n - 1].index + 1;
 
