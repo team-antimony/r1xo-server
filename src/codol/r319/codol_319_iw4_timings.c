@@ -29,6 +29,7 @@ typedef struct {
     unsigned char *def;
     int id, gun;
     int orig[IW4T_FIELDS];
+    float orig_rate[2];
 } iw4t_tracked_t;
 
 static iw4t_tracked_t track[IW4T_TRACK];
@@ -76,13 +77,33 @@ static int gun_of(int id, int *base)
     return name && name[0] ? iw4t_find(name) : -1;
 }
 
+
+/* 3.19's ADS code reads the rates (+0xD08 in, +0xD0C out: 1 / ms, float), not the ms fields (+0xC28 / +0xC2C); the
+ * definition loader derives them once. Writing only the times left every loaded gun on 3.19's ADS speed, while an
+ * attachment build the client composes after the write derived MW2's (composed CheyTac out: client 1/600, server
+ * 1/400: the zoom-out ran at two speeds; 2026-11-25). Both sides now write the rates with the times. */
+#define IW4T_RATE_IN 0xD08
+#define IW4T_RATE_OUT 0xD0C
+static float iw4t_rate(int gun, unsigned ms_off)
+{
+    int f;
+    for (f = 0; f < IW4T_FIELDS; ++f)
+        if (iw4t_off319[f] == ms_off) return iw4t_gun[gun].ms[f] > 0 ? 1.0f / (float)iw4t_gun[gun].ms[f] : 0.0f;
+    return 0.0f;
+}
+
 static int holds_iw4(const unsigned char *def, int gun)
 {
     int f, v;
+    float r;
     for (f = 0; f < IW4T_FIELDS; ++f) {
         memcpy(&v, def + iw4t_off319[f], 4);
         if (v != iw4t_gun[gun].ms[f]) return 0;
     }
+    memcpy(&r, def + IW4T_RATE_IN, 4);
+    if (iw4t_rate(gun, 0xC28) > 0.0f && r != iw4t_rate(gun, 0xC28)) return 0;
+    memcpy(&r, def + IW4T_RATE_OUT, 4);
+    if (iw4t_rate(gun, 0xC2C) > 0.0f && r != iw4t_rate(gun, 0xC2C)) return 0;
     return 1;
 }
 
@@ -107,6 +128,14 @@ static void walk_apply(void)
             t->orig[f] = bt && bt->gun == gun && v == iw4t_gun[gun].ms[f] ? bt->orig[f] : v;
             memcpy(def + iw4t_off319[f], &iw4t_gun[gun].ms[f], 4);
         }
+        for (f = 0; f < 2; ++f) {
+            unsigned roff = f ? IW4T_RATE_OUT : IW4T_RATE_IN;
+            float want = iw4t_rate(gun, f ? 0xC2C : 0xC28), r;
+            if (want <= 0.0f) continue;
+            memcpy(&r, def + roff, 4);
+            t->orig_rate[f] = bt && bt->gun == gun && r == want ? bt->orig_rate[f] : r;
+            memcpy(def + roff, &want, 4);
+        }
         ++written;
     }
 }
@@ -123,6 +152,12 @@ static void restore_all(void)
                 int v;
                 memcpy(&v, t->def + iw4t_off319[f], 4);
                 if (v == iw4t_gun[t->gun].ms[f]) memcpy(t->def + iw4t_off319[f], &t->orig[f], 4);
+            }
+            for (f = 0; f < 2; ++f) {
+                unsigned roff = f ? IW4T_RATE_OUT : IW4T_RATE_IN;
+                float want = iw4t_rate(t->gun, f ? 0xC2C : 0xC28), r;
+                memcpy(&r, t->def + roff, 4);
+                if (want > 0.0f && r == want && t->orig_rate[f] > 0.0f) memcpy(t->def + roff, &t->orig_rate[f], 4);
             }
             ++restored;
         }
