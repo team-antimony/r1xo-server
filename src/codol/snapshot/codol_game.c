@@ -207,6 +207,11 @@ void CODOL_ToEngineUsercmd(const codol_usercmd_t *wire, usercmd_t *engine,
      * levels on every command: C1 CL_CmdButtons produces them that way and
      * retained PM_CheckDuck consumes the current levels directly. */
     engine->buttons = game.buttons & UINT32_C(0xff3f);
+#ifdef CODOL_319
+    /* A 3.19 client in remote control (0x200000, the RC-XD) sends its fire button as the plain attack bit, which the C1
+     * filter above drops, so the RC-XD script's attackButtonPressed() never saw a detonation (2026-11-25). Keep it. */
+    if (wire->buttons & UINT32_C(0x200000)) engine->buttons |= wire->buttons & UINT32_C(1);
+#endif
     /* Location confirmation/cancellation consume the bound C1 raw command
      * directly in CODOL_LocationSelectionAction; no IW3 button remapping. */
     /* 0x800 is shared ADS-active state. Keep C1's 0x100000 raw trigger in the
