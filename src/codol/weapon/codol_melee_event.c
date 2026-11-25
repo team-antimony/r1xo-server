@@ -42,8 +42,8 @@
 extern gentity_t *G_TempEntity(const float *origin, int event);
 extern void __cdecl G_AddEvent(gentity_t *ent, int event, int parm);
 
-/* coKnifeStatsTable.csv ships 21 rows. */
-#define CODOL_KNIFE_TABLE_ROWS 21u
+/* coKnifeStatsTable.csv ships 21 rows in QA, 20 in 3.19; an 8-bit field either way. */
+#define CODOL_KNIFE_TABLE_ROWS 255u
 
 static int melee_character(const gentity_t *ent)
 {
@@ -68,7 +68,7 @@ gentity_t *__cdecl CODOL_MeleeHitEvent(gentity_t *attacker, gentity_t *target,
     tent->s.weapon = attacker->s.weapon;
     tent->s.weaponModel = attacker->s.weaponModel;
     if (attacker->s.eType == ET_PLAYER) {
-        row = CODOL_ServerMeleeRow();
+        row = CODOL_ServerMeleeRow(attacker->s.number);
         if (row > CODOL_KNIFE_TABLE_ROWS) row = 0;
     }
     tent->s.un2 = (int)row;

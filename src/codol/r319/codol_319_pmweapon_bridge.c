@@ -10,6 +10,7 @@
  * {event, parameter} x4 at +268) becomes the engine's event (inverse of codol_319_event_map.inc).
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifdef CODOL_319
+#include "codol_engine_state.h"
 #include <math.h>
 #include "q_shared.h"
 #include "qcommon_io.h"
@@ -531,6 +532,10 @@ static void copy_in(struct pmove_t *pm, unsigned char *ps)
      * PM_Weapon), 3.19's weapon code adds the shot kick and forces 255 when sprinting. The block kept its own copy
      * with no decay, so it sat at 255 and every shot, aimed or not, used full hip spread (2026-11-17). */
     if (isfinite(eps->aimSpreadScale)) memcpy(ps + 1032, &eps->aimSpreadScale, 4);
+    /* the knife-table row (ps+1012): 3.19's melee start 0x427C20 takes the melee range and the lunge / anim times
+     * from it, and the client predicts with the row the snapshot sends (CODOL_ServerMeleeRow), so the server's block
+     * must time the knife from the same row */
+    put32(ps, 1012, CODOL_ServerMeleeRow(eps->clientNum));
     {
         /* Abilities (perks): the client takes ps+1424.. (6 mask words, bit 0x80000000 >> id) and ps+1448.. (36
          * value slots, mp/coAbilityModifiersTable.csv column 2) from its own client entry (cgame 0x54C236); the

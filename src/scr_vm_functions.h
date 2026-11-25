@@ -430,6 +430,7 @@ void CODOL_Scr_GetSecurePlayerData(scr_entref_t ref);
 void CODOL_Scr_SetPlayerData(scr_entref_t ref);
 void CODOL_Scr_CreditWeaponXP(scr_entref_t ref);
 void CODOL_Scr_GetLoadoutItem(scr_entref_t ref);
+void CODOL_Scr_SetMeleeKnife(scr_entref_t ref);
 void CODOL_Scr_SetOffhandEquipment(scr_entref_t ref);
 void CODOL_Scr_SetAbilityModifier(scr_entref_t ref);
 void CODOL_Scr_SetPerk(scr_entref_t ref);

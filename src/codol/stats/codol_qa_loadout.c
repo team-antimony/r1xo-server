@@ -403,6 +403,16 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
     next.tactical = translate(read_leaf(pd, c->tactical) - 1);
     next.special = translate(read_leaf(pd, c->special) - 1);
     next.melee = translate(read_leaf(pd, c->melee) - 1);
+    /* A 3.19 combat knife (mel_tarantula, knifesnake_mp) has no C1 row and no weapon definition: it is only a row of
+     * mp/coKnifeStatsTable.csv. Kept by its own name like a QA-only item, so codol_setMeleeKnife can find the row. */
+    if (next.melee < 0 && read_leaf(pd, c->melee) > 1 && qa_item(read_leaf(pd, c->melee) - 1))
+        next.melee = CODOL_QA_ITEM_BASE + read_leaf(pd, c->melee) - 1;
+    if (client < QA_CLIENTS && reported[client] != klass + 1) {
+        /* the combat knife (meleeWpn, item id + 1): codol_setMeleeKnife turns it into a knife-table row */
+        const qa_item_t *item = qa_item(read_leaf(pd, c->melee) - 1);
+        Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u knife stored %d = %s -> server id %d\n", client,
+                   read_leaf(pd, c->melee), item ? item->name : "-", next.melee);
+    }
     for (i = 0; i < CODOL_LOADOUT_PERKS; ++i)
         next.perks[i] = i < QA_PERKS ? translate(read_leaf(pd, c->perks[i]) - 1) : -1;
     for (i = 0; i < CODOL_LOADOUT_KILLSTREAKS; ++i)

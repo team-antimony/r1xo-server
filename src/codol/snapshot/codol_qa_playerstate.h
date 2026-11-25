@@ -179,6 +179,9 @@ typedef struct {
      * without it the client shows a dying player. stats_mask 0 writes the empty gate. */
     unsigned stats_mask;
     int32_t stats[4];
+    /* field 112 (3.19 ps+1012): the 1-based mp/coKnifeStatsTable.csv row of the combat knife, 0 = the gun's own;
+     * 3.19 takes the gun-melee knife model, range and timing from it (CODOL_ServerMeleeRow) */
+    uint32_t knife_row;
 } codol_qa_playerstate_t;
 
 /* Writes deltaPlayerState bit, predicted bit, the changed-field count and the

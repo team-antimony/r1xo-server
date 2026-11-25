@@ -238,6 +238,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     if (ps->mantle_timer) ADD(108, 32, (uint32_t)ps->mantle_timer);              /* mantleState.timer */
     for (k = 0; k < 3; ++k)                              /* offhand per button (ps+816..824) */
         if (ps->offhand_slot[k]) ADD(109 + k, 32, ps->offhand_slot[k]);
+    if (ps->knife_row) ADD(112, 32, ps->knife_row);                              /* knife-table row (3.19 +1012) */
     if (ps->mantle_trans_index) ADD(113, 4, ps->mantle_trans_index & 15u);      /* mantleState.transIndex */
     if (ps->mantle_yaw != 0.0f) ADD(115, QA_FLOAT0, fbits(ps->mantle_yaw));     /* mantleState.yaw */
     if (ps->view_clamp_range[1] != 0.0f) ADD(119, QA_FLOAT0, fbits(ps->view_clamp_range[1]));

@@ -488,7 +488,7 @@ int CODOL_OverlayEngineWeaponSelection(codol_player_fields_t *wire, const player
      *
      * mp and coop stay at 0 until the loadout melee choice is wired through;
      * their guns carry their own slot 7, so they animate either way. */
-    if (!put(&out, 0x338, CODOL_ServerMeleeRow())) return 0;
+    if (!put(&out, 0x338, CODOL_ServerMeleeRow(ps->clientNum))) return 0;
     *wire = out; return 1;
 }
 int CODOL_OverlayEngineOffhandSelection(codol_player_fields_t *wire,const unsigned slots[3])
@@ -1367,10 +1367,39 @@ int CODOL_OverlayEngineEventParameter(codol_entity_state_t *wire,unsigned parame
  * es+0x64 for everyone else): zknife_standard (13) in zombies, none in mp and
  * coop until the loadout melee choice is wired through. One rule for the
  * playerstate and the melee event, so the two cannot disagree. */
-unsigned CODOL_ServerMeleeRow(void)
+/* Per client, set by the class script (codol_setMeleeKnife) from the class's meleeWpn: 3.19 sends the combat
+ * knife (mel_tarantula, ...) only as this row, the client draws its view (column 17) and world (16) knife and takes
+ * the melee timing from it (3.19 0x430C60 / 0x430C10, melee start 0x427C20). The zm default is zknife_standard,
+ * looked up by name once the table is read (row 18 on 3.19, 13 in QA's table). */
+static unsigned melee_row[64];
+static unsigned char melee_row_set[64];
+static unsigned zm_melee_row;
+void CODOL_SetServerMeleeRow(int client, unsigned row)
+{
+    if (client < 0 || client >= 64) return;
+    melee_row[client] = row;
+    melee_row_set[client] = 1;
+}
+void CODOL_ClearServerMeleeRow(int client)
+{
+    if (client < 0 || client >= 64) return;
+    melee_row[client] = 0;
+    melee_row_set[client] = 0;
+}
+void CODOL_SetServerZmMeleeRow(unsigned row) { zm_melee_row = row; }
+unsigned CODOL_ServerMeleeRow(int client)
 {
     const char *zone = CODOL_ServerZoneType();
-    return (zone && zone[0]=='z' && zone[1]=='m' && !zone[2]) ? 13u : 0u;
+    if (client >= 0 && client < 64 && melee_row_set[client]) return melee_row[client];
+    if (zone && zone[0]=='z' && zone[1]=='m' && !zone[2]) {
+        if (zm_melee_row) return zm_melee_row;
+#ifdef CODOL_319
+        return 18u;
+#else
+        return 13u;
+#endif
+    }
+    return 0u;
 }
 int CODOL_OverlayEngineMeleeEvent(codol_entity_state_t *wire,const entityState_t *es)
 {

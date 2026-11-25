@@ -660,6 +660,7 @@ void Scr_AddStockMethods()
     /* Weapon XP for the lobby's match report; see codol_match_report.c. */
     Scr_AddMethod("codol_creditweaponxp", CODOL_Scr_CreditWeaponXP, 0);
     Scr_AddMethod("codol_getloadoutitem", CODOL_Scr_GetLoadoutItem, 0);
+    Scr_AddMethod("codol_setmeleeknife", CODOL_Scr_SetMeleeKnife, 0);
     Scr_AddMethod("setoffhandequipment", CODOL_Scr_SetOffhandEquipment, 0);
     /* The sentient "do not target" byte (C1 +0x18), which actor acquisition
      * already honours at codol_actor_lifecycle.cpp:331 and :649. The two

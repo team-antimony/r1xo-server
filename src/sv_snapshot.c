@@ -771,14 +771,11 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient, codol_
             }
             sv_319_set(e, CODOL_319_ES_WEAPON, (current & 0xFFFFu) | (drawn & 0xFFFFu) << 16);
         }
-        {
-            /* +104 (16 bits) exists only on 3.19 player and corpse entities and is never filled from the engine;
-             * script movers draw their weapon from the same offset. codol_319EntityWeapon104 1 puts the held gun
-             * there (experiment 2026-11-18: no player was ever drawn holding a gun) */
-            static const cvar_t *w104;
-            if (!w104) w104 = Cvar_FindVar("codol_319EntityWeapon104");
-            if (w104 && w104->integer) sv_319_set(e, 104, current & 0xFFFFu);
-        }
+        /* +104 (16 bits) on a 3.19 player entity is the knife-table row: cgame 0x40AB30 copies es+100 (the drawn gun,
+         * else the high word of +216) and es+104 into clientInfo +904 / +908, and the player DObj attach callback
+         * 0x4534A0 hangs that row's world knife (column 16) on the hand while meleeing. The 2026-11-18 experiment that
+         * put the held gun here (codol_319EntityWeapon104) read as a knife row, so it is gone. */
+        sv_319_set(e, 104, CODOL_ServerMeleeRow(es->clientNum) & 0xFFFFu);
         w = CODOL_319WeaponFromEngine(CODOL_EntityStateHeldOffhand(es));
         sv_319_set(e, 96, w > 0 ? (uint32_t)w : 0);
         sv_319_set(e, CODOL_319_ES_LEGS, CODOL_319PlayerAnim(sv_319_get(e, CODOL_319_ES_LEGS)));
@@ -1910,6 +1907,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
         {
             const playerState_t *ps = SV_GameClientNum((int)(cl - svs.clients));
             codol_qa_playerstate_t placement;
+            placement.knife_row = 0;   /* filled for 3.19 clients below */
             if (ps) {
                 placement.command_time = ps->commandTime;
                 placement.origin[0] = ps->origin[0];
@@ -2110,6 +2108,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                         placement.weapon = w319 > 0 ? (uint32_t)w319 : 0;
                         SV_319TraceWeapon(0, ps->clientNum, held_engine, w319);
                         placement.offhand = o319 > 0 ? (uint32_t)o319 : 0;
+                        placement.knife_row = CODOL_ServerMeleeRow(ps->clientNum);   /* field 112 = 3.19 ps+1012 */
                     }
                     /* Engine weaponstate is the IW3 enum (+ CoDOL 27 offhand detonate, 28..30 dive);
                      * QA uses IW4's, which inserts DROPPING_ALT at 5: states 5..26 move up one

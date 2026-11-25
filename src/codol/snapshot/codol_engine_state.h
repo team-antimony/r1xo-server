@@ -205,8 +205,13 @@ int CODOL_OverlayEngineEventParameter(codol_entity_state_t *,unsigned parameter)
 int CODOL_OverlayEngineMeleeEvent(codol_entity_state_t *,const entityState_t *);
 /* Bullet hit temp entities (60, 63, 64): shooter, surface, weapon and victim. */
 int CODOL_OverlayEngineBulletHit(codol_entity_state_t *,const entityState_t *);
-/* Knife-table row (1-based, 0 = none) every player carries on this server. */
-unsigned CODOL_ServerMeleeRow(void);
+/* Knife-table row (1-based, 0 = none) a player carries: the one the class script set with codol_setMeleeKnife,
+ * else the zombies knife in zm and none elsewhere. */
+unsigned CODOL_ServerMeleeRow(int client);
+/* codol_setMeleeKnife: row (1-based, 0 = the gun's own knife) for a client; the zm default row once resolved. */
+void CODOL_SetServerMeleeRow(int client, unsigned row);
+void CODOL_SetServerZmMeleeRow(unsigned row);
+void CODOL_ClearServerMeleeRow(int client);
 int CODOL_OverlayEngineTriggeredEffect(codol_entity_state_t *,const entityState_t *,unsigned effect);
 int CODOL_OverlayEngineLoopEffect(codol_entity_state_t *,const entityState_t *,unsigned effect);
 int CODOL_OverlayEngineBrushEntity(codol_entity_state_t *,const entityState_t *,unsigned model_count);

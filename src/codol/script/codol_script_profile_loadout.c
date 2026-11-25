@@ -585,6 +585,12 @@ static void push_typed_item(const char *method,int item,const char *expected_typ
 }
 static void push_item(const char *method,int item)
 { push_typed_item(method,item,NULL); }
+#ifdef CODOL_SERVER
+static unsigned knife_row_by_name(const char *name);
+const char *CODOL_ServerZoneType(void);
+static int zone_is_zombies(void) { const char *z=CODOL_ServerZoneType(); return z && z[0]=='z' && z[1]=='m' && !z[2]; }
+static const char *loadout_knife_name(const codol_profile_loadout_t *l);
+#endif
 /* <player> codol_getLoadoutItem( <class>, <member> ) */
 void CODOL_Scr_GetLoadoutItem(scr_entref_t ref)
 {
@@ -598,6 +604,19 @@ void CODOL_Scr_GetLoadoutItem(scr_entref_t ref)
         Scr_ParamError(1,va("%s: member must be a name",method));return;
     }
     member=Scr_GetString(1);
+#ifdef CODOL_SERVER
+    /* The class script reads the spawning class's primaryBase in giveLoadout (_class.gsc): take that class's combat
+     * knife (meleeWpn) as the player's knife-table row then. Done here rather than by a script call so the shared
+     * scripts\overlay319 keeps compiling on older server builds. A later codol_setMeleeKnife still overrides it. */
+    if(member && !strcmp(member,"primaryBase") && !zone_is_zombies()) {
+        const char *knife=loadout_knife_name(&loadout);
+        unsigned row=knife_row_by_name(knife);
+        if(CODOL_ServerMeleeRow((int)ref.entnum)!=row)
+            Com_Printf(CON_CHANNEL_SERVER,"CoDOL knife: client %u class %d knife %s -> coKnifeStatsTable row %u\n",
+                (unsigned)ref.entnum,Scr_GetInt(0),knife && *knife ? knife : "none",row);
+        CODOL_SetServerMeleeRow((int)ref.entnum,row);
+    }
+#endif
     values[0]=&loadout.base[0];values[1]=&loadout.base[1];values[2]=&loadout.lethal;
     values[3]=&loadout.tactical;values[4]=&loadout.special;values[5]=&loadout.melee;
     values[6]=&loadout.deathstreak;
@@ -629,6 +648,70 @@ void CODOL_Scr_GetLoadoutItem(scr_entref_t ref)
     Scr_ParamError(1,va("%s: weaponClasses has no scalar member \"%s\" this bridge exposes",
         method,member ? member : ""));
 }
+#ifdef CODOL_SERVER
+#include "codol_assets.h"
+#include "codol_engine_state.h"
+extern void StringTable_GetAsset(const char *name, const codol_engine_table_t **table);
+/* mp/coKnifeStatsTable.csv row (1-based) whose id (column 0, mel_tarantula) or weapon (column 4, meltarantula_mp)
+ * is `name`, 0 for none: the numbering the client's knife table has (3.19 0x430B40 / 0x430BA0 count rows the same
+ * way, every row kept). */
+static unsigned knife_row_by_name(const char *name)
+{
+    const codol_engine_table_t *t = NULL;
+    char mp[96];
+    int row;
+    if (!name || !*name || !Q_stricmp(name, "none")) return 0;
+    StringTable_GetAsset("mp/coKnifeStatsTable.csv", &t);
+    if (!t || !t->values || t->columnCount < 5) return 0;
+    Com_sprintf(mp, sizeof(mp), "%s_mp", name);
+    for (row = 0; row < t->rowCount; ++row) {
+        const char *id = t->values[(size_t)row * t->columnCount];
+        const char *weapon = t->values[(size_t)row * t->columnCount + 4];
+        if ((id && *id && !Q_stricmp(id, name)) ||
+            (weapon && *weapon && (!Q_stricmp(weapon, name) || !Q_stricmp(weapon, mp))))
+            return (unsigned)row + 1u;
+    }
+    return 0;
+}
+/* the class's combat knife (meleeWpn) by name: a 3.19 knife without a C1 row is kept as a QA item */
+static const char *loadout_knife_name(const codol_profile_loadout_t *l)
+{
+    const char *name=NULL;
+    if(!l || slot_empty(l->melee)) return NULL;
+    if(l->melee>=CODOL_QA_ITEM_BASE) return CODOL_QALoadoutItemName(l->melee);
+    return CODOL_LoadoutItemName(l->melee,&name,NULL,NULL)==1 ? name : NULL;
+}
+/* <player> codol_setMeleeKnife( <class index> | <item or weapon name> ): the combat knife the player's gun melee
+ * shows and times (3.19 / C1 carry it as a knife-table row in ps+1012 / es+104, see CODOL_ServerMeleeRow). A class
+ * index takes the class's meleeWpn; "none" or an unknown name is the gun's own knife. Answers the row. */
+void CODOL_Scr_SetMeleeKnife(scr_entref_t ref)
+{
+    static const char method[]="codol_setMeleeKnife";
+    unsigned client, row = 0;
+    const char *name = NULL;
+    static int zm_resolved;
+    if(!loadout_entity(ref,method,&client))return;
+    if(Scr_GetNumParam()!=1) { Scr_Error(va("%s requires 1 parameter",method)); return; }
+    if(!zm_resolved) {
+        unsigned zm = knife_row_by_name("zknife_standard");
+        zm_resolved = 1;
+        if(zm) CODOL_SetServerZmMeleeRow(zm);
+    }
+    if(Scr_GetType(0)==VAR_INTEGER) {
+        codol_profile_loadout_t l;
+        int cls = Scr_GetInt(0);
+        if(cls>=0 && (unsigned)cls<CODOL_LOADOUT_CLASSES &&
+           CODOL_ReadProfileLoadout(client,(unsigned)cls,&l)==1) name=loadout_knife_name(&l);
+    } else {
+        name = Scr_GetString(0);
+    }
+    row = knife_row_by_name(name);
+    CODOL_SetServerMeleeRow((int)client,row);
+    Com_Printf(CON_CHANNEL_SERVER,"CoDOL knife: client %u knife %s -> coKnifeStatsTable row %u\n",
+        client,name && *name ? name : "none",row);
+    Scr_AddInt((int)row);
+}
+#endif
 /* <player> codol_getLoadoutPerk( <class>, <0..4> ) */
 void CODOL_Scr_GetLoadoutPerk(scr_entref_t ref)
 {
