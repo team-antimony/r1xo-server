@@ -930,6 +930,20 @@ searched:
     for (s = event_seq_before; s != seq; s = (s + 1) & 0xFFu) {
         unsigned slot = s & 3u, ev = get32(ps, PS319_EVENTS + 8 * slot), parm = get32(ps, PS319_EVENTS + 8 * slot + 4);
         int engine = ev < 256 ? engine_event_of[ev] : -1;
+        if (engine > 0 && ev == 137) {
+            /* EV_GRENADE_SUICIDE (a cooked grenade held past its fuse) names the grenade in 3.19 numbers too; the
+             * engine's handler kills the player with that weapon and Scr_PlayerKilled read the name of engine weapon
+             * 391 & 0xff, which has no definition: server crash on a cooked fragtech (2026-11-25 15:17, exe+0x1b25f1
+             * BG_WeaponName). The owned engine weapon of that 3.19 number, else the engine's offhand; never a raw id. */
+            unsigned w2, found = 0;
+            for (w2 = 1; parm && (int)w2 < BG_GetNumWeapons(); ++w2)
+                if (CODOL_WeaponBitsOwned(eps, w2) && CODOL_319WeaponFromEngine(w2) == (int)parm) { found = w2; break; }
+            if (!found && eps->offHandIndex && (int)eps->offHandIndex < BG_GetNumWeapons() &&
+                BG_GetWeaponDef((int)eps->offHandIndex))
+                found = (unsigned)eps->offHandIndex;
+            if (!found || found > 0xFFu) continue;
+            parm = found;
+        }
         if (engine > 0 && (ev == 72 || ev == 73 || ev == 74)) {
             /* EV_PREP_OFFHAND / EV_USE_OFFHAND / EV_SWITCH_OFFHAND name the offhand weapon in 3.19 numbers: the
              * engine's handler takes its own weapon index, and the raw 3.19 number crashed HandleClientEvent on a
