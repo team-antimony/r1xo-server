@@ -1136,6 +1136,59 @@ static void load_anims(void)
     Com_Printf(CON_CHANNEL_SERVER, "3.19 PM_Weapon: %u player animations\n", count);
 }
 
+/* 3.19's mp/playeranimtypes.txt inserted katana_dual at 28 and added types QA's list (the server's playeranim
+ * script) does not have; a definition built from 3.19 data carries 3.19's number (axezom_mp 38), so the QA script
+ * read 31 knife as staff, 28 katana_dual as kingpin and matched nothing for 37 and up (raise "root", a gun's melee
+ * for an axe; 2026-11-25). The engine definition's playerAnimType is set once per weapon, by name, from the 3.19
+ * record (+1412); a type QA lacks takes the type 3.19's own script groups it with. */
+static const char *const types319[] = {
+    "none", "other", "pistol", "smg", "autorifle", "mg", "sniper", "rocketlauncher", "explosive", "grenade",
+    "turret", "c4", "m203", "hold", "briefcase", "riotshield", "laptop", "throwingknife", "remotecontrol",
+    "ballisticknife", "crossbow", "zm_key", "zm_adrenaline", "zm_battery", "zm_blocker", "zm_teleporter", "radio",
+    "katana", "katana_dual", "kingpin", "hatchet", "knife", "staff", "clash_knife", "clash_sword", "clash_staff",
+    "clash_katana_dual", "bow", "axe", "adrenaline", "martyrdom_bomb", "energybat", "fists", "soap", "script",
+    "handcuffs"
+};
+extern const char *g_playerAnimTypeNames[];
+extern int g_playerAnimTypeNamesCount;
+static int qa_anim_type(const char *name)
+{
+    static const char *const nearest_type[][2] = {
+        {"katana_dual", "katana"}, {"clash_katana_dual", "katana"}, {"axe", "knife"}, {"fists", "knife"},
+        {"energybat", "katana"}, {"bow", "crossbow"}, {"adrenaline", "hold"}, {"martyrdom_bomb", "grenade"},
+        {"soap", "grenade"}, {"script", "other"}, {"handcuffs", "other"}
+    };
+    int pass, i;
+    for (pass = 0; pass < 2; ++pass) {
+        for (i = 0; i < g_playerAnimTypeNamesCount && i < 64; ++i)
+            if (g_playerAnimTypeNames[i] && !Q_stricmp(g_playerAnimTypeNames[i], name)) return i;
+        for (i = 0; i < (int)(sizeof(nearest_type) / sizeof(nearest_type[0])); ++i)
+            if (!Q_stricmp(nearest_type[i][0], name)) { name = nearest_type[i][1]; break; }
+        if (i == (int)(sizeof(nearest_type) / sizeof(nearest_type[0]))) break;
+    }
+    return -1;
+}
+static void fix_engine_anim_type(unsigned w)
+{
+    static unsigned char done[4096];
+    struct WeaponDef *d;
+    const unsigned char *r;
+    int id, t, q;
+    if (!w || w >= 4096 || done[w] || (int)w >= BG_GetNumWeapons()) return;
+    done[w] = 1;
+    d = BG_GetWeaponDef((int)w);
+    id = CODOL_319WeaponFromEngine(w);
+    r = id > 0 ? CODOL_319PmWeaponDef(id) : NULL;
+    if (!d || !r) return;
+    memcpy(&t, r + 1412, 4);
+    if (t < 0 || t >= (int)(sizeof(types319) / sizeof(types319[0]))) return;
+    q = qa_anim_type(types319[t]);
+    if (q < 0 || q == d->playerAnimType) return;
+    Com_Printf(CON_CHANNEL_SERVER, "3.19 anim type: %s %d (3.19 %s) -> %d\n", d->szInternalName ? d->szInternalName : "?",
+               d->playerAnimType, types319[t], q);
+    d->playerAnimType = q;
+}
+
 /* codol_319TraceAds 1: the glue's per-command ADS line around reloads */
 int CODOL_319TraceAdsOn(void)
 {
@@ -1196,6 +1249,8 @@ int CODOL_319PmWeaponFrame(struct pmove_t *pm, struct pml_t *pml)
     }
     prof_t0 = Sys_MicrosecondsLong();
     copy_in(pm, ps);
+    fix_engine_anim_type(pm->ps->weapon);
+    fix_engine_anim_type((unsigned)pm->ps->offHandIndex);
     prof_t1 = Sys_MicrosecondsLong();
     memset(pm319, 0, sizeof(pm319));
     *(unsigned char **)(pm319 + CODOL_319_PM_PS) = ps;
