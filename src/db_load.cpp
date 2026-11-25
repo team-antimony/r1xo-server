@@ -53,6 +53,152 @@
 #include "codol_weapon_native.h"
 #include "codol_weapon_compose.h"
 #include "codol_material_native.h"
+
+/* codol_319PlayerAnimDir <folder>: the player animation script and anim types of 3.19 itself (the client's
+ * mp/playeranim_defines.script + mp/playeranim.script and mp/playeranimtypes.txt, e.g. an Atlas --exportdata rawfiles
+ * folder). QA's script has no clips for 3.19's later weapon types (soap, kingpin, handcuffs, bow, fists, ...) and its
+ * type list lacks katana_dual at 28. The animation records are then 3.19's names, which the snapshot maps to 3.19's
+ * numbering by name as before. Empty (default) = QA's script from the QA zones. */
+#include <ctype.h>
+static int read_whole(const char *path, char **text, int *len)
+{
+  FILE *f = fopen(path, "rb");
+  long n;
+  if (!f) return 0;
+  fseek(f, 0, SEEK_END); n = ftell(f); fseek(f, 0, SEEK_SET);
+  if (n <= 0 || n > (16 << 20) || !(*text = (char *)malloc((size_t)n + 1))) { fclose(f); return 0; }
+  if (fread(*text, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(*text); *text = NULL; return 0; }
+  fclose(f);
+  (*text)[n] = 0; *len = (int)n;
+  return 1;
+}
+/* Drops every block whose header line (the line before its "{") names something the server's parser does not have:
+ * 3.19's adsturret mount, double-jump move (dtp_move), the curse-blade perk, ice / black-hole / neck-melee damage and
+ * the adsturret / side-roll events. The server never sets those, so those blocks could not match on it anyway.
+ * Rewrites text in place; returns the new length. */
+static int strip_319_unknown_blocks(char *text, int len)
+{
+  static const char *const banned[] = {
+    "adsturret", "dtp_move", "meleecurseblade", "damage_blackhole", "damage_ice", "damage_neck_melee",
+    "adsturret_deploy", "adsturret_undeploy", "siderolling_left", "siderolling_right"
+  };
+  char *out = text, *line = text, *end = text + len, *prev = NULL, *prev_out = NULL;
+  int skipping = 0, depth = 0, dropped = 0;
+  while (line < end) {
+    char *nl = (char *)memchr(line, '\n', (size_t)(end - line));
+    char *next = nl ? nl + 1 : end;
+    char *t = line, *e = next;
+    size_t n;
+    while (t < e && (*t == ' ' || *t == '\t')) ++t;
+    while (e > t && (e[-1] == '\n' || e[-1] == '\r' || e[-1] == ' ' || e[-1] == '\t')) --e;
+    if (skipping) {
+      const char *c;
+      for (c = line; c < next; ++c) {
+        if (c + 1 < next && c[0] == '/' && c[1] == '/') break;
+        if (*c == '{') ++depth;
+        else if (*c == '}' && --depth == 0) { skipping = 0; break; }
+      }
+      line = next;
+      continue;
+    }
+    if (e - t == 1 && *t == '{' && prev) {
+      /* is the previous non-empty line a header with a banned word? */
+      char header[256];
+      const char *h = prev_out, *he;   /* the copy: the original may be overwritten */
+      size_t k, hn;
+      int bad = 0;
+      while (*h == ' ' || *h == '\t') ++h;
+      he = h;
+      while (he < text + len && *he != '\n' && *he != '\r' && !(he[0] == '/' && he[1] == '/')) ++he;
+      hn = (size_t)(he - h) < sizeof(header) - 1 ? (size_t)(he - h) : sizeof(header) - 1;
+      memcpy(header, h, hn); header[hn] = 0;
+      for (k = 0; k < sizeof(banned) / sizeof(banned[0]) && !bad; ++k) {
+        const char *f = header;
+        size_t bl = strlen(banned[k]);
+        while ((f = strstr(f, banned[k])) != NULL) {
+          int left = f == header || !(isalnum((unsigned char)f[-1]) || f[-1] == '_');
+          int right = !(isalnum((unsigned char)f[bl]) || f[bl] == '_');
+          if (left && right) { bad = 1; break; }
+          f += bl;
+        }
+      }
+      if (bad) {
+        out = prev_out;          /* take the header back out */
+        skipping = 1; depth = 1; ++dropped;
+        line = next;
+        continue;
+      }
+    }
+    n = (size_t)(next - line);
+    if (e > t && !(e - t >= 2 && t[0] == '/' && t[1] == '/')) { prev = line; prev_out = out; }
+    memmove(out, line, n);
+    out += n;
+    line = next;
+  }
+  *out = 0;
+  Com_Printf(CON_CHANNEL_SYSTEM, "3.19 playeranim: %d blocks the server cannot use left out\n", dropped);
+  return (int)(out - text);
+}
+/* animtrees/multiplayer.atr for cscr_parser.cpp: with codol_319PlayerAnimDir set, 3.19's tree (the clips its script
+ * names). Returns a malloc'd copy (caller frees) or NULL. */
+char *CODOL_319PlayerAnimDirFile(const char *relative, int *len)
+{
+#ifdef CODOL_319
+  const cvar_t *v = Cvar_FindVar("codol_319PlayerAnimDir");
+  char path[300], *text = NULL;
+  if (!v || !v->string || !v->string[0] || !relative || !len) return NULL;
+  Com_sprintf(path, sizeof(path), "%s/%s", v->string, relative);
+  if (!read_whole(path, &text, len)) return NULL;
+  return text;
+#else
+  (void)relative; (void)len;
+  return NULL;
+#endif
+}
+static int CODOL_319PlayerAnimFile(const char *name, const codol_engine_rawfile_t **out)
+{
+#ifdef CODOL_319
+  static codol_engine_rawfile_t script, types;
+  static char dir_loaded[260];
+  char dir[260], path[300];
+  const cvar_t *v = Cvar_FindVar("codol_319PlayerAnimDir");
+  int is_script = !Q_stricmp(name, "mp/playeranim.script");
+  codol_engine_rawfile_t *file = is_script ? &script : &types;
+  if (!v || !v->string || !v->string[0]) return 0;
+  Q_strncpyz(dir, v->string, sizeof(dir));
+  if (strcmp(dir, dir_loaded)) {
+    if (script.buffer) free((void *)script.buffer);
+    if (types.buffer) free((void *)types.buffer);
+    memset(&script, 0, sizeof(script)); memset(&types, 0, sizeof(types));
+    Q_strncpyz(dir_loaded, dir, sizeof(dir_loaded));
+  }
+  if (!file->buffer) {
+    char *a = NULL, *b = NULL, *joined;
+    int la = 0, lb = 0;
+    if (is_script) {
+      Com_sprintf(path, sizeof(path), "%s/mp/playeranim_defines.script", dir);
+      if (!read_whole(path, &a, &la)) { Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no %s\n", path); return 0; }
+      Com_sprintf(path, sizeof(path), "%s/mp/playeranim.script", dir);
+      if (!read_whole(path, &b, &lb)) { free(a); Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no %s\n", path); return 0; }
+      if (!(joined = (char *)malloc((size_t)la + 1 + (size_t)lb + 1))) { free(a); free(b); return 0; }
+      memcpy(joined, a, (size_t)la); joined[la] = '\n'; memcpy(joined + la + 1, b, (size_t)lb); joined[la + 1 + lb] = 0;
+      free(a); free(b);
+      file->buffer = joined; file->len = strip_319_unknown_blocks(joined, la + 1 + lb);
+    } else {
+      Com_sprintf(path, sizeof(path), "%s/mp/playeranimtypes.txt", dir);
+      if (!read_whole(path, &a, &la)) { Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no %s\n", path); return 0; }
+      file->buffer = a; file->len = la;
+    }
+    file->name = is_script ? "mp/playeranim.script" : "mp/playeranimtypes.txt";
+    Com_Printf(CON_CHANNEL_SYSTEM, "3.19 playeranim: %s from %s (%d bytes)\n", file->name, dir, file->len);
+  }
+  *out = file;
+  return 1;
+#else
+  (void)name; (void)out;
+  return 0;
+#endif
+}
 #include "codol_effects_native.h"
 #include "codol_sound_native.h"
 extern "C" const char *CODOL_SoundDependencyFailureDetail(void);
@@ -3648,6 +3794,9 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, const char *name, bool
       /* The QA 3.3.3.3 client selects player animations with its own script and anim types (QA common_mp);
        * with the QA zones mounted the server runs the same ones, so its choices are the client's. */
       if (name && (!Q_stricmp(name, "mp/playeranim.script") || !Q_stricmp(name, "mp/playeranimtypes.txt")) &&
+          CODOL_319PlayerAnimFile(name, &raw)) {
+        status = 1;
+      } else if (name && (!Q_stricmp(name, "mp/playeranim.script") || !Q_stricmp(name, "mp/playeranimtypes.txt")) &&
           CODOL_LoadEngineRawFileFromVersion(name, 423u, &raw) == 1) {
         status = 1;
         /* QA's script has no DEFINES section: qa3333's parser carries the seven aliases built in (the string run

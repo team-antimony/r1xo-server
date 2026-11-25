@@ -27,7 +27,11 @@ void CODOL_BeginAnimationRecords(unsigned count)
     CODOL_AnimationCount=count;
 }
 typedef struct { unsigned char *data; uint32_t count,capacity; } command_list_t;
-static command_list_t command_lists[2048];
+/* The parser's script items (0x100 bytes each). The retained struct holds 2048 at owner+0x199b4; 3.19's own
+ * mp/playeranim.script (codol_319PlayerAnimDir) needs more, so BG_AnimParseAnimScript stores them here. */
+#define CODOL_ANIM_ITEM_MAX 4096
+unsigned char CODOL_AnimItemStorage[CODOL_ANIM_ITEM_MAX][0x100];
+static command_list_t command_lists[CODOL_ANIM_ITEM_MAX];
 static codol_anim_script_slot_t extra[2][CODOL_ANIM_MOVE_COUNT-CODOL_ANIM_LEGACY_MOVE_COUNT];
 static codol_anim_script_slot_t extra_events[CODOL_ANIM_EVENT_COUNT-CODOL_ANIM_LEGACY_EVENT_COUNT];
 extern struct bgs_s *bgs;
@@ -38,7 +42,7 @@ static const unsigned char condition_kind[19]={0,0,1,0,1,1,1,1,1,1,1,1,1,1,1,1,0
 
 void CODOL_ResetAnimMoveScripts(void *owner)
 {
-    for(unsigned i=0;i<2048;++i) free(command_lists[i].data);
+    for(unsigned i=0;i<CODOL_ANIM_ITEM_MAX;++i) free(command_lists[i].data);
     memset(command_lists,0,sizeof(command_lists));
     memset(extra,0,sizeof(extra));
     memset(extra_events,0,sizeof(extra_events));
@@ -52,8 +56,8 @@ void CODOL_ResetAnimMoveScripts(void *owner)
 }
 static command_list_t *command_list(void *item)
 {
-    uintptr_t base=(uintptr_t)script_owner+0x199b4, address=(uintptr_t)item;
-    if(!script_owner || address<base || (address-base)%0x100 || (address-base)/0x100>=2048) {
+    uintptr_t base=(uintptr_t)CODOL_AnimItemStorage, address=(uintptr_t)item;
+    if(!script_owner || address<base || (address-base)%0x100 || (address-base)/0x100>=CODOL_ANIM_ITEM_MAX) {
         Com_Error(ERR_DROP,"Invalid native animation command item"); return NULL;
     }
     command_list_t *list=&command_lists[(address-base)/0x100];

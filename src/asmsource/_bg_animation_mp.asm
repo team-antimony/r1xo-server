@@ -3,6 +3,7 @@
 %include "src/asmsource/codol_anim_bits.inc"
 ;Imports of bg_animation_mp:
 	extern floorf
+	extern CODOL_AnimItemStorage
 	extern AngleNormalize360
 	extern XAnimClearTreeGoalWeights
 	extern XAnimSetCompleteGoalWeight
@@ -1916,7 +1917,7 @@ BG_AnimParseAnimScript_730:
 	jg BG_AnimParseAnimScript_570
 BG_AnimParseAnimScript_600:
 	mov esi, [ebp-0x14c]
-	cmp dword [esi+0x999b4], 0x7ff
+	cmp dword [esi+0x999b4], 0xfff	; CoDOL: 4096 items, in CODOL_AnimItemStorage (3.19 script)
 	jg BG_AnimParseAnimScript_580
 BG_AnimParseAnimScript_710:
 	mov eax, [ebp-0x14c]
@@ -1926,7 +1927,7 @@ BG_AnimParseAnimScript_710:
 	mov eax, edx
 	shl eax, 0x8
 	mov esi, [ebp-0x14c]
-	lea eax, [eax+esi+0x199b4]
+	lea eax, [eax+CODOL_AnimItemStorage]
 	mov esi, [ebp-0x13c]
 	mov [esi+ecx*4+0x4], eax
 	add edx, 0x1

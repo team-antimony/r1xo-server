@@ -41,6 +41,7 @@
 #include <stdlib.h>
 int __cdecl BG_AnimScriptEvent(struct playerState_s *ps, int event, int isContinue, int force);   /* _bg_animation_mp */
 extern void __cdecl BG_SetConditionValue(int client, int condition, unsigned long long value);
+static void fix_engine_anim_type(unsigned w);
 
 /* bg_local.h is C++; the engine function that queues a playerState event */
 void __cdecl BG_AddPredictableEventToPlayerstate(int newEvent, unsigned int eventParm, struct playerState_s *ps);
@@ -991,8 +992,11 @@ searched:
                  * no longer runs on a 3.19 server. A throw (the offhand swapped into eps->weapon) therefore matched no
                  * rule (torso "root"), and a shot read a stale ADS state (codol_319TraceTorso, 2026-11-25). Set all
                  * three from the weapon of this event, and the held gun's back after a throw. */
-                const struct WeaponDef *od = BG_GetWeaponDef((int)eps->weapon);
-                const struct WeaponDef *hd = eps->weapon != keep && keep ? BG_GetWeaponDef((int)keep) : NULL;
+                const struct WeaponDef *od, *hd;
+                fix_engine_anim_type((unsigned)eps->weapon);   /* a raise is the new weapon's first event */
+                if (keep) fix_engine_anim_type((unsigned)keep);
+                od = BG_GetWeaponDef((int)eps->weapon);
+                hd = eps->weapon != keep && keep ? BG_GetWeaponDef((int)keep) : NULL;
                 if (od && od->playerAnimType >= 0 && od->playerAnimType < 64 && (int)od->weapClass >= 0 && (int)od->weapClass < 64) {
                     BG_SetConditionValue(eps->clientNum, 0, UINT64_C(1) << od->playerAnimType);
                     BG_SetConditionValue(eps->clientNum, 1, UINT64_C(1) << (int)od->weapClass);
@@ -1155,6 +1159,13 @@ static const char *const types319[] = {
     "clash_katana_dual", "bow", "axe", "adrenaline", "martyrdom_bomb", "energybat", "fists", "soap", "script",
     "handcuffs"
 };
+/* QA 3.3.3.3's mp/playeranimtypes.txt */
+static const char *const typesqa[] = {
+    "none", "other", "pistol", "smg", "autorifle", "mg", "sniper", "rocketlauncher", "explosive", "grenade",
+    "turret", "c4", "m203", "hold", "briefcase", "riotshield", "laptop", "throwingknife", "remotecontrol",
+    "ballisticknife", "crossbow", "zm_key", "zm_adrenaline", "zm_battery", "zm_blocker", "zm_teleporter", "radio",
+    "katana", "kingpin", "hatchet", "knife", "staff", "clash_knife", "clash_sword", "clash_staff"
+};
 extern const char *g_playerAnimTypeNames[];
 extern int g_playerAnimTypeNamesCount;
 static int qa_anim_type(const char *name)
@@ -1179,19 +1190,30 @@ static void fix_engine_anim_type(unsigned w)
     static unsigned char done[4096];
     struct WeaponDef *d;
     const unsigned char *r;
+    const char *name;
     int id, t, q;
     if (!w || w >= 4096 || done[w] || (int)w >= BG_GetNumWeapons()) return;
     done[w] = 1;
     d = BG_GetWeaponDef((int)w);
     id = CODOL_319WeaponFromEngine(w);
     r = id > 0 ? CODOL_319PmWeaponDef(id) : NULL;
-    if (!d || !r) return;
-    memcpy(&t, r + 1412, 4);
-    if (t < 0 || t >= (int)(sizeof(types319) / sizeof(types319[0]))) return;
-    q = qa_anim_type(types319[t]);
+    if (!d) return;
+    if (r) {
+        memcpy(&t, r + 1412, 4);
+        if (t < 0 || t >= (int)(sizeof(types319) / sizeof(types319[0]))) return;
+        name = types319[t];
+    } else {
+        /* a weapon from the QA zones only: its type is QA's index; that matters once the server runs 3.19's own
+         * list (codol_319PlayerAnimDir), which inserts katana_dual at 28 */
+        if (g_playerAnimTypeNamesCount <= (int)(sizeof(typesqa) / sizeof(typesqa[0])) || d->playerAnimType < 28 ||
+            d->playerAnimType >= (int)(sizeof(typesqa) / sizeof(typesqa[0])))
+            return;
+        name = typesqa[d->playerAnimType];
+    }
+    q = qa_anim_type(name);
     if (q < 0 || q == d->playerAnimType) return;
-    Com_Printf(CON_CHANNEL_SERVER, "3.19 anim type: %s %d (3.19 %s) -> %d\n", d->szInternalName ? d->szInternalName : "?",
-               d->playerAnimType, types319[t], q);
+    Com_Printf(CON_CHANNEL_SERVER, "3.19 anim type: %s %d (%s) -> %d\n", d->szInternalName ? d->szInternalName : "?",
+               d->playerAnimType, name, q);
     d->playerAnimType = q;
 }
 

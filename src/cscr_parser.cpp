@@ -17,6 +17,7 @@ extern "C" const char *CODOL_ServerZoneType(void);
 static int CODOL_ScriptBuiltinKind(const char *name);
 #include "cvar.h"
 #include <stdlib.h>
+char *CODOL_319PlayerAnimDirFile(const char *relative, int *len);   /* db_load.cpp */
 #endif
 
 struct SaveSourceBufferInfo
@@ -579,6 +580,18 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
      * names (db_load.cpp). The QA animlists (codol_model_animation.c) name those entries, and a published
      * script-model animation is an index inside the client's tree. So when the QA zones are mounted, every
      * tree comes from QA, so it compiles and its indices match the client's. */
+    if (!strcmp(extFilename, "animtrees/multiplayer.atr")) {
+      /* codol_319PlayerAnimDir (db_load.cpp): 3.19's player animation script names clips QA's tree lacks */
+      int len319 = 0;
+      char *text319 = CODOL_319PlayerAnimDirFile(extFilename, &len319);
+      if (text319) {
+        char *source = (char *)Hunk_AllocateTempMemoryHigh(len319 + 1);
+        memcpy(source, text319, len319); source[len319] = 0;
+        free(text319);
+        Com_Printf(CON_CHANNEL_SYSTEM, "3.19 playeranim: %s from codol_319PlayerAnimDir (%d bytes)\n", extFilename, len319);
+        return Scr_PrepareSource(extFilename, codePos, source, len319, archive);
+      }
+    }
     if (CODOL_LoadEngineRawFileFromVersion(extFilename, 423u, &raw) != 1) raw = NULL;
     if ((raw || CODOL_LoadEngineRawFile(extFilename, &raw) == 1) && raw && raw->buffer && raw->len >= 0) {
       char *source = (char *)Hunk_AllocateTempMemoryHigh(raw->len + 1);
