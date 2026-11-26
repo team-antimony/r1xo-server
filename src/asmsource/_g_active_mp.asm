@@ -223,7 +223,11 @@ G_RunClient_30:
 	mov eax, [ecx+0x4]
 	cmp eax, 0x1
 	jz G_RunClient_50
-	cmp eax, 0x8
+	; No longer linked: PM_NORMAL_LINKED -> PM_NORMAL and PM_DEAD_LINKED -> PM_DEAD by subtracting 1.
+	; IW3's dead-linked was 8; C1's is 9 (PM_MPVIEWER inserted at 4). Comparing 8 turned C1 PM_DEAD into
+	; PM_LASTSTAND 7 until ClientEndFrame (hardware write breakpoint on 28962, 2026-11-26). Same fix as
+	; G_EntUnlink in _g_utils_mp.asm.
+	cmp eax, 0x9
 	jnz G_RunClient_20
 G_RunClient_50:
 	sub eax, 0x1

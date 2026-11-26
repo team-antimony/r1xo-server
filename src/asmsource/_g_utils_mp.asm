@@ -703,7 +703,11 @@ G_EntUnlink_90:
 	mov edx, [eax+0x4]
 	cmp edx, 0x1
 	jz G_EntUnlink_70
-	cmp edx, 0x8
+	; Unlinking a player: linked -> normal, dead-linked -> dead. IW3 numbered these 8 -> 7; C1 inserts
+	; PM_MPVIEWER at 4, so its PM_DEAD_LINKED is 9 and PM_DEAD 8 (ClientEndFrame_370 already writes 8/9).
+	; The IW3 values turned every unlinked dead player (8) into C1 PM_LASTSTAND 7 until the next
+	; ClientEndFrame (seen live on 28962, 2026-11-26: 8 -> 7 -> 8 after deaths, bots and players).
+	cmp edx, 0x9
 	jz G_EntUnlink_80
 G_EntUnlink_60:
 	mov dword [esp+0x4], 0x0
@@ -726,7 +730,7 @@ G_EntUnlink_70:
 	mov dword [eax+0x4], 0x0
 	jmp G_EntUnlink_60
 G_EntUnlink_80:
-	mov dword [eax+0x4], 0x7
+	mov dword [eax+0x4], 0x8
 	jmp G_EntUnlink_60
 G_EntUnlink_30:
 	mov [esp+0x4], ebx

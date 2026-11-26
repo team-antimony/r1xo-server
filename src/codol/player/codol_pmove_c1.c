@@ -36,6 +36,7 @@
 #include "codol_engine_state.h"
 #include "codol_script_startup_extra.h"
 #include "codol_events.h"
+void __cdecl Sys_SnapVector(vec3_t v);   /* q_math.c: round each component to the nearest whole unit */
 #include "bg.h"
 #include "cvar.h"
 #include "qcommon_io.h"
@@ -1105,7 +1106,7 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
     codol_pmove_c1_t move;
     codol_usercmd_t command,old_command;
     unsigned client;
-    int final_time,next_time,msec,mantle_frame;
+    int final_time,next_time,msec,mantle_frame,ordinary_arm;
     unsigned pm_flags_before;
     int substep=0,prone_view;
     if(!pm || !pm->ps) return 0;
@@ -1183,7 +1184,7 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
         move.cmd.serverTime=(uint32_t)next_time;
         msec=next_time-pm->ps->commandTime;
         move.local.msec=msec; move.local.frametime=(float)msec*0.001f;
-        mantle_frame=0;
+        mantle_frame=0; ordinary_arm=0;
         pm_flags_before=(unsigned)move.ps->pm_flags;
         memcpy(move.local.previous_origin,move.ps->origin,sizeof(vec3_t));
         memcpy(move.local.previous_velocity,move.ps->velocity,sizeof(vec3_t));
@@ -1347,6 +1348,7 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
             CODOL_PM_UpdateStanceC1(pm,&move.local);
             sync_stance_command(&move);
         } else {
+            ordinary_arm=1;
             if(!(move.ps->pm_flags&C1_PMF_MANTLE)) {
                 update_aim_down_sight_flag(&move);
                 update_sprint(&move,next_time);
@@ -1455,6 +1457,15 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
             CODOL_DiveLinkedAbort(pm);
         pm->xyspeed=(float)sqrt(move.ps->velocity[0]*move.ps->velocity[0]+
                                move.ps->velocity[1]*move.ps->velocity[1]);
+#ifdef CODOL_319
+        /* 3.19 PmoveSingle 0x41CB40 ends the ordinary movement arm (alive or dead) by rounding ps->velocity to whole
+         * units (inlined Sys_SnapVector, fistp at 0x41DAAC..0x41DB05; ps+0x3C there). Its intermission, noclip/ufo,
+         * spectator, linked and mantle arms return early (jz 0x41DB08) and keep fractions. The client predicts with
+         * that rounding, so an unrounded server velocity drifts from its prediction every frame. Ember Forge's
+         * server shows the same: 787 of 817 sampled velocities whole numbers (2026-11-26), ours 3924 of 4011
+         * fractional before this. */
+        if(ordinary_arm && !mantle_frame) Sys_SnapVector(move.ps->velocity);
+#endif
         {
             static cvar_t *trace_out;
             if(!trace_out) trace_out=Cvar_FindVar("codol_traceUsercmdBase");
