@@ -122,3 +122,12 @@ native_server_rcon.txt
 !/docs/CODOL_SOURCE_LAYOUT.md
 /AGENTS.md
 /CLAUDE.md
+
+# imported game files, keys and server state (tools/import-data.ps1) -- never commit
+/data/
+
+# stray outputs of the tomcrypt makefile, local scratch, backups
+/src/tomcrypt/codoMP_319*
+/build/
+*.bak_*
+/qa_stats_upload.bin
