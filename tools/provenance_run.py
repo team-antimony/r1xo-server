@@ -67,7 +67,7 @@ def run_case(case, port, args, out):
     if status(port, 0.5):
         raise SystemExit(f'port {port} already answers; stop that server or use --port')
     ps = ['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(ROOT / 'start-server.ps1'),
-          '-Mode', mode, '-Port', str(port), '-Map', mapname, '-Gametype', gametype, '-NoMaster', '-Hidden']
+          '-Mode', mode, '-Port', str(port), '-Map', mapname, '-Gametype', gametype, '-NoMaster', '-Hidden', *args.launcher_arg]
     # the launcher's output goes to a file: the server inherits its handles and would keep a pipe open
     note = out / f'{name}.start.txt'
     with open(note, 'w') as f:
@@ -124,6 +124,7 @@ def main():
     ap.add_argument('--without-zones', default='')
     ap.add_argument('--without-stream', default='')
     ap.add_argument('--without-scripts', action='store_true')
+    ap.add_argument('--launcher-arg', action='append', default=[], help='passed on to start-server.ps1, e.g. --launcher-arg=-OldKeys')
     args = ap.parse_args()
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)

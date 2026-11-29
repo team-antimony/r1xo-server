@@ -38,6 +38,7 @@ param(
     [string] $GameDir = '',
     [string] $Exe = '',
     [switch] $OldKeys,      # read the archive keys from 1.1.1.13's c1_keys.bin instead of the 3.19 client
+    [switch] $QaModels,     # read streamed models from QA's folder before the 3.19 set, as before Phase 3
     [switch] $DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -129,8 +130,7 @@ $a = @(
     "+set fs_basepath $(Q "$data\base-1.1.1.13")", "+set fs_homepath $(Q $serverHome)",
     "+set codol_zonePath $(Q "$base\client_shipRetail\chinese")",
     "+set codol_qaZonePath $(Q "$rData\zones-qa-3.3.3.3")",
-    # left empty, the server looks for this folder two levels above codol_qaZonePath
-    "+set codol_qaModelPath $(Q "$rData\models-qa-3.3.3.3")", '+set net_enabled 1', "+set net_ip $BindIp",
+    '+set net_enabled 1', "+set net_ip $BindIp",
     "+set net_port $Port", "+set logfile $(if ($private) { 1 } else { 2 })", '+set developer 0',
     "+set sv_fps $(if ($zm) { 20 } else { 30 })",
     "+set codol_scriptPath $(Q "$rData\scripts-1.1.1.13")", "+set codol_scriptOverlay $(Q "$rData\overlays\r1dbg")",
@@ -143,6 +143,10 @@ $a = @(
 # the archive keys come from the 3.19 client's own program, which every install has
 $keyExe = "$GameDir\codoMP_client_shipRetail.exe"
 if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe)) { $a += "+set codol_clientExe $(Q (Rel $keyExe))" }
+# streamed models: 3.19's own decoded set (every mode; the folder began as the zombies one). The server still asks
+# 1.1.1.13's archives first. Without codol_qaModelPath it looks two levels above codol_qaZonePath, where data\ has none
+$a += "+set codol_319ModelPath $(Q "$rData\zm\models-319")"
+if ($QaModels) { $a += "+set codol_qaModelPath $(Q "$rData\models-qa-3.3.3.3")" }
 if ($private) { $a = @("+set sv_hostname $(Q $(if ($Cheats) { 'r1 private match' } else { 'r1 hosted match' }))") + $a }
 if (-not $zm) { $a += "+set codol_sessionMap $Map" }
 # usermaps: the folder r1-mod's client reads (<game>\usermaps\<map>\<map>.ff); R1_USERMAPS overrides
@@ -160,7 +164,6 @@ if ($private) {
 if ($zm) {
     $a += @(
         "+set codol_319CategoryTables $(Q "$rData\zm\category-tables")",
-        "+set codol_319ModelPath $(Q "$rData\zm\models-319")",
         "+set sv_mapRotation `"map $Map`"", "+set sv_mapRotationCurrent `"map $Map`"", '+set scr_codol_bots 0'
     )
 }
