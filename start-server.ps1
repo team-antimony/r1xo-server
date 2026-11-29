@@ -37,6 +37,7 @@ param(
     [switch] $Hidden,
     [string] $GameDir = '',
     [string] $Exe = '',
+    [switch] $OldKeys,      # read the archive keys from 1.1.1.13's c1_keys.bin instead of the 3.19 client
     [switch] $DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -139,6 +140,9 @@ $a = @(
     "+set codol_admissionPath $(Q "$rData\state\game_admissions.txt")", '+set codol_admissionRequired 0',
     "+set codol_profilePath $(Q "$rData\state\profiles")", "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
 )
+# the archive keys come from the 3.19 client's own program, which every install has
+$keyExe = "$GameDir\codoMP_client_shipRetail.exe"
+if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe)) { $a += "+set codol_clientExe $(Q (Rel $keyExe))" }
 if ($private) { $a = @("+set sv_hostname $(Q $(if ($Cheats) { 'r1 private match' } else { 'r1 hosted match' }))") + $a }
 if (-not $zm) { $a += "+set codol_sessionMap $Map" }
 # usermaps: the folder r1-mod's client reads (<game>\usermaps\<map>\<map>.ff); R1_USERMAPS overrides
