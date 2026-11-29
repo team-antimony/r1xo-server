@@ -35,6 +35,7 @@ set codol_319Tables "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv mp/c
 set codol_319PlayerAnimDir "{DATA}\playeranim-319"
 
 // raw files read from 3.19 instead of the older zones. Listed only after comparing them: these are the same
-// bytes as the copies the server read before
+// bytes as the copies the server read before. shock/ is the exception: 3.19's screen-shock files add nine sound
+// volume settings and change a few values; they are what the 3.19 client itself runs
 set codol_319RawPath "{DATA}\playeranim-319"
-set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph"
+set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph shock/"
