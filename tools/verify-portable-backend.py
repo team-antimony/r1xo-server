@@ -70,6 +70,15 @@ try:
             with socket.create_connection(('127.0.0.1', 38443), 5) as raw, \
                     context.wrap_socket(raw, server_hostname='127.0.0.1') as tls:
                 print(f'{label}: the game trust list accepts the certificate ({tls.version()})')
+                # ask something and read the answer before closing: closing with the service's bytes unread makes
+                # Windows reset the connection, which the service then logs as an error of its own
+                tls.sendall(b'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n')
+                tls.settimeout(5)
+                try:
+                    while tls.recv(4096):
+                        pass
+                except (OSError, ssl.SSLError):
+                    pass
         except Exception as e:  # report, do not stop the other checks
             ok = False
             print(f'{label}: FAILED {type(e).__name__}: {e}')
