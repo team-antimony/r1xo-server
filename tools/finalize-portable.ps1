@@ -20,7 +20,8 @@ foreach ($made in 'build', 'backend\state', 'backend\logs', 'server\data\home', 
 }
 if (Test-Path $Zip) { throw "$Zip exists" }
 if (Test-Path $CheckInto) { throw "$CheckInto exists" }
-$tar = "$env:SystemRoot\System32\tar.exe"
+$python = "$Folder\python\python.exe"   # the folder's own
+if (-not (Test-Path $python)) { throw "no $python" }
 
 Write-Host 'manifest'
 $manifest = "$Folder\MANIFEST.sha256"
@@ -32,16 +33,16 @@ $lines = Get-ChildItem -LiteralPath $Folder -Recurse -File -Force | Sort-Object 
 [IO.File]::WriteAllLines($manifest, [string[]]$lines)
 Write-Host ("  {0} files" -f $lines.Count)
 
-Write-Host 'zip (Windows tar.exe; the game packs barely compress, so this mostly takes disk speed)'
+Write-Host 'zip (the game packs are already compressed, so this mostly takes disk speed)'
 $name = Split-Path $Folder -Leaf
-& $tar -a -c -f $Zip -C (Split-Path $Folder -Parent) $name
-if ($LASTEXITCODE) { throw "tar failed ($LASTEXITCODE)" }
+& $python -E -s -B "$PSScriptRoot\zip_folder.py" $Folder $Zip
+if ($LASTEXITCODE) { throw "zipping failed ($LASTEXITCODE)" }
 Write-Host ('  {0:N1} GB' -f ((Get-Item $Zip).Length / 1GB))
 
+# extracted with Windows' own zip library, not the one that wrote it
 Write-Host 'extract and compare'
-New-Item -ItemType Directory $CheckInto | Out-Null
-& $tar -x -f $Zip -C $CheckInto
-if ($LASTEXITCODE) { throw "extracting failed ($LASTEXITCODE)" }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::ExtractToDirectory($Zip, $CheckInto)
 $root = "$CheckInto\$name"
 $bad = 0
 foreach ($line in $lines) {
