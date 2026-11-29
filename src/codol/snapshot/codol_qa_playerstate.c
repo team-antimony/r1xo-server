@@ -3,9 +3,7 @@
 #include "codol_qa_playerstate.h"
 #include "codol_qa_entities.h"
 #include "codol_319_csmap.h"
-#ifdef CODOL_319
 #include "codol_319_entities.h"
-#endif
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -72,7 +70,6 @@ static void field(codol_msg_t *m, int code, uint32_t value, uint32_t param)
         }
         break;
     }
-#ifdef CODOL_319
     case QA_EVENT319: {                         /* 3.19: the same form, 3.19's event numbers and widths */
         unsigned bits = CODOL_319EventParamBits(value);
         if (value >= CODOL_319_EVENTS) { m->failed = 1; break; }
@@ -83,7 +80,6 @@ static void field(codol_msg_t *m, int code, uint32_t value, uint32_t param)
         }
         break;
     }
-#endif
     case QA_EVSEQ:                              /* not a 1..8 step: xor byte */
         CODOL_WriteBits(m, 0, 1); CODOL_WriteByte(m, (uint8_t)value);
         break;

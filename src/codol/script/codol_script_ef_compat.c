@@ -9,9 +9,7 @@
 #include "qcommon_io.h"
 #include "codol_xmodel.h"
 #include "codol_sv_state.h"
-#ifdef CODOL_319
 #include "codol_319_csmap.h"
-#endif
 #include <string.h>
 
 /* codol_isModelMounted( name ): the model is in a mounted zone. In codoMP_319 coop / zm matches also only when the
@@ -27,12 +25,10 @@ void CODOL_Scr_IsModelMounted(void)
     name = Scr_GetString(0);
     if (!name || !*name) { Scr_AddInt(0); return; }
     status = CODOL_LoadEngineModelBoneHandles(name, &handles, &count);
-#ifdef CODOL_319
     {
         const char *zone = CODOL_ServerZoneType();
         if (status == 1 && zone && strcmp(zone, "mp") && !CODOL_319ModelId(name)) status = 0;
     }
-#endif
     Scr_AddInt(status == 1 ? 1 : 0);
 }
 

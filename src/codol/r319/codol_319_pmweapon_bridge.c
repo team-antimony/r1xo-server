@@ -9,7 +9,6 @@
  * to the engine fields the game code and the snapshot read, and each event the 3.19 code queued (ps+264 sequence,
  * {event, parameter} x4 at +268) becomes the engine's event (inverse of codol_319_event_map.inc).
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_319
 #include "codol_engine_state.h"
 #include "codol_animation_tables.h"
 #include "codol_319_anims.h"
@@ -1759,4 +1758,3 @@ void CODOL_319PmWeaponReset(int client)
         respawn_time[client] = svs.time;
     }
 }
-#endif

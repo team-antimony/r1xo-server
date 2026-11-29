@@ -2788,7 +2788,6 @@ int CODOL_LoadEngineRawFileFromVersion(const char *name, uint32_t version, const
     return load_engine_rawfile(name, version, out);
 }
 
-#ifdef CODOL_319
 /* codoMP_319: the tables listed in codol_319Tables come from the 3.19 client's own dump (codol_319TablesPath), so
  * perks resolve to 3.19's ability ids and values (QA's ids diverge from 42 on; Sleight of Hand is 0.5 in 3.19). */
 const char *Cvar_VariableStringBuffer(const char *var_name, char *buffer, int bufsize);   /* cvar.h */
@@ -2823,15 +2822,12 @@ static int load_319_table(const char *name, const codol_engine_table_t **out)
     }
     return status == 1 ? 1 : 0;
 }
-#endif
 
 static int load_engine_string_table(const char *name, uint32_t version, const codol_engine_table_t **out)
 {
     archive_t *archive;
     if (!name || !out) return -1;
-#ifdef CODOL_319
     if (!version && load_319_table(name, out) == 1) return 1;
-#endif
     for (archive = archives; archive; archive = archive->next) {
         table_cache_t *cached;
         unsigned index;

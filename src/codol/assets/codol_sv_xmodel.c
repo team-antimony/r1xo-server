@@ -54,7 +54,6 @@ static int load_qa_stream_model(const char *name,codol_stream_model_t *out)
     fclose(f); free(data);
     return status;
 }
-#ifdef CODOL_319
 /* 3.19.26.22 streams model geometry from main\models\<name> inside its lf_*.ifs archives, encrypted with the IIPS
  * file cipher (AES-192-CTR per 0x8000-byte chunk, then zlib). codol_319ModelPath names a directory of those files
  * already decoded (r1-mod private tools\iips319_decode.py); empty reads none. 0 when absent. */
@@ -78,7 +77,6 @@ static int load_319_stream_model(const char *name,codol_stream_model_t *out)
     fclose(f); free(data);
     return status;
 }
-#endif
 static int load_stream_model(void *context,const char *name,codol_stream_model_t *out)
 {
     char path[MAX_QPATH]; void *data=NULL; int length,status;
@@ -89,16 +87,12 @@ static int load_stream_model(void *context,const char *name,codol_stream_model_t
     snprintf(path,sizeof(path),"models/%s",name);
     length=CODOL_Without("CODOL_WITHOUT_STREAM","iwd") ? -1 : FS_ReadFile(path,&data);
     if (length>=0) CODOL_Provenance("stream",0,name,334,"fs_basepath iwd","iwd");
-#ifdef CODOL_319
     /* the 3.19 files last: a name 1.1.1.13 or QA also streams keeps their geometry (taking 3.19's first broke
      * flash_grenade_mp at start-up); only geometry neither has comes from 3.19 (mp_raid's mp_vehicle_hummv) */
     if (length<0) {
         status=load_qa_stream_model(name,out);
         return status ? status : load_319_stream_model(name,out);
     }
-#else
-    if (length<0) return load_qa_stream_model(name,out);
-#endif
     status=CODOL_ReadStreamModel(data,(size_t)length,out) ? 1 : -1;
     if (data) FS_FreeFile(data);
     return status;
@@ -207,7 +201,6 @@ static void *load_collision_model(void *context,const char *name)
     int status;
     (void)context;
     status=CODOL_LoadEngineCollisionXModel(name,&model);
-#ifdef CODOL_319
     /* A 3.19 static model whose geometry is streamed from the client's encrypted loose files (mp_streamline's
      * wea_baseballbat_baseballbat_str): the server cannot read it yet, so the prop stands in as void (no
      * collision) instead of failing the whole clip map. */
@@ -216,7 +209,6 @@ static void *load_collision_model(void *context,const char *name)
         Com_PrintWarning(CON_CHANNEL_SERVER,"CoDOL collision model %s: 3.19 streamed geometry not readable; void (no collision)\n",name);
         return (void *)model;
     }
-#endif
     /* 0: a model no mounted zone defines (a CoD4 map's static props from CoD4's common_mp, e.g. mp_citystreets'
      * prop_flag_opfor): void, no collision, as above */
     if(status==0 && CODOL_LoadEngineCollisionXModel("void",&model)==1) {

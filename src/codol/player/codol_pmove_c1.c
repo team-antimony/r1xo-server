@@ -14,9 +14,7 @@
  * the client sent through CODOL_ExecutedUsercmd.
  */
 #ifdef CODOL_SERVER
-#ifdef CODOL_319
 #include "codol_319_pmweapon.h"
-#endif
 #include "codol_pmove_c1.h"
 #include "codol_pmove_trace.h"
 #include "codol_abilities.h"
@@ -583,19 +581,15 @@ static void update_predicted_weapon_eflags(codol_pmove_c1_t *move)
  * weapAnim) failed for every 3.19 drop: the 3.19 animation (toggle bits 0x400 / 0x800) is not an engine pair, the
  * rules took the state as unknown and held PMF_ADS, so the server kept ADS through weapon swaps while the client
  * lerped out (prediction log 2026-11-17). */
-#ifdef CODOL_319
 const unsigned char *CODOL_319PmWeaponState(int client);   /* codol_319_pmweapon_bridge.c */
-#endif
 static int resolve_weapon_state(const playerState_t *ps,unsigned *state)
 {
-#ifdef CODOL_319
     const unsigned char *block=CODOL_319PmWeaponState(ps->clientNum);
     if(block) {
         int st;
         memcpy(&st,block+716,4);
         if(st>=0 && st<64) { *state=(unsigned)st; return 1; }
     }
-#endif
     return CODOL_ResolveEngineWeaponState((unsigned)ps->weaponstate,(unsigned)ps->weapAnim,state);
 }
 
@@ -1444,11 +1438,9 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
         if(move.ps->pm_type!=C1_PM_NOCLIP && move.ps->pm_type!=C1_PM_UFO &&
            move.ps->pm_type!=C1_PM_SPECTATOR &&
            move.ps->pm_type!=C1_PM_INTERMISSION
-#ifdef CODOL_319
            /* codoMP_319: 3.19's own PM_Weapon (its ADS, zoom and hold breath included) runs instead when
             * codol_319NativeWeapons is 1 (codol_319_pmweapon_bridge.c) */
            && !CODOL_319PmWeaponFrame(pm,&move.local)
-#endif
            ) {
             codol_hold_breath_save_t breath;
             update_ads_lerp_c1(&move);
@@ -1470,7 +1462,6 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
             CODOL_DiveLinkedAbort(pm);
         pm->xyspeed=(float)sqrt(move.ps->velocity[0]*move.ps->velocity[0]+
                                move.ps->velocity[1]*move.ps->velocity[1]);
-#ifdef CODOL_319
         /* 3.19 PmoveSingle 0x41CB40 ends the ordinary movement arm (alive or dead) by rounding ps->velocity to whole
          * units (inlined Sys_SnapVector, fistp at 0x41DAAC..0x41DB05; ps+0x3C there). Its intermission, noclip/ufo,
          * spectator, linked and mantle arms return early (jz 0x41DB08) and keep fractions. The client predicts with
@@ -1478,7 +1469,6 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
          * server shows the same: 787 of 817 sampled velocities whole numbers (2026-11-26), ours 3924 of 4011
          * fractional before this. */
         if(ordinary_arm && !mantle_frame) Sys_SnapVector(move.ps->velocity);
-#endif
         {
             static cvar_t *trace_out;
             if(!trace_out) trace_out=Cvar_FindVar("codol_traceUsercmdBase");

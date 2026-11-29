@@ -84,7 +84,6 @@ void CODOL_NetworkInit(void)
     Cvar_RegisterString("codol_qaNcsPath", "", 0,
         "QA net-const configstrings (index<TAB>category<TAB>name) dumped from a running QA client; "
         "drives the C1 -> QA configstring translation");
-#ifdef CODOL_319
     Cvar_RegisterString("codol_319TypesPath", "", 0,
         "the 3.19 client's net-const configstring types (r1-mod_cstypes319.bin, 12761 bytes, written by r1-mod); "
         "3.19 net-const slots are then not sent");
@@ -126,7 +125,6 @@ void CODOL_NetworkInit(void)
     Cvar_RegisterString("codol_missileSteering", "1", 0,
         "1 in a build whose guided missiles steer (weapon steering acceleration and ignition delay converted, speed held at "
         "the projectile speed); scripts that need a homing projectile, the Missile Drone, register only when it is set");
-#endif
     Cvar_RegisterString("codol_qaDumpSnapshots", "", 0,
         "Write the first QA snapshot messages (hex, pre-netchan) to this file for offline decoding");
     Cvar_RegisterString("codol_qaWeaponKeysPath", "", 0,
@@ -578,13 +576,11 @@ int CODOL_NetworkReceive(netadr_t *from, const void *raw, int n)
     if(!sessions_loaded) load_sessions();
     p = find(from, now, packet[0] == 1 && packet[1] == 2 && n == 16);
     if(!p) {
-#ifdef CODOL_319
         /* codoMP_319: a 3.19 client that holds no bdDTLS association with this server (r1-mod direct connect, or a
          * lobby start whose handshake did not reach it) plays in plaintext netchan; its packets were dropped here
          * and it timed out after connecting. Not ours: the plaintext path reads them (sends to it already fall
          * back to plaintext in CODOL_NetworkSend). */
         return 0;
-#endif
         if(trace) Com_DPrintf(CON_CHANNEL_NETWORK, "bdDTLS: %s has no association slot (type %u, %d bytes); dropped\n", NET_AdrToString(from), packet[0], n);
         return 1;
     }

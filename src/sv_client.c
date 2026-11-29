@@ -974,10 +974,8 @@ __optimize3 __regparm2 void SV_ReceiveStats(netadr_t *from, msg_t* msg){
                     Com_Printf(CON_CHANNEL_SERVER, "QA public profile stand-in for client %d: %s\n", clientnum,
                         status == 1 ? "loaded" : status == 0 ? "no mpdata in codol_profilePath" : "unreadable or invalid");
                 }
-#ifdef CODOL_319
                 /* the class guns, named before this client's gamestate: usable at its first spawn */
                 CODOL_319PrecomposeClientClasses(clientnum);
-#endif
             }
             cl->lastPacketTime = svs.time;
             size = CODOL_WriteStatsResponse(reply, sizeof(reply), missing);
@@ -1837,13 +1835,11 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
         /* The raw CoDOL word belonging to this native command, staged for the
          * acceptance point below to bind or drop. */
         CODOL_StageNetworkCommandInput(clientNum, &wireCmds[i]);
-#ifdef CODOL_319
         if (qa_move && (unsigned)clientNum < MAX_CLIENTS && i < 64) {
             codol_319_requested_weapon[clientNum] = codol_319_cmd_weapon[i];
             codol_319_requested_weapon2[clientNum] = codol_319_cmd_weapon2[i];
             codol_319_requested_offhand[clientNum] = codol_319_cmd_offhand[i];
         }
-#endif
 #endif
 
 #ifdef CODOL_SERVER

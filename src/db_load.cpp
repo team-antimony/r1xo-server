@@ -143,21 +143,15 @@ static int strip_319_unknown_blocks(char *text, int len)
  * names). Returns a malloc'd copy (caller frees) or NULL. */
 char *CODOL_319PlayerAnimDirFile(const char *relative, int *len)
 {
-#ifdef CODOL_319
   const cvar_t *v = Cvar_FindVar("codol_319PlayerAnimDir");
   char path[300], *text = NULL;
   if (!v || !v->string || !v->string[0] || !relative || !len) return NULL;
   Com_sprintf(path, sizeof(path), "%s/%s", v->string, relative);
   if (!read_whole(path, &text, len)) return NULL;
   return text;
-#else
-  (void)relative; (void)len;
-  return NULL;
-#endif
 }
 static int CODOL_319PlayerAnimFile(const char *name, const codol_engine_rawfile_t **out)
 {
-#ifdef CODOL_319
   static codol_engine_rawfile_t script, types;
   static char dir_loaded[260];
   char dir[260], path[300];
@@ -194,10 +188,6 @@ static int CODOL_319PlayerAnimFile(const char *name, const codol_engine_rawfile_
   }
   *out = file;
   return 1;
-#else
-  (void)name; (void)out;
-  return 0;
-#endif
 }
 #include "codol_effects_native.h"
 #include "codol_sound_native.h"
@@ -3584,7 +3574,6 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, const char *name, bool
        * mp_mideast's 133-bone mid_wires_02_anim) cannot become a native model. The client draws it; the server
        * stands it in with the void model below, as it does for an absent one. Anything else stays fatal. */
       const codol_mounted_model_skeleton_t *skeleton = NULL;
-#ifdef CODOL_319
       /* A 3.19 model whose geometry is streamed from the client's loose files (lf_*.ifs, main\models\<model>_lodNnn,
        * mp_raid's mp_vehicle_hummv): 3.19 keeps those encrypted with the IIPS file cipher this server cannot
        * decrypt yet. The client draws the model; the server stands it in with the void model (no collision). */
@@ -3598,7 +3587,6 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, const char *name, bool
         if (CODOL_LoadEnginePhysicsXModel("void", &model) == 1) translated.model = const_cast<XModel *>(model);
         return translated;
       }
-#endif
       if (!name || CODOL_LoadMountedXModelSkeleton(name, &skeleton) != 1 || !skeleton || skeleton->skeleton.bones <= 128) {
         Com_Error(ERR_DROP, "CoDOL model %s has invalid or unsupported native dependencies", name ? name : "<null>");
         return translated;

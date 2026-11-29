@@ -116,11 +116,7 @@ int CODOL_CommitPerkState(unsigned client,const codol_perk_state_t *selection)
     ext->abilities=effective;ext->abilities_known=1;return 1;
 }
 /* modMoveSpeedScale: C1 / QA id 42; CoD Online 3.19 id 139 (its 42 is modExplosiveBullets) */
-#ifdef CODOL_319
 #define MOVE_SPEED_ID 139u
-#else
-#define MOVE_SPEED_ID 42u
-#endif
 void CODOL_UpdatePerkMoveSpeed(playerState_t *ps,float base)
 {
     unsigned client;

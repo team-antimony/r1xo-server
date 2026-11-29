@@ -43,9 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #ifdef CODOL_SERVER
 #include "codol_script_notify.h"
 #include "codol_scoreboard_sender.h"
-#ifdef CODOL_319
 #include "codol_319_snapshot.h"
-#endif
 #endif
 
 /*
@@ -975,7 +973,6 @@ void ClientCommand( int clientNum ) {
         if(SV_Cmd_Argc()==2)CODOL_HandleActionNotify((unsigned)clientNum,SV_Cmd_Argv(1));
         return;
     }
-#ifdef CODOL_319
     /* r1-mod (card319.c): "r1card <rank> <prestige> <icon> <title> <background> <nameplate> <frame>", the
      * player's own killcam card as 3.19 table rows; published in its client entry (codol_319_snapshot.c). */
     if(Q_stricmp(cmd,"r1card")==0) {
@@ -989,7 +986,6 @@ void ClientCommand( int clientNum ) {
         Com_Printf(CON_CHANNEL_SERVER,"CoDOL r1card client %d: %s\n",clientNum,ok ? "stored" : "rejected");
         return;
     }
-#endif
 #endif
 
 	if ( Q_stricmp( cmd, "say" ) == 0 ) {

@@ -29,7 +29,6 @@ static const char *const actions[] __attribute__((unused))={
     "chatmodeteam", "weapprev", "centerview", "toggletalk", "togglecrouch",
     "toggleprone", "goprone", "gocrouch", "toggleads", "leaveads"
 };
-#ifdef CODOL_319
 /* CoD Online 3.19.26.22 (build 1649370), pointer table 0xE582AC, 105 entries; sent as "n %i" by sub_5C82C0 from the
  * action dispatcher sub_5B3720. It matches C1's up to 26 and then inserts "+actionslot 6" (27/28), so every later C1
  * id named the wrong command for a 3.19 client: +activate (3.19 55) was read as +reload, +stance (29) as +gostand,
@@ -58,9 +57,6 @@ static const char *const actions_319[]={
     "screenshotjpeg", "toggleloadoutmenu", "screenshotdev", "togglerecordvideo"
 };
 #define ACTION_TABLE actions_319
-#else
-#define ACTION_TABLE actions
-#endif
 #define ACTION_COUNT (sizeof(ACTION_TABLE)/sizeof(ACTION_TABLE[0]))
 
 /* IW4 457fa0: 256 total registrations, exact (player, command, event)

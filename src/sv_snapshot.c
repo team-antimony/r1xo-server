@@ -576,7 +576,6 @@ static int SV_QABuildGenericEntity(const entityState_t *es, unsigned recipient,
     entry->server_time = server_time;
     return 1;
 }
-#ifdef CODOL_319
 /* ---- codoMP_319: entities in 3.19's entityState (codol_319_entities.h) ----
  * Every 3.19 field is filled from the engine's wire state (CODOL_QASeedEntity, the C1 layout the engine keeps) at
  * the offset the generated table names for it (tools/r319/gen_319_entity_tables.py), then the values that name
@@ -1175,7 +1174,6 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient, codol_
     if (type < CODOL_319_ET_EVENTS) SV_319Events(es, e);
     return 1;
 }
-#endif
 
 extern void SV_CodolTraceAckPublication(client_t *cl, const char *kind, int packet,
                                          int wireAck, qboolean transmitted, qboolean recovered);
@@ -1991,7 +1989,6 @@ static const codol_qa_client_t *SV_QAPlayerAppearance(int slot, const codol_qa_c
     return resolved[slot] ? &looks[slot] : shared;
 }
 
-#ifdef CODOL_319
 /* codoMP_319: the marketplace item id of the character client `slot` wears (client field 20, +124), from the
  * operator the QA path already settles on (playerdata upload for a player, codol_qaBotOperators for a bot) looked up
  * by name in codol_qaMarketplacePath ("<id>,cha_<name>,cha,..."); cha_INFbaseA (545) when it has none. */
@@ -2264,7 +2261,6 @@ void CODOL_319CharacterLook(int slot, unsigned *op, uint32_t mask[12], int *gend
     }
     if (SV_319PlayerIsJuggernaut(slot)) SV_319ApplyJuggLook(k, mask);
 }
-#endif
 
 /* ACK+EOF until the client has its gamestate; then, if enabled, the empty QA snapshot. */
 static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
@@ -2333,7 +2329,6 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                 placement.events319 = 0;
                 placement.cursor_hint = 0;
                 placement.cursor_hint_ent = CODOL_QA_ENTITY_NONE;
-#ifdef CODOL_319
                 /* the use hint over a dropped gun or a use trigger: 3.19 shows "pick up / swap" from it (sub_45A510) */
                 if (ps->cursorHint > 0 && ps->cursorHintEntIndex >= 0 && ps->cursorHintEntIndex < ENTITYNUM_WORLD) {
                     /* 1..3 icons; C1's icon 4 would read as weapon 0 in 3.19 (hint - 4), so it is not sent */
@@ -2344,8 +2339,6 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                     }
                     if (placement.cursor_hint) placement.cursor_hint_ent = (uint32_t)ps->cursorHintEntIndex;
                 }
-#endif
-#ifdef CODOL_319
                 placement.weap319 = CODOL_319PmWeaponState(ps->clientNum);
                 /* an archived frame (killcam): SV_GetArchivedClientInfo moved its clocks forward by the archive
                  * displacement it also added to deltaTime, so the frame's own command time is commandTime - deltaTime;
@@ -2354,7 +2347,6 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                     const unsigned char *then = CODOL_319PmWeaponStateAt(ps->clientNum, ps->commandTime - ps->deltaTime);
                     if (then) placement.weap319 = then;
                 }
-#endif
                 placement.weap_flags = 0;
                 placement.other_flags = (uint32_t)ps->otherFlags;
                 /* killcam: the archive displacement SV_GetArchivedClientInfo put in deltaTime, and the entity
@@ -2863,7 +2855,6 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             placement.events[k] = qa > 0 ? (uint32_t)qa : 0;
                             placement.event_params[k] = qa > 0 ? param : 0;
                         }
-#ifdef CODOL_319
                         /* 3.19 clients: the QA numbers are never sent. A viewer who does not predict this player
                          * state (following another player, or in a killcam) plays its fire / reload / switch
                          * events only from here: the player's own entity is left out of its snapshot, so without
@@ -2882,7 +2873,6 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                                 placement.event_params[k] = n > 0 ? param : 0;
                             }
                         }
-#endif
                     }
                     placement.arrays = CODOL_QABuildPlayerArrays(ps, &qa_arrays) ? &qa_arrays : NULL;
                 }
@@ -2974,15 +2964,10 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                                  * modMoveSpeedScale is QA's modExplosiveBullets, C1 52 modFallDamageScale
                                  * QA's modFriendlyRadarOnly; read from a running QA client 2026-11-16), so
                                  * only ids 0..41 are forwarded: word 0 and the top ten bits of word 1. */
-#ifdef CODOL_319
                                 /* codoMP_319 builds them from 3.19's own tables (codol_319Tables): every id and
                                  * all six words are the client's, as the server's PM_Weapon block has them */
                                 for (w = 0; w < CODOL_ABILITY_MASK_WORDS && w < CODOL_QA_ABILITY_MASKS; ++w)
                                     clients[nclients].ability_masks[w] = ability_state.abilities.masks[w];
-#else
-                                clients[nclients].ability_masks[0] = ability_state.abilities.masks[0];
-                                clients[nclients].ability_masks[1] = ability_state.abilities.masks[1] & UINT32_C(0xFFC00000);
-#endif
                                 for (w = 0; w < CODOL_ABILITY_VALUES && w < CODOL_QA_ABILITY_VALUES; ++w)
                                     clients[nclients].ability_values[w] =
                                         isfinite(ability_state.abilities.values[w]) ? ability_state.abilities.values[w] : 0.0f;
@@ -3054,7 +3039,6 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                         }
                         ++nclients;
                     }
-#ifdef CODOL_319
                     {
                         /* codoMP_319: the visible entities in 3.19's entityState, other players' client
                          * entries in 3.19's client table, then the 3.19 message (codol_319_snapshot.h).
@@ -3216,173 +3200,6 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             return ok;
                         }
                     }
-#else
-                    {
-                        /* ET_GENERAL entities only: every other eType uses a
-                         * field table this port has not crosswalked, and the
-                         * QA origin form is decoded against configstring 16, so
-                         * entities are sent only when that center is configured. */
-                        static codol_qa_entity_t ents[CODOL_QA_MAX_ENTITIES];
-                        size_t nents = 0;
-                        float center[3] = {0.0f, 0.0f, 0.0f};
-                        int have_center = 0;
-                        /* The center the client decodes origins against is configstring 16
-                         * as the gamestate sent it; codol_qaMapCenter only overrides it. */
-                        const cvar_t *mc = Cvar_FindVar("codol_qaMapCenter");
-                        const char *cs16 = (mc && mc->string && *mc->string) ? mc->string :
-                            CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(),
-                                CODOL_ServerInheritedConfigstrings(), 16);
-                        if (cs16 && *cs16 &&
-                            sscanf(cs16, "%f %f %f", &center[0], &center[1], &center[2]) == 3) {
-                            snapshotEntityNumbers_t eNums;
-                            have_center = 1;
-                            int k, j, count;
-                            /* Killcam / delayed view (archive time > 0): SV_BuildClientSnapshot just
-                             * filled this sequence's frame from the archived snapshot, so the world
-                             * is the one the replayed view saw. Live play reads the live entities. */
-                            const clientSnapshot_t *frame = &cl->frames[cl->netchan.outgoingSequence & PACKET_MASK];
-                            int archived = G_GetClientArchiveTime((int)(cl - svs.clients)) > 0 &&
-                                           frame->num_entities > 0 && svsHeader.numSnapshotEntities > 0;
-                            if (ps->clientNum != (int)(cl - svs.clients)) {
-                                static int kc_logged;
-                                if (kc_logged < 8) {
-                                    ++kc_logged;
-                                    Com_Printf(CON_CHANNEL_SERVER, "QA killcam: client %d views %d, archiveTime %d, frame entities %d, snapshot ring %d -> %s\n",
-                                               (int)(cl - svs.clients), ps->clientNum,
-                                               G_GetClientArchiveTime((int)(cl - svs.clients)), frame->num_entities,
-                                               svsHeader.numSnapshotEntities, archived ? "archived" : "live");
-                                }
-                            }
-                            memset(&eNums, 0, sizeof(eNums));
-                            if (!archived)
-                                SV_AddEntitiesVisibleFromPoint(ps->origin, (int)(cl - svs.clients), &eNums);
-                            count = archived ? frame->num_entities : eNums.numSnapshotEntities;
-                            /* codol_qaEntityTypes 1: every entity kind with a verified QA table,
-                             * not only players and the origin of a general entity */
-                            int entity_types = SV_QA_FLAG("codol_qaEntityTypes");
-                            qa_viewed_client = ps->clientNum;
-                            for (k = 0; k < count && nents < CODOL_QA_MAX_ENTITIES; ++k) {
-                                const entityState_t *es = archived ?
-                                    &svsHeader.snapshotEntities[(frame->first_entity + k) % svsHeader.numSnapshotEntities] :
-                                    &SV_GentityNum(eNums.snapshotEntities[k])->s;
-                                int number = es->number;
-                                codol_qa_entity_t entry;
-                                if (number < 0 || number >= 2047) continue;
-                                memset(&entry, 0, sizeof(entry));
-                                if (es->eType == ET_MISSILE && SV_QATraceMissiles()) {
-                                    static int listed[2047];
-                                    if (listed[number] != es->weapon + 1) {
-                                        listed[number] = es->weapon + 1;
-                                        Com_Printf(CON_CHANNEL_SERVER, "CoDOL missile to QA: ent %d in client %d's view list\n",
-                                                   number, (int)(cl - svs.clients));
-                                    }
-                                }
-                                if (es->eType == ET_PLAYER) {
-                                    /* other players and bots; the receiver is drawn from the
-                                     * playerState. The killer a killcam follows is sent too: QA
-                                     * skips EV_FIRE_WEAPON from playerState events (0x44FF60 ->
-                                     * 0x50E850 case 36 with the ps flag) and plays the shot from
-                                     * that player's entity events, so leaving it out silenced the
-                                     * killer's gun. QA hides the ps clientNum entity itself. */
-                                    if ((number == ps->clientNum && !archived) ||
-                                        es->clientNum < 0 || es->clientNum > 63) continue;
-                                    entry.etype = CODOL_QA_ET_PLAYER;
-                                    entry.pitch = es->lerp.apos.trBase[0];
-                                    entry.yaw = es->lerp.apos.trBase[1];
-                                    entry.client_num = (unsigned)es->clientNum;
-                                    entry.ground_entity = es->groundEntityNum == ENTITYNUM_WORLD ? 2046 :
-                                        es->groundEntityNum == ENTITYNUM_NONE ? 2047 : es->groundEntityNum;
-                                    entry.eflags = (uint32_t)es->lerp.eFlags & 0x3FFFFFFFu;
-                                    {
-                                        static int qa_full_reported;
-                                        if (!SV_QABuildPlayerEntity(es, (unsigned)(cl - svs.clients),
-                                                                    &entry, (uint32_t)svs.time) &&
-                                            !qa_full_reported) {
-                                            qa_full_reported = 1;
-                                            Com_Printf(CON_CHANNEL_SERVER, "QA player entity %d: C1 seed failed (%s); short form\n",
-                                                       number, codol_entity_seed_failure);
-                                        }
-                                    }
-                                    /* The killer a killcam follows is sent for its events (its shots'
-                                     * sounds), but QA CG_Player (0x518050) draws the followed player's
-                                     * body too, right at the camera. eFlags 0x10 is QA's "do not draw
-                                     * this player" (tested beside 0x20000 dead); events still play. */
-                                    if (archived && number == ps->clientNum) {
-                                        unsigned f;
-                                        entry.eflags |= 0x10u;
-                                        for (f = 0; entry.full && f < CODOL_QA_ET1_FIELDS; ++f) {
-                                            const short *q = CODOL_QAEntityPlayerField(f);
-                                            if (q && q[0] == 8) entry.field[f] |= 0x10u;
-                                        }
-                                    }
-                                } else if (entity_types &&
-                                           SV_QABuildGenericEntity(es, (unsigned)(cl - svs.clients),
-                                                                   &entry, (uint32_t)svs.time)) {
-                                    /* typed full entity (codol_qaEntityTypes) */
-                                } else if (es->eType == ET_GENERAL) {
-                                    entry.etype = CODOL_QA_ET_GENERAL;
-                                } else continue;
-                                entry.number = (unsigned)number;
-                                entry.origin[0] = es->lerp.pos.trBase[0];
-                                entry.origin[1] = es->lerp.pos.trBase[1];
-                                entry.origin[2] = es->lerp.pos.trBase[2];
-                                for (j = (int)nents; j > 0 && ents[j - 1].number > entry.number; --j)
-                                    ents[j] = ents[j - 1];
-                                ents[j] = entry;
-                                ++nents;
-                            }
-                        }
-                        /* A baseline frame (0x08) goes out empty: see SV_QASnapFlags. */
-                        if (SV_QASnapFlags(cl) & 0x08) nclients = nents = 0;
-                        {
-                            /* Delta against the snapshot the client last acknowledged, when this server still
-                             * holds what that snapshot carried (see qa_frames); else the full scene. */
-                            int slot = (int)(cl - svs.clients), seq = cl->netchan.outgoingSequence, ok;
-                            uint8_t flags = SV_QASnapFlags(cl);
-                            qa_frame_t *mine = &qa_frames[slot][seq & (QA_FRAME_RING - 1)];
-                            mine->valid = 0;
-                            codol_qa_delta_trace = SV_QA_FLAG("codol_qaDeltaEntities") == 2;
-                            if (SV_QA_FLAG("codol_qaDeltaEntities") != 0) {
-                                int back = seq - cl->deltaMessage;
-                                const qa_frame_t *base = &qa_frames[slot][cl->deltaMessage & (QA_FRAME_RING - 1)];
-                                int why = (flags & 0x08) || !have_center ? 6 :
-                                          cl->state != CS_ACTIVE || cl->deltaMessage <= 0 ? 0 :
-                                          back < 1 || back > QA_DELTA_MAX_BACK || base == mine ? 1 :
-                                          !base->valid ? 2 : base->sequence != cl->deltaMessage ? 3 :
-                                          base->challenge != cl->challenge ? 4 :
-                                          base->nclients != nclients ||
-                                          memcmp(base->clients, clients, nclients * sizeof(clients[0])) ? 5 : -1;
-                                if (why >= 0) ++codol_qa_full_reason[why];
-                                if (why < 0) {
-                                    unsigned counts[4];
-                                    ok = CODOL_WriteQASnapshotMessageSceneDelta(msg,
-                                        (uint32_t)cl->lastClientCommand, (uint32_t)svs.time, flags,
-                                        &placement, clients, nclients, center, ents, nents, cmds, n,
-                                        (uint8_t)back, base->ents, base->n, counts);
-                                    if (ok) {
-                                        qa_frame_store(mine, cl, seq, ents, nents, clients, nclients);
-                                        ++codol_qa_delta_snapshots;
-                                        codol_qa_delta_carried += counts[0];
-                                        codol_qa_delta_written += counts[1] + counts[2] + counts[3];
-                                        return 1;
-                                    }
-                                    msg->overflowed = qfalse; msg->cursize = 0; msg->bit = 0;
-                                    ++codol_qa_delta_fallbacks;
-                                }
-                            }
-                            ok = CODOL_WriteQASnapshotMessageScene(msg,
-                                (uint32_t)cl->lastClientCommand, (uint32_t)svs.time, flags,
-                                &placement, clients, nclients,
-                                have_center ? center : NULL, ents, nents, cmds, n);
-                            if (ok) {
-                                ++codol_qa_full_snapshots;
-                                if (!(flags & 0x08) && have_center && !CODOL_QAEntitiesSkipped())
-                                    qa_frame_store(mine, cl, seq, ents, nents, clients, nclients);
-                            }
-                            return ok;
-                        }
-                    }
-#endif
                 }
             }
         }

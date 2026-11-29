@@ -486,7 +486,6 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
     }
     for (i = 0; i < CODOL_LOADOUT_KILLSTREAKS; ++i)
         next.killstreaks[i] = i < QA_STREAKS ? translate(read_leaf(pd, c->streaks[i]) - 1) : -1;
-#ifdef CODOL_319
     {
         /* 3.19's class editor keeps the three killstreaks in the class record of the class number itself
          * (weaponClasses[0..4]), not in the operator's record (weaponClasses[5 * operator + n]) that the weapons are
@@ -501,7 +500,6 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
                 next.killstreaks[i] = i < QA_STREAKS ? translate(read_leaf(pd, k->streaks[i]) - 1) : -1;
         }
     }
-#endif
     if (client < QA_CLIENTS && reported[client] != klass + 1) {
         reported[client] = klass + 1;
         Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u uses its own class (operator %d, pack %u = "
@@ -545,7 +543,6 @@ const char *CODOL_QAItemName(int qa_id)
     return item ? item->name : NULL;
 }
 
-#ifdef CODOL_319
 int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part);   /* codol_qa_inventory.c */
 unsigned CODOL_319ComposedCount(void);                                  /* codol_319_csmap.c */
 
@@ -591,7 +588,6 @@ void CODOL_319PrecomposeClientClasses(unsigned client)
     Com_Printf(CON_CHANNEL_SERVER, "3.19 precompose: client %u, %u class gun(s) named ahead of the first spawn "
                "(%u new slot(s))\n", client, guns, CODOL_319ComposedCount() - before);
 }
-#endif
 
 /* ---- QA akimbo, per player (codol_qa_loadout.h) ---- */
 #define QA_AKIMBO_CLIENTS 64

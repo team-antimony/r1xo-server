@@ -15,9 +15,7 @@
 #include "codol_weapon_state.h"
 #include "codol_weapon_compose.h"
 #include "codol_usercmd.h"
-#ifdef CODOL_319
 int CODOL_319AttachSlotSetting(unsigned weapon, unsigned offset);   /* codol_319_pmweapon_glue.c */
-#endif
 #include "xassets/weapondef.h"
 #include "q_shared.h"
 #include "qcommon_io.h"
@@ -905,7 +903,6 @@ static int compose_default319(int plain, int akimbo319)
 }
 
 void CODOL_319PmWeaponEnsureLoaded(void);
-#ifdef CODOL_319
 /* Name a gun's composition to the clients ahead of its first use (a joining player's class guns, when the profile
  * upload completes: CODOL_319PrecomposeClientClasses). Composed only when first held, a gun went out under its plain
  * number, which has no model, until every client had acknowledged the "d" and a second more
@@ -926,7 +923,6 @@ int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
     }
     return compose_default319(plain, akimbo319 > 0 ? akimbo319 : 0);
 }
-#endif
 int CODOL_319WeaponForClient(int client, unsigned engine)
 {
     CODOL_319PmWeaponEnsureLoaded();   /* the definitions before the first snapshot names a gun (else: plain id, empty hands) */
@@ -946,9 +942,7 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
         const char *akimbo = CODOL_QAPlayerAkimboPart(client, engine);
         if (akimbo && akimbo[0]) {
             /* the client's own slot of the part that makes this gun akimbo (+3820), else the name's hash */
-#ifdef CODOL_319
             akimbo319 = CODOL_319AttachSlotSetting((unsigned)plain, 3820u);
-#endif
             if (akimbo319 <= 0) akimbo319 = CODOL_319PartIndex(akimbo);
         }
     }

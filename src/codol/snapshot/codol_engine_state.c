@@ -1393,11 +1393,7 @@ unsigned CODOL_ServerMeleeRow(int client)
     if (client >= 0 && client < 64 && melee_row_set[client]) return melee_row[client];
     if (zone && zone[0]=='z' && zone[1]=='m' && !zone[2]) {
         if (zm_melee_row) return zm_melee_row;
-#ifdef CODOL_319
         return 18u;
-#else
-        return 13u;
-#endif
     }
     return 0u;
 }

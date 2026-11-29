@@ -10,11 +10,7 @@ extern "C" {
 /* The eight named slots C1 / QA know; CoD Online 3.19's coPerkStatsTable also has "no_slot" perks (mode perks:
  * zombie, juggernaut, clash, ammo types), held in CODOL_PERK_SLOTS - CODOL_PERK_NAMED_SLOTS extra slots, any order. */
 enum { CODOL_PERK_NAMED_SLOTS = 8 };
-#ifdef CODOL_319
 enum { CODOL_PERK_SLOTS = 16, CODOL_PERK_NO_SLOT = 8 };
-#else
-enum { CODOL_PERK_SLOTS = 8 };
-#endif
 typedef struct { uint32_t id[CODOL_PERK_SLOTS]; } codol_perk_state_t;
 typedef struct { uint32_t id; unsigned slot; } codol_perk_definition_t;
 /* coPerkStatsTable: last ASCII-case-insensitive column1 match supplies the

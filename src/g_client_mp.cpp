@@ -49,9 +49,7 @@ void ClearAllSpectators(struct gentity_s* ent)
 #ifdef CODOL_SERVER
 #include "codol_knife_attachment.h"
 #endif
-#ifdef CODOL_319
 extern "C" void CODOL_319PmWeaponReset(int client);
-#endif
 extern "C" void __cdecl ClientSpawn(gentity_s *ent, const float *spawn_origin, const float *spawn_angles)
 {
   gclient_s *client;
@@ -71,11 +69,9 @@ extern "C" void __cdecl ClientSpawn(gentity_s *ent, const float *spawn_origin, c
 #ifdef CODOL_SERVER
   CODOL_KnifePlayerSpawning(ent);
 #endif
-#ifdef CODOL_319
   /* the player's 3.19 weapon block starts over with the new life and loadout: it was only reset on connect, so a
    * class change mid-rechamber carried the old weapon's state and timer onto the new gun (live trace 2026-11-17) */
   CODOL_319PmWeaponReset(index);
-#endif
 
   if ( client->ps.otherFlags & POF_PLAYER )
   {

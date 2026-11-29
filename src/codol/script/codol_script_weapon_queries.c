@@ -9,10 +9,8 @@
 #include "codol_weapon_bits.h"
 #include "codol_assets.h"
 #include <string.h>
-#ifdef CODOL_319
 #include "codol_sv_state.h"
 #include "codol_319_csmap.h"
-#endif
 
 typedef char codol_drop_queue_offset_check[
     offsetof(level_locals_t,droppedWeaponCue)==0x1544 ? 1 : -1];
@@ -293,7 +291,6 @@ void CODOL_Scr_IsWeaponMounted(void)
     if(name[0]=='*' || !strcmp(name,"none") || !strcmp(name,"defaultweapon_mp")) {
         Scr_AddInt(1); return;
     }
-#ifdef CODOL_319
     {
         /* codoMP_319, coop / zm: the 1.1.1.13 category zone stays mounted under 3.19's (models, AI, scripts need
          * it), so its _zm guns resolve here although no 3.19 client has them (coltanaconda_zm, minigun_zm,
@@ -302,7 +299,6 @@ void CODOL_Scr_IsWeaponMounted(void)
         const char *zone=CODOL_ServerZoneType();
         if(zone && strcmp(zone,"mp") && !CODOL_319WeaponId(name)) { Scr_AddInt(0); return; }
     }
-#endif
     status=CODOL_LoadMountedNullWeapon(name,&weapon);
     if(status==0) status=CODOL_LoadMountedNativeWeapon(name,CODOL_LoadEngineWeaponCore,&weapon);
     if(status==0) {

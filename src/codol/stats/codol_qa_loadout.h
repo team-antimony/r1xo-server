@@ -48,10 +48,8 @@ void CODOL_QASetPlayerSkin(unsigned client, unsigned slot, const char *weapon, c
 const char *CODOL_QAPlayerSkin(int client, unsigned engine);
 /* The QA marketplace name of an item id (any type), NULL when unknown. */
 const char *CODOL_QAItemName(int qa_id);
-#ifdef CODOL_319
 /* codoMP_319: name the guns of this player's classes to the clients now (call when the profile upload completes),
  * so none is first composed at the spawn that holds it. */
 void CODOL_319PrecomposeClientClasses(unsigned client);
-#endif
 #pragma pack(pop)
 #endif

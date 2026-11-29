@@ -30,9 +30,7 @@
 #include "codol_script_profile_vm.h"
 #include "codol_sway_phase.h"
 #include "codol_pmove_c1_breath.h"
-#ifdef CODOL_319
 #include "codol_319_csmap.h"
-#endif
 #include "cmd.h"
 #include "qcommon_io.h"
 #include "qcommon.h"
@@ -286,7 +284,6 @@ int CODOL_LoadStartupArchives(void)
         /* QA 3.3.3.3 common zones at the lowest precedence (CODOL_MountQAArchives): weapons only QA ships, such as
          * csg12ss_mp, become loadable while every 1.1.1.13 name resolves as before. Optional: a failure is reported
          * and the server continues without them. code_post_gfx_mp waits for marketplacedata (asset type 45). */
-#ifdef CODOL_319
         {
             /* codoMP_319: the 3.19.26.22 common zones first, so every 3.19 weapon (1,221 of the client's 1,222 network
              * weapons build) is defined by 3.19's own data rather than a QA namesake or a stand-in. The marketplace
@@ -330,7 +327,6 @@ int CODOL_LoadStartupArchives(void)
                         i==V319_ZONES ? v319_paths[first+v_failed] : v319_dir->string,v_asset);
             }
         }
-#endif
         static const char *const qa_names[]={ "common_mp","localized_common_mp","common_gametype_mp",
             "localized_common_gametype_mp" };
         char qa_storage[4][MAX_OSPATH]; const char *qa_paths[4]; cvar_t *qa_dir;
@@ -499,7 +495,6 @@ const char *CODOL_ZoneTypeForMap(const char *map)
  * (mp_afghan, mp_crash_tropical, mp_nuked, ...) number brush models and glass differently in their 1.1.1.13
  * zone, so the server loads the same zone the client does. codol_c1MapZones 1 keeps the 1.1.1.13 zone of a
  * map both ship, as before. */
-#ifdef CODOL_319
 /* codoMP_319: a map zone from the 3.19.26.22 client's own files first -- codol_319ZonePath (its
  * client_shipRetail/<language>), then each directory of codol_319MapZonePath (semicolon list; zones that
  * 3.19 keeps only inside its .ifs archives, such as mp_hardhat_sh, copied out as stored). The client
@@ -551,7 +546,6 @@ static int map_zone_path_319(const char *name,char *out,size_t capacity)
     }
     return 0;
 }
-#endif
 int CODOL_BuildMapZonePath(const char *name,char *out,size_t capacity)
 {
     cvar_t *qa=Cvar_FindVar("codol_qaZonePath");
@@ -559,9 +553,7 @@ int CODOL_BuildMapZonePath(const char *name,char *out,size_t capacity)
     char candidate[MAX_OSPATH];
     int n;
     if(!CODOL_BuildZonePath(name,out,capacity)) return 0;
-#ifdef CODOL_319
     if(map_zone_path_319(name,out,capacity)) return 1;
-#endif
     if(!qa || !*qa->string || (c1_first && c1_first->integer && FS_FileExistsOSPath(out))) return 1;
     n=snprintf(candidate,sizeof(candidate),"%s/%s.ff",qa->string,name);
     if(n<0 || (size_t)n>=sizeof(candidate) || (size_t)n>=capacity || !FS_FileExistsOSPath(candidate)) return 1;
@@ -652,7 +644,6 @@ int CODOL_LoadMapArchivesEx(const char *map,const char *session_map,const char *
         /* a QA zone takes no 1.1.1.13 patch (patch_coop_training_mp_killhouse_sh is the 1.1.1.13 zone's) */
         if(i>=2 && CODOL_MapZoneIsQA(names[i]) && !CODOL_MapZoneIsQA(patch)) continue;
         if(FS_FileExistsOSPath(paths_storage[count])) { paths[count]=paths_storage[count]; ++count; }
-#ifdef CODOL_319
         /* codoMP_319, coop / zm: the 3.19 client loads ITS common_gametype_<category> (3.19 sub_49E600), which
          * 3.19 keeps inside its .ifs archives (ff_dlc1_common: common_gametype_zm). Mount it after the 1.1.1.13
          * zone, so a name both ship resolves to 3.19's data (a later path wins) and 1.1.1.13-only names the
@@ -660,7 +651,6 @@ int CODOL_LoadMapArchivesEx(const char *map,const char *session_map,const char *
         if(i<2 && strcmp(zone_type,"mp") && map_zone_path_319(names[i],paths_storage[count],sizeof(paths_storage[count]))) {
             paths[count]=paths_storage[count]; ++count;
         }
-#endif
     }
     client_exe=Cvar_FindVar("codol_clientExe"); key_path=client_exe ? client_exe->string : "";
     if(!*key_path) {
@@ -681,9 +671,7 @@ int CODOL_LoadMapArchivesEx(const char *map,const char *session_map,const char *
      * is the handoff the client makes too, and it must leave nothing of the old
      * category resident or reachable. */
     if(category_changed) CODOL_UnloadCategoryAssets(previous_zone);
-#ifdef CODOL_319
     CODOL_319SelectCategoryTables(zone_type,level);   /* the 3.19 client numbers by the zones it loads */
-#endif
     CODOL_HeapCheck("after map archive mount");
     Q_strncpyz(mounted_map,level,sizeof(mounted_map));
     Q_strncpyz(mounted_session,session ? session : "",sizeof(mounted_session));

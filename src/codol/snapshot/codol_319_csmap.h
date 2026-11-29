@@ -27,11 +27,7 @@ extern "C" {
 
 /* 1 in the codoMP_319 build (make GAME=codol319, CODOL_319), which talks only to 3.19 clients; 0 in the QA
  * build, where every 3.19 branch compiles away. It was the codol_319Gamestate dvar before codoMP_319 existed. */
-#ifdef CODOL_319
 #define CODOL_319Enabled() 1
-#else
-#define CODOL_319Enabled() 0
-#endif
 /* The 3.19 index of QA configstring qa, or -1 when it has none or is a 3.19 net-const (not to be sent). */
 int CODOL_319ConfigstringIndex(unsigned qa);
 /* The 3.19 index without the net-const check (for diagnostics). */
