@@ -13,19 +13,13 @@
 # A name of server executable.
 
 
-GAME ?= codol
-ifeq ($(GAME),codol)
-TARGETNAME=codol_dedrun
-else ifeq ($(GAME),codol319)
-# codoMP_319: the server for CoD Online 3.19.26.22 clients (build 1649370). Same engine, its own wire format:
-# 3.19 gamestate, snapshot, entity / client / player-state tables, events and ids (src/codol/r319). No QA client
-# can join it, and the QA build (GAME=codol) has none of the 3.19 code.
-TARGETNAME=codoMP_319
-else ifeq ($(GAME),iw4ol)
-TARGETNAME=iw4ol_dedrun
-else
-$(error GAME must be codol, codol319 or iw4ol)
+# codoMP_319: the server for CoD Online 3.19.26.22 clients (build 1649370), and the only thing this tree builds.
+# The QA server has its own tree. GAME stays so that `make GAME=codol319` and obj/codol319 keep working.
+GAME ?= codol319
+ifneq ($(GAME),codol319)
+$(error this tree builds codoMP_319 only: GAME must be codol319; the QA server is a separate tree)
 endif
+TARGETNAME=codoMP_319
 
 ###################################################################
 # Build system specific information.
@@ -73,11 +67,7 @@ LINUX_LFLAGS=-m32 -g -static-libgcc -rdynamic -Wl,-rpath=./
 LINUX_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 dl pthread m stdc++
 BSD_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 pthread m execinfo stdc++
 IW4OL_DEFINES=IW4OL_UPDATE BUILD_NUMBER=$(BUILD_NUMBER) BUILD_BRANCH=$(BUILD_BRANCH) BUILD_REVISION=$(BUILD_REVISION)
-ifeq ($(GAME),codol)
 IW4OL_DEFINES+=CODOL_SERVER
-else ifeq ($(GAME),codol319)
-IW4OL_DEFINES+=CODOL_SERVER CODOL_319
-endif
 
 ########################
 # Setup directory names.
@@ -96,10 +86,7 @@ ASSETS_DIR=$(SRC_DIR)/xassets
 # Every area directory is an include path so `#include "codol_x.h"` keeps
 # working from anywhere; object files stay flat in $(OBJ_DIR).
 CODOL_DIR=$(SRC_DIR)/codol
-CODOL_AREAS=net snapshot player weapon vehicle script assets collision stats
-ifeq ($(GAME),codol319)
-CODOL_AREAS+=r319
-endif
+CODOL_AREAS=net snapshot player weapon vehicle script assets collision stats r319
 CODOL_DIRS=$(addprefix $(CODOL_DIR)/,$(CODOL_AREAS))
 CODOL_INC=-I$(SRC_DIR) $(addprefix -I,$(CODOL_DIRS))
 EXTERNAL=mbedtls tomcrypt
@@ -169,9 +156,7 @@ endif
 
 #####################
 # Source files lists.
-ifneq ($(filter codol codol319,$(GAME)),)
 NASMFLAGS+=-dCODOL_SERVER
-endif
 TARGET=$(addprefix $(BIN_DIR)/,$(TARGETNAME)$(BIN_EXT))
 ASM_SOURCES=$(wildcard $(SRC_DIR)/asmsource/*.asm)
 C_SOURCES=$(wildcard $(SRC_DIR)/*.c) $(foreach d,$(CODOL_DIRS),$(wildcard $(d)/*.c))
@@ -219,13 +204,8 @@ print-objects:
 
 # defines this new target for tagging and releasing
 .PHONY: release
-ifneq ($(filter codol codol319,$(GAME)),)
 release:
 	$(error CoDOL is an incomplete port; the upstream publishing target is disabled)
-else
-release: C_DEFINES+=$(addprefix -D,OFFICIAL)
-release: releaseprolog clean all plugins gittagging
-endif
 
 # defines warning message and buildtype official
 .PHONY: releaseprolog

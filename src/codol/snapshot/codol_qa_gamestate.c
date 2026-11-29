@@ -344,7 +344,7 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
     }
     CODOL_WriteByte(&wire, 0);              /* svc_snapshot */
     CODOL_WriteLong(&wire, server_time);
-    if (CODOL_319Enabled()) {
+    {
         /* CoD Online 3.19.26.22, first cut: CL_ParseSnapshot sub_471E90 has QA's shape (serverTime, deltaNum,
          * snapFlags, player state sub_671D80, actor commands sub_471D80, actors sub_471980, entities sub_471010,
          * clients sub_471560, glass sub_4475F0). Written here: always a full snapshot, the player state (QA fields
@@ -658,7 +658,7 @@ static int qa_snapshot_body(msg_t *msg, uint32_t reliable_ack, uint32_t server_t
 #else
     CODOL_WriteBits(&wire, 0, 1);           /* glass absent */
 #endif
-    CODOL_WriteByte(&wire, CODOL_319Enabled() ? 5 : 6); /* svc_EOF (3.19: 5, see CODOL_WriteQAGamestate) */
+    CODOL_WriteByte(&wire, 5); /* svc_EOF (3.19: 5, see CODOL_WriteQAGamestate) */
     if (wire.failed) {
         QA_SNAPSHOT_FAIL("message buffer overflow or bad value after %u bytes", (unsigned)wire.size);
     }

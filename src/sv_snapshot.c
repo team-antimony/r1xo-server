@@ -2496,12 +2496,11 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             if (CODOL_WeaponStateOffhandSlot(ps, slot, &weapon) && weapon &&
                                 (int)weapon < BG_GetNumWeapons() && (odef = BG_GetWeaponDef((int)weapon)) &&
                                 odef->inventoryType == WEAPINVENTORY_OFFHAND && odef->offhandClass)
-                                qa_off = CODOL_319Enabled() ? CODOL_319WeaponFromEngine(weapon)
-                                                            : CODOL_QAWeaponFromEngine(weapon);
+                                qa_off = CODOL_319WeaponFromEngine(weapon);
                             placement.offhand_slot[slot] = qa_off > 0 ? (uint32_t)qa_off : 0;
                         }
                     }
-                    if (CODOL_319Enabled()) {
+                    {
                         const codol_ps_ext_t *aext = CODOL_PlayerStateExtConst(ps);
                         unsigned aslot;
                         memset(placement.action_slot_type, 0, sizeof(placement.action_slot_type));
@@ -2576,7 +2575,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                     }
                     /* 3.19.26.22 clients number weapons from their own fixed list (codol_319_csmap.h): the held
                      * gun and the offhand go by name */
-                    if (CODOL_319Enabled()) {
+                    {
                         int w319 = CODOL_319WeaponForClient(ps->clientNum, held_engine);
                         int o319 = CODOL_319WeaponFromEngine((unsigned)ps->offHandIndex);
                         placement.weapon = w319 > 0 ? (uint32_t)w319 : 0;
@@ -2683,7 +2682,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                          * weaponTime 1. So the delay is sent as QA has it after the bolt: 0 unless a
                          * bolt timer ends well inside the pump. */
                         placement.weapon_anim_clip = NULL;
-                        if (CODOL_319Enabled() && held_engine && (int)held_engine < BG_GetNumWeapons()) {
+                        if (held_engine && (int)held_engine < BG_GetNumWeapons()) {
                             const struct WeaponDef *adef = BG_GetWeaponDef((int)held_engine);
                             unsigned aslot = placement.weapon_anim & 0x1FFu;
                             if (adef && aslot < 33) placement.weapon_anim_clip = adef->szXAnims[aslot];
@@ -2800,9 +2799,9 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                                 /* 3.19 clients number player animations their own way (CODOL_319PlayerAnim, as the
                                  * entities): QA numbers here played pt_flinch_pistol_right for a pistol shot and
                                  * pb_sprint_assault for the idle stance on the player's own body (third person, killcam) */
-                                else if (off == 0x0c4) placement.legs_anim = CODOL_319Enabled() ? CODOL_319PlayerAnim(v) : CODOL_QAPlayerAnim(v);
+                                else if (off == 0x0c4) placement.legs_anim = CODOL_319PlayerAnim(v);
                                 else if (off == 0x0c8) placement.torso_timer = v & 0xFFFFu;
-                                else if (off == 0x0cc) placement.torso_anim = CODOL_319Enabled() ? CODOL_319PlayerAnim(v) : CODOL_QAPlayerAnim(v);
+                                else if (off == 0x0cc) placement.torso_anim = CODOL_319PlayerAnim(v);
                                 else if (off == 0x238) placement.sprint_button_up = v & 1u;
                                 else if (off == 0x23c) placement.sprint_delay = v & 1u;
                                 else if (off == 0x240) placement.last_sprint_start = (int32_t)v;
@@ -2830,7 +2829,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl)
                             int *ps_mantling = ps_mantle_reset;
                             int c = ps->clientNum;
                             const char *name = CODOL_MantleAnimName(ps);
-                            unsigned anim = !name ? 0 : CODOL_319Enabled() ? CODOL_319PlayerAnimByName(name) : CODOL_QAPlayerAnimByName(name);
+                            unsigned anim = !name ? 0 : CODOL_319PlayerAnimByName(name);
                             if (anim && c >= 0 && c < MAX_CLIENTS) {
                                 if (!ps_mantling[c]) ps_toggle[c] ^= 0x400u;
                                 ps_mantling[c] = 1;
@@ -3694,7 +3693,7 @@ static void SV_AddEntitiesVisibleFromPoint( float *origin, int clientNum, snapsh
 		 * viewer's PVS, so a UAV changed nothing on screen. Send every live enemy player to a viewer whose
 		 * playerState has radarEnabled (the engine's team radar || hasRadar); the renderer still culls what it
 		 * cannot see. Free-for-all: every other live player. */
-		if ( ent->s.eType == ET_PLAYER && e < MAX_CLIENTS && clientNum >= 0 && clientNum < MAX_CLIENTS && CODOL_319Enabled() )
+		if (ent->s.eType == ET_PLAYER && e < MAX_CLIENTS && clientNum >= 0 && clientNum < MAX_CLIENTS)
 		{
 			const playerState_t *vps = SV_GameClientNum( clientNum );
 			if ( vps && vps->radarEnabled )

@@ -15,7 +15,6 @@
  * codol_319TypesPath (r1-mod_cstypes319.bin, the client's byte_77D8250 dumped by r1-mod) such slots are not sent:
  * the client ends a gamestate that names a typed slot with XBOXLIVE_CANTJOINSESSION.
  *
- * Used by the codoMP_319 build only (CODOL_319Enabled); the QA build compiles none of it in.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifndef CODOL_319_CSMAP_H
 #define CODOL_319_CSMAP_H
@@ -24,10 +23,6 @@ extern "C" {
 #endif
 
 #define CODOL_319_MAX_CONFIGSTRINGS 12761
-
-/* 1 in the codoMP_319 build (make GAME=codol319, CODOL_319), which talks only to 3.19 clients; 0 in the QA
- * build, where every 3.19 branch compiles away. It was the codol_319Gamestate dvar before codoMP_319 existed. */
-#define CODOL_319Enabled() 1
 /* The 3.19 index of QA configstring qa, or -1 when it has none or is a 3.19 net-const (not to be sent). */
 int CODOL_319ConfigstringIndex(unsigned qa);
 /* The 3.19 index without the net-const check (for diagnostics). */

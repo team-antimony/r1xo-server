@@ -912,7 +912,7 @@ void CODOL_319PmWeaponEnsureLoaded(void);
 int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
 {
     int plain, akimbo319 = 0;
-    if (!CODOL_319Enabled() || !gun || !gun[0]) return 0;
+    if (!gun || !gun[0]) return 0;
     CODOL_319PmWeaponEnsureLoaded();
     plain = CODOL_319WeaponId(gun);
     if (plain <= 0) return 0;
@@ -1078,9 +1078,9 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
         int qa, ammo_key, clip_key;
         if (!CODOL_WeaponBitsOwned(ps, weapon)) continue;
         if (slot == 15) return 0;
-        qa = CODOL_319Enabled() ? 0 : CODOL_QAWeaponFromEngine(weapon);   /* the 3.19 branch below has no use for it */
+        qa = 0;   /* the 3.19 branch below has no use for it */
         def = (int)weapon < BG_GetNumWeapons() ? BG_GetWeaponDef((int)weapon) : NULL;
-        if (CODOL_319Enabled()) {
+        {
             int akey319, ckey319;
             /* 3.19.26.22: the weapon, its clip and its reserve under 3.19's number of the same name
              * (codol_319_csmap.h); a weapon 3.19 lacks is left out */
@@ -1341,23 +1341,12 @@ void CODOL_QAApplyWeaponTimes(void)
         case WEAPCLASS_PISTOL: case WEAPCLASS_ROCKETLAUNCHER: break;
         default: continue;
         }
-        if (CODOL_319Enabled()) {
+        {
             /* 3.19.26.22 clients predict their own definition of the same name: codol_qaWeaponTimesPath then
              * names r1-mod's cx_weaptimes319 dump (QA's columns, rows by 3.19 weapon name), and a definition
              * takes the row of its own name. The 3.19 guns' definitions carry the 3.19 name (stand-in clones). */
             name = def->szInternalName;
             r = name ? qa_time_row(name) : qa_time_count;
-        } else {
-        qa = CODOL_QAWeaponFromEngine((unsigned)i);
-        if (qa <= 0) {
-            if (qa_times_patched[i] != def)
-                Com_DPrintf(CON_CHANNEL_SERVER, "QA weapon times: %s (%d) has no QA id\n",
-                            def->szInternalName ? def->szInternalName : "?", i);
-            qa_times_patched[i] = def;
-            continue;
-        }
-        name = CODOL_QAWeaponName(CODOL_QAPlainWeapon((unsigned)qa));
-        r = name ? qa_time_row(name) : qa_time_count;
         }
         if (!name || r == qa_time_count) {
             if (qa_times_patched[i] != def)
@@ -1376,7 +1365,7 @@ void CODOL_QAApplyWeaponTimes(void)
         if (qa_times_patched[i] == def && qa_times[r].v[QT_FIRE] > 0 && def->iFireTime == qa_times[r].v[QT_FIRE])
             continue;
         qa_times_patched[i] = def;
-        if (CODOL_319Enabled()) {
+        {
             /* the 3.19 definition of the same name in QA's layout (r1-mod cx_weapdefs319): reload type, clip and
              * ammo, damage, recoil, spread and timings from the gun the client predicts (a stand-in's shell reload
              * against 3.19's magazine reload cancelled every reload). Pointers stay the server's own. */
@@ -1434,8 +1423,7 @@ void CODOL_QAApplyWeaponTimes(void)
                  * 0 full auto and 1 single agree. Its 3, 4, 5 and 8 (15 guns) are not mapped yet: the server keeps
                  * its own type for them. */
                 int type = v[QT_FIRE_TYPE];
-                if (CODOL_319Enabled())
-                    type = type == 0 || type == 1 ? type : type == 2 ? 3 : -1;
+                type = type == 0 || type == 1 ? type : type == 2 ? 3 : -1;
                 if (type >= 0 && type <= 6 && (int)def->fireType != type) {
                     Com_Printf(CON_CHANNEL_SERVER, "QA weapon times: %s fire type %d -> %d (client %s)\n",
                                def->szInternalName ? def->szInternalName : "?", (int)def->fireType, type, name);

@@ -36,7 +36,7 @@ int CODOL_ReadQAUsercmd(codol_msg_t *m, uint32_t key,
     /* CoD Online 3.19.26.22 (MSG_WriteDeltaUsercmdKey sub_66F410) writes the same command with the three weapon
      * fields 11 bits wide (weapon numbers grew with its weapon list); read at QA's 10 every 3.19 move failed and
      * the player was held at the spawn point. */
-    const unsigned wbits = CODOL_319Enabled() ? 11 : 10;
+    const unsigned wbits = 11;
 
     if (!m || !from || !to) return 0;
     r = *m;

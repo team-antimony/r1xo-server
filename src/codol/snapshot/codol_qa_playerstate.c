@@ -308,7 +308,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
      * ps.viewangles composed with itself (yaw and pitch doubled: W off-axis, view flipping past 45 deg). */
     ADD(227, 11, CODOL_QA_ENTITY_NONE);
 #undef ADD
-    if (CODOL_319Enabled()) {
+    {
         /* CoD Online 3.19.26.22 (sub_671D80, field table 0xDA8520, 246 fields): fields 0..191 are QA's in the same
          * order and codes; animations (7, 9, 27, 51) are 12 bits, weapons (39, 40, 53) 11, weapFlags (77) 24,
          * corpseIndex (84) 5, 118 11, the fire latches (121, 163) 3; otherFlags (54) is type -102 (a set bit, then

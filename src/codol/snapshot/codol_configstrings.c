@@ -317,7 +317,6 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
     unsigned full_count = 0;
     /* 3.19.26.22 (codol_319Gamestate): the same message with 14-bit indices and an 11-bit block-3 count, every
      * slot renumbered (codol_319_csmap.h); a slot with no 3.19 counterpart, or a 3.19 net-const, is left out. */
-    const int is319 = CODOL_319Enabled();
     if (!msg) return 0;
     if ((count && (!effective_values || !types)) ||
         count > CODOL_QA_MAX_CONFIGSTRINGS || !map || !*map || !zone_type ||
@@ -329,9 +328,8 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
         if (!effective_values[i]) continue;
         /* QA 46DB20: full strings cannot represent typed asset references. */
         if (types[i] < 21 && types[i] != 19) { msg->failed = 1; return 0; }
-        if (is319 && CODOL_319ConfigstringIndex((unsigned)i) < 0) continue;
-        if (is319 && CODOL_319ConfigstringIndex((unsigned)i) >= CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST &&
-            CODOL_319ConfigstringIndex((unsigned)i) < CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST +
+        if (CODOL_319ConfigstringIndex((unsigned)i) < 0) continue;
+        if (CODOL_319ConfigstringIndex((unsigned)i) >= CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST && CODOL_319ConfigstringIndex((unsigned)i) < CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST +
                                                       CODOL_319_LINK_TAG_COUNT) continue;   /* the hand link tags' */
         /* QA's bigstring reader returns at most 8191 chars. Count empty
          * strings too: 46DAA0 stores a NUL even when the value is empty. */
@@ -342,9 +340,9 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
         pool_bytes += length + 1;
         ++full_count;
     }
-    if (is319 && CODOL_319ArmsConfigstring() >= 0) ++full_count;   /* the arms model's slot, written last */
-    if (is319) full_count += CODOL_319ComposedNamedCount();          /* composed 3.19 weapons, written last */
-    if (is319) full_count += CODOL_319_LINK_TAG_COUNT;               /* hand link tags (world guns), written last */
+    if (CODOL_319ArmsConfigstring() >= 0) ++full_count;   /* the arms model's slot, written last */
+    full_count += CODOL_319ComposedNamedCount();          /* composed 3.19 weapons, written last */
+    full_count += CODOL_319_LINK_TAG_COUNT;               /* hand link tags (world guns), written last */
     CODOL_WriteByte(msg, 3);
     CODOL_WriteLong(msg, command_sequence);
     CODOL_WriteString(msg, map);
@@ -354,25 +352,22 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
     CODOL_WriteShort(msg, full_count);
     for (i = 0; i < count; ++i) {
         if (!effective_values[i]) continue;
-        if (is319) {
+        {
             int slot = CODOL_319ConfigstringIndex((unsigned)i);
             if (slot < 0) continue;
             if (slot >= CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST &&
                 slot < CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST + CODOL_319_LINK_TAG_COUNT) continue;
             CODOL_WriteBits(msg, 0, 1);
             CODOL_WriteBits(msg, (uint32_t)slot, 14);
-        } else {
-            CODOL_WriteBits(msg, 0, 1);
-            CODOL_WriteBits(msg, (uint32_t)i, 13);
         }
         CODOL_WriteString(msg, effective_values[i]);
     }
-    if (is319 && CODOL_319ArmsConfigstring() >= 0) {
+    if (CODOL_319ArmsConfigstring() >= 0) {
         CODOL_WriteBits(msg, 0, 1);
         CODOL_WriteBits(msg, (uint32_t)CODOL_319ArmsConfigstring(), 14);
         CODOL_WriteString(msg, CODOL_319ArmsName());
     }
-    if (is319) {
+    {
         unsigned c;
         for (c = 0; c < CODOL_319ComposedCount(); ++c) {
             if (!CODOL_319ComposedText(c)[0]) continue;   /* a reserved alternate-fire slot: the client names it */
@@ -387,12 +382,12 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
         }
     }
     CODOL_WriteBits(msg, 0, 10);
-    CODOL_WriteBits(msg, 0, is319 ? 11 : 10);
+    CODOL_WriteBits(msg, 0, 11);
     /* QA ends the configstring blocks and the message with 6 (QA svc 5 is an op of its own); 3.19.26.22 dropped
      * that op and ends both with 5 (sub_473260 and the dispatcher sub_473A50), as C1 does. */
-    CODOL_WriteByte(msg, is319 ? 5 : 6);
+    CODOL_WriteByte(msg, 5);
     CODOL_WriteLong(msg, client_number);
     CODOL_WriteLong(msg, checksum_feed);
-    CODOL_WriteByte(msg, is319 ? 5 : 6);
+    CODOL_WriteByte(msg, 5);
     return !msg->failed;
 }

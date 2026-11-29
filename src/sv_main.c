@@ -739,7 +739,7 @@ void __cdecl SV_AddServerCommand(client_t *client, int type, const char *cmd)
         /* 3.19.26.22 clients: a QA-numbered "d <index> <value>" still needs 3.19's numbering, and a slot 3.19 holds
          * as a net-const must not be sent (the client ends the join with XBOXLIVE_CANTJOINSESSION, sub_514540:
          * a composed weapon variant at QA 5898 is a 3.19 weapon constant). */
-        if ( CODOL_319Enabled() && cmd[0] == 'd' && cmd[1] == ' ' ) {
+        if (cmd[0] == 'd' && cmd[1] == ' ') {
             static char d319[MAX_STRING_CHARS];
             char *rest;
             long qa = strtol(cmd + 2, &rest, 10);
@@ -1467,9 +1467,9 @@ __optimize3 __regparm1 void SVC_Info( netadr_t *from ) {
     /* r1-mod's join check (r1-mod docs/COMPATIBILITY.md): which client build this server is for, its compatibility
      * number, and on codoMP_319 where composed weapons start and a checksum of the net-const weapons before them. A
      * client whose own numbering differs would end the join in error 181, so the browser refuses it first. */
-    Info_SetValueForKey( infostring, "gamename", CODOL_319Enabled() ? "CoDOL319" : "CoDOLQA" );
+    Info_SetValueForKey( infostring, "gamename", "CoDOL319" );
     Info_SetValueForKey( infostring, "r1_compat", "1" );
-    if (CODOL_319Enabled()) {
+    {
         Info_SetValueForKey( infostring, "r1_wfirst", va("%d", CODOL_319ComposedFirst()) );
         Info_SetValueForKey( infostring, "r1_ncs", va("%08x", CODOL_319NcsWeaponChecksum()) );
     }
@@ -2461,7 +2461,7 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
         SVC_MatchKey( from );
     } else if (!Q_stricmp(c, "gamestateupdate")) {
         // QA client progress notice while loading; no reply is expected.
-        if(CODOL_NetworkAuthenticated(from) || CODOL_319Enabled()) { /* codoMP_319: plaintext 3.19 peers too */
+        { /* codoMP_319: plaintext 3.19 peers too */
             const cvar_t *resend = Cvar_FindVar("codol_qaResendGamestate");
             int i, step = SV_Cmd_Argc() > 1 ? atoi(SV_Cmd_Argv(1)) : 0;
             Com_Printf(CON_CHANNEL_SERVER,"QA gamestateupdate %s from %s\n",
@@ -2483,7 +2483,7 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
     } else if (!Q_stricmp(c, "heartbeat")) {
         int i;
         static const byte response[] = "\xff\xff\xff\xffheartbeatresponse";
-        if(CODOL_NetworkAuthenticated(from) || CODOL_319Enabled()) { /* codoMP_319: plaintext 3.19 peers too */
+        { /* codoMP_319: plaintext 3.19 peers too */
             for(i = 0; i < sv_maxclients->integer; ++i) {
                 client_t *cl = &svs.clients[i];
                 if(cl->state >= CS_CONNECTED && CODOL_ClientStatsUpload(i) &&

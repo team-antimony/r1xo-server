@@ -950,7 +950,6 @@ __optimize3 __regparm2 void SV_ReceiveStats(netadr_t *from, msg_t* msg){
              * lobby start the server holds no session key for) talks plaintext from the address the connect
              * admitted (SV_ReadPackets matched it); its upload was dropped here and it timed out at
              * CS_CONNECTED. Accept it from that address. */
-            if(!CODOL_NetworkAuthenticated(from) && !CODOL_319Enabled()) return;
             if(msg->overflowed || index < 0 ||
                msg->readcount > msg->cursize) return;
             if(!CODOL_ClientStatsMissing(clientnum)) {
@@ -1573,7 +1572,7 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
                 qa = CODOL_QAWeaponFromEngine((unsigned)ps->offHandIndex);
                 wireBase.offHandIndex = (uint16_t)(qa > 0 ? qa : 0);
                 wireBase.altModeWeapon = 0;
-                if (CODOL_319Enabled()) {
+                {
                     /* 3.19 clients encode against 3.19 weapon numbers (codol_319_csmap.h) */
                     wireBase.weapon = (uint16_t)CODOL_319WeaponForClient(ps->clientNum, (unsigned)ps->weapon);
                     wireBase.offHandIndex = (uint16_t)CODOL_319WeaponFromEngine((unsigned)ps->offHandIndex);
@@ -1601,7 +1600,7 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
         (void)qaTrailer;
     } else if (!CODOL_ReadUsermoveMSGFrom(msg,key,(unsigned)cmdCount,&wireBase,
                              wireCmds,CODOL_MAX_USERCMDS,codolOrigin,&codolOriginTime)) return;
-    if (qa_move && CODOL_319Enabled() && cmdCount > 0 && (unsigned)clientNum < MAX_CLIENTS) {
+    if (qa_move && cmdCount > 0 && (unsigned)clientNum < MAX_CLIENTS) {
         /* the packet's last command as the client sent it (before the rewrite to C1 wire ids below): the next
          * packet's first command is encoded against it */
         codol_319_last_weapon[clientNum] = wireCmds[cmdCount - 1].weapon;
@@ -1643,7 +1642,7 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
         if (qa_move) {
             /* QA names weapons by net-const slot; CODOL_ToEngineUsercmd expects C1 wire ids */
             int w;
-            if (CODOL_319Enabled()) {
+            {
                 /* codol_319TraceAnims: each change of a 3.19 client's buttons, to map its reload/inspect bits */
                 static uint32_t last_buttons[MAX_CLIENTS];
                 if (CODOL_319TraceWeaponAnims() && (unsigned)clientNum < MAX_CLIENTS &&
@@ -1659,7 +1658,7 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
                 unsigned requested = wireCmds[i].weapon;
                 /* the 3.19 client's own weapon number, before it is rewritten to a C1 wire id below: codoMP_319's
                  * PM_Weapon takes it as it is (a composed gun's alternate fire has no engine weapon at all) */
-                if (CODOL_319Enabled() && (unsigned)clientNum < MAX_CLIENTS) {
+                if ((unsigned)clientNum < MAX_CLIENTS) {
                     codol_319_requested_weapon[clientNum] = requested;
                     /* 3.19's MSG_WriteDeltaUsercmdKey (sub_66F410) writes the weapon fields as cmd+20, cmd+24, cmd+22:
                      * the reader's "offHandIndex" is 3.19's +24 (the offhand) and its "altModeWeapon" is +22, the
@@ -1675,8 +1674,7 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
                         codol_319_cmd_offhand[i] = wireCmds[i].offHandIndex;
                     }
                 }
-                w = CODOL_319Enabled() ? CODOL_319WeaponToC1WireOwned(ps, requested)
-                                       : CODOL_QAWeaponToC1WireOwned(ps, requested);
+                w = CODOL_319WeaponToC1WireOwned(ps, requested);
                 if (requested != qa_last_cmd_weapon[clientNum]) {
                     qa_last_cmd_weapon[clientNum] = requested;
                     PMW_PRINTF(CON_CHANNEL_SERVER, "CoDOL QA weapon request: client %d qa %u -> wire %d (holding engine %d)\n",
@@ -1684,13 +1682,11 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
                 }
             }
             wireCmds[i].weapon = (uint16_t)(w > 0 ? w : 0);
-            w = CODOL_319Enabled() ? CODOL_319WeaponToC1WireOwned(ps, wireCmds[i].offHandIndex)
-                                   : CODOL_QAWeaponToC1WireOwned(ps, wireCmds[i].offHandIndex);
+            w = CODOL_319WeaponToC1WireOwned(ps, wireCmds[i].offHandIndex);
             wireCmds[i].offHandIndex = (uint16_t)(w > 0 ? w : 0);
             /* 3.19 clients name the alternate fire in 3.19 numbers too (codoMP_319's PM_Weapon toggles alt mode
              * only while this field is set, 0x42AA10); the QA lookup turned it into 0 */
-            w = CODOL_319Enabled() ? CODOL_319WeaponToC1WireOwned(ps, wireCmds[i].altModeWeapon)
-                                   : CODOL_QAWeaponToC1WireOwned(ps, wireCmds[i].altModeWeapon);
+            w = CODOL_319WeaponToC1WireOwned(ps, wireCmds[i].altModeWeapon);
             wireCmds[i].altModeWeapon = (uint16_t)(w > 0 ? w : 0);
             /* QA never fills usercmd.weapon (cgameUserCmdWeapon stays 0); the C1 weapon code reads
              * this staged wire command, so a 0 here is a switch to "none" after the spawn gate. Hold
@@ -2659,7 +2655,7 @@ void SV_SendClientGameState( client_t *client ) {
 	}
 
 #ifdef CODOL_SERVER
-    sapi = CODOL_NetworkAuthenticated(&client->netchan.remoteAddress) || CODOL_319Enabled(); /* codoMP_319: plaintext 3.19 peers too */
+    sapi = 1; /* codoMP_319: plaintext 3.19 peers too */
     stats = CODOL_ClientStatsUpload((unsigned)(client - svs.clients)) != NULL;
 #else
 	sapi = SV_ConnectSApi(client);
