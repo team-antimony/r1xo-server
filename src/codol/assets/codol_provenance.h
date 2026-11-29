@@ -8,12 +8,16 @@
  *   CODOL_WITHOUT_ZONES=<a;b>      do not mount a zone whose path contains one of these
  *   CODOL_WITHOUT_STREAM=<a;b>     do not read streamed models from: iwd, qa, 319
  *   CODOL_WITHOUT_SCRIPTS=1        do not read the reference (1.1.1.13) script tree
+ *   CODOL_DUMP_RAW=<folder>        write each raw file as loaded to <folder>/<zone version>/<name>, to compare versions
  * Matching ignores case and treats \ as /. */
 #ifndef CODOL_PROVENANCE_H
 #define CODOL_PROVENANCE_H
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 static __inline__ void codol_prov_fold(const char *in, char *out, size_t size)
 {
@@ -43,6 +47,26 @@ static __inline__ int CODOL_Without(const char *variable, const char *text)
         list += n + (list[n] == ';');
     }
     return 0;
+}
+
+static __inline__ void CODOL_DumpRaw(const char *name, unsigned version, const void *data, size_t size)
+{
+    const char *root = getenv("CODOL_DUMP_RAW");
+    char path[1024];
+    size_t i, start;
+    FILE *file;
+    if (!root || !*root || !name || strstr(name, "..") || strchr(name, ':')) return;
+    if (snprintf(path, sizeof(path), "%s/%u/%s", root, version, name) >= (int)sizeof(path)) return;
+    start = strlen(root) + 1;
+    for (i = start; path[i]; ++i)
+        if (path[i] == '/') {
+            path[i] = 0;
+#ifdef _WIN32
+            _mkdir(path);
+#endif
+            path[i] = '/';
+        }
+    if ((file = fopen(path, "wb"))) { fwrite(data, 1, size, file); fclose(file); }
 }
 
 #define CODOL_PROV_SLOTS (1u << 16)

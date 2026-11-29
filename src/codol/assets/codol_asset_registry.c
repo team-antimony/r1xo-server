@@ -2737,10 +2737,62 @@ int CODOL_LoadMountedPhysicsXModel(const char *name,codol_bone_string_acquire_t 
     }
     *out=&cached->physics_model; return 1;
 }
+/* The raw files named in codol_319RawFiles come from 3.19's own raw files (codol_319RawPath, a folder holding them by
+ * their asset paths), whatever zone or version is asked for. Names are separated by spaces; one ending in / takes
+ * every file of that folder. Add a name only after comparing it with the copy the server read before. 1 found, 0 not
+ * listed or not in the folder (the zones answer then), -1 unreadable. Cached for the life of the server. */
+const char *Cvar_VariableStringBuffer(const char *var_name, char *buffer, int bufsize);   /* cvar.h */
+static int load_319_rawfile(const char *name, const codol_engine_rawfile_t **out)
+{
+    typedef struct raw319_s { codol_engine_rawfile_t engine; struct raw319_s *next; } raw319_t;
+    static raw319_t *loaded;
+    char root[260], list[1024], path[1024];
+    const char *p;
+    raw319_t *entry;
+    FILE *file;
+    long length;
+    size_t n, name_length = strlen(name);
+    int listed = 0;
+    Cvar_VariableStringBuffer("codol_319RawPath", root, sizeof(root));
+    if (!root[0] || strstr(name, "..") || strchr(name, ':')) return 0;
+    Cvar_VariableStringBuffer("codol_319RawFiles", list, sizeof(list));
+    for (p = list; *p && !listed; p += n) {
+        p += strspn(p, " ");
+        n = strcspn(p, " ");
+        if (!n) break;
+        if (p[n - 1] == '/' ? name_length > n && !_strnicmp(name, p, n) : name_length == n && !_strnicmp(name, p, n))
+            listed = 1;
+    }
+    if (!listed) return 0;
+    for (entry = loaded; entry; entry = entry->next)
+        if (asset_name_equal(entry->engine.name, name)) { *out = &entry->engine; return 1; }
+    if (snprintf(path, sizeof(path), "%s/%s", root, name) >= (int)sizeof(path) || !(file = fopen(path, "rb")))
+        return 0;
+    entry = NULL;
+    if (!fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 && length < (64L << 20) && !fseek(file, 0, SEEK_SET) &&
+        (entry = calloc(1, sizeof(*entry) + name_length + 1 + (size_t)length + 1))) {
+        char *stored = (char *)(entry + 1), *bytes = stored + name_length + 1;
+        memcpy(stored, name, name_length);
+        if (fread(bytes, 1, (size_t)length, file) == (size_t)length) {
+            entry->engine.name = stored;
+            entry->engine.len = (int)length;
+            entry->engine.buffer = bytes;
+            entry->next = loaded; loaded = entry;
+        } else { free(entry); entry = NULL; }
+    }
+    fclose(file);
+    if (!entry) return -1;
+    CODOL_Provenance("rawfile", CODOL_ASSET_RAWFILE, name, 461, root, "319-raw-folder");
+    CODOL_DumpRaw(name, 461, entry->engine.buffer, (size_t)entry->engine.len);
+    *out = &entry->engine;
+    return 1;
+}
 static int load_engine_rawfile(const char *name, uint32_t version, const codol_engine_rawfile_t **out)
 {
     archive_t *archive;
+    int from_319;
     if (!name || !out) return -1;
+    if ((from_319 = load_319_rawfile(name, out)) != 0) return from_319;
     for (archive = archives; archive; archive = archive->next) {
         rawfile_cache_t *cached;
         unsigned index;
@@ -2774,6 +2826,7 @@ static int load_engine_rawfile(const char *name, uint32_t version, const codol_e
             cached->engine.buffer = (const char *)bytes;
             cached->next = archive->rawfiles; archive->rawfiles = cached;
             note_use("rawfile",CODOL_ASSET_RAWFILE,name,archive,"");
+            CODOL_DumpRaw(name,archive->zone.version,bytes,length);
             *out = &cached->engine; return 1;
         }
     }
@@ -2790,7 +2843,6 @@ int CODOL_LoadEngineRawFileFromVersion(const char *name, uint32_t version, const
 
 /* codoMP_319: the tables listed in codol_319Tables come from the 3.19 client's own dump (codol_319TablesPath), so
  * perks resolve to 3.19's ability ids and values (QA's ids diverge from 42 on; Sleight of Hand is 0.5 in 3.19). */
-const char *Cvar_VariableStringBuffer(const char *var_name, char *buffer, int bufsize);   /* cvar.h */
 static int load_319_table(const char *name, const codol_engine_table_t **out)
 {
     char dir[260], list[512], file[128];

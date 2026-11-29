@@ -33,3 +33,8 @@ set codol_319Tables "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv mp/c
 
 // 3.19's own player animation script / tree / types (Atlas --exportdata rawfiles)
 set codol_319PlayerAnimDir "{DATA}\playeranim-319"
+
+// raw files read from 3.19 instead of the older zones. Listed only after comparing them: these are the same
+// bytes as the copies the server read before
+set codol_319RawPath "{DATA}\playeranim-319"
+set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph"
