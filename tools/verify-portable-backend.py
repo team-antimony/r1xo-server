@@ -90,6 +90,9 @@ for p in outside[:15]:
 text = open(log, errors='replace').read()
 bad = [l for l in text.splitlines() if 'Traceback' in l or 'Error' in l]
 print(f'error lines in its output: {len(bad)}')
-for line in bad[:8]:
-    print('   ' + line[:200])
+lines = text.splitlines()
+if bad:  # the whole of the first traceback, to see which request it was
+    start = next((i for i, l in enumerate(lines) if 'Traceback' in l), lines.index(bad[0]))
+    for line in lines[max(0, start - 4):start + 24]:
+        print('   | ' + line[:200])
 raise SystemExit(0 if ok and not outside else 1)

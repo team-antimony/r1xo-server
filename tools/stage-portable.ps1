@@ -90,10 +90,20 @@ Copy-One "$tree\bin\codoMP_319.exe" "$s\bin\codoMP_319.exe"
 Copy-Tree "$tree\config" "$s\config"
 Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
 foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
-# left out: server homes, measurements, player state, keys of this PC, and the old sources the default launch no
-# longer reads (1.1.1.13's key file, QA's loose models)
+# left out: server homes, measurements, player state, keys of this PC; the old sources the default launch no longer
+# reads (1.1.1.13's key file, QA's loose models); and what the test runs showed the server never needs: 1.1.1.13's
+# videos, its image and sound archives, and every 1.1.1.13 / QA zone not in portable\server-zones.txt
 Copy-Tree "$tree\data" "$s\data" @('home', 'provenance', 'state\profiles', 'models-qa-3.3.3.3') `
-    @('securitykey.bin', 'game_admissions.txt', 'c1_keys.bin', 'local.json', '*.log')
+    @('securitykey.bin', 'game_admissions.txt', 'c1_keys.bin', 'local.json', '*.log', '*.bk2', 'iw_image_*.iwd',
+      'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
+# (the 3.19 map zones are all kept; the filter above names no .ff, so drop and re-add the older zones by list)
+$zones = @(Get-Content "$tree\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
+foreach ($old in 'base-1.1.1.13', 'zones-qa-3.3.3.3') {
+    Get-ChildItem "$s\data\$old" -Recurse -File -Filter *.ff |
+        Where-Object { ($_.FullName.Substring("$s\data\".Length).Replace('\', '/')) -notin $zones } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName }
+}
+foreach ($zone in $zones) { if (-not (Test-Path "$s\data\$zone")) { throw "a needed zone is missing: $zone" } }
 @{ GameDir = '..\game' } | ConvertTo-Json -Compress | Set-Content "$s\data\local.json" -Encoding ascii
 $commit = git -C $tree rev-parse --short HEAD
 if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
