@@ -52,7 +52,11 @@ def main():
     ap.add_argument('--port', type=int, default=28978)
     ap.add_argument('--seconds', type=int, default=40, help='play time after the server answers')
     ap.add_argument('--out', required=True)
+    ap.add_argument('--root', default='', help='another server folder with a start-server.ps1 (a staged bundle)')
     args = ap.parse_args()
+    global ROOT
+    if args.root:
+        ROOT = Path(args.root).resolve()
     if status(args.port):
         raise SystemExit(f'port {args.port} already answers')
     launch = ['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(ROOT / 'start-server.ps1'),

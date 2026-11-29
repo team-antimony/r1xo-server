@@ -21,7 +21,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
-if (Test-Path $Out) { throw "$Out exists: give a new folder" }
+if ((Test-Path $Out) -and (Get-ChildItem $Out -Force)) { throw "$Out is not empty: give a new or empty folder" }
 foreach ($need in "$Game319\client_shipRetail\chinese", "$GameQa\client_shipRetail\chinese",
                   "$Server319\bin\codoMP_319.exe", "$ServerQa\bin\codol_dedrun.exe",
                   "$Server319\data\local.json", "$ServerQa\data\local.json") {
@@ -37,14 +37,20 @@ function Copy-Tree([string] $from, [string] $to, [string[]] $skipDirs = @(), [st
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): $from" }
 }
 
+# what a game folder picks up from being played, modded or studied on one PC; none of it is the game
+$personal = @('*.log', '*.log.*', '*.tlg', '*.orig', '*.bak', '*.bak-*', '*.dmp', '*.demo', '*.id0', '*.id1', '*.id2',
+              '*.nam', '*.til', '*.i64', '202?????_????_???.jpg', 'mp_brony*.ff', 'mp_citystreets*.ff')
 Write-Host '3.19 game'
+# r1-mod_* files the client wrote stay (the server reads its tables from them), except player data, binds and logs.
+# mods\, skins\ and usermaps\ are r1-mod additions the server does not need to start
 Copy-Tree $Game319 "$Out\games\3.19" `
-    @('players', 'profiles', 'playerdata_backups', 'Logs', 'minidumps', 'TimeLog', 'backend', 'build') `
-    @('*.log', '*.log.*', '*.tlg', '*.orig', '*.bak', '*.bak-*', '*.dmp', 'r1-mod.ini', 'r1-mod.ini.*',
-      'r1-mod_binds.txt', 'r1-mod_gamebinds.txt', 'r1-mod_history.txt', 'r1-mod_in.txt', 'r1-mod_servers.txt',
-      'r1-mod_stats.txt', 'cx_*')
+    @('players', 'profiles', 'playerdata_backups', 'Logs', 'minidumps', 'TimeLog', 'backend', 'build', 'mods', 'skins',
+      'usermaps', 'IIPS\vodcache') `
+    ($personal + @('r1-mod.ini', 'r1-mod.ini.*', 'r1-mod_binds.txt', 'r1-mod_gamebinds.txt', 'r1-mod_history.txt',
+                   'r1-mod_in.txt', 'r1-mod_servers.txt', 'r1-mod_stats.txt', 'r1-mod_playerdata*', 'r1-mod_wlog*',
+                   'r1-mod_entlog*', 'cx_*', 'HostPid'))
 Write-Host 'QA game'
-Copy-Tree $GameQa "$Out\games\qa" @('players', 'TenproxyLog') @('*.log', 'OpenID.txt', '*.dmp', '*.bak', '*.orig')
+Copy-Tree $GameQa "$Out\games\qa" @('players', 'TenproxyLog') ($personal + @('OpenID.txt', 'LoginQ.dat'))
 
 foreach ($server in @(
         @{ Name = '3.19'; Tree = $Server319; Exe = 'codoMP_319.exe'; Game = '..\..\games\3.19'; Folders = 'config', 'scripts' },
@@ -53,7 +59,7 @@ foreach ($server in @(
     $to = "$Out\servers\$($server.Name)"
     New-Item -ItemType Directory -Force "$to\bin" | Out-Null
     Copy-Item "$($server.Tree)\bin\$($server.Exe)" "$to\bin\"
-    foreach ($folder in $server.Folders) { Copy-Tree "$($server.Tree)\$folder" "$to\$folder" }
+    foreach ($folder in $server.Folders) { Copy-Tree "$($server.Tree)\$folder" "$to\$folder" @() @('README*.md') }
     foreach ($file in 'start-server.ps1', 'License.md', 'copying.md', 'Copyright.md') {
         Copy-Item "$($server.Tree)\$file" "$to\"
     }
