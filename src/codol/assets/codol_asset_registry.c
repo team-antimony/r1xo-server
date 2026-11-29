@@ -2863,6 +2863,7 @@ static int load_319_table(const char *name, const codol_engine_table_t **out)
     for (i = 0; i <= n; ++i) file[i] = name[i] == '/' ? '_' : name[i];
     status = CODOL_LoadReferenceStringTable(dir, file, out);
     if (status == 1) CODOL_Provenance("table", CODOL_ASSET_STRINGTABLE, name, 461, dir, "319-client-table-dump");
+    if (status == 1) CODOL_DumpTable(name, 461, (*out)->values, (*out)->columnCount, (*out)->rowCount);
     {
         static char reported[8][64]; static unsigned count; unsigned k;
         for (k = 0; k < count && strcmp(reported[k], name); ++k) {}
@@ -2957,6 +2958,8 @@ static int load_engine_string_table(const char *name, uint32_t version, const co
             }
             cached->next = archive->tables; archive->tables = cached;
             note_use("table",CODOL_ASSET_STRINGTABLE,name,archive,"");
+            CODOL_DumpTable(name,archive->zone.version,cached->engine.values,cached->engine.columnCount,
+                            cached->engine.rowCount);
             *out = &cached->engine; return 1;
 fail:
             CODOL_FreeStringTable(&cached->source); free(cached->engine.values); free(cached);

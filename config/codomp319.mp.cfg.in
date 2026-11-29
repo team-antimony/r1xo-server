@@ -29,7 +29,8 @@ set codol_319NativeWeapons 1
 set codol_319TablesPath "{GAME}\r1-mod_tables319"
 set codol_319CharsPath "{GAME}\r1-mod_chars319.tsv"
 
-set codol_319Tables "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv mp/coKillstreakStatsTable.csv mp/coKnifeStatsTable.csv"
+// tables compared cell by cell with the older copy the server loaded before (2026-11-29): identical, so read from 3.19
+set codol_319Tables "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv mp/coKillstreakStatsTable.csv mp/coKnifeStatsTable.csv mp/camoTable.csv mp/coChestRigs.csv mp/coWeapModels/at4_mp.csv mp/factionTable.csv"
 
 // 3.19's own player animation script / tree / types (Atlas --exportdata rawfiles)
 set codol_319PlayerAnimDir "{DATA}\playeranim-319"

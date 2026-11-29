@@ -34,3 +34,6 @@ set codol_319CharsPath "{GAME}\r1-mod_chars319.tsv"
 // volume settings and change a few values; they are what the 3.19 client itself runs
 set codol_319RawPath "{DATA}\playeranim-319"
 set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph shock/"
+
+// tables compared cell by cell with the older copy the server loaded before (2026-11-29): identical, so read from 3.19
+set codol_319Tables "mp/camoTable.csv mp/coChestRigs.csv mp/coWeapModels/at4_mp.csv mp/factionTable.csv"

@@ -69,6 +69,29 @@ static __inline__ void CODOL_DumpRaw(const char *name, unsigned version, const v
     if ((file = fopen(path, "wb"))) { fwrite(data, 1, size, file); fclose(file); }
 }
 
+/* a string table as loaded, to <folder>/<zone version>/tables/<name>: cells end in 0x1F, rows in 0x1E */
+static __inline__ void CODOL_DumpTable(const char *name, unsigned version, const char *const *values, int columns,
+                                       int rows)
+{
+    const char *root = getenv("CODOL_DUMP_RAW");
+    char *text;
+    size_t size = 0, used = 0, i, count = (size_t)(columns < 0 ? 0 : columns) * (size_t)(rows < 0 ? 0 : rows);
+    char path[512];
+    if (!root || !*root || !name || !count) return;
+    for (i = 0; i < count; ++i) size += (values[i] ? strlen(values[i]) : 0) + 2;
+    if (!(text = (char *)malloc(size))) return;
+    for (i = 0; i < count; ++i) {
+        size_t n = values[i] ? strlen(values[i]) : 0;
+        if (n) memcpy(text + used, values[i], n);
+        used += n;
+        text[used++] = 0x1F;
+        if ((i + 1) % (size_t)columns == 0) text[used++] = 0x1E;
+    }
+    snprintf(path, sizeof(path), "tables/%s", name);
+    CODOL_DumpRaw(path, version, text, used);
+    free(text);
+}
+
 #define CODOL_PROV_SLOTS (1u << 16)
 static __inline__ void CODOL_Provenance(const char *kind, unsigned type, const char *name, unsigned version,
                                         const char *source, const char *note)
