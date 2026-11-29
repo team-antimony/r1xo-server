@@ -1,0 +1,111 @@
+<#
+    Stages ONE folder that runs the CoD Online 3.19.26.22 game, the r1-mod launcher, the local login service and
+    the dedicated server on another Windows PC: no Python, uv, compilers or other folders needed there.
+
+      <Out>\play.cmd, host.cmd, stop.cmd, README.md
+      <Out>\game\ client\ backend\ python\ server\ build\ data\ tools\
+
+    The result holds game files. It is for private use and must never be published. Left out: player data, accounts,
+    logs, saved settings, certificates and keys of this PC (first_run.py makes new ones), demos, screenshots,
+    reverse-engineering files, custom maps and mods, and source code.
+
+      tools\stage-portable.ps1 -Out <new or empty folder>
+#>
+param(
+    [Parameter(Mandatory)] [string] $Out,
+    [string] $Game = 'D:\CODOL_v3.19.26.22',
+    [string] $Launcher = 'D:\r1-files',        # a working r1-mod launcher folder: programs and the client's table dumps
+    [string] $ModRepo = 'D:\r1-mod',
+    [string] $Python = "$env:USERPROFILE\tools\uv-python\cpython-3.14-windows-x86_64-none"   # a relocatable build
+)
+$ErrorActionPreference = 'Stop'
+$tree = Split-Path $PSScriptRoot -Parent
+$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
+if ((Test-Path $Out) -and (Get-ChildItem $Out -Force)) { throw "$Out is not empty: give a new or empty folder" }
+foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Game\cacert.pem.orig", "$Launcher\r1-mod.exe",
+                  "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-mod_cstypes319.bin",
+                  "$Launcher\r1-mod_tables319", "$Python\python.exe", "$tree\bin\codoMP_319.exe",
+                  "$tree\data\local.json", "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv",
+                  "$ModRepo\backend\local_auth\server.py", "$ModRepo\backend\publisher\319\configs_s.info") {
+    if (-not (Test-Path $need)) { throw "missing source: $need" }
+}
+if (Select-String "$Game\cacert.pem.orig" -Pattern 'codol-local-ca' -Quiet) { throw 'cacert.pem.orig is not the stock list' }
+
+function Copy-Tree([string] $from, [string] $to, [string[]] $skipDirs = @(), [string[]] $skipFiles = @()) {
+    $options = @('/E', '/R:1', '/W:1', '/NP', '/NFL', '/NDL', '/NJH', '/NJS')
+    if ($skipDirs) { $options += '/XD'; $options += $skipDirs | ForEach-Object { Join-Path $from $_ } }
+    if ($skipFiles) { $options += '/XF'; $options += $skipFiles }
+    robocopy $from $to @options | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): $from" }
+}
+function Copy-One([string] $from, [string] $to) {
+    New-Item -ItemType Directory -Force (Split-Path $to -Parent) | Out-Null
+    Copy-Item -LiteralPath $from -Destination $to -Force
+}
+
+Write-Host 'game'
+$personal = @('*.log', '*.log.*', '*.tlg', '*.orig', '*.bak', '*.bak-*', '*.dmp', '*.demo', '*.id0', '*.id1', '*.id2',
+              '*.nam', '*.til', '*.i64', '202?????_????_???.jpg', 'mp_brony*.ff', 'mp_citystreets*.ff', 'HostPid', 'cx_*')
+# r1-mod's own files in the game folder are left out: the launcher folder (client\) holds the current ones
+$modFiles = @('r1-mod*', 'r1-iips*', 'r1_english*', 'r1_xanims*', 'custom_localization*', 'localization_ja.txt',
+              'localization_ko.txt', 'localization_ru.txt', 'iw4_quick_xanims.bin', 'cacert.pem', 'dwauth.ini', 'stun.ini')
+Copy-Tree $Game "$Out\game" @('players', 'profiles', 'playerdata_backups', 'Logs', 'minidumps', 'TimeLog', 'backend',
+                              'build', 'mods', 'skins', 'usermaps', 'IIPS\vodcache', 'r1-mod_tables319') ($personal + $modFiles)
+# the stock trust list; first_run.py writes cacert.pem from it plus the installation's own authority
+Copy-One "$Game\cacert.pem.orig" "$Out\game\cacert.pem.orig"
+Copy-One "$Game\cacert.pem.orig" "$Out\game\cacert.pem"
+
+Write-Host 'client (launcher, DLLs, the client table dumps the server reads)'
+foreach ($file in 'r1-mod.exe', 'r1-mod.dll', 'r1-iips.dll') { Copy-One "$Launcher\$file" "$Out\client\$file" }
+$dumps = Get-ChildItem $Launcher -File | Where-Object {
+    $_.Name -match '^r1-mod_(attach319|chars319|cstypes319|loaded319|ncs319|parts319|player_anims319|rumble319|tables319|vmchar319|weapdefidx319|weapdefs319|weapon_anims319|weapon_keys319|weapon_times319)' -and
+    $_.Name -notmatch '\.bak' -and $_.Name -notmatch 'brony|citystreets' }
+foreach ($file in $dumps) { Copy-One $file.FullName "$Out\client\$($file.Name)" }
+Copy-Tree "$Launcher\r1-mod_tables319" "$Out\client\r1-mod_tables319"
+foreach ($file in 'r1_english.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
+    if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$Out\client\$file" }
+}
+Copy-One "$tree\tools\portable\r1-mod.ini" "$Out\client\r1-mod.ini"
+
+Write-Host 'login service'
+Copy-Tree "$ModRepo\backend\local_auth" "$Out\backend\local_auth" @('__pycache__') @('*.pyc')
+Copy-Tree "$ModRepo\backend\publisher\319" "$Out\backend\publisher\319" @() @('*.r1mod-*', '*.bak*')
+Copy-One "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv" "$Out\data\319\tables\mp_coMarketplaceItems.csv"
+Copy-One "$ModRepo\tools\r319\gen_map_ncs319.py" "$Out\tools\r319\gen_map_ncs319.py"
+# its command-line defaults name folders of the developer's PC; the login service passes its own, so empty them
+$helper = "$Out\tools\r319\gen_map_ncs319.py"
+$text = [IO.File]::ReadAllText($helper) -replace "(?m)^(ATLAS_DEFAULT|GAME_DEFAULT) = r'[^']*'", '$1 = r'''''
+[IO.File]::WriteAllText($helper, $text)
+
+Write-Host 'Python runtime and its one package (no download: from this PC''s package cache)'
+Copy-Tree $Python "$Out\python" @('include', 'Lib\test', 'Lib\idlelib', 'Lib\tkinter', 'Lib\turtledemo', 'tcl') @('*.pyc', '*.pdb')
+if (Test-Path "$Out\python\Lib\EXTERNALLY-MANAGED") { Remove-Item "$Out\python\Lib\EXTERNALLY-MANAGED" }
+& uv pip install --offline --quiet --link-mode copy --python "$Out\python\python.exe" --target "$Out\python\Lib\site-packages" cryptography
+if ($LASTEXITCODE) { throw 'cryptography is not in the local package cache; run once with a network: uv pip download' }
+
+Write-Host 'server'
+$s = "$Out\server"
+New-Item -ItemType Directory -Force "$s\bin" | Out-Null
+Copy-One "$tree\bin\codoMP_319.exe" "$s\bin\codoMP_319.exe"
+Copy-Tree "$tree\config" "$s\config"
+Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
+foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
+# left out: server homes, measurements, player state, keys of this PC, and the old sources the default launch no
+# longer reads (1.1.1.13's key file, QA's loose models)
+Copy-Tree "$tree\data" "$s\data" @('home', 'provenance', 'state\profiles', 'models-qa-3.3.3.3') `
+    @('securitykey.bin', 'game_admissions.txt', 'c1_keys.bin', 'local.json', '*.log')
+@{ GameDir = '..\game' } | ConvertTo-Json -Compress | Set-Content "$s\data\local.json" -Encoding ascii
+$commit = git -C $tree rev-parse --short HEAD
+if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
+Set-Content "$s\VERSION.txt" "codoMP_319.exe from r1-server-319 $commit"
+
+Write-Host 'start files'
+foreach ($file in 'play.cmd', 'host.cmd', 'stop.cmd') {
+    $text = (Get-Content "$tree\tools\portable\$file" -Raw) -replace "`r?`n", "`r`n"
+    [IO.File]::WriteAllText("$Out\$file", $text, [Text.Encoding]::ASCII)
+}
+Copy-One "$tree\tools\portable\first_run.py" "$Out\tools\first_run.py"
+Copy-One "$tree\tools\portable\README.md" "$Out\README.md"
+$size = (Get-ChildItem $Out -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1GB
+Write-Host ('done: {0} ({1:N1} GB)' -f $Out, $size)
+exit 0

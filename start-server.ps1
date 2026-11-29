@@ -59,8 +59,13 @@ function Rel([string] $path) {
     [Uri]::UnescapeDataString($from.MakeRelativeUri($to).ToString()).Replace('/', '\').TrimEnd('\')
 }
 
-$launcher = Split-Path $root -Parent
+$above = Split-Path $root -Parent
+$launcher = $above
 if (-not $launcher -or -not (Test-Path (Join-Path $launcher 'r1-mod.dll'))) { $launcher = '' }
+# the portable folder keeps the launcher beside the server, in client\, and the login service beside both
+if (-not $launcher -and $above -and (Test-Path (Join-Path $above 'client\r1-mod.dll'))) {
+    $launcher = Join-Path $above 'client'
+}
 if (-not $GameDir) { $GameDir = $env:R1_GAME_DIR }
 if ($GameDir) { $GameDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($GameDir) }
 if (-not $GameDir -and $launcher -and (Test-Path "$launcher\r1-mod.ini")) {
