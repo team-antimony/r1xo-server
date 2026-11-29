@@ -440,75 +440,25 @@ int CODOL_ParseAnimListClientTrees(const char *text, int length)
  * there; common lives in QA's code_post_gfx_mp.ff, which is not mounted, so it is
  * read from that zone directly. */
 #define QA_ZONE_VERSION 423u
-#define QA_LIST_CACHE 8
-
-typedef struct {
-    char path[CODOL_MP_ANIM_NAME_CHARS];
-    char *text;
-    int length;
-} qa_list_t;
-static qa_list_t s_qa_lists[QA_LIST_CACHE];
-
 static const char *qa_zone_dir(void)
 {
     const cvar_t *qa = Cvar_FindVar("codol_qaZonePath");
     return qa && qa->string[0] ? qa->string : NULL;
 }
 
-/* 1 with the list, 0 when QA has none, -1 on a damaged zone or rawfile. A map
- * list comes from the QA map zone (<list>.ff), which the server only mounts for
- * QA-only maps; common from code_post_gfx_mp. */
-static int qa_animlist(const char *list_name, const char *path, const char **text, int *length)
+/* 1 with the list, 0 when no mounted QA zone holds it, -1 on a damaged rawfile. Only mounted zones are read. This
+ * also opened unmounted QA zones itself, with the key path taken straight from codol_clientExe; the launchers never
+ * set that, so it never opened anything. Once they did (Phase 3, keys from the 3.19 client), QA lists the server had
+ * never used came in and mp_abandon_sh_mk stopped at mp_abandon_firecracker_top_fire, so it is gone. */
+static int qa_animlist(const char *path, const char **text, int *length)
 {
-    const char *zones[3];
-    char map_zone[CODOL_MP_ANIM_NAME_CHARS];
     const codol_engine_rawfile_t *raw = NULL;
-    const cvar_t *keys = Cvar_FindVar("codol_clientExe");
-    unsigned i, z;
     int status = CODOL_LoadEngineRawFileFromVersion(path, QA_ZONE_VERSION, &raw);
     if(status < 0) return -1;
     if(status == 1 && raw && raw->buffer && raw->len >= 0) {
         *text = raw->buffer; *length = raw->len; return 1;
     }
-    for(i = 0; i < QA_LIST_CACHE && s_qa_lists[i].path[0]; ++i)
-        if(!Q_stricmp(s_qa_lists[i].path, path)) {
-            *text = s_qa_lists[i].text; *length = s_qa_lists[i].length;
-            return s_qa_lists[i].text ? 1 : 0;
-        }
-    if(i == QA_LIST_CACHE) i = QA_LIST_CACHE - 1; /* reuse the last slot */
-    free(s_qa_lists[i].text);
-    memset(&s_qa_lists[i], 0, sizeof(s_qa_lists[i]));
-    Q_strncpyz(s_qa_lists[i].path, path, sizeof(s_qa_lists[i].path));
-    Com_sprintf(map_zone, sizeof(map_zone), "%s.ff", list_name);
-    zones[0] = map_zone;
-    zones[1] = "code_post_gfx_mp.ff";
-    zones[2] = "common_mp.ff";
-    for(z = 0; z < sizeof(zones) / sizeof(zones[0]) && !s_qa_lists[i].text; ++z) {
-        char file[1024];
-        codol_zone_t zone;
-        unsigned a;
-        Com_sprintf(file, sizeof(file), "%s/%s", qa_zone_dir(), zones[z]);
-        memset(&zone, 0, sizeof(zone));
-        if(!CODOL_OpenFastFile(&zone, file, keys ? keys->string : "")) continue;
-        for(a = 0; a < zone.asset_count; ++a) {
-            codol_asset_t asset;
-            const char *name;
-            uint8_t *bytes;
-            size_t size;
-            if(!CODOL_ZoneAsset(&zone, a, &asset)) break;
-            if(asset.type != CODOL_ASSET_RAWFILE || asset.size < 16) continue;
-            name = CODOL_RawFileName(&asset);
-            if(!name || Q_stricmp(name, path)) continue;
-            if(!CODOL_ReadRawFile(&asset, &bytes, &size) || size > INT_MAX) { CODOL_CloseZone(&zone); return -1; }
-            s_qa_lists[i].text = (char *)bytes;
-            s_qa_lists[i].length = (int)size;
-            break;
-        }
-        CODOL_CloseZone(&zone);
-    }
-    if(!s_qa_lists[i].text) return 0;
-    *text = s_qa_lists[i].text; *length = s_qa_lists[i].length;
-    return 1;
+    return 0;
 }
 
 static int animlist_load_one(const char *list_name)
@@ -526,7 +476,7 @@ static int animlist_load_one(const char *list_name)
     if(qa_zone_dir()) {
         const char *text;
         int length;
-        status = qa_animlist(list_name, path, &text, &length);
+        status = qa_animlist(path, &text, &length);
         if(status < 0) return -1;
         if(status == 0) return 0; /* absent from QA: optional, as in C1 408112 */
         if(CODOL_ParseAnimListClientTrees(text, length) < 0) return -1;
