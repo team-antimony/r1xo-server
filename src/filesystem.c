@@ -3134,7 +3134,7 @@ void FS_Startup(const char *gameName)
     {
         cvar_t *client_exe; char automatic[MAX_OSPATH]; const char *path;
         Com_StartupVariable("codol_clientExe");
-        client_exe=Cvar_RegisterString("codol_clientExe","",16,"CoDOL C1.exe or c1_keys.bin used for archive key derivation; empty uses fs_basepath/C1.exe, else fs_basepath/c1_keys.bin");
+        client_exe=Cvar_RegisterString("codol_clientExe","",16,"Program or c1_keys.bin the archive keys are read from (the 3.19 client's codoMP_client_shipRetail.exe works); empty uses fs_basepath/C1.exe, else fs_basepath/c1_keys.bin");
         path=client_exe->string;
         if (!*path)
             path=CODOL_DefaultClientKeyPath(fs_basepath->string,automatic,sizeof(automatic)) ? automatic : NULL;

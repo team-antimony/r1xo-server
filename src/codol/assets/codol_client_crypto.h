@@ -18,6 +18,11 @@ int CODOL_DecryptClientMaterialPkcs1(const char *,const uint8_t [256],uint8_t *,
  * region at its C1.exe offset from either file; the callers' SHA-256 checks are
  * what make a wrong or truncated file fail. */
 int CODOL_ReadClientRegion(const char *path,unsigned long exe_offset,uint8_t *out,size_t size);
+/* A key block by its SHA-256: at its C1 position (C1.exe or c1_keys.bin), else wherever the program holds it. CoD
+ * Online 3.19.26.22 (codoMP_client_shipRetail.exe, and the unpacked image of it) carries both blocks unchanged at
+ * other offsets. 1 only when the bytes returned have that digest; failure leaves out unchanged. */
+int CODOL_ReadVerifiedClientRegion(const char *path,unsigned long c1_offset,const uint8_t digest[32],uint8_t *out,
+                                   size_t size);
 /* <basepath>/C1.exe when it exists, otherwise <basepath>/c1_keys.bin. */
 int CODOL_DefaultClientKeyPath(const char *basepath,char *out,size_t size);
 #endif

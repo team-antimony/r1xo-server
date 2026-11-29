@@ -1,7 +1,6 @@
 #include "codol_iwd_crypto.h"
 #include "codol_client_crypto.h"
 #include "mbedtls/aes.h"
-#include "mbedtls/sha256.h"
 #include <stdio.h>
 #include <string.h>
 int CODOL_ReadIwdKey(const char *exe,uint8_t out[24])
@@ -9,12 +8,11 @@ int CODOL_ReadIwdKey(const char *exe,uint8_t out[24])
     static const uint8_t expected[32]={0xe0,0xad,0x40,0xd9,0xae,0xf6,0x69,0xc1,
         0xa4,0x9a,0x5b,0x7d,0xa0,0xe3,0x16,0xff,0x70,0x42,0xe2,0x71,0xff,0xd6,0x1c,0xf1,
         0x34,0x01,0x2b,0x4b,0xfb,0x39,0x3c,0xb3};
-    uint8_t blob[CODOL_C1_IWD_BLOB_SIZE],digest[32]; int ok;
+    uint8_t blob[CODOL_C1_IWD_BLOB_SIZE];
     if (!out || !exe) return 0;
     /* C1 0x59dc60 references encrypted data at VA 0xc39b20 (file 0x838b20). */
-    ok=CODOL_ReadClientRegion(exe,CODOL_C1_IWD_BLOB_OFFSET,blob,sizeof(blob));
-    return ok && !mbedtls_sha256_ret(blob,sizeof(blob),digest,0) &&
-        !memcmp(digest,expected,32) && CODOL_DecryptClientMaterial(exe,blob,out,24);
+    return CODOL_ReadVerifiedClientRegion(exe,CODOL_C1_IWD_BLOB_OFFSET,expected,blob,sizeof(blob)) &&
+        CODOL_DecryptClientMaterial(exe,blob,out,24);
 }
 static void put32(uint8_t *p,uint32_t v)
 { unsigned i; for(i=0;i<4;++i) p[i]=(uint8_t)(v>>(8*i)); }
