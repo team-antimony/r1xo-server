@@ -1,6 +1,7 @@
 /* Native archive ownership for script source resolution.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_assets.h"
+#include "codol_provenance.h"
 #include "codol_script_source.h"
 #include "codol_structured_schema.h"
 #include "codol_script_profile_vm.h"
@@ -112,8 +113,13 @@ typedef struct archive_s {
     struct weapon_tags_s *weapon_tags;
     codol_native_weapon_core_t *null_weapon;
     struct native_weapon_cache_s *native_weapons;
+    char source[260]; /* the zone file it was opened from */
     struct archive_s *next;
 } archive_t;
+static void note_use(const char *kind,unsigned type,const char *name,const archive_t *archive,const char *note)
+{
+    CODOL_Provenance(kind,type,name,archive->zone.version,archive->source,note);
+}
 typedef struct sound_cache_s {
     codol_sound_alias_list_t source; /* first member: native lookups cast back */
     const uint8_t *definition;
@@ -275,6 +281,7 @@ int CODOL_LoadMountedCollisionModels(const char *name,codol_collision_named_mode
         collision_context_t binding={entry,resolver,context};
         int status=CODOL_LoadZoneCollisionResolved(&entry->zone,name,collision_archive_string,
             collision_archive_model,&binding,out);
+        if (status==1) note_use("collision",0,name,entry,"");
         if (status) return status;
     }
     return 0;
@@ -325,6 +332,7 @@ int CODOL_LoadMountedAddonMapEntities(const char *name, codol_map_entities_t *ou
             if (asset.type != CODOL_ASSET_ADDON_MAP_ENTS) continue;
             candidate = addon_map_ents_name(archive, &asset);
             if (!candidate || candidate[0] == ',' || !asset_name_equal(candidate, wanted)) continue;
+            note_use("asset",CODOL_ASSET_ADDON_MAP_ENTS,wanted,archive,"");
             return CODOL_ReadAddonMapEntities(asset.data, asset.size, out) ? 1 : -1;
         }
     }
@@ -358,7 +366,12 @@ static int mount_archives(const char *const *paths,size_t count,
     if (failed_asset) *failed_asset=UINT32_MAX;
     if (!paths || !count) { if (failed_index) *failed_index = 0; return 0; }
     for (i = 0; i < count; ++i) {
-        archive_t *entry = calloc(1, sizeof(*entry));
+        archive_t *entry;
+        if (paths[i] && CODOL_Without("CODOL_WITHOUT_ZONES", paths[i])) {
+            CODOL_Provenance("zone-left-out", 0, paths[i], 0, paths[i], "");
+            continue;
+        }
+        entry = calloc(1, sizeof(*entry));
         if (!entry) goto fail;
         if (!paths[i] || !(client_exe && *client_exe ?
             CODOL_OpenFastFile(&entry->zone, paths[i], client_exe) :
@@ -370,6 +383,8 @@ static int mount_archives(const char *const *paths,size_t count,
         }
         entry->prepared=prepare;
         entry->group=group;
+        snprintf(entry->source,sizeof(entry->source),"%s",paths[i]);
+        note_use("zone",0,paths[i],entry,"");
         if (!tail) tail = entry;
         entry->next = pending; pending = entry;
     }
@@ -386,6 +401,7 @@ static int mount_archives(const char *const *paths,size_t count,
      * weapon, even without replacing an existing group. Preserve old cores
      * for live users, but force subsequent names to resolve the new mount. */
     CODOL_RetireComposedWeapons();
+    if(!pending) return 1;   /* every zone of this call was left out */
     if(append) {
         /* Lowest precedence: every name already mounted keeps resolving as before. */
         archive_t **link=&archives;
@@ -566,6 +582,7 @@ int CODOL_LoadMountedXModelSkeleton(const char *name,const codol_mounted_model_s
                 CODOL_FreeXModelSkeleton(&cached->model.skeleton); free(cached); return -1;
             }
             cached->next=archive->models; archive->models=cached;
+            note_use("model",4,name,archive,"");
             *out=&cached->model; return 1;
         }
     }
@@ -742,8 +759,26 @@ static int prepare_dependency_index(archive_t *archive)
 }
 /* DB_LinkXAssetEntry's leading comma denotes a reference, not an overriding
  * definition. Search real definitions newest first, including inline assets. */
-/* one archive's definition of (type, name): 1 found */
+/* one archive's definition of (type, name): 1 found. The _raw form only asks; the other one counts as a use */
+static int find_dependency_raw(archive_t *archive,unsigned type,const char *name,codol_asset_t *out);
 static int find_dependency_in_archive(archive_t *archive,unsigned type,const char *name,codol_asset_t *out)
+{
+    int found=find_dependency_raw(archive,type,name,out);
+    if(found==1 && getenv("CODOL_PROVENANCE")) {
+        const char *note="";
+        if(!CODOL_319_LAYOUT(archive->zone.version)) {
+            archive_t *other; codol_asset_t unused;
+            note="not-in-mounted-319";
+            for(other=archives;other;other=other->next)
+                if(CODOL_319_LAYOUT(other->zone.version) && find_dependency_raw(other,type,name,&unused)==1) {
+                    note="319-has-it"; break;
+                }
+        }
+        note_use("asset",type,name,archive,note);
+    }
+    return found;
+}
+static int find_dependency_raw(archive_t *archive,unsigned type,const char *name,codol_asset_t *out)
 {
     const codol_asset_t *winner=NULL; size_t i;
     if(prepare_dependency_index(archive)) {
@@ -1793,7 +1828,7 @@ int CODOL_319ZoneHasAsset(unsigned type,const char *name)
     for(archive=archives;archive;archive=archive->next) {
         if(!CODOL_319_LAYOUT(archive->zone.version)) continue;
         any=1;
-        if(find_dependency_in_archive(archive,type,name,&asset)) return 1;
+        if(find_dependency_raw(archive,type,name,&asset)) return 1;
     }
     return any ? 0 : -1;
 }
@@ -2738,6 +2773,7 @@ static int load_engine_rawfile(const char *name, uint32_t version, const codol_e
             cached->engine.len = (int)length;
             cached->engine.buffer = (const char *)bytes;
             cached->next = archive->rawfiles; archive->rawfiles = cached;
+            note_use("rawfile",CODOL_ASSET_RAWFILE,name,archive,"");
             *out = &cached->engine; return 1;
         }
     }
@@ -2775,6 +2811,7 @@ static int load_319_table(const char *name, const codol_engine_table_t **out)
     if (!*p) return 0;
     for (i = 0; i <= n; ++i) file[i] = name[i] == '/' ? '_' : name[i];
     status = CODOL_LoadReferenceStringTable(dir, file, out);
+    if (status == 1) CODOL_Provenance("table", CODOL_ASSET_STRINGTABLE, name, 461, dir, "319-client-table-dump");
     {
         static char reported[8][64]; static unsigned count; unsigned k;
         for (k = 0; k < count && strcmp(reported[k], name); ++k) {}
@@ -2871,6 +2908,7 @@ static int load_engine_string_table(const char *name, uint32_t version, const co
                 }
             }
             cached->next = archive->tables; archive->tables = cached;
+            note_use("table",CODOL_ASSET_STRINGTABLE,name,archive,"");
             *out = &cached->engine; return 1;
 fail:
             CODOL_FreeStringTable(&cached->source); free(cached->engine.values); free(cached);

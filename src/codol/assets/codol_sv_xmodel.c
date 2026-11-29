@@ -1,6 +1,7 @@
 /* Native engine ownership for converted model bone strings. */
 #ifdef CODOL_SERVER
 #include "q_shared.h"
+#include "codol_provenance.h"
 #include "cscr_stringlist.h"
 #include "codol_xmodel.h"
 #include "codol_xmodel_native.h"
@@ -44,7 +45,9 @@ static int load_qa_stream_model(const char *name,codol_stream_model_t *out)
     if (*models->string) Com_sprintf(path,sizeof(path),"%s/%s",models->string,name);
     else if (zones && *zones->string) Com_sprintf(path,sizeof(path),"%s/../../main/models/%s",zones->string,name);
     else return 0;
+    if (CODOL_Without("CODOL_WITHOUT_STREAM","qa")) return 0;
     if (!(f=fopen(path,"rb"))) return 0;
+    CODOL_Provenance("stream",0,name,423,path,"qa");
     if (fseek(f,0,SEEK_END) || (size=ftell(f))<0 || size>64*1024*1024 || fseek(f,0,SEEK_SET) ||
         !(data=malloc((size_t)size+1))) { fclose(f); return -1; }
     status=fread(data,1,(size_t)size,f)==(size_t)size && CODOL_ReadStreamModel(data,(size_t)size,out) ? 1 : -1;
@@ -65,8 +68,10 @@ static int load_319_stream_model(const char *name,codol_stream_model_t *out)
     long size;
     int status;
     if (!*models->string) return 0;
+    if (CODOL_Without("CODOL_WITHOUT_STREAM","319")) return 0;
     Com_sprintf(path,sizeof(path),"%s/%s",models->string,name);
     if (!(f=fopen(path,"rb"))) return 0;
+    CODOL_Provenance("stream",0,name,461,path,"319");
     if (fseek(f,0,SEEK_END) || (size=ftell(f))<0 || size>64*1024*1024 || fseek(f,0,SEEK_SET) ||
         !(data=malloc((size_t)size+1))) { fclose(f); return -1; }
     status=fread(data,1,(size_t)size,f)==(size_t)size && CODOL_ReadStreamModel(data,(size_t)size,out) ? 1 : -1;
@@ -82,7 +87,8 @@ static int load_stream_model(void *context,const char *name,codol_stream_model_t
     if (!name || !*name || strchr(name,'/') || strchr(name,'\\') || strchr(name,':') ||
         !strcmp(name,".") || !strcmp(name,"..") || strlen(name)+8>sizeof(path)) return -1;
     snprintf(path,sizeof(path),"models/%s",name);
-    length=FS_ReadFile(path,&data);
+    length=CODOL_Without("CODOL_WITHOUT_STREAM","iwd") ? -1 : FS_ReadFile(path,&data);
+    if (length>=0) CODOL_Provenance("stream",0,name,334,"fs_basepath iwd","iwd");
 #ifdef CODOL_319
     /* the 3.19 files last: a name 1.1.1.13 or QA also streams keeps their geometry (taking 3.19's first broke
      * flash_grenade_mp at start-up); only geometry neither has comes from 3.19 (mp_raid's mp_vehicle_hummv) */
