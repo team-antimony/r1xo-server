@@ -94,8 +94,10 @@ if ($Mode -eq 'mp' -and $Cheats) { $Master = '' }
 # (host and dedicated always match). R1_PRIVATE_EXE or -Exe overrides: a name in bin\ or a full path.
 if (-not $Exe -and $private) { $Exe = $env:R1_PRIVATE_EXE }
 if (-not $Exe -and $private) {
+    # only a program of this folder: another folder's may be an older build that this launcher's settings do not fit
     $Exe = Get-CimInstance Win32_Process |
-        Where-Object { $_.Name -like 'codoMP_319*' -and $_.CommandLine -match 'net_port 28962' } |
+        Where-Object { $_.Name -like 'codoMP_319*' -and $_.CommandLine -match 'net_port 28962' -and
+                       $_.ExecutablePath -like "$root\bin\*" } |
         Select-Object -First 1 -ExpandProperty ExecutablePath
 }
 if (-not $Exe) { $Exe = 'codoMP_319.exe' }
