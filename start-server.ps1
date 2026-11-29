@@ -17,7 +17,7 @@
     folder, and -GameDir / R1_GAME_DIR to the current folder.
 
     The server runs in bin\ and is given paths relative to it, in its arguments and in the config written to its home.
-    Only a path on another drive stays absolute.
+    A path on another drive stays absolute, and so do fs_basepath and fs_homepath (the server requires it).
 
     Launcher folder: when the folder above this one holds r1-mod.dll, the server is the launcher's. A client the
     launcher starts writes its table dumps beside the launcher, so they are read from there, as are the 3.19 folder
@@ -123,7 +123,9 @@ $a = @(
     "+set codol_qaWeaponCamosPath $(Q "$tables\319\qa_weapon_camos.tsv")",
     "+set codol_qaWeaponDefaultsPath $(Q "$tables\319\qa_weapon_defaults.tsv")", '+set codol_qaHud 1',
     '+set codol_scriptErrorsFatal 0', '+set codol_dtlsQa 1', "+set rcon_password $(Q $Rcon)", '+set dedicated 1',
-    "+set fs_basepath $(Q $base)", "+set fs_homepath $(Q (Rel $serverHome))",
+    # these two must be full paths: with a relative one the server exits at once (code 3) before opening its log.
+    # They are worked out here from this folder, so no config file holds them
+    "+set fs_basepath $(Q "$data\base-1.1.1.13")", "+set fs_homepath $(Q $serverHome)",
     "+set codol_zonePath $(Q "$base\client_shipRetail\chinese")",
     "+set codol_qaZonePath $(Q "$rData\zones-qa-3.3.3.3")",
     # left empty, the server looks for this folder two levels above codol_qaZonePath
