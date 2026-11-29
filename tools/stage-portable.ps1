@@ -67,6 +67,14 @@ foreach ($file in 'r1_english.txt', 'custom_localization.txt', 'iw4_quick_xanims
 }
 Copy-One "$tree\tools\portable\r1-mod.ini" "$Out\client\r1-mod.ini"
 
+# the build those table dumps belong to; first_run.py refuses to start with any other game programs
+$buildFiles = [ordered]@{}
+foreach ($file in 'codoMP_client_shipRetail.exe', 'codoMP_client_shipRetailBase.dll') {
+    $buildFiles["game/$file"] = (Get-FileHash "$Out\game\$file" -Algorithm SHA256).Hash.ToLower()
+}
+[IO.File]::WriteAllText("$Out\client\dumps-build.json",
+    ([ordered]@{ build = '3.19.26.22 (1649370)'; files = $buildFiles } | ConvertTo-Json))
+
 Write-Host 'login service'
 Copy-Tree "$ModRepo\backend\local_auth" "$Out\backend\local_auth" @('__pycache__') @('*.pyc')
 Copy-Tree "$ModRepo\backend\publisher\319" "$Out\backend\publisher\319" @() @('*.r1mod-*', '*.bak*')

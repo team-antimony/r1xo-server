@@ -10,6 +10,7 @@ missing or wrong. Everything it writes is inside this folder:
 Nothing is installed into Windows: no certificate store, registry, hosts file, service or firewall rule.
 """
 import datetime
+import hashlib
 import ipaddress
 import json
 import os
@@ -48,6 +49,20 @@ def check_folder():
                  'server/bin/codoMP_319.exe', 'backend/local_auth/server.py'):
         if not (ROOT / need).is_file():
             fail(f'{need} is missing. Unzip the whole folder again (antivirus may have removed a file).')
+
+
+def check_build():
+    """The client/r1-mod_*319* tables were written by a running client of one game build: weapon, string and animation
+    numbers in them do not fit any other. The staging script records that build; refuse another."""
+    stamp = ROOT / 'client' / 'dumps-build.json'
+    if not stamp.is_file():
+        fail('client/dumps-build.json is missing. Unzip the whole folder again.')
+    wanted = json.loads(stamp.read_text(encoding='utf-8-sig'))
+    for relative, digest in wanted['files'].items():
+        path = ROOT / relative
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            fail(f'{relative} is not from game build {wanted["build"]}, which the table files in client/ were made '
+                 'for. Restore the game files from the original zip.')
 
 
 def write_if_changed(path, data):
@@ -97,6 +112,7 @@ def make_certificates(folder):
 
 def main():
     check_folder()
+    check_build()
     pki = ROOT / 'build' / 'pki319' / 'pki'
     if not (pki / 'server.pem').is_file() or not (pki / 'ca.pem').is_file():
         make_certificates(pki)
