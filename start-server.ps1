@@ -166,6 +166,9 @@ if ($JoinPassword -and $JoinPassword -ne '-') { $a += "+set r1_joinPassword $(Q 
 $a += if ($Cheats) { "+devmap $Map" } else { "+map $Map" }
 
 if ($DryRun) { $Exe; $a; return }
+if (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue) {
+    throw "UDP port $Port is already in use (another server?). Pick another with -Port."
+}
 
 # the home: scripts archive, bot names, anim trees and raw files from the template, config written fresh
 New-Item -ItemType Directory -Force "$serverHome\main" | Out-Null
