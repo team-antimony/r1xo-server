@@ -40,6 +40,7 @@ param(
     [switch] $OldKeys,      # read the archive keys from 1.1.1.13's c1_keys.bin instead of the 3.19 client
     [switch] $QaModels,     # read streamed models from QA's folder before the 3.19 set, as before Phase 3
     [switch] $QaAnimTrees,  # multiplayer: QA's animated-prop and vehicle animation trees instead of 3.19's
+    [switch] $First319,     # for a client check: 11 asset types come from the 3.19 zones first (not yet the default)
     [switch] $DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -180,6 +181,11 @@ if ($Master -and $Master -ne '-') { $a += "+set sv_master1 $Master" }
 if ($JoinPassword -and $JoinPassword -ne '-') { $a += "+set r1_joinPassword $(Q $JoinPassword)" }
 $a += if ($Cheats) { "+devmap $Map" } else { "+map $Map" }
 
+if ($First319) {
+    # each tried on its own and together on all 84 maps. Left on the old order: effects and weapons (new warnings)
+    # and model surfaces (a UAV model then fails to load)
+    $a = @('+set codol_319FirstTypes "physpreset collmap tracer vehicle attachment soundcurve loadedsound sound material xmodel xanim"') + $a
+}
 if ($DryRun) { $Exe; $a; return }
 if (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue) {
     throw "UDP port $Port is already in use (another server?). Pick another with -Port."

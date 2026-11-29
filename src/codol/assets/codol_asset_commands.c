@@ -297,6 +297,8 @@ int CODOL_LoadStartupArchives(void)
                 "localized_common_mp","localized_common_gametype_mp" };
             enum { V319_ZONES=sizeof(v319_names)/sizeof(v319_names[0]) };
             char v319_storage[V319_ZONES][MAX_OSPATH]; const char *v319_paths[V319_ZONES]; cvar_t *v319_dir;
+            /* read from the command line before the first asset lookup (codol_asset_registry.c prefers_319) */
+            Com_StartupVariable("codol_319FirstTypes");
             Com_StartupVariable("codol_319ZonePath");
             v319_dir=Cvar_RegisterString("codol_319ZonePath","",CVAR_INIT,
                 "3.19.26.22 fastfile directory (client_shipRetail/<language>); empty mounts no 3.19 zones");

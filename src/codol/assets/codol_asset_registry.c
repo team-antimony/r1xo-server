@@ -804,10 +804,44 @@ static int find_dependency_raw(archive_t *archive,unsigned type,const char *name
     if (winner) { *out=*winner; return 1; }
     return 0;
 }
+/* The asset types codol_319FirstTypes names are looked for in the mounted 3.19 zones before any other, whatever the
+ * mount order (the 1.1.1.13 zones outrank 3.19's common ones). Space-separated names from the list below, or "all".
+ * CODOL_319_FIRST in the environment overrides the setting, for trials. A type goes in only after it has been tried
+ * on its own and checked with a client: the same name can mean different data in another version. */
+const char *Cvar_VariableStringBuffer(const char *var_name, char *buffer, int bufsize);   /* cvar.h */
+static int prefers_319(unsigned type)
+{
+    static const struct { unsigned type; const char *name; } names[] = {
+        {0,"physpreset"},{1,"collmap"},{2,"xanim"},{3,"surfs"},{4,"xmodel"},{5,"material"},{11,"sound"},
+        {12,"soundcurve"},{13,"loadedsound"},{28,"weapon"},{30,"fx"},{39,"structureddata"},{40,"tracer"},
+        {41,"vehicle"},{43,"attachment"}};
+    char setting[512];
+    const char *list = getenv("CODOL_319_FIRST"), *p;
+    size_t i, n, length;
+    if (!list) {
+        Cvar_VariableStringBuffer("codol_319FirstTypes", setting, sizeof(setting));
+        list = setting;
+    }
+    if (!*list) return 0;
+    for (i = 0; i < sizeof(names)/sizeof(names[0]) && names[i].type != type; ++i) {}
+    if (i == sizeof(names)/sizeof(names[0])) return 0;
+    length = strlen(names[i].name);
+    for (p = list; *p; p += n) {
+        p += strspn(p, " ");
+        n = strcspn(p, " ");
+        if (!n) break;
+        if ((n == 3 && !strncmp(p, "all", 3)) || (n == length && !strncmp(p, names[i].name, n))) return 1;
+    }
+    return 0;
+}
 static archive_t *find_dependency_definition(unsigned type,const char *name,codol_asset_t *out)
 {
     archive_t *archive;
     if (!name || !*name) return NULL;
+    if (prefers_319(type))
+        for (archive=archives;archive;archive=archive->next)
+            if (CODOL_319_LAYOUT(archive->zone.version) && find_dependency_in_archive(archive,type,name,out))
+                return archive;
     for (archive=archives;archive;archive=archive->next)
         if (find_dependency_in_archive(archive,type,name,out)) return archive;
     return NULL;
