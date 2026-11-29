@@ -124,6 +124,7 @@ foreach ($file in 'play.cmd', 'host.cmd', 'stop.cmd') {
 }
 Copy-One "$tree\tools\portable\first_run.py" "$Out\tools\first_run.py"
 Copy-One "$tree\tools\portable\README.md" "$Out\README.md"
+Copy-One "$tree\tools\portable\EXCEPTIONS.md" "$Out\EXCEPTIONS.md"
 $size = (Get-ChildItem $Out -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1GB
 Write-Host ('done: {0} ({1:N1} GB)' -f $Out, $size)
 exit 0

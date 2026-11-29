@@ -1,0 +1,22 @@
+# Older-version data the 3.19 server still uses (2026-11-29)
+
+Everything here is under `server\data\` unless said otherwise. Sizes are of the staged folder. "Breaks without" is
+what a test showed; where it says "not tested alone", removing it has not been tried by itself. Tests are server starts
+with bots, not proof of correct behaviour in a client.
+
+| Item | Size | Why it is kept / what breaks without it | How to remove it |
+|---|---|---|---|
+| 1.1.1.13 server scripts (`scripts-1.1.1.13\`) | 1,372 files, 19 MB (a full run read 277) | No server game scripts were found in 3.19 (its dumped `.gsc` files are effect scripts). Without them no server starts (`codescripts/delete.gsc`). | Write our own server scripts, by area. Largest item. |
+| 1.1.1.13 `common_mp`, `common_gametype_mp` zones and patches | part of 17 zones, 174 MB | Without either group, multiplayer does not start (weapon `barrett_mp` cannot be registered). | 3.19-first loading for weapons (new warnings today), native weapon numbering and definitions (Phase 4). |
+| 1.1.1.13 `code_post_gfx*` zones | in the 174 MB | Without them no server starts (`maps/mp/gametypes/_gametypes.txt`; 3.19 has no file at that path). | Own mode list files, or read 3.19's `code_post_gfx_mp` (needs asset type 45). |
+| 1.1.1.13 `common_gametype_zm` zones | in the 174 MB | Zombies does not start (`mp/gametypesxptable.csv`; 3.19 has no table of that name). | Own table, or change the scripts that read it. |
+| Five localized / patch zones: `localized_code_post_gfx_mp`, `localized_common_gametype_zm`, `patch_localized_common_mp`, `patch_localized_common_gametype_mp`, `..._zm` | in the 174 MB | No use seen; two test servers ran without them. Kept until a run over every map without them. | Drop after that run. |
+| 1.1.1.13 `iw_model_*` and `iw_config_00` archives | 7 files, 71 MB | Streamed model geometry; without the models, servers stop loading weapons. 259 of 550 model files used have no 3.19 file of the same name. | Needs the matching models to come from 3.19 as well, then re-test. |
+| Other 1.1.1.13 files beside these | about 4 MB | Not tested alone. | Test and drop. |
+| QA 3.3.3.3 common zones (`zones-qa-3.3.3.3\`: `common_mp`, `common_gametype_mp`, two localized) | 4 files, 97 MB | Before the older map zones were dropped, zombies did not start without QA zones (a missing zombie animation). With the default load order QA supplies about 300 animations and a few other assets; with `-First319` about 10 assets. These four are not tested alone. | Make `-First319` the default after a client check, then find 3.19 sources for what is left. |
+| QA-derived tables (`tables\qa_*`, `tables\319\qa_*`) and `state\qa_cs_types.bin` | about 2 MB | Inputs of the layers that translate through QA's formats. Not tested alone. | Replace those layers (Phase 4), then drop with them. |
+| Server home template (`home-template\`: script archive, anim trees, raw files, bot names) | 77 files, 9 MB | Copied into every server home. Taken from older server homes. Not tested alone. | Move what is needed into repository-owned files. |
+| `client\r1-mod_*319*`, `client\r1-mod_tables319\` | under 80 MB | 3.19 data, but written by a running client, not read from the game files. They fit only build 1649370; `first_run.py` refuses any other game programs (`client\dumps-build.json`). | Generate them from the game's zones at staging time (not done: it means rebuilding what the running client produces). |
+
+Already removed from the folder: 1.1.1.13 videos, image and sound archives and unused zones, QA map and addon zones,
+QA's loose models and 1.1.1.13's key file (the keys now come from the 3.19 client).
