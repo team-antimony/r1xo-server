@@ -39,6 +39,7 @@ param(
     [string] $Exe = '',
     [switch] $OldKeys,      # read the archive keys from 1.1.1.13's c1_keys.bin instead of the 3.19 client
     [switch] $QaModels,     # read streamed models from QA's folder before the 3.19 set, as before Phase 3
+    [switch] $Anim319Trees, # multiplayer test: 3.19's animated-prop and vehicle animation trees instead of QA's
     [switch] $DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -172,6 +173,9 @@ if ($Master -and $Master -ne '-') { $a += "+set sv_master1 $Master" }
 if ($JoinPassword -and $JoinPassword -ne '-') { $a += "+set r1_joinPassword $(Q $JoinPassword)" }
 $a += if ($Cheats) { "+devmap $Map" } else { "+map $Map" }
 
+if ($Anim319Trees -and $zm) {
+    throw '-Anim319Trees is for multiplayer: zombies does not start with 3.19 animation trees yet'
+}
 if ($DryRun) { $Exe; $a; return }
 if (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue) {
     throw "UDP port $Port is already in use (another server?). Pick another with -Port."
@@ -196,6 +200,11 @@ if ($dumps -ne $GameDir -and -not (Test-Path "$dumps\$mapTable") -and (Test-Path
 }
 # g_gametype is latched and the config runs last: the chosen mode goes into the config itself
 $cfg = $cfg -replace '(?m)^set g_gametype .*$', "set g_gametype $Gametype"
+# awaiting a client check: published animation numbers point into the client's own trees. (multiplayer.atr already
+# comes from 3.19 in multiplayer, and generic_human is not loaded there)
+if ($Anim319Trees) {
+    $cfg = $cfg -replace '(?m)^(set codol_319RawFiles "[^"]*)"', '$1 animtrees/animated_props.atr animtrees/vehicles.atr"'
+}
 [IO.File]::WriteAllText("$serverHome\main\codomp319.cfg", $cfg)
 
 $env:CODOL_NO_ERROR_BOX = '1'   # a fatal error goes to the log, not a topmost box
