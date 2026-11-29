@@ -659,6 +659,11 @@ mayDropWeapon( weapon )
 
 dropWeaponForDeath( attacker )
 {
+	// CoDOL 3.19: gun, oic, sas, spy and clash set this and nothing read it, so a victim dropped the mode's weapon
+	// (a loaded pistol in oic). H1, IW6 and T6 return here.
+	if ( isDefined( level.blockWeaponDrops ) )
+		return;
+
 	weapon = self.lastDroppableWeapon;
 	
 	if ( isdefined( self.droppedDeathWeapon ) )
