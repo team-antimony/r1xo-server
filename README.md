@@ -17,6 +17,16 @@ the QA build ships; gameplay is still being checked against the live game. See
 > `client_shipRetail\chinese\`, not from Tencent's packed archives. The 1.1.1.13 client files and dedicated-server
 > scripts are read from their install folders.
 
+## This tree: the 3.19 server only
+
+Split from `codol-qa-server` (tag `split-baseline`) on 2026-11-29. It builds `codoMP_319`
+(`tools\BUILD-CODOL.ps1 -MakeArgs 'GAME=codol319'`) and starts it with `start-server.ps1`. The QA 3.3.3.3 server is a
+separate tree, `r1-server-qa`; nothing is shared between them. It still reads QA and 1.1.1.13 data: the list is in
+`codol-qa-server\docs\DEPENDENCIES_319.md`, and the `codol_qa_*` files are the conversion layers still to be replaced.
+
+**Local only for now:** the history of this tree holds commit `34c848e` (scripts derived from the game's own GSC).
+Do not push or publish this history.
+
 ## How it fits with r1-mod
 
 This repository is the server half of a pair:
