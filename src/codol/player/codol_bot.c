@@ -59,10 +59,25 @@ typedef struct {
      * in every usercmd and therefore re-raises it by itself after the engine
      * holsters it; a bot has no such client, so it remembers it here. */
     unsigned heldWeapon;
+    /* Weapon range (weapon_reach): the enemy is beyond what the held gun can
+     * usefully hit (so close in, do not shoot), the enemy is not looking at
+     * the bot (sprint in allowed), the next weapon-choice check, and the gun
+     * this life started with (taken back once the fight is over). */
+    int outOfReach,pushSprint,switchNext;unsigned mainWeapon;
     /* Aim error (degrees, added to the true target angles). The current error
      * drifts toward a goal that is re-rolled inside the table's inaccuracy
      * range; errScale starts high on a fresh target and settles to 1. */
     float errYaw,errPitch,errGoalYaw,errGoalPitch,errScale;
+    /* Gamepad steering (aim_angles) and view recoil (recoil_update). */
+    float steerYaw,steerPitch,smYaw,smPitch,yawRateLim,pitchRateLim,sentYaw,sentPitch;
+    float kickYaw,kickPitch,kickVelYaw,kickVelPitch;
+    int steerInit,kickClip,kickWeapon,resyncs,onTargetSince;
+    /* View controller state (view_begin / view_step) and cached look choices. */
+    float velYaw,velPitch,prevYaw,prevPitch,prevVelYaw,prevVelPitch;
+    int viewInit,lookTag,heardLook,heardLookNext,blindChase,blindNext;
+    /* Equipment throw (equipment_throw): when this life began, the next
+     * allowed throw, and the button held until throwUntil. */
+    int spawnTime,throwNext,throwUntil;unsigned throwMask;
     int errNext,burstEnd,adsSince,adsHeld;
     /* Hearing: the loudest enemy noise (footsteps or gunfire) in range, where
      * it was (with an error), when, and when the bot reacts to it. fight* is
@@ -81,7 +96,7 @@ typedef struct {
     unsigned random;
 } bot_t;
 static bot_t bots[MAX_CLIENTS];
-static cvar_t *fov,*closeDistance,*difficulty,*hearing,*cover;
+static cvar_t *fov,*closeDistance,*difficulty,*hearing,*cover,*recoil,*turnSpeed,*viewModel,*viewLog;
 typedef struct {
     int minAimResponse,maxAimResponse,reactionTime,minFireTime,maxFireTime,adsAllowed;
     int adsDelayFireTime,adsDelayFireTimeScoped,minCrouchTime,maxCrouchTime,diveDelay;
@@ -238,17 +253,28 @@ static void sense_update(int now)
     }
 }
 static float hearing_scale(void){return (0.7f+0.1f*(float)difficulty->integer)*hearing->value;}
+/* Line of sight between two players' eyes (walls only; players do not block). */
+static int open_between(const gentity_t *a,const gentity_t *c)
+{
+    trace_t tr;float start[3],end[3];
+    eye(a,start);eye(c,end);
+    G_LocationalTrace(&tr,start,end,a->s.number,0x2806831,NULL);
+    return !tr.startsolid && (tr.fraction>=1.0f || (tr.hitType==TRACE_HITTYPE_ENTITY && tr.hitId==c->s.number));
+}
 /* Footstep and gunfire hearing (radii in units, scaled by difficulty and
- * sv_botHearing): gunfire 1500, sprinting 700, running 450, walking/ADS 200,
- * crouch-walking 160, prone or standing still nothing. Sound through a floor
- * carries half as far. The bot gets the source position with an error that
- * grows with distance, reacts after its reaction time, turns to look and,
- * when it has nothing better to do, goes to check. Unsuppressed gunfire up to
- * 3000 away is remembered as a fight to roam toward. Hearing never selects a
- * target: shooting still needs sight (acquire). */
+ * sv_botHearing). Gunfire 1500 (through walls too, but only a rough spot).
+ * Footsteps (2026-11-26, user: bots tracked players through several walls
+ * from footsteps): sprinting 400, running 250 in the open; behind a wall only
+ * 160 / 100, i.e. right behind it; walking, ADS, crouching, prone and still
+ * make no footstep noise; never through a floor. The bot gets the source
+ * position with an error that grows with distance (much larger through a
+ * wall), reacts after its reaction time, turns to look and, when it has
+ * nothing better to do, goes to check. Unsuppressed gunfire up to 3000 away
+ * is remembered as a fight to roam toward. Hearing never selects a target:
+ * shooting still needs sight (acquire). */
 static void hear(bot_t *b,const gentity_t *self,int now,const bot_difficulty_t *profile)
 {
-    int i,best=-1;float scale,bestScore=1,radius,d,dz,speed,vh,score;const gentity_t *ent;const float *v;
+    int i,best=-1,bestShot=0,bestOpen=1,shot,open;float scale,bestScore=1,radius,d,dz,speed,vh,score;const gentity_t *ent;const float *v;
     if(now<b->hearNext)return;
     b->hearNext=now+100;
     scale=hearing_scale();if(scale<=0)return;
@@ -258,22 +284,26 @@ static void hear(bot_t *b,const gentity_t *self,int now,const bot_difficulty_t *
         d=sqrtf(dist2(ent->client->ps.origin,self->client->ps.origin));
         dz=fabsf(ent->client->ps.origin[2]-self->client->ps.origin[2]);
         v=ent->client->ps.velocity;speed=sqrtf(v[0]*v[0]+v[1]*v[1]);vh=ent->client->ps.viewHeightCurrent;
-        if(sense[i].fired && now-sense[i].fired<600){
-            radius=1500;
+        shot=sense[i].fired && now-sense[i].fired<600;open=1;
+        if(shot){
+            radius=1500*scale;if(dz>160)radius*=0.5f;
             if(d<3000*scale && (!b->fightTime || now-b->fightTime>1000 || dist2(ent->client->ps.origin,b->fight)<512*512)){
                 memcpy(b->fight,ent->client->ps.origin,12);b->fightTime=now;
             }
+        } else {
+            /* Walking (ADS speed), crouched or prone: silent. */
+            if(vh<50||dz>72)radius=0;
+            else if(speed>220)radius=400;
+            else if(speed>150)radius=250;
+            else radius=0;
+            radius*=scale;
+            if(radius>0 && d<radius && !open_between(self,ent)){open=0;radius*=0.4f;}
         }
-        else if(vh<30)radius=0;
-        else if(vh<50)radius=speed>60?160:0;
-        else if(speed>220)radius=700;
-        else if(speed>120)radius=450;
-        else if(speed>40)radius=200;
-        else radius=0;
-        radius*=scale;if(dz>160)radius*=0.5f;
         if(radius<=0||d>=radius)continue;
+        if(shot && d<radius*0.5f)open=open_between(self,ent);
+        else if(shot)open=0;
         score=d/radius;
-        if(score<bestScore){bestScore=score;best=i;}
+        if(score<bestScore){bestScore=score;best=i;bestShot=shot;bestOpen=open;}
     }
     if(best<0)return;
     ent=&g_entities[best];
@@ -284,7 +314,8 @@ static void hear(bot_t *b,const gentity_t *self,int now,const bot_difficulty_t *
     if(b->noisePosTime && now-b->noisePosTime<1500){b->noiseTime=now;return;}
     b->noisePosTime=now;
     {
-        float err=24+bestScore*96,a=random_range(b,0,359)*PI/180;
+        /* Behind a wall (or gunfire far off) the bot only knows roughly where. */
+        float err=bestOpen?24+bestScore*96:(bestShot?160+bestScore*320:96+bestScore*96),a=random_range(b,0,359)*PI/180;
         b->noise[0]=ent->client->ps.origin[0]+cosf(a)*err;b->noise[1]=ent->client->ps.origin[1]+sinf(a)*err;
         b->noise[2]=ent->client->ps.origin[2];
     }
@@ -309,26 +340,48 @@ static void hit_reaction(bot_t *b,gentity_t *self,int now,const bot_difficulty_t
     b->enemy=best;b->enemyGeneration=target->useCount;b->acquired=now;b->lastSeen=now;
     b->reactionEnd=now+profile->reactionTime+250;
     b->aimEnd=now+random_range(b,profile->minAimResponse,profile->maxAimResponse);
-    b->errScale=3;b->errNext=0;b->burstEnd=0;
+    b->errScale=3;b->errNext=0;b->burstEnd=0;b->onTargetSince=0;
     eye(target,b->lastKnown);b->lastKnown[2]-=target->client->ps.viewHeightCurrent*0.25f;
     b->pathNext=0;
 }
 static int acquire(bot_t *b,gentity_t *self,int now,const bot_difficulty_t *profile)
 {
-    int i,best=-1,checkedEnemy=-1;float bestDistance=1e30f,point[3],dx,dy,heading,distance;
+    /* View cone half-angles recruit..veteran (BO2 easy..top tier: 65 / 85 /
+     * 100 / 160 degrees). sv_botFov > 0 overrides with a full cone angle. */
+    static const float coneHalf[4]={65,85,100,160};
+    int i,best=-1,checkedEnemy=-1,tier=difficulty->integer;float bestDistance=1e30f,bestScore=1e30f,point[3],dx,dy,heading,distance,half,off,score;
     gentity_t *target;
     if(b->enemy>=0){
         target=&g_entities[b->enemy];
         if(target->useCount!=b->enemyGeneration || !enemy_valid(self,target))clear_enemy(b);
         else {
             checkedEnemy=b->enemy;
-            if(visible(self,target,point)){memcpy(b->lastKnown,point,12);b->lastSeen=now;best=b->enemy;bestDistance=dist2(self->client->ps.origin,point);}
+            if(visible(self,target,point)){
+                /* Back in sight after more than 700 ms behind cover: react
+                 * again (2026-11-26, user: a remembered enemy was shot the
+                 * moment it reappeared, as if tracked through the walls). */
+                if(now-b->lastSeen>700){
+                    b->reactionEnd=now+profile->reactionTime;b->onTargetSince=0;b->burstEnd=0;
+                    if(b->errScale<2)b->errScale=2;
+                    b->errNext=0;
+                }
+                memcpy(b->lastKnown,point,12);b->lastSeen=now;best=b->enemy;bestDistance=dist2(self->client->ps.origin,point);
+            }
             else if(now-b->lastSeen>10000)clear_enemy(b); /* T5 threat memory. */
         }
     }
-    if(b->scriptEnemy || (best>=0 && bestDistance<closeDistance->value*closeDistance->value))return best>=0;
+    /* BO2 keeps its target while it stays in sight; a visible current enemy
+     * is not swapped for another one. */
+    (void)bestDistance;
+    if(b->scriptEnemy || best>=0)return best>=0;
+    /* Nor is one that ducked out of sight under 700 ms ago: swapping targets
+     * every time a line of sight flickered whipped the view back and forth. */
+    if(b->enemy>=0 && now-b->lastSeen<700)return 0;
+    half=fov->value>0?fov->value*0.5f:(tier>=0&&tier<4?coneHalf[tier]:65);
     /* T5 filters team/alive first, then FOV and actual sight before threat
-     * selection. There is no knowledge of enemies behind walls. */
+     * selection. There is no knowledge of enemies behind walls. Of the ones in
+     * view, BO2 takes the one nearest the crosshair, anyone inside 55 units
+     * first (and inside 55 the cone is never narrower than 45 degrees). */
     for(i=0;i<level.maxclients;++i){
         /* This command already traced the current enemy, whether visible or
          * occluded. No VM callback or simulation step occurs during acquire. */
@@ -336,16 +389,18 @@ static int acquire(bot_t *b,gentity_t *self,int now,const bot_difficulty_t *prof
         target=&g_entities[i];if(!enemy_valid(self,target))continue;
         dx=target->client->ps.origin[0]-self->client->ps.origin[0];dy=target->client->ps.origin[1]-self->client->ps.origin[1];
         heading=atan2f(dy,dx)*180/PI;
-        if(fabsf(angle180(heading-self->client->ps.viewangles[1]))>fov->value*0.5f)continue;
+        off=fabsf(angle180(heading-self->client->ps.viewangles[1]));
+        distance=dx*dx+dy*dy;
+        if(off>(distance<55*55?fmaxf(half,45):half))continue;
         if(!visible(self,target,point))continue;
-        distance=dist2(self->client->ps.origin,point);
-        if(distance<bestDistance){best=i;bestDistance=distance;}
+        score=off-(distance<55*55?1000:0);
+        if(score<bestScore){best=i;bestScore=score;}
     }
     if(best>=0 && best!=b->enemy){
         b->enemy=best;b->enemyGeneration=g_entities[best].useCount;b->acquired=now;b->lastSeen=now;
         b->reactionEnd=now+profile->reactionTime;
         b->aimEnd=now+random_range(b,profile->minAimResponse,profile->maxAimResponse);
-        b->errScale=3;b->errNext=0;b->burstEnd=0;
+        b->errScale=3;b->errNext=0;b->burstEnd=0;b->onTargetSince=0;
         eye(&g_entities[best],b->lastKnown);b->lastKnown[2]-=g_entities[best].client->ps.viewHeightCurrent*0.25f;
         b->pathNext=0;
     }
@@ -497,27 +552,191 @@ static void update_aim_error(bot_t *b,const gentity_t *target,int now,float dt,c
         if(speed>150)magnitude*=1+fminf(speed-150,150)/300;
         direction=random_unit(b)*2*PI;
         b->errGoalYaw=cosf(direction)*magnitude;b->errGoalPitch=sinf(direction)*magnitude*0.6f;
-        b->errNext=now+random_range(b,250,600);
+        b->errNext=now+random_range(b,450,900);   /* was 250..600: the wander read as stutter */
     }
-    follow=fminf(1,dt*4);
+    follow=fminf(1,dt*2.5f);
     b->errYaw+=(b->errGoalYaw-b->errYaw)*follow;b->errPitch+=(b->errGoalPitch-b->errPitch)*follow;
 }
-static void aim_angles(const playerState_t *ps,codol_usercmd_t *cmd,float yaw,float pitch,float dt,const bot_difficulty_t *profile)
+/* Turn speed multiplier per tier (recruit..veteran), as BO2 scales its
+ * bot yaw speed 1 / 1.2 / 1.4 / 2 from easy to its top tier. */
+static const float botTurnScale[4]={1.0f,1.2f,1.4f,2.0f};
+/* Share of its own recoil a bot pulls against (recruit..veteran). BO2 bots
+ * correct none; ours correct a little more per tier so a veteran's long
+ * spray is not hopeless. */
+static const float botRecoilComp[4]={0.40f,0.55f,0.70f,0.85f};   /* 2026-11-21: was 0/.25/.45/.65, bots sprayed into the sky */
+/* The bot's own view: where it is steering (steer*), not where recoil has
+ * pushed it. Resynced from the real view when something else moved it (spawn,
+ * a script setting angles, a mantle or ladder facing the code forces). */
+static void steer_sync(bot_t *b,const playerState_t *ps)
 {
-    float yawRate,pitchRate,yawFraction,pitchFraction;
-    /* The exact 1.1.1.13 difficulty table supplies separate hip/ADS yaw and
-     * pitch tracking rates. Scale by executed time, not server frame count. */
-    yawRate=ps->fWeaponPosFrac>0?profile->yawSpeedAds:profile->yawSpeed;
-    pitchRate=ps->fWeaponPosFrac>0?profile->pitchSpeedAds:profile->pitchSpeed;
-    yawFraction=fminf(1,yawRate*dt);pitchFraction=fminf(1,pitchRate*dt);
-    yaw=ps->viewangles[1]+angle180(yaw-ps->viewangles[1])*yawFraction;
-    pitch=ps->viewangles[0]+angle180(pitch-ps->viewangles[0])*pitchFraction;
-    cmd->angles[0]=(unsigned short)ANGLE2SHORT(pitch-ps->delta_angles[0]);
-    cmd->angles[1]=(unsigned short)ANGLE2SHORT(yaw-ps->delta_angles[1]);
+    float vy=ps->viewangles[1],vp=ps->viewangles[0];
+    if(!b->steerInit || fabsf(angle180(vy-b->sentYaw))>2 || fabsf(angle180(vp-b->sentPitch))>2){
+        b->steerYaw=vy-b->kickYaw;b->steerPitch=vp-b->kickPitch;
+        if(b->steerInit)b->resyncs++;
+        b->smYaw=b->steerYaw;b->smPitch=b->steerPitch;
+        b->yawRateLim=b->pitchRateLim=0;b->steerInit=1;
+    }
 }
-static void aim(const playerState_t *ps,codol_usercmd_t *cmd,const float *point,float dt,const bot_difficulty_t *profile)
+/* View recoil. The C1/3.19 client kicks its own view in BG_WeaponFireRecoil,
+ * so a bot (no client) fired with none at all. Each shot adds the weapon's
+ * view-kick velocity (pitch up by PitchMin..Max, yaw YawMin..Max, deg/s),
+ * integrated in 5 ms steps, pulled back to centre at the weapon's
+ * ViewKickCenterSpeed, clamped to +-10 degrees (BO2 Bot_KickAngles). */
+static void recoil_update(bot_t *b,const playerState_t *ps,float dt)
 {
-    float yaw,pitch;angles_to(ps,point,&yaw,&pitch);aim_angles(ps,cmd,yaw,pitch,dt,profile);
+    int clip=-1,shots=0,k;const struct WeaponDef *def=NULL;float center=1200,t;
+    if(ps->weapon>0&&ps->weapon<BG_GetNumWeapons()){def=BG_GetWeaponDef(ps->weapon);CODOL_WeaponStateClipAmmo(ps,ps->weapon,0,&clip);}
+    if(def && b->kickWeapon==(int)ps->weapon && clip>=0 && clip<b->kickClip)shots=b->kickClip-clip;
+    b->kickWeapon=(int)ps->weapon;b->kickClip=clip;
+    /* 2026-11-21: recoil no longer moves the networked view. A player's view
+     * kick is client-side in this engine (other players never see it on the
+     * model), while the bot's kicked its head left/right at random on every
+     * shot, which read as constant jitter. Sustained fire now costs accuracy
+     * instead: each shot widens the aim error (errScale +0.2 x sv_botRecoil,
+     * up to 3.5 x), which drifts smoothly and decays in 0.6 s. */
+    if(shots){b->errScale=fminf(3.5f,fmaxf(b->errScale,1)+0.2f*shots*recoil->value);}
+    b->kickYaw=b->kickPitch=b->kickVelYaw=b->kickVelPitch=0;
+    return;
+    if(def){
+        int ads=ps->fWeaponPosFrac>=0.5f;
+        float pmin=ads?def->fAdsViewKickPitchMin:def->fHipViewKickPitchMin,pmax=ads?def->fAdsViewKickPitchMax:def->fHipViewKickPitchMax;
+        float ymin=ads?def->fAdsViewKickYawMin:def->fHipViewKickYawMin,ymax=ads?def->fAdsViewKickYawMax:def->fHipViewKickYawMax;
+        center=ads?def->fAdsViewKickCenterSpeed:def->fHipViewKickCenterSpeed;
+        if(!isfinite(center)||center<=0)center=1200;
+        for(k=0;k<shots && k<4;++k){
+            float u=random_unit(b),w=random_unit(b);
+            if(isfinite(pmin)&&isfinite(pmax))b->kickVelPitch-=(pmin+(pmax-pmin)*u)*recoil->value;
+            if(isfinite(ymin)&&isfinite(ymax))b->kickVelYaw+=(ymin+(ymax-ymin)*w)*recoil->value;
+        }
+    }
+    for(t=dt;t>0;t-=0.005f){
+        float s=fminf(t,0.005f),len,pull;
+        b->kickPitch+=b->kickVelPitch*s;b->kickYaw+=b->kickVelYaw*s;
+        /* Velocity dies off quickly; the offset then walks back to centre. */
+        b->kickVelPitch*=expf(-s*12);b->kickVelYaw*=expf(-s*12);
+        len=sqrtf(b->kickPitch*b->kickPitch+b->kickYaw*b->kickYaw);
+        if(len>10){b->kickPitch*=10/len;b->kickYaw*=10/len;len=10;}
+        if(len>0){pull=fminf(len,center*0.01f*s)/len;b->kickPitch-=b->kickPitch*pull;b->kickYaw-=b->kickYaw*pull;}
+    }
+}
+/* Turning. History (2026-11-21, all live-judged by the user):
+ *  - BO2 gamepad model (low-pass, ~20%/frame, 260/90 deg/s caps, ramp from 0): "really really poor", too slow;
+ *  - faster variant (35%/frame, 360 cap x tier 1..2, ramp 3600): "always jittery", "snapping is faster";
+ *  - so back to the model the user found fine on 2026-11-18: each command the
+ *    view closes the share of the gap the exact difficulty table gives
+ *    (yawSpeed/pitchSpeed per second, ADS columns in ADS), times
+ *    sv_botTurnSpeed, with one cap against snaps: 300 deg/s yaw / 180 pitch at
+ *    the hip, 180 / 120 in ADS. No ramp. `smooth` (route/heard looks only)
+ *    low-passes the target, which otherwise jumps from node to node; an enemy
+ *    target is followed directly. Recoil is added after steering, minus the
+ *    share the bot pulls against. */
+/* ---- The view controller (2026-11-21 redesign) ----------------------------
+ * One place moves a bot's view, once per command, from the state saved at the
+ * start of that command (view_begin), so several look requests in one command
+ * cannot stack and a command with none coasts to a stop instead of freezing.
+ * The motion is a critically damped spring (smooth-damp): the turn SPEED is
+ * continuous, so a new look target, however far away, starts the head moving
+ * gradually and lands it without overshoot. That removes by construction what
+ * read as jitter and snapping in the per-frame-fraction models (their speed
+ * jumped whenever the target did), while a 90 degree turn still takes about
+ * 2.5 x the smooth time (0.55 / 0.40 / 0.30 / 0.22 s recruit..veteran).
+ * Looks along the route are calmer (1.8 x) than a turn onto an enemy. */
+static const float botSmoothTime[4]={0.24f,0.19f,0.15f,0.12f};
+static const float botMaxTurn[4]={240,270,300,330};          /* deg/s at the hip; ADS 60%. Sim: peaks stay at or under ~300 */
+static const float botLead[4]={0.3f,0.6f,0.8f,1.0f};         /* share of the spring's lag on a moving target it leads away */
+static float bot_smooth_time(void)
+{
+    int tier=difficulty->integer;float s=turnSpeed->value>0?turnSpeed->value:1;
+    return (tier>=0&&tier<4?botSmoothTime[tier]:0.16f)/s;
+}
+static float smooth_damp_angle(float current,float target,float *velocity,float smoothTime,float maxSpeed,float dt)
+{
+    float omega,x,e,change,limit,temp,out,goal,original;
+    if(smoothTime<0.02f)smoothTime=0.02f;
+    omega=2/smoothTime;x=omega*dt;e=1/(1+x+0.48f*x*x+0.235f*x*x*x);
+    original=current+angle180(target-current);          /* the target, unwrapped next to current */
+    change=current-original;limit=maxSpeed*smoothTime;
+    if(change>limit)change=limit; else if(change<-limit)change=-limit;
+    goal=current-change;
+    temp=(*velocity+omega*change)*dt;
+    *velocity=(*velocity-omega*temp)*e;
+    out=goal+(change+temp)*e;
+    /* Never past the target. */
+    if((original-current>0)==(out>original)){out=original;*velocity=0;}
+    return out;
+}
+static void view_write(bot_t *b,const playerState_t *ps,codol_usercmd_t *cmd,int tag)
+{
+    int tier=difficulty->integer;float comp=tier>=0&&tier<4?botRecoilComp[tier]:0,outYaw,outPitch;
+    if(b->steerPitch>85)b->steerPitch=85; else if(b->steerPitch<-85)b->steerPitch=-85;
+    outYaw=b->steerYaw+b->kickYaw*(1-comp);outPitch=b->steerPitch+b->kickPitch*(1-comp);
+    b->sentYaw=outYaw;b->sentPitch=outPitch;b->lookTag=tag;
+    cmd->angles[0]=(unsigned short)ANGLE2SHORT(outPitch-ps->delta_angles[0]);
+    cmd->angles[1]=(unsigned short)ANGLE2SHORT(outYaw-ps->delta_angles[1]);
+}
+static void view_step(bot_t *b,const playerState_t *ps,codol_usercmd_t *cmd,float yaw,float pitch,float dt,float smoothTime,int tag)
+{
+    int tier=difficulty->integer,ads=ps->fWeaponPosFrac>=0.5f;
+    float s=turnSpeed->value>0?turnSpeed->value:1,maxSpeed=(tier>=0&&tier<4?botMaxTurn[tier]:400)*s*(ads?0.6f:1);
+    if(dt<=0)dt=0.05f;
+    if(dt>0.1f)dt=0.1f;
+    b->velYaw=b->prevVelYaw;b->velPitch=b->prevVelPitch;
+    b->steerYaw=angle180(smooth_damp_angle(b->prevYaw,yaw,&b->velYaw,smoothTime,maxSpeed,dt));
+    b->steerPitch=smooth_damp_angle(b->prevPitch,pitch,&b->velPitch,smoothTime,maxSpeed*0.6f,dt);
+    view_write(b,ps,cmd,tag);
+}
+/* Start of a command: adopt the real view if something else moved it, save
+ * the state every look request of this command starts from, and coast. */
+static void view_begin(bot_t *b,const playerState_t *ps,codol_usercmd_t *cmd,float dt)
+{
+    int resyncs=b->resyncs;
+    steer_sync(b,ps);
+    if(resyncs!=b->resyncs||!b->viewInit){b->velYaw=b->velPitch=0;b->viewInit=1;}
+    b->prevYaw=b->steerYaw;b->prevPitch=b->steerPitch;b->prevVelYaw=b->velYaw;b->prevVelPitch=b->velPitch;
+    if(viewModel->integer)view_step(b,ps,cmd,b->prevYaw,b->prevPitch,dt,bot_smooth_time(),'I');
+    else view_write(b,ps,cmd,'I');
+}
+/* A look request. kind: 0 = combat aim, 1 = a heard enemy, 2 = along the
+ * route. sv_botViewModel 0 keeps the older per-frame-fraction model (below)
+ * for comparison. */
+static void aim_angles(bot_t *b,const playerState_t *ps,codol_usercmd_t *cmd,float yaw,float pitch,float dt,const bot_difficulty_t *profile,int smooth)
+{
+    int tier=difficulty->integer,ads=ps->fWeaponPosFrac>=0.5f;
+    float comp=tier>=0&&tier<4?botRecoilComp[tier]:0,scale=turnSpeed->value>0?turnSpeed->value:1;
+    float ey,ep,sy,sp,capY,capP,outYaw,outPitch,f;
+    (void)botTurnScale;
+    if(dt<=0)dt=0.05f;
+    if(viewModel->integer){
+        view_step(b,ps,cmd,yaw,pitch,dt,bot_smooth_time()*(smooth==2?1.8f:smooth==1?1.3f:1),smooth==2?'R':smooth==1?'H':'A');
+        return;
+    }
+    b->steerYaw=b->prevYaw;b->steerPitch=b->prevPitch;b->lookTag=smooth==2?'R':smooth==1?'H':'A';
+    if(smooth){
+        f=1-powf(0.66f,dt/0.05f);
+        b->smYaw=angle180(b->smYaw+angle180(yaw-b->smYaw)*f);b->smPitch+=angle180(pitch-b->smPitch)*f;
+        yaw=b->smYaw;pitch=b->smPitch;
+    } else {b->smYaw=b->steerYaw;b->smPitch=b->steerPitch;}
+    ey=angle180(yaw-b->steerYaw);ep=angle180(pitch-b->steerPitch);
+    sy=ey*fminf(1,(ads?profile->yawSpeedAds:profile->yawSpeed)*scale*dt);
+    sp=ep*fminf(1,(ads?profile->pitchSpeedAds:profile->pitchSpeed)*scale*dt);
+    capY=(ads?180.0f:300.0f)*scale*dt;capP=(ads?120.0f:180.0f)*scale*dt;
+    if(fabsf(sy)>capY)sy=sy>0?capY:-capY;
+    if(fabsf(sp)>capP)sp=sp>0?capP:-capP;
+    b->steerYaw=angle180(b->steerYaw+sy);b->steerPitch+=sp;
+    if(b->steerPitch>85)b->steerPitch=85; else if(b->steerPitch<-85)b->steerPitch=-85;
+    outYaw=b->steerYaw+b->kickYaw*(1-comp);outPitch=b->steerPitch+b->kickPitch*(1-comp);
+    b->sentYaw=outYaw;b->sentPitch=outPitch;
+    cmd->angles[0]=(unsigned short)ANGLE2SHORT(outPitch-ps->delta_angles[0]);
+    cmd->angles[1]=(unsigned short)ANGLE2SHORT(outYaw-ps->delta_angles[1]);
+}
+/* Look at a point: kind 1 = a heard enemy, 2 = along the route. A route look
+ * keeps the head near level (half the slope, at most 12 degrees): players run
+ * with a level view, and nodding at each path node read as jitter. */
+static void aim(bot_t *b,const playerState_t *ps,codol_usercmd_t *cmd,const float *point,float dt,const bot_difficulty_t *profile,int kind)
+{
+    float yaw,pitch;angles_to(ps,point,&yaw,&pitch);
+    if(kind==2){pitch*=0.5f;if(pitch>12)pitch=12; else if(pitch<-12)pitch=-12;}
+    aim_angles(b,ps,cmd,yaw,pitch,dt,profile,kind);
 }
 /* T5 Path_UpdateLookahead: advance the steering point along the path as far
  * as a player-bounds trace stays clear, so corners are never cut through
@@ -572,11 +791,18 @@ static int sees_from(const gentity_t *self,const float *spot,const float *target
 /* A heard enemy the bot has reacted to in the last 2.5 s: where to look, but
  * only when that spot is in plain view. Behind a wall the bot looks along its
  * route toward the noise instead (through the doorway, not the wall). */
-static int heard_point(const bot_t *b,const gentity_t *self,int now,float *out)
+static int heard_point(bot_t *b,const gentity_t *self,int now,float *out)
 {
-    if(!b->noiseTime || now-b->noiseTime>=2500 || now<b->noiseReact)return 0;
+    if(!b->noiseTime || now-b->noiseTime>=2500 || now<b->noiseReact){b->heardLook=0;b->heardLookNext=0;return 0;}
     memcpy(out,b->noise,12);out[2]+=self->client->ps.viewHeightCurrent;
-    return sees_from(self,self->client->ps.origin,out);
+    /* The sight test is re-run every 300 ms (500 once it holds), not every
+     * command: a spot on the edge of a wall flipped the look between the
+     * noise and the route frame by frame. */
+    if(now>=b->heardLookNext){
+        b->heardLook=sees_from(self,self->client->ps.origin,out);
+        b->heardLookNext=now+(b->heardLook?500:300);
+    }
+    return b->heardLook;
 }
 /* Where to look while moving with no enemy: a path point about 192..640 units
  * ahead (so the view leads round corners like a player's), at eye height. */
@@ -754,6 +980,20 @@ static int sees_from(const gentity_t *self,const float *spot,const float *target
     G_LocationalTrace(&tr,start,target,self->s.number,0x2806831,NULL);
     return !tr.startsolid && (tr.fraction>=1.0f || tr.hitType==TRACE_HITTYPE_ENTITY);
 }
+/* Movement keys plus exact analog amounts (codol_usercmd.h CODOL_BotSetAnalogMove). The bits alone meant +-127 on
+ * each axis: a bot could walk straight or at 45 degrees, and steering toward anything in between alternated straight
+ * and diagonal command by command, a 3-14 unit zigzag on the server's path (2026-11-26). The larger axis is full
+ * speed, like a key; the bits stay for the animation and "moving" checks. */
+static void bot_move(codol_usercmd_t *cmd,int client,float forward,float right)
+{
+    float m=fabsf(forward)>fabsf(right)?fabsf(forward):fabsf(right);
+    if(m<1e-4f)return;
+    forward/=m;right/=m;
+    if(fabsf(forward)>0.05f)cmd->direction|=forward>0?1:2;
+    if(fabsf(right)>0.05f)cmd->direction|=right>0?4:8;
+    CODOL_BotSetAnalogMove(client,cmd->serverTime,forward*127.0f,right*127.0f);
+}
+
 static void combat_move(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,const bot_difficulty_t *profile)
 {
     const playerState_t *ps=&self->client->ps;
@@ -794,8 +1034,7 @@ static void combat_move(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,co
     if(mx==0&&my==0)return;
     yaw=(SHORT2ANGLE(cmd->angles[1])+ps->delta_angles[1])*PI/180;
     forward=cosf(yaw)*mx+sinf(yaw)*my;right=sinf(yaw)*mx-cosf(yaw)*my;
-    if(fabsf(forward)>0.3f)cmd->direction|=forward>0?1:2;
-    if(fabsf(right)>0.3f)cmd->direction|=right>0?4:8;
+    bot_move(cmd,self->s.number,forward,right);
 }
 /* Cover and flee. The bot weighs three things about the enemy it just saw:
  * how squarely that enemy faces it, how empty its own clip is, and how hurt it
@@ -932,6 +1171,98 @@ static void retreat_hold(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now)
             cmd->buttons|=RELOAD;
     }
 }
+/* How far a gun is worth firing (2026-11-26, user: bots used shotguns as
+ * snipers). From the weapon's own minimum-damage range (3.19 data: shotguns
+ * 313..500, SMGs 1250..1500, pistols 1000..1500, rifles 1500..3000):
+ * shotguns 1.1x it (at most 600: the pellets spread past it anyway), SMGs
+ * 1.6x, pistols 1.4x; rifles, MGs and snipers have no limit. */
+static float weapon_reach(const struct WeaponDef *w)
+{
+    float r;
+    if(!w)return 1e9f;
+    r=w->fMinDamageRange;
+    switch(w->weapClass){
+    case WEAPCLASS_SPREAD:if(r<=1||r>=10000)r=450;return fminf(r*1.1f,600);
+    case WEAPCLASS_SMG:if(r<=1||r>=10000)r=1400;return r*1.6f;
+    case WEAPCLASS_PISTOL:if(r<=1||r>=10000)r=1200;return r*1.4f;
+    default:return 1e9f;
+    }
+}
+/* A gun the bot may pick itself: a bullet weapon in a primary or alt-mode
+ * slot of a rifle..pistol class (never equipment, streaks or knives). */
+static int bot_gun(unsigned weapon)
+{
+    const struct WeaponDef *w;
+    if(!weapon||weapon>=(unsigned)BG_GetNumWeapons())return 0;
+    w=BG_GetWeaponDef(weapon);
+    return w && w->weapType==WEAPTYPE_BULLET &&
+        (w->inventoryType==WEAPINVENTORY_PRIMARY||w->inventoryType==WEAPINVENTORY_ALTMODE) &&
+        (w->weapClass==WEAPCLASS_RIFLE||w->weapClass==WEAPCLASS_MG||w->weapClass==WEAPCLASS_SMG||
+         w->weapClass==WEAPCLASS_SPREAD||w->weapClass==WEAPCLASS_PISTOL);
+}
+/* Weapon choice for an enemy at range (0 = no fight: the life's first gun).
+ * Switches only from a bot-pickable gun to an owned primary with ammo in the
+ * clip, only when no script switch is pending, at most every 2.5 s:
+ * - the held gun cannot reach: the owned gun that can, longest reach first;
+ * - a scoped gun with the enemy inside 250: an unscoped gun that reaches. */
+static void choose_weapon(bot_t *b,int slot,const playerState_t *ps,float range,int now)
+{
+    unsigned cur=(unsigned)ps->weapon,i,best=0,pending=g_botai[slot].weapon;
+    const struct WeaponDef *w;float bestReach=0,reach;int clip,scoped;
+    if(now<b->switchNext||!bot_gun(cur)||CODOL_WeaponStateIsSwitching(ps)||CODOL_WeaponStateIsReloading(ps))return;
+    if(pending && pending!=cur && pending<(unsigned)BG_GetNumWeapons() && CODOL_WeaponBitsOwned(ps,pending))return;
+    if(range<=0){
+        /* Fight over: back to the gun this life started with. */
+        if(b->mainWeapon && b->mainWeapon!=cur && bot_gun(b->mainWeapon) && CODOL_WeaponBitsOwned(ps,b->mainWeapon)){
+            clip=-1;CODOL_WeaponStateClipAmmo(ps,b->mainWeapon,0,&clip);
+            if(clip>0){g_botai[slot].weapon=b->mainWeapon;b->switchNext=now+2500;}
+        }
+        return;
+    }
+    scoped=CODOL_WeaponScopeOverlayC1(cur)!=0;
+    if(range<=weapon_reach(BG_GetWeaponDef(cur)) && !(scoped && range<250))return;
+    for(i=1;i<(unsigned)BG_GetNumWeapons();++i){
+        if(i==cur||!CODOL_WeaponBitsOwned(ps,i)||!bot_gun(i))continue;
+        w=BG_GetWeaponDef(i);
+        if(w->inventoryType!=WEAPINVENTORY_PRIMARY)continue;
+        clip=-1;CODOL_WeaponStateClipAmmo(ps,i,0,&clip);if(clip<=0)continue;
+        reach=weapon_reach(w);if(range>reach)continue;
+        if(scoped && CODOL_WeaponScopeOverlayC1(i))continue;
+        if(range<250 && scoped)reach=-reach;   /* close: shortest-reach (handiest) gun */
+        if(!best||reach>bestReach){best=i;bestReach=reach;}
+    }
+    b->switchNext=now+(best?2500:1000);
+    if(best){
+        g_botai[slot].weapon=best;
+        if(CODOL_TRACE_VERBOSE())
+            Com_Printf(CON_CHANNEL_AI,"CoDOL bot: %d switch %u -> %u for range %.0f\n",slot,cur,best,range);
+    }
+}
+/* A live teammate of self within radius of point (never in free-for-all). */
+static int friend_near(const gentity_t *self,const float *point,float radius)
+{
+    int i,team=self->client->sess.cs.team;const gentity_t *ent;
+    if(!team)return 0;
+    for(i=0;i<level.maxclients;++i){
+        ent=&g_entities[i];
+        if(ent==self||!ent->r.inuse||!ent->client||ent->health<=0||ent->client->sess.sessionState!=SESS_STATE_PLAYING)continue;
+        if(ent->client->sess.cs.team==team && dist2(ent->client->ps.origin,point)<radius*radius)return 1;
+    }
+    return 0;
+}
+/* Who steers the view this command: the route/heard look (1) or the combat
+ * aim (0). The look does when there is no enemy, before the bot has reacted
+ * to a new one, or while chasing one lost over 1.2 s ago whose last spot is
+ * behind a wall (aiming at it through the wall read as a wallhack). */
+static int look_owns_view(bot_t *b,const gentity_t *self,int now)
+{
+    if(b->enemy<0 || now<b->aimEnd)return 1;
+    if(now-b->lastSeen<1200){b->blindNext=0;return 0;}
+    /* Re-tested every 300 ms, so the view cannot alternate between the last
+     * spot and the route frame by frame at the edge of a wall. */
+    if(now>=b->blindNext){b->blindChase=!sees_from(self,self->client->ps.origin,b->lastKnown);b->blindNext=now+300;}
+    return b->blindChase;
+}
 static void movement(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,const bot_difficulty_t *profile)
 {
     const float *point;float dx,dy,yaw,forward,right,len,sep[2],mx=0,my=0;int stance,departure,climbing=0,hold=0,retreating=0,atRetreat=0,fleeing=0;const codol_bot_annotation_t *annotation;
@@ -947,29 +1278,29 @@ static void movement(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,const
      * player trades shots where they stand. A lost enemy is chased. */
     /* 1200 ms, not 500: a target that ducks for a moment is held and
      * pre-aimed, not chased and then stopped for again (in-out peeking). */
-    if(b->enemy>=0 && !b->scriptGoal && now-b->lastSeen<1200 && !retreating)hold=1;
+    /* Not when the held gun cannot reach the enemy: then the bot closes in. */
+    if(b->enemy>=0 && !b->scriptGoal && now-b->lastSeen<1200 && !retreating && !b->outOfReach)hold=1;
     if(atRetreat)hold=1;
     if(!hold)route(b,self,now);
     advance_path(b,self);
     if(CODOL_TRACE_VERBOSE() && now-b->diagNext>=0){
         const float *v=self->client->ps.velocity;const float *g=b->pathIndex<b->pathLength?CODOL_BotNavPoint(b->path[b->pathIndex]):NULL;
         b->diagNext=now+2000;
-        Com_Printf(CON_CHANNEL_AI,"CoDOL bot: %d '%s' org %.0f %.0f %.0f goal %d next %s%.0f %.0f %.0f path %d/%d speed %.0f vz %.0f pmf 0x%x ct %d solid %d enemy %d hold %d stuck %d crowd %d\n",
+        Com_Printf(CON_CHANNEL_AI,"CoDOL bot: %d '%s' org %.0f %.0f %.0f goal %d next %s%.0f %.0f %.0f path %d/%d speed %.0f vz %.0f pmf 0x%x ct %d solid %d enemy %d hold %d stuck %d crowd %d resync %d\n",
             self->s.number,svs.clients[self->s.number].name,self->client->ps.origin[0],self->client->ps.origin[1],self->client->ps.origin[2],
-            b->goalNode,g?"":"- ",g?g[0]:0.0f,g?g[1]:0.0f,g?g[2]:0.0f,b->pathIndex,b->pathLength,sqrtf(v[0]*v[0]+v[1]*v[1]),v[2],self->client->ps.pm_flags,self->client->ps.commandTime,in_solid(self),b->enemy,hold,b->stuckCount,b->crowdCount);
+            b->goalNode,g?"":"- ",g?g[0]:0.0f,g?g[1]:0.0f,g?g[2]:0.0f,b->pathIndex,b->pathLength,sqrtf(v[0]*v[0]+v[1]*v[1]),v[2],self->client->ps.pm_flags,self->client->ps.commandTime,in_solid(self),b->enemy,hold,b->stuckCount,b->crowdCount,b->resyncs);
         if(b->mantleAttempts||b->ladderCount)Com_Printf(CON_CHANNEL_AI,"CoDOL bot: %d mantle %d/%d ladder %d\n",self->s.number,b->mantleOk,b->mantleAttempts,b->ladderCount);
     }
     crowd_check(b,self,now);
     if(hold || b->pathIndex>=b->pathLength){
         if(hold || !b->scriptGoal || !b->pathLength || dist2(b->goal,self->client->ps.origin)>256*256){
             /* Idle/holding: face a heard enemy, and still keep out of other players. */
-            {float target[3];if(b->enemy<0 && heard_point(b,self,now,target))aim(&self->client->ps,cmd,target,(now-b->lastTime)*0.001f,profile);}
+            {float target[3];if(b->enemy<0 && heard_point(b,self,now,target))aim(b,&self->client->ps,cmd,target,(now-b->lastTime)*0.001f,profile,1);}
             if(hold){if(atRetreat)retreat_hold(b,self,cmd,now);else combat_move(b,self,cmd,now,profile);}
             if(separation(self,sep)){
                 yaw=(SHORT2ANGLE(cmd->angles[1])+self->client->ps.delta_angles[1])*PI/180;
                 forward=cosf(yaw)*sep[0]+sinf(yaw)*sep[1];right=sinf(yaw)*sep[0]-cosf(yaw)*sep[1];
-                if(fabsf(forward)>0.3f)cmd->direction|=forward>0?1:2;
-                if(fabsf(right)>0.3f)cmd->direction|=right>0?4:8;
+                bot_move(cmd,self->s.number,forward,right);
             }
             if(hold || b->scriptGoal){b->stuckSince=now;memcpy(b->lastPosition,self->client->ps.origin,12);return;}
             /* Roaming with no route (nearest_reachable failed): fall through
@@ -981,13 +1312,17 @@ static void movement(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,const
     /* No enemy, or chasing one lost over 1.2 s ago whose last spot is behind
      * a wall: look toward a heard enemy in view, else ahead along the route.
      * (Aiming at the last-seen spot through the wall read as a wallhack.) */
-    if(b->enemy<0 || fleeing || (now-b->lastSeen>=1200 && !sees_from(self,self->client->ps.origin,b->lastKnown))){
-        float target[3];
+    /* Also before the reaction (aimEnd): the view used to freeze there and then
+     * jump. Exactly one of this look and the combat aim runs per command
+     * (look_owns_view); two aims a command toward two points jittered. */
+    if(fleeing || look_owns_view(b,self,now)){
+        float target[3];int kind=1;
         if(!heard_point(b,self,now,target)){
+            kind=2;
             if(b->pathIndex<b->pathLength)look_ahead_point(b,self,target);
             else {target[0]=point[0];target[1]=point[1];target[2]=point[2]+self->client->ps.viewHeightCurrent;}
         }
-        aim(&self->client->ps,cmd,target,(now-b->lastTime)*0.001f,profile);
+        aim(b,&self->client->ps,cmd,target,(now-b->lastTime)*0.001f,profile,kind);
     }
     /* C1 executes movement in this command's view frame. Project against the
      * final commanded yaw, not the previous playerState yaw before aiming. */
@@ -997,8 +1332,7 @@ static void movement(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,const
     mx=dx/len;my=dy/len;
     if(separation(self,sep)){mx+=sep[0]*1.5f;my+=sep[1]*1.5f;}
     forward=cosf(yaw)*mx+sinf(yaw)*my;right=sinf(yaw)*mx-cosf(yaw)*my;
-    if(fabsf(forward)>fabsf(right)*0.4f)cmd->direction|=forward>0?1:2;
-    if(fabsf(right)>fabsf(forward)*0.4f)cmd->direction|=right>0?4:8;
+    bot_move(cmd,self->s.number,forward,right);
     if(stance==CODOL_BOT_CROUCH)cmd->buttons|=CROUCH;
     else if(stance==CODOL_BOT_PRONE)cmd->buttons|=PRONE;
     /* A ladder edge uses the departure node's recorded look direction.
@@ -1032,7 +1366,8 @@ static void movement(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,const
     if(!climbing && !(self->client->ps.pm_flags&12) &&
        point[2]-self->client->ps.origin[2]>20 && point[2]-self->client->ps.origin[2]<=72 &&
        dx*dx+dy*dy<64*64 && now-b->lastJump>=500){cmd->buttons|=JUMP;b->lastJump=now;}
-    if((b->enemy<0 || fleeing) && stance==CODOL_BOT_STAND && (len>512 || fleeing) && fabsf(right)<forward*0.3f)cmd->buttons|=SPRINT;
+    /* Also closing in with a short-range gun on an enemy not looking this way. */
+    if((b->enemy<0 || fleeing || b->pushSprint) && stance==CODOL_BOT_STAND && (len>512 || fleeing || b->pushSprint) && fabsf(right)<forward*0.3f)cmd->buttons|=SPRINT;
     /* Stuck nudge: back off, strafe to the chosen side and hop once. */
     if(!climbing && now<b->nudgeUntil){
         cmd->direction=2|(b->nudgeSide?4:8);cmd->buttons&=~(unsigned)(SPRINT|CROUCH|PRONE);
@@ -1092,11 +1427,16 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
     if(!b->alive){b->alive=1;b->pathNext=0;b->stuckSince=now;b->stuckLevel=0;b->nudgeUntil=0;b->mantleUntil=0;b->onLadder=0;b->crowdSince=0;b->goalNode=-1;b->heldWeapon=0;memcpy(b->lastPosition,ps->origin,12);
         b->lastHealth=self->health;b->noiseTime=0;b->noiseEnemy=-1;b->hearNext=0;
         b->moveDir=0;b->moveNext=0;b->crouchUntil=0;b->dropUntil=0;b->wasSeen=0;b->cornerFireUntil=0;
+        b->steerInit=0;b->viewInit=0;b->heardLookNext=0;b->blindNext=0;b->kickYaw=b->kickPitch=b->kickVelYaw=b->kickVelPitch=0;b->kickWeapon=-1;b->kickClip=-1;
+        b->spawnTime=now;b->throwUntil=0;b->throwMask=0;
+        b->outOfReach=0;b->pushSprint=0;b->switchNext=0;b->mainWeapon=0;
         b->retreatKind=0;b->retreatNode=-1;b->retreatNext=0;b->retreatCool=0;b->retreatArrived=0;b->fleeing=0;}
     if(now-b->lastTime>200)b->lastTime=now-50;
     /* Reuse only acquire's observation from this exact command and world.
      * Do not retain visibility across commands, route changes or script calls. */
     sense_update(now);
+    recoil_update(b,ps,(now-b->lastTime)*0.001f);
+    view_begin(b,ps,&cmd,(now-b->lastTime)*0.001f);
     hit_reaction(b,self,now,profile);
     hear(b,self,now,profile);
     seen=acquire(b,self,now,profile);
@@ -1106,27 +1446,85 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
         b->cornerFireUntil=now+random_range(b,200,450);
     b->wasSeen=seen;
     retreat_think(b,self,now);
+    if(!b->mainWeapon && bot_gun((unsigned)ps->weapon) && BG_GetWeaponDef(ps->weapon)->inventoryType==WEAPINVENTORY_PRIMARY)
+        b->mainWeapon=(unsigned)ps->weapon;
+    {int wasOut=b->outOfReach;b->outOfReach=0;b->pushSprint=0;
     if(b->enemy>=0 && !b->fleeing){
-        float dt=(now-b->lastTime)*0.001f,aimYaw,aimPitch;int adsDelay,canFire,fire=0;
+        float dt=(now-b->lastTime)*0.001f,aimYaw,aimPitch,gate,gateError,enemyRange,reach=1e9f;int adsDelay,canFire,fire=0,onTarget=0;
         if(seen)b->adsEnd=now+1000;
+        /* Weapon range vs distance: pick the gun for it, and with a gun that
+         * cannot reach (a shotgun at 900) hold fire and close in instead. */
+        enemyRange=sqrtf(dist2(ps->origin,b->lastKnown));
+        if(seen)choose_weapon(b,slot,ps,enemyRange,now);
+        if(ps->weapon>0&&ps->weapon<BG_GetNumWeapons())reach=weapon_reach(BG_GetWeaponDef(ps->weapon));
+        /* Closing in goes on to 85% of the reach, so the bot does not stop
+         * and start again at the edge of it. */
+        if(now-b->lastSeen<1200 && enemyRange>(wasOut?reach*0.85f:reach)){
+            b->outOfReach=1;
+            b->pushSprint=facing_dot(&g_entities[b->enemy],self)<0.8f && enemyRange>reach+250;
+        }
         /* Aim at the true target angles plus this bot's current aim error. */
         update_aim_error(b,&g_entities[b->enemy],now,dt,profile);
-        angles_to(ps,b->lastKnown,&yaw,&pitch);
+        {
+            /* A spring trails a moving target by its speed x the smooth time;
+             * a player leads instead. Aim that far ahead of a target in sight,
+             * by the tier's share (0.3 / 0.6 / 0.8 / 1.0). */
+            float lead[3];const float *v=g_entities[b->enemy].client->ps.velocity;int tier=difficulty->integer;
+            float k=seen&&viewModel->integer?bot_smooth_time()*(tier>=0&&tier<4?botLead[tier]:0.6f):0;
+            lead[0]=b->lastKnown[0]+v[0]*k;lead[1]=b->lastKnown[1]+v[1]*k;lead[2]=b->lastKnown[2];
+            angles_to(ps,lead,&yaw,&pitch);
+        }
         aimYaw=yaw+b->errYaw*b->errScale;aimPitch=pitch+b->errPitch*b->errScale;
-        if(!(ps->pm_flags&12) && now>=b->aimEnd)aim_angles(ps,&cmd,aimYaw,aimPitch,dt,profile);
-        if(profile->adsAllowed && !(ps->pm_flags&12) && now<b->adsEnd && !CODOL_WeaponStateIsDualWielding(ps)){
-            cmd.buttons|=ADS|ADS_TRIGGER;
-            if(!b->adsHeld){b->adsHeld=1;b->adsSince=now;}
-        } else b->adsHeld=0;
+        if(!(ps->pm_flags&12) && !look_owns_view(b,self,now))aim_angles(b,ps,&cmd,aimYaw,aimPitch,dt,profile,0);
+        steer_sync(b,ps);
         dx=b->lastKnown[0]-ps->origin[0];dy=b->lastKnown[1]-ps->origin[1];
         /* The bot pulls the trigger when it believes it is on target, i.e.
-         * when its view is on its own (erroneous) aim point, as a player does. */
-        error=fabsf(angle180(aimYaw-ps->viewangles[1]))+fabsf(angle180(aimPitch-ps->viewangles[0]));
+         * when its own steering (not where recoil pushed the view) is on its
+         * own (erroneous) aim point, as a player does. */
+        error=fabsf(angle180(aimYaw-b->steerYaw))+fabsf(angle180(aimPitch-b->steerPitch));
+        {
+            /* Hip fire or ADS by weapon class and range (BO2 _bot_combat):
+             * hip inside LMG 250 / SMG 350 / shotgun 400 / pistol 200 /
+             * rifle 300 / scoped 500; ADS beyond only once lined up (within
+             * 16 degrees). Dual wield never aims down sights. */
+            float range=sqrtf(dist2(ps->origin,b->lastKnown)),hip=300;int wantAds=0;
+            if(ps->weapon>0&&ps->weapon<BG_GetNumWeapons()){
+                const struct WeaponDef *w=BG_GetWeaponDef(ps->weapon);
+                /* 2026-11-21: BO2's ranges (scoped 500, MG 250, SMG 350,
+                 * shotgun 400, pistol 200, rifle 300) left bots hip-firing at
+                 * mid range with this game's wide hip spread. */
+                if(CODOL_WeaponScopeOverlayC1((unsigned)ps->weapon))hip=150;
+                else switch(w->weapClass){case WEAPCLASS_MG:hip=150;break;case WEAPCLASS_SMG:hip=200;break;
+                    case WEAPCLASS_SPREAD:hip=350;break;case WEAPCLASS_PISTOL:hip=150;break;default:hip=150;break;}
+            }
+            wantAds=profile->adsAllowed && !(ps->pm_flags&12) && now<b->adsEnd && !CODOL_WeaponStateIsDualWielding(ps) &&
+                range>hip && !b->outOfReach && (b->adsHeld || error<16);
+            if(wantAds){
+                cmd.buttons|=ADS|ADS_TRIGGER;
+                if(!b->adsHeld){b->adsHeld=1;b->adsSince=now;}
+            } else b->adsHeld=0;
+            /* Fire gate in world units at the target (BO2: crosshair within
+             * 45 units of the aim point, 30 on the top two tiers): wide up
+             * close, tight far away, instead of a flat 6 degrees. */
+            gate=atan2f(difficulty->integer>=2?30.0f:45.0f,fmaxf(range,1))*180/PI;
+            gateError=sqrtf(angle180(aimYaw-b->steerYaw)*angle180(aimYaw-b->steerYaw)+(aimPitch-b->steerPitch)*(aimPitch-b->steerPitch));
+        }
         if(ps->weapon>0&&ps->weapon<BG_GetNumWeapons()){
             def=BG_GetWeaponDef(ps->weapon);CODOL_WeaponStateClipAmmo(ps,ps->weapon,0,&clip);
             /* Table adsDelayFireTime(Scoped): settle into the sights first. */
             adsDelay=!b->adsHeld?0:CODOL_WeaponScopeOverlayC1((unsigned)ps->weapon)?profile->adsDelayFireTimeScoped:profile->adsDelayFireTime;
-            canFire=!(ps->pm_flags&12)&&(seen||now<b->cornerFireUntil)&&error<6&&now>=b->reactionEnd&&(!b->adsHeld||now-b->adsSince>=adsDelay)&&
+            /* On-target confirm (2026-11-21 live: bots fired the instant the
+             * crosshair reached the player): the crosshair must stay inside the
+             * gate 350 / 250 / 170 / 100 ms (recruit..veteran) before the first
+             * shot; leaving it by half again restarts the wait. */
+            {
+                static const int confirmMs[4]={220,160,110,70};   /* the spring already settles onto the target */
+                int tier=difficulty->integer;
+                if(gateError<gate){if(!b->onTargetSince)b->onTargetSince=now;}
+                else if(gateError>gate*1.5f)b->onTargetSince=0;
+                onTarget=b->onTargetSince && now-b->onTargetSince>=(tier>=0&&tier<4?confirmMs[tier]:250);
+            }
+            canFire=!(ps->pm_flags&12)&&!b->outOfReach&&(seen||now<b->cornerFireUntil)&&gateError<gate&&onTarget&&now>=b->reactionEnd&&(!b->adsHeld||now-b->adsSince>=adsDelay)&&
                 !CODOL_WeaponStateIsReloading(ps)&&!CODOL_WeaponStateIsSwitching(ps);
             if(!clip){cmd.buttons|=RELOAD;b->burstEnd=0;}
             else if(def->fireType){
@@ -1145,6 +1543,28 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
                 if(CODOL_WeaponStateIsDualWielding(ps))cmd.buttons|=ADS_TRIGGER;
             }
         }
+        /* Equipment (replaces _codol_bots.gsc's throw at "anyone within 900"):
+         * only to flush an enemy out of cover, never in a gunfight
+         * (2026-11-26, user: bots threw stuns at players who were aiming at
+         * them; swapping to a grenade there just loses the fight). The enemy
+         * must have been out of sight for 400..1200 ms (the combat aim is
+         * still on its last spot), that spot 350..1300 units away with no
+         * teammate within 250, not in the first 7.5 s of a life, then 20..30 s
+         * apart; not on recruit (BO2's easy bots throw nothing). Lethal 75%,
+         * tactical 25%. The button is held 300 ms, then released to throw. */
+        if(!b->throwUntil && difficulty->integer>0 && !seen && now-b->lastSeen>=400 && now-b->lastSeen<1200 &&
+           now-b->spawnTime>=7500 && now>=b->throwNext &&
+           !(ps->pm_flags&12) && error<10 && !CODOL_WeaponStateIsReloading(ps) && !CODOL_WeaponStateIsSwitching(ps)){
+            float range=sqrtf(dist2(ps->origin,b->lastKnown));
+            if(range>350 && range<1300 && !friend_near(self,b->lastKnown,250)){
+                b->throwMask=random_unit(b)<0.75f?0x4000u:0x8000u;b->throwUntil=now+300;
+                b->throwNext=now+random_range(b,20000,30000);
+            }
+        }
+        if(b->throwUntil){
+            if(now<b->throwUntil)cmd.buttons=(cmd.buttons&~(unsigned)(FIRE|ADS|ADS_TRIGGER))|b->throwMask;
+            else b->throwUntil=0;
+        }
         /* C1 picks the lunge target on the client and ships meleeChargeDist /
          * meleeChargeYaw alongside the melee button. Mirror that so bots drive
          * the same server melee path a player does. */
@@ -1160,8 +1580,19 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
                 b->meleeNext=now+1500;
             }
         }
+    }}
+    /* Quiet-time reload: no enemy seen for 3 s and under half a clip. A gun
+     * picked for a fight is swapped back for the life's first gun first. */
+    if((b->enemy<0 || now-b->lastSeen>3000) && ps->weapon>0 && ps->weapon<BG_GetNumWeapons()){
+        const struct WeaponDef *w=BG_GetWeaponDef(ps->weapon);int have=-1;
+        choose_weapon(b,slot,ps,0,now);
+        CODOL_WeaponStateClipAmmo(ps,ps->weapon,0,&have);
+        if(w && w->iClipSize>1 && have>=0 && have*2<w->iClipSize && !CODOL_WeaponStateIsReloading(ps) && !CODOL_WeaponStateIsSwitching(ps))
+            cmd.buttons|=RELOAD;
     }
     movement(b,self,&cmd,now,profile);
+    if(viewLog->integer==slot+1)
+        Com_Printf(CON_CHANNEL_AI,"botview %d %.2f %.2f %c %d\n",now,b->sentYaw,b->sentPitch,b->lookTag?b->lookTag:'?',b->enemy);
     if(now<b->useEnd){cmd.buttons=USE;cmd.direction=0;}
 done:
     /* A scripted hold adds to whatever the AI chose this command. */
@@ -1272,8 +1703,22 @@ static void set_enemy(scr_entref_t ref)
     b->enemy=enemy->s.number;b->enemyGeneration=enemy->useCount;b->scriptEnemy=1;b->acquired=b->lastSeen=svs.time;
     b->reactionEnd=svs.time+profile->reactionTime;
     b->aimEnd=svs.time+random_range(b,profile->minAimResponse,profile->maxAimResponse);
-    b->errScale=3;b->errNext=0;b->burstEnd=0;
+    b->errScale=3;b->errNext=0;b->burstEnd=0;b->onTargetSince=0;
     eye(enemy,b->lastKnown);b->pathNext=0;
+}
+/* <bot> codol_botKnownEnemy( <maxAgeMs> ): the enemy this bot is fighting,
+ * if it actually saw them within maxAgeMs; nothing otherwise. Lets the game
+ * script aim equipment at a real target instead of "anyone within 900"
+ * (which threw at teammates and through walls). */
+static void known_enemy(scr_entref_t ref)
+{
+    bot_t *b=receiver(ref);int age;gentity_t *target;
+    if(!b)return;
+    age=Scr_GetNumParam()>0?Scr_GetInt(0):2000;
+    if(!b->enabled||b->enemy<0||svs.time-b->lastSeen>age)return;
+    target=&g_entities[b->enemy];
+    if(!target->r.inuse||!target->client||target->health<=0||target->useCount!=b->enemyGeneration)return;
+    Scr_AddEntity(target);
 }
 static void clear_script_enemy(scr_entref_t ref){bot_t *b=receiver(ref);if(b){b->scriptEnemy=0;clear_enemy(b);}}
 static void press_use(scr_entref_t ref)
@@ -1379,9 +1824,13 @@ int CODOL_ClientIsBotClient(unsigned client)
 void CODOL_RegisterBotMethods(void)
 {
     botDifficultiesReady=0;botDifficultyRetryTime=0;
-    fov=Cvar_RegisterFloat("sv_botFov",65,1,160,0,"Bot sight field of view");
+    fov=Cvar_RegisterFloat("sv_botFov",0,0,360,0,"Bot sight cone, full angle in degrees; 0 = per difficulty (130/170/200/320, BO2's cones)");
     closeDistance=Cvar_RegisterFloat("sv_botCloseDistance",256,0,4096,0,"Bot close threat retention distance");
     hearing=Cvar_RegisterFloat("sv_botHearing",1,0,4,0,"Bot hearing range scale for footsteps and gunfire (0 = deaf)");
+    turnSpeed=Cvar_RegisterFloat("sv_botTurnSpeed",1,0.1f,5,0,"Bot view turn speed scale (gap closed per frame, rate caps and ramp)");
+    viewModel=Cvar_RegisterInt("sv_botViewModel",1,0,1,0,"Bot view turning: 1 = spring-damped controller, 0 = older per-frame fraction model");
+    viewLog=Cvar_RegisterInt("sv_botViewLog",0,0,64,0,"Print this bot slot + 1's view angles every command (0 = off); for measuring turn smoothness");
+    recoil=Cvar_RegisterFloat("sv_botRecoil",1,0,4,0,"Bot view recoil scale (weapon view kick a human client applies to itself; 0 = none)");
     cover=Cvar_RegisterFloat("sv_botCover",1,0,1,0,"Bots flee or take cover when hurt, low on ammo or faced squarely (0 = off)");
     difficulty=Cvar_RegisterEnum("sv_botDifficulty",botDifficultyNames,1,0,
         "Training bot difficulty: recruit, regular, hardened, or veteran (exact 1.1.1.13 table)");
@@ -1391,6 +1840,7 @@ void CODOL_RegisterBotMethods(void)
     Scr_AddMethod("setscriptgoal",set_goal,0);Scr_AddMethod("clearscriptgoal",clear_goal,0);Scr_AddMethod("hasscriptgoal",has_goal,0);
     Scr_AddMethod("setscriptenemy",set_enemy,0);Scr_AddMethod("clearscriptenemy",clear_script_enemy,0);Scr_AddMethod("pressusebutton",press_use,0);
     Scr_AddMethod("codol_botpressbuttons",press_buttons,0);
+    Scr_AddMethod("codol_botknownenemy",known_enemy,0);
     Scr_AddMethod("codol_deathgates",death_gates,0);
     Scr_AddMethod("codol_dumpownedammo",dump_owned_ammo,0);
 }

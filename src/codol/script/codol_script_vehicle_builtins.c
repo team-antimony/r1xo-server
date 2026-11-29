@@ -1143,7 +1143,10 @@ void CODOL_Scr_CanPlayerPlaceSentry(scr_entref_t ref)
     /* IW4 0x47ec30 builds the reach point from the view origin with lean
      * and bob; the retained G_GetPlayerViewOrigin is that producer here. */
     G_GetPlayerViewOrigin(ps, viewPos);
-    if (viewPos[2] > ps->origin[2] + 60.0f) viewPos[2] = ps->origin[2] + 60.0f;
+    /* r1 2026-11-28: the reach point is at standing eye height in every stance. The 30-unit box starts 16 below it
+     * (47 forward at 20 degrees down); from a crouched eye (40) its underside began 6 units under the floor, the trace
+     * started solid and no spot was accepted while crouched or prone. */
+    viewPos[2] = ps->origin[2] + 60.0f;
     result = sentry_ground_trace(ps, viewPos, origin, angles, normal);
     {
         int ground = result;

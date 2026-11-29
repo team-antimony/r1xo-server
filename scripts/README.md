@@ -21,6 +21,26 @@ from your 1.1.1.13 dedicated server's `codol_rawfiles` (see the main README).
   Interface (`scripts/_integration_base`, `_integration_shared`, `_integration_r1`, in that order) when all three
   are found.
 
+## Script mods
+
+`codol_scriptMods` is a `|`-separated list of mod folders (`D:\r1-mod\mods\azza|D:\r1-mod\mods\r1dbg`), searched **before**
+every other root, first one first. The native overlay (`overlay319`), the user overlay, the base scripts and `scripts/r1`
+stay beneath, so a mod replaces only the files it holds (`codol_script_source.c`). r1-mod's `cx_mod` drives it; nothing
+in the server needs it set at start-up.
+
+| Cvar / command | |
+|---|---|
+| `codol_scriptMods` | the mod folders |
+| `codol_scriptModInit` | space-separated scripts started after r1-server's own start scripts, in that order: `path` or `path::function` (default `init`). Loaded with the level, so a missing script is reported in the log |
+| `codol_scriptModsLoaded` | read only: the mod folders the server found at the last level load (by name) |
+| `codol_scriptDialect` | read only: script features this binary accepts (`ternary preprocessor insert replacefunc mods`), for mods that declare `uses=` |
+| `codol_scriptmodcheck <folder>` | rcon: `<folder> ok` or `<folder> missing`, whether this server can see it |
+
+A script that does not compile stops the level load (`Com_Error(ERR_DROP)`): the server is left without a level and no
+longer answers rcon, and loading a map again in that process crashes it (seen 2026-11-21 on `codoMP_319_mods`; a rollback
+that cleared the mod cvars and queued the map was tried and removed for that reason). The mod was set at run time, so
+restarting the server starts without it. Check a mod's scripts on a spare server first.
+
 ## Edits to the game's scripts that are not shipped
 
 These were made in place in the development install's `codol_rawfiles` and are the user's to repeat; none is

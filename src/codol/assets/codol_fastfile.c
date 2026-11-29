@@ -108,7 +108,15 @@ int CODOL_OpenFastFile(codol_zone_t *out, const char *path, const char *client_e
         }
     }
     /* Signed-block files contain zlib padding to the last block boundary. */
-    if (!CODOL_Inflate(compressed, compressed_size, &zone, &zone_size, 0, !unsigned_file)) goto done;
+    if (!CODOL_Inflate(compressed, compressed_size, &zone, &zone_size, 0, !unsigned_file)) {
+        /* An unsigned zone as Atlas writes it and the client reads it (a usermap): only the file's first 256 KB is
+         * encrypted, the rest of the body is stored as it is. One usermaps folder then serves client and server.
+         * A wrong guess cannot pass: zlib rejects the stream. */
+        const size_t first = 0x40000u - FF_HEADER;
+        if (!unsigned_file || body_size <= first) goto done;
+        memcpy(compressed + first, raw + FF_HEADER + first, body_size - first);
+        if (!CODOL_Inflate(compressed, compressed_size, &zone, &zone_size, 0, 0)) goto done;
+    }
     ok = CODOL_OpenZoneImage(out, zone, zone_size);
     if (ok) out->version = version;
 done:

@@ -242,7 +242,13 @@ static int bind_sound(const char *name,snd_alias_list_t **slot,codol_weapon_soun
     if(!name || !*name) return 1;
     ++out->requested;
     status=CODOL_LoadEngineNativeSound(name,&alias);
-    if(status<0) { strncpy(snd_fail_name,name,sizeof(snd_fail_name)-1); return snd_fail0(__LINE__); }
+    /* An alias the native decoder cannot read is cosmetic on a dedicated server (clients play their own copy), as
+     * weapon effects are: warn and treat it as absent. MEASURED 2026-11-24 on codoMP_319 mp_citystreets: the CoD4
+     * map zone's own detpack_explo_default (a deduplicated loaded-sound pointer) failed bouncingbetty_mp and the map. */
+    if(status<0) {
+        Com_PrintWarning(CON_CHANNEL_SYSTEM,"CoDOL weapon sound '%s' could not be read; the weapon loads without it\n",name);
+        ++out->absent; return 1;
+    }
     /* CoDOL keeps alias assets in sound zones a dedicated server need not
      * mount. An unknown name is not a malformed definition. */
     if(!status) { ++out->absent; return 1; }

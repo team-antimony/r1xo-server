@@ -100,6 +100,107 @@ typedef struct
 
 static WinConData s_wcd;
 
+/*
+** Queued console output.
+**
+** The console window belongs to the message-loop thread (Sys_EventLoopThread). CON_Print used to send it four
+** messages per printed line (EM_SETSEL, EM_LINESCROLL, EM_SCROLLCARET, EM_REPLACESEL) with SendMessage, so the
+** caller, nearly always the server's main thread inside a frame, waited for the window thread to wake and
+** redraw the edit control each time. Measured 2026-11-27 on 28962: about 2 ms a line, 69 % of every stalled
+** server frame, and snapshots 60-170 ms late whenever a few dozen lines were printed in one frame.
+**
+** CON_Print now only copies the text into s_pending. The window thread writes it to the edit control from its
+** own timer (CON_FLUSH_MS), one EM_REPLACESEL for everything that arrived since the last tick. The log file is
+** not involved: Com_PrintLogfile still writes each line when it is printed.
+*/
+#define CONSOLE_BUFFER_SIZE     16384
+#define CON_PENDING_SIZE        ( 4 * CONSOLE_BUFFER_SIZE )
+#define CON_FLUSH_TIMER         2
+#define CON_FLUSH_MS            100
+#define WM_CON_FLUSH            ( WM_APP + 1 )
+
+static volatile LONG s_pendingLock;     /* held only for a copy; WINVER 0x501 has no SRWLOCK */
+static char s_pending[CON_PENDING_SIZE];
+static int s_pendingLen;
+static unsigned long s_totalChars;      /* characters in the edit control; window thread only */
+
+static void CON_PendingLock( void ) {
+	while ( InterlockedExchange( &s_pendingLock, 1 ) ) {
+		Sleep( 0 );
+	}
+}
+
+static void CON_PendingUnlock( void ) {
+	InterlockedExchange( &s_pendingLock, 0 );
+}
+
+/* window thread: the queued text into the edit control */
+static void CON_FlushPending( void ) {
+	static char text[CON_PENDING_SIZE + 1];
+	char *p = text;
+	int len;
+
+	if ( !s_wcd.hwndBuffer || !s_pendingLen ) {
+		return;
+	}
+
+	CON_PendingLock();
+	len = s_pendingLen;
+	memcpy( text, s_pending, len );
+	s_pendingLen = 0;
+	CON_PendingUnlock();
+	text[len] = 0;
+
+	//
+	// the edit control keeps CONSOLE_BUFFER_SIZE characters: of a longer batch only the end is shown,
+	// from the start of a line
+	//
+	if ( len > CONSOLE_BUFFER_SIZE - 1 ) {
+		char *nl;
+		p = text + len - ( CONSOLE_BUFFER_SIZE - 1 );
+		nl = strchr( p, '\n' );
+		if ( nl && nl[1] ) {
+			p = nl + 1;
+		}
+		len = strlen( p );
+	}
+
+	s_totalChars += len;
+
+	//
+	// replace selection instead of appending if we're overflowing
+	//
+	if ( s_totalChars > CONSOLE_BUFFER_SIZE ) {
+		SendMessageA( s_wcd.hwndBuffer, EM_SETSEL, 0, -1 );
+		s_totalChars = len;
+	} else {
+		// NERVE - SMF - always append at the bottom of the textbox
+		SendMessageA( s_wcd.hwndBuffer, EM_SETSEL, 0xFFFF, 0xFFFF );
+	}
+
+	SendMessageA( s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM) p );
+	SendMessageA( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff );
+	SendMessageA( s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0 );
+}
+
+/*
+** CON_Flush
+** Any thread: the queued text is in the window when this returns (or after half a second if the window thread
+** does not answer). For the few places that must show the last lines at once; normal printing never needs it.
+*/
+void CON_Flush( void ) {
+	DWORD_PTR result;
+
+	if ( !s_wcd.hWnd ) {
+		return;
+	}
+	if ( GetWindowThreadProcessId( s_wcd.hWnd, NULL ) == GetCurrentThreadId() ) {
+		CON_FlushPending();
+	} else {
+		SendMessageTimeoutA( s_wcd.hWnd, WM_CON_FLUSH, 0, 0, SMTO_ABORTIFHUNG, 500, &result );
+	}
+}
+
 static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
 
 	static qboolean s_timePolarity;
@@ -225,13 +326,18 @@ static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 			SendMessageA( s_wcd.hwndBuffer, EM_SETSEL, 0, -1 );
 			SendMessageA( s_wcd.hwndBuffer, EM_REPLACESEL, FALSE, ( LPARAM ) "" );
 			UpdateWindow( s_wcd.hwndBuffer );
+			s_totalChars = 0;
 		}
 		break;
+	case WM_CON_FLUSH:
+		CON_FlushPending();
+		return 0;
 	case WM_CREATE:
 //		s_wcd.hbmLogo = LoadBitmap( g_wv.hInstance, MAKEINTRESOURCE( IDB_BITMAP1 ) );
 //		s_wcd.hbmClearBitmap = LoadBitmap( g_wv.hInstance, MAKEINTRESOURCE( IDB_BITMAP2 ) );
 		s_wcd.hbrEditBackground = CreateSolidBrush( RGB( 0, 0, 0 ) );
 		SetTimer( hWnd, 1, 1000, NULL );
+		SetTimer( hWnd, CON_FLUSH_TIMER, CON_FLUSH_MS, NULL );
 		break;
 	case WM_ERASEBKGND:
 #if 0
@@ -279,6 +385,10 @@ static LONG WINAPI ConWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 #endif
 		return DefWindowProc( hWnd, uMsg, wParam, lParam );
 	case WM_TIMER:
+		if ( wParam == CON_FLUSH_TIMER ) {
+			CON_FlushPending();
+			return 0;
+		}
 		if ( wParam == 1 ) {
 			s_timePolarity = !s_timePolarity;
 			if ( s_wcd.hwndErrorBox ) {
@@ -464,6 +574,7 @@ void CON_InitInternal( void ) {
 */
 void CON_Shutdown( void ) {
 	if ( s_wcd.hWnd ) {
+		CON_Flush();
 		ShowWindow( s_wcd.hWnd, SW_HIDE );
 		CloseWindow( s_wcd.hWnd );
 		DestroyWindow( s_wcd.hWnd );
@@ -525,14 +636,11 @@ char *CON_Input( void ) {
 ** Conbuf_AppendText
 */
 void CON_Print( const char *pMsg ) {
-#define CONSOLE_BUFFER_SIZE     16384
-
 	char buffer[CONSOLE_BUFFER_SIZE * 2];
 	char *b = buffer;
 	const char *msg;
 	int bufLen;
 	int i = 0;
-	static unsigned long s_totalChars;
 
 	//
 	// if the message is REALLY long, use just the last portion of it
@@ -574,29 +682,18 @@ void CON_Print( const char *pMsg ) {
 	*b = 0;
 	bufLen = b - buffer;
 
-	s_totalChars += bufLen;
-
 	//
-	// replace selection instead of appending if we're overflowing
+	// queue it for the window thread (CON_FlushPending); when the queue is full the oldest text goes
 	//
-	if ( s_totalChars > CONSOLE_BUFFER_SIZE ) {
-		SendMessageA( s_wcd.hwndBuffer, EM_SETSEL, 0, -1 );
-		s_totalChars = bufLen;
-	} else {
-		// NERVE - SMF - always append at the bottom of the textbox
-		SendMessageA( s_wcd.hwndBuffer, EM_SETSEL, 0xFFFF, 0xFFFF );
+	CON_PendingLock();
+	if ( s_pendingLen + bufLen > CON_PENDING_SIZE ) {
+		int drop = s_pendingLen + bufLen - CON_PENDING_SIZE;
+		memmove( s_pending, s_pending + drop, s_pendingLen - drop );
+		s_pendingLen -= drop;
 	}
-
-	//
-	// put this text into the windows console
-	//
-	SendMessageA( s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff );
-	SendMessageA( s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0 );
-
-	
-	SendMessageA( s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM) buffer );
-	//
-    //InvalidateRect(s_wcd.hwndBuffer, NULL, TRUE);
+	memcpy( s_pending + s_pendingLen, buffer, bufLen );
+	s_pendingLen += bufLen;
+	CON_PendingUnlock();
 }
 
 void CON_DisableDraw() 

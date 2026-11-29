@@ -15,6 +15,9 @@
 #include "codol_weapon_state.h"
 #include "codol_weapon_compose.h"
 #include "codol_usercmd.h"
+#ifdef CODOL_319
+int CODOL_319AttachSlotSetting(unsigned weapon, unsigned offset);   /* codol_319_pmweapon_glue.c */
+#endif
 #include "xassets/weapondef.h"
 #include "q_shared.h"
 #include "qcommon_io.h"
@@ -269,6 +272,18 @@ void CODOL_QAMarkAnnounced(int id)
     ++published_count;
 }
 
+/* Drop the announcement marks of composed 3.19 weapons (keys 300000 + slot): the numbering they were made under is gone. */
+static void forget_composed_announcements(void)
+{
+    unsigned p, keep = 0;
+    for (p = 0; p < published_count; ++p) {
+        if (published[p].id >= 300000 && published[p].id < 400000) continue;
+        if (keep != p) published[keep] = published[p];
+        ++keep;
+    }
+    published_count = keep;
+}
+
 int CODOL_QAAnnouncedUsable(int id)
 {
     unsigned p, c;
@@ -280,7 +295,11 @@ int CODOL_QAAnnouncedUsable(int id)
          * snapshot, and its engine reads the playerstate weapon of that snapshot first: a 3.19 client handed a
          * fresh composed id in that window crashed at 0x4287EB (null weapon def, live 2026-11-17). One second. */
         if (svs.time - published[p].acked_at < 1000 && svs.time >= published[p].acked_at) return 0;
-        published[p].ready = 1;
+        /* Usable from here on, which is also the answer for an id the table does not hold: drop the entry. Kept,
+         * the entries of a long-running server (the composed 3.19 table lives across maps) filled the table, and
+         * CODOL_QAMarkAnnounced then recorded nothing: every later id counted as usable at once. */
+        published[p] = published[published_count - 1];
+        --published_count;
         return 1;
     }
     for (c = 0; c < MAX_CLIENTS && c < (unsigned)sv_maxclients->integer; ++c) {
@@ -819,62 +838,131 @@ static int defaults319(const char *gun, char items[][48], int max)
     return n;
 }
 
+/* A 3.19 gun's default composition, "*a <id> 0 0 <default part>...", named to the clients on first use; with
+ * akimbo319 the akimbo part's number is added (plain gun + akimbo: one composition per text). Returns the composed
+ * slot, 0 when the gun has none (no row in coWeapItemsWEA, or the table is full).
+ *
+ * The 3.19 client numbers composed weapons itself (from 1224, in registration order, a composed gun's alternate
+ * fire taking the index after it) and checks every weapon configstring against its own index: "*a 270 0 0
+ * <defaults>" announced in 1229 landed at the client's 1230 (error 181, live 2026-11-17) until
+ * CODOL_319ComposedSlot reserved those alternate-fire indices.
+ *
+ * A gun held plain goes out wearing its declared default parts (the groups its coweapitemswea record flags "y"),
+ * the way a 3.19 loadout gun always does: 3.19's builder sub_431810 reads "*<tag> <base> <flag> <int> <part
+ * slot>..." with every token after the fourth a part. Plain, cheytachw_mp (CheyTac wings) had no model at all
+ * (live 2026-11-17). A gun with a row but no default part (model1887_mp, launchers, bows, knives: 132 rows) still
+ * goes out composed, as "*a <id> 0 0": 3.19's builder (sub_431810 -> sub_430F40) puts the base body from the
+ * marketplace item in first, whatever the parts. Plain, the record's own gun / world model is one shared
+ * placeholder (+16/+24 identical on every gun), so a plain M1887 had no viewmodel and no world gun (spectating,
+ * 2026-11-18). */
+static int default_slot319[4096];          /* per 3.19 gun: 0 unknown, -1 none, else the composed slot */
+static unsigned default_generation319;
+static int compose_default319(int plain, int akimbo319)
+{
+    char defs[16][48], text[160];
+    const char *gun;
+    size_t len;
+    unsigned parts = 0;
+    int count, k, slot, created = 0;
+    if (plain <= 0 || plain >= 4096) return 0;
+    /* the cached slots are absolute numbers: once the composed table starts over (a map whose level weapons move
+     * the first slot) they name other guns, so forget them and their announcements */
+    if (default_generation319 != CODOL_319ComposedGeneration()) {
+        default_generation319 = CODOL_319ComposedGeneration();
+        memset(default_slot319, 0, sizeof(default_slot319));
+        forget_composed_announcements();
+    }
+    if (akimbo319 <= 0 && default_slot319[plain]) return default_slot319[plain] > 0 ? default_slot319[plain] : 0;
+    gun = CODOL_319WeaponName((unsigned)plain);
+    count = defaults319(gun, defs, 16);
+    if (count < 0 && akimbo319 <= 0) {
+        default_slot319[plain] = -1;
+        return 0;
+    }
+    len = (size_t)Com_sprintf(text, sizeof(text), "*a %d 0 0", plain);
+    for (k = 0; k < count; ++k) {
+        int p319 = CODOL_319PartIndex(defs[k]);
+        char piece[16];
+        if (p319 <= 0 || p319 == akimbo319) continue;
+        Com_sprintf(piece, sizeof(piece), " %d", p319);
+        if (len + strlen(piece) + 1 >= sizeof(text)) break;
+        strcpy(text + len, piece); len += strlen(piece);
+        ++parts;
+    }
+    if (akimbo319 > 0 && len + 8 < sizeof(text)) {
+        len += (size_t)Com_sprintf(text + len, sizeof(text) - len, " %d", akimbo319);
+        ++parts;
+    }
+    slot = CODOL_319ComposedSlot(text, &created);
+    if (slot > 0 && created) {
+        SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+        CODOL_QAMarkAnnounced(300000 + slot);
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s %s, %u part(s)): %s\n", slot, gun ? gun : "?",
+                   akimbo319 > 0 ? "akimbo" : "defaults", parts, text);
+    }
+    if (akimbo319 <= 0) default_slot319[plain] = slot > 0 ? slot : -1;
+    return slot > 0 ? slot : 0;
+}
+
+void CODOL_319PmWeaponEnsureLoaded(void);
+#ifdef CODOL_319
+/* Name a gun's composition to the clients ahead of its first use (a joining player's class guns, when the profile
+ * upload completes: CODOL_319PrecomposeClientClasses). Composed only when first held, a gun went out under its plain
+ * number, which has no model, until every client had acknowledged the "d" and a second more
+ * (CODOL_QAAnnouncedUsable): each newly held gun was invisible in the hands for its first second or longer
+ * (2026-11-28). Named early, it is in the joiner's gamestate and long usable at the first spawn. gun: the 3.19
+ * weapon's name; akimbo_part: the class's cqc_akimbo<gun> part or NULL. Returns the composed slot, 0 for none. */
+int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
+{
+    int plain, akimbo319 = 0;
+    if (!CODOL_319Enabled() || !gun || !gun[0]) return 0;
+    CODOL_319PmWeaponEnsureLoaded();
+    plain = CODOL_319WeaponId(gun);
+    if (plain <= 0) return 0;
+    if (akimbo_part && akimbo_part[0]) {
+        /* as CODOL_319WeaponForClient numbers it: the client's own slot of the part that sets +3820, else the hash */
+        akimbo319 = CODOL_319AttachSlotSetting((unsigned)plain, 3820u);
+        if (akimbo319 <= 0) akimbo319 = CODOL_319PartIndex(akimbo_part);
+    }
+    return compose_default319(plain, akimbo319 > 0 ? akimbo319 : 0);
+}
+#endif
 int CODOL_319WeaponForClient(int client, unsigned engine)
 {
+    CODOL_319PmWeaponEnsureLoaded();   /* the definitions before the first snapshot names a gun (else: plain id, empty hands) */
     int plain = CODOL_319WeaponFromEngine(engine), held, created = 0, slot;
     const char *name;
     char copy[200], text[160], *tok;
     size_t len;
     unsigned field = 0, parts = 0;
+    int akimbo319 = 0;
     if (plain <= 0 || client < 0) return plain;
     held = CODOL_QAWeaponHeldIdFor(client, engine);
     name = held > 0 ? CODOL_QAWeaponName((unsigned)held) : NULL;
-    if (!name || name[0] != '*') {
-        /* The 3.19 client numbers composed weapons itself (from 1224, in registration order, a composed gun's
-         * alternate fire taking the index after it) and checks every weapon configstring against its own index:
-         * "*a 270 0 0 <defaults>" announced in 1229 landed at the client's 1230 (error 181, live 2026-11-17)
-         * until CODOL_319ComposedSlot reserved those alternate-fire indices. */
-        /* A gun held plain goes out wearing its declared default parts (the groups its coweapitemswea record flags
-         * "y"), the way a 3.19 loadout gun always does: 3.19's builder sub_431810 reads "*<tag> <base> <flag>
-         * <int> <part slot>..." with every token after the fourth a part. Plain, cheytachw_mp (CheyTac wings) had no
-         * model at all (live 2026-11-17). Cached per 3.19 gun: 0 unknown, -1 none, else the composed slot. */
-        static int default_slot[4096];
-        char defs[16][48];
-        int count, k;
-        const char *gun = CODOL_319WeaponName((unsigned)plain);
-        if (plain >= 4096) return plain;
-        if (default_slot[plain] < 0) return plain;
-        if (!default_slot[plain]) {
-            /* A gun with a row but no default part (model1887_mp, launchers, bows, knives: 132 rows) still goes out
-             * composed, as "*a <id> 0 0": 3.19's builder (sub_431810 -> sub_430F40) puts the base body from the
-             * marketplace item in first, whatever the parts. Plain, the record's own gun / world model is one shared
-             * placeholder (+16/+24 identical on every gun), so a plain M1887 had no viewmodel and no world gun
-             * (spectating, 2026-11-18). */
-            count = defaults319(gun, defs, 16);
-            if (count < 0) {
-                default_slot[plain] = -1;
-                return plain;
-            }
-            len = (size_t)Com_sprintf(text, sizeof(text), "*a %d 0 0", plain);
-            for (k = 0; k < count; ++k) {
-                int p319 = CODOL_319PartIndex(defs[k]);
-                char piece[16];
-                if (p319 <= 0) continue;
-                Com_sprintf(piece, sizeof(piece), " %d", p319);
-                if (len + strlen(piece) + 1 >= sizeof(text)) break;
-                strcpy(text + len, piece); len += strlen(piece);
-                ++parts;
-            }
-            slot = CODOL_319ComposedSlot(text, &created);
-            if (slot <= 0) { default_slot[plain] = -1; return plain; }
-            if (created) {
-                SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
-                CODOL_QAMarkAnnounced(300000 + slot);
-                Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s defaults, %u part(s)): %s\n", slot, gun, parts, text);
-            }
-            default_slot[plain] = slot;
+    {
+        /* The class's akimbo part (cqc_akimbo<gun>) goes into the 3.19 name by 3.19's own part number: the QA path
+         * adds it only when QA's part table has it, and QA has no cqc_akimbomagnumgold, so an akimbo .44 Magnum gold
+         * went out single (2026-11-18). Its override sets the record's akimbo byte (+3820). */
+        const char *akimbo = CODOL_QAPlayerAkimboPart(client, engine);
+        if (akimbo && akimbo[0]) {
+            /* the client's own slot of the part that makes this gun akimbo (+3820), else the name's hash */
+#ifdef CODOL_319
+            akimbo319 = CODOL_319AttachSlotSetting((unsigned)plain, 3820u);
+#endif
+            if (akimbo319 <= 0) akimbo319 = CODOL_319PartIndex(akimbo);
         }
-        return CODOL_QAAnnouncedUsable(300000 + default_slot[plain]) ? default_slot[plain] : plain;
+    }
+    if (akimbo319 > 0 && (!name || name[0] != '*')) {
+        /* plain gun + akimbo: its default parts and the akimbo part, one composition per text */
+        slot = compose_default319(plain, akimbo319);
+        if (slot <= 0) return plain;
+        return CODOL_QAAnnouncedUsable(300000 + slot) ? slot : plain;
+    }
+    if (!name || name[0] != '*') {
+        /* a gun held plain goes out wearing its declared default parts (compose_default319) */
+        slot = compose_default319(plain, 0);
+        if (slot <= 0) return plain;
+        return CODOL_QAAnnouncedUsable(300000 + slot) ? slot : plain;
     }
     Q_strncpyz(copy, name, sizeof(copy));
     text[0] = 0; len = 0;
@@ -893,6 +981,14 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
         strcpy(text + len, piece); len += strlen(piece);
     }
     if (field < 4) return plain;
+    if (akimbo319 > 0) {
+        /* the akimbo part when the QA name could not carry it (no QA part of that name) */
+        char want[16], *hit;
+        size_t wl = (size_t)Com_sprintf(want, sizeof(want), " %d", akimbo319);
+        hit = strstr(text, want);
+        while (hit && hit[wl] && hit[wl] != ' ') hit = strstr(hit + 1, want);
+        if (!hit && len + wl + 1 < sizeof(text)) { strcpy(text + len, want); len += wl; ++parts; }
+    }
     slot = CODOL_319ComposedSlot(text, &created);
     if (slot <= 0) return plain;
     if (created) {

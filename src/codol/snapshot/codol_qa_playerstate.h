@@ -144,6 +144,38 @@ typedef struct {
      * (fields 109/110/111, one per offhand button; each must be an offhand weapon or the client
      * drops with "94"/"95") and writes the active one to ps+812 (field 53, 10 bits). QA ids. */
     uint32_t offhand_slot[3];
+    /* 3.19 action slots (3.19 ps +1600..1616 types, 2 bits; +1620..1636 weapon numbers, 11 bits): what setActionSlot
+     * set, the weapon as the 3.19 client numbers it. Without them a reward is not in the client's HUD and its slot key
+     * has nothing to read. */
+    uint8_t action_slot_type[5];
+    /* The killstreak HUD (setKillstreak / setKillstreakID / setKillstreakTarget): the kill count (field 88, 8 bits),
+     * the five slots' killstreak table row (126..130, 8 bits) and kills needed (131..135, 5 bits). 3.19 draws the
+     * action-slot icons and progress from these; the weapon in a slot alone only gives an empty highlight. */
+    /* Script-owned camera and controls links (cameraLinkTo / controlsLinkTo, as the Predator, AC-130 and RC-XD use
+     * them): the linked entity numbers plus one (0 = none), the camera's registered tag, and the otherFlags / pmFlags
+     * bits C1 sets with them (camera 0x2 and 0x80, controls pm 0x80000). Field 168 / 169 / 170 = remote eyes entity,
+     * its tag, remote control entity. Without them the client never enters the missile view. */
+    uint32_t link_camera_ent1, link_controls_ent1, link_camera_tag, link_other_flags, link_pm_flags;
+    /* Weapon-view link (playerLinkWeaponViewToDelta, as the AC-130 uses it): the linked entity plus one (0 = none), the
+     * link flags (bit 0 angles locked, 1 offset, 2 weapon-view mode; field 154) and the float words of the view angles
+     * taken at link time (fields 155, 156, 166) and of the link reference (164, 153, 165), as the QA path publishes
+     * them (codol_player_links_wire.c). Unsent, the 3.19 client kept the view at the player's own position. */
+    uint32_t link_weapon_ent1, link_flags, link_weapview_bits[3], link_angle_bits[3];
+    /* View locked to an entity (a remote-driven vehicle: C1 ps.viewlocked / viewlocked_entNum, fields 72 and 61; the entity
+     * plus one, 0 = none). Sent as none, the 3.19 client kept the camera on the player. */
+    uint32_t viewlocked_ent1, viewlocked_type;
+    uint32_t pm_flags_clear;   /* pm_flags bits left out of the wire word (3.19: the remote-control bit of a driven vehicle) */
+    /* ps->radarEnabled: the engine's level.teamHasRadar[team] || the player's hasRadar (UAV, radar). 3.19 hint-2
+     * field 98, a 1-bit field the writer sent as 0 for every client: the Ember Forge server's field table has exactly
+     * one radar field, radarEnabled, a hint-2 bit, and 98 is the one hint-2 bit nothing else claims. */
+    uint8_t radar_enabled;
+    /* 3.19 field 82 (ps+608, wire code -101): the radar byte the client's compass producer reads (cgame 0x5172A0):
+     * bit 0 enabled, bit 1 blocked, bits 2-3 spyplane type, bits 4-5 satellite type. The writer sent it as 0 for every
+     * client ("changed" bit 0), so no UAV ever swept. Wire form: 1 changed bit, then 6 value bits (writer 0x676E00). */
+    uint8_t radar_packed;
+    uint16_t killstreak_count;
+    uint8_t killstreak_id[5], killstreak_target[5];
+    uint32_t action_slot_weapon[5];
     /* Stance transition (QA offsets = C1's here): 92 viewHeightLerpTime (352, 32 bits), 81
      * viewHeightLerpTarget (356, -8), 89 viewHeightLerpDown (360, hint-2 bit). The client lerps the
      * eye between stances from these; absent, every snapshot restarted the lerp (shake, then snap). */
@@ -162,6 +194,9 @@ typedef struct {
      * the client's ladder move (sub_41C200) climbs against and caps the view around. Absent (0) it
      * steered the view off the ladder for the whole climb. */
     float ladder_vec[3];
+    /* Directional damage indicator (QA table: 66 damageEvent 8 bits, 55 damageYaw 8, 73 damagePitch 8,
+     * 74 damageCount 7), set by the engine's P_DamageFeedback. The client draws the hit arrow from these. */
+    uint32_t damage_event, damage_yaw, damage_pitch, damage_count;
     float mantle_yaw;
     int32_t mantle_timer;
     uint32_t mantle_trans_index, mantle_flags;

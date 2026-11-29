@@ -228,8 +228,18 @@ int CODOL_WeaponRigSelector(const char *weapon,unsigned *selector)
  * scCharacterIndex, i.e. the multiplayer soldier. */
 static const char *zone_faction(const char *requested)
 {
+#ifndef CODOL_319
     const char *zone=CODOL_ServerZoneType();
+#endif
+#ifdef CODOL_319
+    /* codoMP_319: a 3.19 client's profile has no 1.1.1.13 zombies roster (zmCharacterIndex), so composing "zm"
+     * failed and codol_applyProfileCharacter raised in every zm match (live 2026-11-18, _zombiemode.gsc:856).
+     * Its operator (tf / sc, as in multiplayer) is the character there; a script that asks for "zm" gets tf. */
+    if(requested && !strcmp(requested,"zm"))return "tf";
+    return requested;
+#else
     return (zone && !strcmp(zone,"zm")) ? "zm" : requested;
+#endif
 }
 
 /* C1 registers the scoped-rifle breath sounds only when the server names the

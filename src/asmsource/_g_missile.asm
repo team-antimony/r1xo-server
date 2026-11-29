@@ -2116,6 +2116,14 @@ MissileTrajectory:
 	call CODOL_RemoteMissileTrajectory
 	test eax, eax
 	jnz MissileTrajectory_140
+	; Sidewinder-guided missile without an acceleration time (left on TR_LINEAR by
+	; G_FireRocket): steered here, speed kept; see codol_guided_missile.cpp.
+	extern CODOL_GuidedMissileTrajectory
+	mov [esp+0x4], edi
+	mov [esp], esi
+	call CODOL_GuidedMissileTrajectory
+	test eax, eax
+	jnz MissileTrajectory_140
 	; The generic trajectory evaluator needs level.time, not the return code.
 	mov eax, level
 	mov eax, [eax+0x1ec]
@@ -3328,6 +3336,17 @@ G_FireRocket_90:
 	mov eax, [edi+0x6b8]
 	test eax, eax
 	jz G_FireRocket_100
+%ifdef CODOL_SERVER
+	; Sidewinder guidance with no acceleration time stays TR_LINEAR: the retained guided branch needs a thrust phase
+	; and stalls such a missile; CODOL_GuidedMissileTrajectory steers it.
+	cmp eax, 0x1
+	jnz G_FireRocket_CoDOLGuidedKeep
+	pxor xmm1, xmm1
+	movss xmm0, dword [edi+0x57c]
+	ucomiss xmm0, xmm1
+	jbe G_FireRocket_100
+G_FireRocket_CoDOLGuidedKeep:
+%endif
 	mov dword [esi+0xc], 0x1
 	mov dword [esi+0x30], 0x1
 	mov dword [esi+0x14], 0x0

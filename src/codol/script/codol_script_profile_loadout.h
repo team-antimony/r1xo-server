@@ -13,7 +13,8 @@
  * CODOL_ComposeProfileCharacter, and is not duplicated here. */
 #define CODOL_LOADOUT_CLASSES 8u
 #define CODOL_LOADOUT_ATTACHMENTS 15u
-#define CODOL_LOADOUT_PERKS 5u
+#define CODOL_LOADOUT_PERKS 6u      /* QA / 3.19: one per colour, then a Perk Greed second per colour */
+#define CODOL_C1_LOADOUT_PERKS 5u   /* the C1 playerdata's perks[] */
 #define CODOL_LOADOUT_KILLSTREAKS 4u
 /* Two weapon slots per class, each with its own base and fifteen grouped
  * attachment slots. Slot order is the definition's own array order. */
@@ -33,6 +34,11 @@ typedef struct {
      * client defines, deserteaglewargod_mp): played as its C1 base, published to that player as the skin
      * (CODOL_QASetPlayerSkin). 0 for none. */
     int qa_skin[CODOL_LOADOUT_WEAPONS];
+    /* QA / 3.19 Pick 10 only: 1 when the class has lethalDoubleAmmo with the Danger Close wildcard (a second
+     * lethal), tacticalDoubleAmmo with the Tactician wildcard (a second tactical). 0 otherwise. */
+    int lethal_double, tactical_double;
+    /* 3.19 only: the class's melee weapon (swordWpn: a sword, axe or bat carried as a third weapon), 0 for none */
+    int sword;
 } codol_profile_loadout_t;
 /* Read one class record from this client's shared profile view. Every member
  * must resolve to a short in the mounted definition; a missing profile,

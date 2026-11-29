@@ -24,6 +24,8 @@ const char *CODOL_319WeaponName(unsigned id) { return id < N && names[id][0] ? n
 unsigned CODOL_319ComposedCount(void) { return 2; }
 const char *CODOL_319ComposedText(unsigned i) { return i < 2 ? composed[i] : NULL; }
 int CODOL_LegacyTimingsMode(void) { return mode; }
+int CODOL_LegacyAnimsMode(void) { return 0; }
+int CODOL_319SwitchQuickClass(int weapon, int pistol319);
 void Com_Printf(int ch, const char *fmt, ...)
 {
     va_list a;
@@ -91,6 +93,25 @@ int main(int argc, char **argv)
     printf("cheytac %d quickRaise %d (MW2 250), attachment build quickRaise %d\n", cheytac,
            field(cheytac, 13), field(FIRST, 13));
     CODOL_319Iw4TimingsStatus();
+    /* the quick-drop class: 3.19 pistols that MW2 calls SMGs (tmp, g18, pp2000 and their skins) lose it, nothing gains */
+    {
+        unsigned flipped = 0, gained = 0;
+        for (id = 1; id < FIRST; ++id) {
+            int p319, cls;
+            if (!r319_dword_1988B50[id]) continue;
+            memcpy(&cls, (unsigned char *)(size_t)r319_dword_1988B50[id] + 1420, 4);
+            p319 = cls == 5;
+            if (CODOL_319SwitchQuickClass(id, p319) != p319) {
+                if (p319) { ++flipped; if (strncmp(names[id], "tmp", 3) && strncmp(names[id], "g18", 3) && strncmp(names[id], "pp2000", 6)) { ++bad; printf("unexpected: %s\n", names[id]); } }
+                else { ++gained; ++bad; printf("gained pistol: %s\n", names[id]); }
+            }
+        }
+        mode = 0;
+        for (id = 1; id < FIRST; ++id)
+            if (r319_dword_1988B50[id] && CODOL_319SwitchQuickClass(id, 7) != 7) { ++bad; break; }
+        mode = 1;
+        printf("quick-drop class: %u 3.19 pistols are MW2 SMGs, %u gained\n", flipped, gained);
+    }
 
     mode = 0;
     CODOL_319Iw4TimingsUpdate();

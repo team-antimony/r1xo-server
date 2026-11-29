@@ -74,9 +74,14 @@ int r319_nullsub_3(void) { return 0; }
 double r319_sub_4E83C0(float a1) { return (float)floor(a1); }
 double r319_sub_7642F0(float a1, float a2, float a3, float a4)
 {
+    /* 3.19 0x7642F0: a1 target, a2 current, a3 rate per second, a4 frame time. One step of (target - current) *
+     * rate * dt from the current value; the target itself once within 0.001 or when the step would pass it. This
+     * returned the target minus the step (and the current value once there), so the hold-breath scale ps+664 (its
+     * only caller, 0x422D90) jumped almost straight to 0 on holding and to the gasp value on release, and every
+     * snapshot put the jump over the client's own smooth prediction ("snaps it steady", 2026-11-28). */
     float d = a1 - a2, step = d * a3 * a4;
-    if (fabsf(d) <= 0.001f || fabsf(step) > fabsf(d)) return a2;
-    return a1 - step;
+    if (fabsf(d) <= 0.001f || fabsf(step) > fabsf(d)) return a1;
+    return step + a2;
 }
 double r319_sub_764710(float *a1, float *a2)
 {
@@ -171,6 +176,70 @@ int r319_sub_49CF30(int a1, char *name, int a3)
         }
     }
     return table[3] ? (int)table : 0;
+}
+
+/* sub_404100's question (ability id -> slot in column 2) answered from a map of plain numbers built once from the
+ * table, instead of searching string cells on every call. 2026-11-18 18:24 the server died in that search: a cell
+ * pointer of the copied table was garbage (0x787fbfe5) although nothing had freed the table, so something overwrote
+ * the copy. A map holds no pointers, so damage gives a wrong modifier, not a crash; the checksum reports damage once
+ * (with the server time, to hunt the writer) and the map is rebuilt.
+ * Returns 1 and *slot, or 0 with the failure reason of CODOL_319AbilityLookupFailed (0 no table, 1 too few
+ * columns, 2 no row, 3 empty cell). Like StringTable_LookupRowNumForValue, the LAST row with the id wins. */
+#define R319_ABILITY_IDS 1024
+static struct {
+    int state;                      /* 0 not built, 1 built, -1 too few columns */
+    int16_t slot[R319_ABILITY_IDS]; /* >= 0 slot, -2 no row, -3 empty cell */
+    uint32_t sum;
+} ability_map;
+static uint32_t ability_map_sum(void)
+{
+    uint32_t s = 0x9E3779B9u ^ (uint32_t)ability_map.state;
+    int i;
+    for (i = 0; i < R319_ABILITY_IDS; ++i) s = (s << 5 | s >> 27) ^ (uint16_t)ability_map.slot[i];
+    return s;
+}
+static int ability_map_build(void)
+{
+    const r319_engine_table_t *t = NULL;
+    int row, i;
+    for (i = 0; i < R319_ABILITY_IDS; ++i) ability_map.slot[i] = -2;
+    if (CODOL_LoadEngineStringTable("mp/coAbilityModifiersTable.csv", &t) != 1 || !t || !t->values ||
+        t->columnCount <= 0 || t->rowCount <= 0) {
+        ability_map.state = 0;
+        return 0;
+    }
+    ability_map.state = t->columnCount <= 2 ? -1 : 1;
+    if (ability_map.state == 1)
+        for (row = 0; row < t->rowCount; ++row) {
+            const char *id = t->values[row * t->columnCount], *cell = t->values[row * t->columnCount + 2];
+            char *end;
+            long n;
+            if (!id || !*id) continue;
+            n = strtol(id, &end, 10);
+            if (*end || n < 0 || n >= R319_ABILITY_IDS) continue;
+            ability_map.slot[n] = (int16_t)(cell && *cell ? atoi(cell) : -3);
+        }
+    ability_map.sum = ability_map_sum();
+    return 1;
+}
+int CODOL_319AbilitySlot(int id, int *slot)
+{
+    static int damage_reported;
+    int v;
+    if (ability_map.state != 0 && ability_map_sum() != ability_map.sum) {
+        if (!damage_reported) {
+            damage_reported = 1;
+            Com_Printf(0xF, "3.19 PM_Weapon: ability map DAMAGED at server time %d (lookup %d); rebuilt. Something "
+                       "overwrites glue memory near ability_map.\n", (int)CODOL_319PmWeaponTime(), id);
+        }
+        ability_map.state = 0;
+    }
+    if (ability_map.state == 0 && !ability_map_build()) return 0;
+    if (ability_map.state < 0) return -1;
+    v = id >= 0 && id < R319_ABILITY_IDS ? ability_map.slot[id] : -2;
+    if (v < 0) return v;
+    *slot = v;
+    return 1;
 }
 
 /* ---- XAnim queries: neutral until 3.19 animation data is loaded ---- */
@@ -769,6 +838,23 @@ static void attach_poll(void)
         }
 }
 
+/* The client's part slot of the part on base gun `weapon` whose override writes record offset `offset` (r1-mod
+ * cx_attach319 dump, keyed by the client's own slots), 0 when none. The akimbo part (+3820) is one per gun; its slot
+ * is not always the name's hash: cqc_akimbomagnumgold hashes to 1684 (taken by mag_fastakak47puppy) and the client
+ * placed it at 1970. */
+int CODOL_319AttachSlotSetting(unsigned weapon, unsigned offset)
+{
+    unsigned i, k;
+    attach_poll();
+    for (i = 0; i < att_count; ++i) {
+        if (att[i].weapon != weapon) continue;
+        for (k = 0; k < att[i].count; ++k)
+            if (((unsigned)att[i].entries[12 * k + 4] | (unsigned)att[i].entries[12 * k + 5] << 8) == offset)
+                return (int)att[i].slot;
+    }
+    return 0;
+}
+
 /* The alternate-fire link (+3720) of a record: the client names a gun's alternate fire either as its own composed
  * slot or as the plain "altfire<name>" weapon, and 3.19's PM_Weapon only switches to the one the held gun links
  * (live 2026-11-17: the client asked for 142 while holding composed 1231, linked to 1232, and raised weapon 0). */
@@ -778,8 +864,28 @@ void CODOL_319PmWeaponSetAltLink(int id, int link)
         memcpy(defs319[id] + DEF319_ALT_LINK, &link, 4);
 }
 
+/* Records built for composed numbers (ids from the first composed slot at the time) */
+static unsigned char def_is_composed[R319_WEAPONS];
+static unsigned composed_defs_generation;
+/* The composed table starts over when the first composed slot moves (codol_319_csmap.c): a record built for a number
+ * belongs to the text that had it then, so free them all; they are rebuilt from the new table on first use. */
+static void composed_defs_sync(void)
+{
+    unsigned id, gen = CODOL_319ComposedGeneration();
+    if (gen == composed_defs_generation) return;
+    composed_defs_generation = gen;
+    for (id = 1; id < R319_WEAPONS; ++id)
+        if (def_is_composed[id]) {
+            if (defs319[id]) free(defs319[id]);
+            defs319[id] = NULL;
+            r319_dword_1988B50[id] = (int)defs319[0];
+            def_is_composed[id] = 0;
+        }
+}
+
 int CODOL_319PmWeaponEnsureDef(int id)
 {
+    composed_defs_sync();
     attach_poll();
     const char *text, *gun;
     char tag[16], alt[96];
@@ -856,6 +962,7 @@ int CODOL_319PmWeaponEnsureDef(int id)
             memcpy(copy + 2036, &clip_key, 4);
         }
         defs319[id] = copy;
+        def_is_composed[id] = 1;
     }
     r319_dword_1988B50[id] = (int)defs319[id];
     return 1;
@@ -972,10 +1079,20 @@ int CODOL_319PmWeaponRun(void *pm, void *pml)
         unsigned char *ps = *(unsigned char **)pm;
         int st0 = *(int *)(ps + 716), t0 = *(int *)(ps + 704);
         float a0 = *(float *)(ps + 1028);
+        float s0 = *(float *)(ps + 1032);
         r319_sub_421DE0((int)pm);
         {
             unsigned flags = *(unsigned *)(ps + 12);
             r319_sub_42B4E0((int *)pm, (int)pml);
+            {
+                /* codol_319TraceAds 2: every 100th command the block's aim spread before / after the frame (prone checks) */
+                static int calls[64];
+                int c = *(int *)(ps + 344), now = *(int *)(ps + 0);
+                if (CODOL_319TraceAdsOn() == 2 && c >= 0 && c < 64 && ++calls[c] % 100 == 0) {
+                    CODOL_319TraceAdsLine("3.19 spread: client %d time %d pmf 0x%x state %d spread %.1f->%.1f ads %.3f\n",
+                                          c, now, flags, *(int *)(ps + 716), s0, *(float *)(ps + 1032), *(float *)(ps + 1028));
+                }
+            }
             if (CODOL_319TraceAdsOn() && ((st0 >= 7 && st0 <= 12) || (*(int *)(ps + 716) >= 7 && *(int *)(ps + 716) <= 12)))
                 CODOL_319TraceAdsLine("3.19 ads: client %d msec %d state %d->%d time %d->%d pmf 0x%x ads %.3f->%.3f weapon %d trans %d flags %d %d %d wflags 0x%x\n",
                            *(int *)(ps + 344), *(int *)((unsigned char *)pml + 40), st0, *(int *)(ps + 716), t0,
@@ -985,3 +1102,20 @@ int CODOL_319PmWeaponRun(void *pm, void *pml)
     in_frame = 0;
     return 1;
 }
+
+#ifdef CODOL_SSP
+/* make CODOL_SSP=1 only: a stack canary in the ported 3.19 weapon code failed. Name the function (its return site)
+ * and the 3.19 weapon held, then fault so the crash catcher records the stack (akimbo switch, 2026-11-25). */
+void __stack_chk_fail(void)
+{
+    void *at = __builtin_return_address(0);
+    fprintf(stderr, "SSP: stack canary failed, return site %p\n", at);
+    fflush(stderr);
+    {
+        FILE *f = fopen("ssp_hit.txt", "a");
+        if (f) { fprintf(f, "SSP: stack canary failed, return site %p\n", at); fclose(f); }
+    }
+    *(volatile int *)0 = 0x55505353;
+    for (;;) {}
+}
+#endif

@@ -94,9 +94,41 @@ and your QA game folder, 1.1.1.13 install and backend in r1-mod's `r1-mod.ini` (
 - `tools\build_codol_collision_probe.ps1` builds an offline probe that mounts zones and reports every collision,
   model and dynamic-entity stage for a map.
 
+## codoMP_319 (CoD Online 3.19 clients)
+
+`make GAME=codol319` (`tools\BUILD-CODOL.ps1 -MakeArgs 'GAME=codol319'`) builds `bin\codoMP_319.exe`. The sections
+above and below describe the QA build.
+
+It runs from this directory and a 3.19 client folder. Everything else it reads is first copied into `data\`:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> `
+    -Scripts1113 <1.1.1.13 codol_rawfiles> -QaZones <QA client_shipRetail\chinese> -R1Mod <r1-mod folder> `
+    -StateDir <old server state folder>
+.\start-server.ps1                  # multiplayer, UDP 28962
+.\start-server.ps1 -Mode zm         # zombies, UDP 28966
+.\start-server.ps1 -Mode private    # private match with cheats, UDP 28970
+.\start-server.ps1 -DryRun          # show the command line only
+```
+
+The source folders are only needed while importing, and `-GameDir` stays in use afterwards. Run the import again
+after changing r1-mod's tables, the `r1dbg` scripts or the decoded zones.
+
+- **`data\` is git-ignored and must never be committed or published.** It holds game files, key files and private
+  extracts. The import still needs the 1.1.1.13 and QA 3.3.3.3 installs, the 1.1.1.13 server scripts and files made
+  by r1-mod; the server does not yet run on 3.19 data alone.
+- Read from the 3.19 client folder while running: its zones, `usermaps\`, and r1-mod's dumps there
+  (`r1-mod_cstypes319.bin`, the other `r1-mod_*319*` files, `r1-mod_tables319\`). r1-mod in the client writes them.
+- Settings: command line in `start-server.ps1`, the rest in `config\codomp319.mp.cfg.in` / `.zm.cfg.in`. The copy in
+  a server home is rewritten on every start. Homes and logs are under `data\home\`.
+- `data\state\securitykey.bin` must match the login backend's `state\securitykey.bin`. If the backend makes a new
+  key, import again.
+- r1-mod's `private_server=` can name `bin\START-PRIVATE.cmd` or `start-server.ps1`.
+
 ## Layout
 
 ```
+config/               codoMP_319 config templates
 src/                  retained CoD4x / IW4OL engine (C and src/asmsource/ assembly)
 src/codol/<area>/     CoD Online code: net, snapshot, player, weapon, vehicle, script, assets, collision, stats
                       (docs/CODOL_SOURCE_LAYOUT.md)

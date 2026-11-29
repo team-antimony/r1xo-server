@@ -30,6 +30,9 @@
 #include "codol_script_profile_vm.h"
 #include "codol_sway_phase.h"
 #include "codol_pmove_c1_breath.h"
+#ifdef CODOL_319
+#include "codol_319_csmap.h"
+#endif
 #include "cmd.h"
 #include "qcommon_io.h"
 #include "qcommon.h"
@@ -289,9 +292,12 @@ int CODOL_LoadStartupArchives(void)
              * weapons build) is defined by 3.19's own data rather than a QA namesake or a stand-in. The marketplace
              * zones come first (lowest precedence within the group: a later path wins), as in the client's own
              * start-up order: 3.19 map zones name models only they define (mp_cargoship's GfxWorld references
-             * ",com_bunker_table", which common_marketplace_lite carries) */
+             * ",com_bunker_table", which common_marketplace_lite carries). The localized zones carry the announcer and
+             * player voice aliases (ab_1mc_use_moab ...): without them the sound-slot check in codol_qa_csmap.c took
+             * every voice line for a missing alias and dropped it (2026-11-20) */
             static const char *const v319_names[]={ "common_marketplace_lite","common_marketplace_lite1",
-                "common_mp","common_gametype_mp" };
+                "common_mp","common_gametype_mp",
+                "localized_common_mp","localized_common_gametype_mp" };
             enum { V319_ZONES=sizeof(v319_names)/sizeof(v319_names[0]) };
             char v319_storage[V319_ZONES][MAX_OSPATH]; const char *v319_paths[V319_ZONES]; cvar_t *v319_dir;
             Com_StartupVariable("codol_319ZonePath");
@@ -300,6 +306,9 @@ int CODOL_LoadStartupArchives(void)
             Com_StartupVariable("codol_319MapZonePath");
             Cvar_RegisterString("codol_319MapZonePath","",CVAR_INIT,
                 "More 3.19.26.22 map zone directories (semicolon list), searched after codol_319ZonePath");
+            Com_StartupVariable("codol_usermapsPath");
+            Cvar_RegisterString("codol_usermapsPath","",CVAR_INIT,
+                "Usermaps roots (semicolon list): <root>/<map>/<map>.ff is the map's zone, found before any other");
             Com_StartupVariable("codol_319MapZones");
             Cvar_RegisterBool("codol_319MapZones",qtrue,0,
                 "Load each map from its 3.19.26.22 zone when one is found (0: the QA / 1.1.1.13 zone)");
@@ -503,6 +512,25 @@ static int map_zone_path_319(const char *name,char *out,size_t capacity)
     cvar_t *enabled=Cvar_FindVar("codol_319MapZones");
     char candidate[MAX_OSPATH];
     size_t v;
+    /* usermaps: codol_usermapsPath (semicolon list of roots) holds one folder per map, <root>/<map>/<map>.ff, the
+     * layout r1-mod's client reads from its own usermaps folder. Looked at before everything else, so a ported map
+     * is found whatever codol_319MapZones says, and one named like a game map replaces it (as on the client). */
+    {
+        cvar_t *roots=Cvar_FindVar("codol_usermapsPath");
+        const char *s=roots ? roots->string : NULL;
+        while(s && *s) {
+            const char *end=strchr(s,';');
+            size_t len=end ? (size_t)(end-s) : strlen(s);
+            if(len && !strpbrk(name,"/\\:") && !strstr(name,"..")) {
+                int n=snprintf(candidate,sizeof(candidate),"%.*s/%s/%s.ff",(int)len,s,name,name);
+                if(n>0 && (size_t)n<sizeof(candidate) && (size_t)n<capacity && FS_FileExistsOSPath(candidate)) {
+                    memcpy(out,candidate,(size_t)n+1);
+                    return 1;
+                }
+            }
+            s=end ? end+1 : NULL;
+        }
+    }
     if(enabled && !enabled->boolean) return 0;
     for(v=0;v<2;++v) {
         cvar_t *dirs=Cvar_FindVar(vars[v]);
@@ -550,9 +578,9 @@ int CODOL_MapZoneIsQA(const char *name)
 }
 int CODOL_LoadMapArchivesEx(const char *map,const char *session_map,const char *zone_type)
 {
-    char names[4][MAX_QPATH],paths_storage[8][MAX_OSPATH],patch[MAX_QPATH],exe[MAX_OSPATH];
+    char names[4][MAX_QPATH],paths_storage[10][MAX_OSPATH],patch[MAX_QPATH],exe[MAX_OSPATH];
     char previous_zone[16];
-    const char *paths[8],*level,*session,*key_path,*proven;
+    const char *paths[10],*level,*session,*key_path,*proven;
     cvar_t *client_exe; size_t roots,count=0,i,failed=0; unsigned asset=UINT32_MAX;
     int n,category_changed;
     if(!map || !*map || !zone_type ||
@@ -624,6 +652,15 @@ int CODOL_LoadMapArchivesEx(const char *map,const char *session_map,const char *
         /* a QA zone takes no 1.1.1.13 patch (patch_coop_training_mp_killhouse_sh is the 1.1.1.13 zone's) */
         if(i>=2 && CODOL_MapZoneIsQA(names[i]) && !CODOL_MapZoneIsQA(patch)) continue;
         if(FS_FileExistsOSPath(paths_storage[count])) { paths[count]=paths_storage[count]; ++count; }
+#ifdef CODOL_319
+        /* codoMP_319, coop / zm: the 3.19 client loads ITS common_gametype_<category> (3.19 sub_49E600), which
+         * 3.19 keeps inside its .ifs archives (ff_dlc1_common: common_gametype_zm). Mount it after the 1.1.1.13
+         * zone, so a name both ship resolves to 3.19's data (a later path wins) and 1.1.1.13-only names the
+         * category's scripts use still load. mp keeps its start-up 3.19 common_gametype_mp unchanged. */
+        if(i<2 && strcmp(zone_type,"mp") && map_zone_path_319(names[i],paths_storage[count],sizeof(paths_storage[count]))) {
+            paths[count]=paths_storage[count]; ++count;
+        }
+#endif
     }
     client_exe=Cvar_FindVar("codol_clientExe"); key_path=client_exe ? client_exe->string : "";
     if(!*key_path) {
@@ -644,6 +681,9 @@ int CODOL_LoadMapArchivesEx(const char *map,const char *session_map,const char *
      * is the handoff the client makes too, and it must leave nothing of the old
      * category resident or reachable. */
     if(category_changed) CODOL_UnloadCategoryAssets(previous_zone);
+#ifdef CODOL_319
+    CODOL_319SelectCategoryTables(zone_type,level);   /* the 3.19 client numbers by the zones it loads */
+#endif
     CODOL_HeapCheck("after map archive mount");
     Q_strncpyz(mounted_map,level,sizeof(mounted_map));
     Q_strncpyz(mounted_session,session ? session : "",sizeof(mounted_session));
@@ -1498,9 +1538,102 @@ static void CODOL_CheckPmoveWeapon_f(void)
     }
 }
 
+/* codol_trace x y z x2 y2 z2 [mask]: a standing player's capsule (30 x 30 x 70) traced from one point to the other through
+ * the world and its entities, as the server's movement sees it (default mask 0x2810011, C1's MASK_PLAYERSOLID). For
+ * checking a converted map's collision at a spot a player reports (walked through a wall, fell through a floor). */
+static void CODOL_Trace_f(void)
+{
+    vec3_t start, end, hit;
+    vec3_t mins = {-15.0f, -15.0f, 0.0f}, maxs = {15.0f, 15.0f, 70.0f};
+    trace_t tr;
+    int i, mask = 0x2810011;
+    if (Cmd_Argc() < 7) {
+        Com_Printf(CON_CHANNEL_SYSTEM, "Usage: codol_trace x y z x2 y2 z2 [mask] [half-width; 0 = a point]\n");
+        return;
+    }
+    if (Cmd_Argc() > 8) {
+        float w = (float)atof(Cmd_Argv(8));
+        mins[0] = mins[1] = -w; maxs[0] = maxs[1] = w; mins[2] = w > 0 ? 0.0f : 0.0f; maxs[2] = w > 0 ? 70.0f : 0.0f;
+    }
+    for (i = 0; i < 3; ++i) {
+        start[i] = (float)atof(Cmd_Argv(1 + i));
+        end[i] = (float)atof(Cmd_Argv(4 + i));
+    }
+    if (Cmd_Argc() > 7) mask = (int)strtoul(Cmd_Argv(7), NULL, 0);
+    memset(&tr, 0, sizeof(tr));
+    G_TraceCapsule(&tr, start, mins, maxs, end, 1023, mask);
+    for (i = 0; i < 3; ++i) hit[i] = start[i] + tr.fraction * (end[i] - start[i]);
+    Com_Printf(CON_CHANNEL_SYSTEM,
+        "codol_trace: fraction %.3f at (%.1f %.1f %.1f) normal (%.2f %.2f %.2f) startsolid %d allsolid %d sflags %#x cflags %#x "
+        "hittype %d id %u material %s\n",
+        tr.fraction, hit[0], hit[1], hit[2], tr.normal[0], tr.normal[1], tr.normal[2], tr.startsolid, tr.allsolid,
+        tr.sflags, tr.cflags, (int)tr.hitType, tr.hitId, tr.material ? tr.material : "-");
+}
+
+/* codol_leafbrushes x y z [brush]: the collision leaf of a point and every brush its leaf-brush tree reaches (count > 0: a
+ * brush list; count < 0: node + 1 holds the brushes across the split, then both children), as the server loaded them. */
+#include "cm_local.h"
+static void CODOL_LeafBrushes_f(void)
+{
+    vec3_t p;
+    int leaf, i, want = -1, found = 0, total = 0;
+    unsigned stack[512], top = 0, visited = 0;
+    static unsigned char seen[65536];
+    if (Cmd_Argc() < 4) {
+        Com_Printf(CON_CHANNEL_SYSTEM, "Usage: codol_leafbrushes x y z [brush]\n");
+        return;
+    }
+    for (i = 0; i < 3; ++i) p[i] = (float)atof(Cmd_Argv(1 + i));
+    if (Cmd_Argc() > 4) want = atoi(Cmd_Argv(4));
+    leaf = CM_PointLeafnum(p);
+    if (leaf < 0 || (unsigned)leaf >= cm.numLeafs) {
+        Com_Printf(CON_CHANNEL_SYSTEM, "codol_leafbrushes: leaf %d out of range\n", leaf);
+        return;
+    }
+    memset(seen, 0, sizeof(seen));
+    stack[top++] = (unsigned)cm.leafs[leaf].leafBrushNode;
+    while (top && visited < 100000) {
+        unsigned k = stack[--top];
+        const cLeafBrushNode_t *n;
+        ++visited;
+        if (k >= cm.leafbrushNodesCount) continue;
+        n = cm.leafbrushNodes + k;
+        if (n->leafBrushCount > 0) {
+            int q;
+            for (q = 0; q < n->leafBrushCount; ++q) {
+                unsigned b = n->data.leaf.brushes[q];
+                if (!seen[b]) { seen[b] = 1; ++total; if ((int)b == want) found = 1; }
+            }
+            continue;
+        }
+        if (n->leafBrushCount < 0 && top < 510) stack[top++] = k + 1;
+        if (n->data.children.childOffset[0] && top < 510) stack[top++] = k + n->data.children.childOffset[0];
+        if (n->data.children.childOffset[1] && top < 510) stack[top++] = k + n->data.children.childOffset[1];
+    }
+    Com_Printf(CON_CHANNEL_SYSTEM, "codol_leafbrushes: leaf %d brushContents %#x leafBrushNode %d: %d brushes reachable (%u nodes)%s\n",
+        leaf, cm.leafs[leaf].brushContents, cm.leafs[leaf].leafBrushNode, total, visited,
+        want < 0 ? "" : (found ? ", the given brush among them" : ", NOT the given brush"));
+    if (want >= 0 && want < (int)cm.numBrushes)
+        Com_Printf(CON_CHANNEL_SYSTEM, "  brush %d: contents %#x numsides %u mins (%.0f %.0f %.0f) maxs (%.0f %.0f %.0f)\n", want,
+            cm.brushes[want].contents, (unsigned)cm.brushes[want].numsides, cm.brushes[want].mins[0], cm.brushes[want].mins[1],
+            cm.brushes[want].mins[2], cm.brushes[want].maxs[0], cm.brushes[want].maxs[1], cm.brushes[want].maxs[2]);
+    Com_Printf(CON_CHANNEL_SYSTEM, "  CM_PointContents: %#x\n", CM_PointContents(p, 0));
+    {
+        unsigned k = (unsigned)cm.leafs[leaf].leafBrushNode, n;
+        for (n = 0; n < 8 && k < cm.leafbrushNodesCount; ++n, ++k) {
+            const cLeafBrushNode_t *nd = cm.leafbrushNodes + k;
+            Com_Printf(CON_CHANNEL_SYSTEM, "  node %u: axis %u count %d contents %#x dist %g range %g child %u %u\n", k, nd->axis,
+                nd->leafBrushCount, nd->contents, nd->data.children.dist, nd->data.children.range,
+                nd->data.children.childOffset[0], nd->data.children.childOffset[1]);
+        }
+    }
+}
+
 void CODOL_MatchStatus_f(void);
 void CODOL_InitAssetCommands(void)
 {
+    Cmd_AddCommand("codol_trace", CODOL_Trace_f);
+    Cmd_AddCommand("codol_leafbrushes", CODOL_LeafBrushes_f);
     /* Installed rather than called by name, the same way the weapon resolvers
      * are: SV_SpawnServer owns the call sites and this translation unit owns
      * the behaviour. Without these the server still runs, it just keeps the

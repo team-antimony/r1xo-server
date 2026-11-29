@@ -63,6 +63,8 @@ extern "C" {
 
 /* Build the current actor table from live state. Records are emitted in
  * ascending slot order, which is what the wire writer requires. */
+int CODOL_ActorCaptureWhy(int *entity);
+int CODOL_ActorCaptureState(unsigned client, unsigned *valid, unsigned *seq, unsigned *count);
 int CODOL_ProduceActorStates(codol_actor_state_t *out, unsigned capacity, unsigned *count);
 
 /* Archive the current table with an archived snapshot. */

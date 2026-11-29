@@ -60,7 +60,11 @@ def merge_getter_buffers(text):
 # register values Hex-Rays lost (check_pmweapon319.py lists them), read off the client's disassembly
 FIXUPS = {
     # weapon change start: ecx = sub_423CB0's result (sub_4287E0 keeps ecx), edx = 0 (xor edx,edx at 0x423E94)
-    '423CF0': [('v33 = r319_sub_423CB0(v6, a2, v4);', 'v33 = r319_sub_423CB0(v6, a2, v4); v16 = v33; v15 = 0;')],
+    '423CF0': [('v33 = r319_sub_423CB0(v6, a2, v4);', 'v33 = r319_sub_423CB0(v6, a2, v4); v16 = v33; v15 = 0;'),
+               # not a lost register: switching to a weaponClass "pistol" gun is a quick drop. 3.19 files the machine
+               # pistols (tmp, g18, pp2000) there, MW2 calls them SMGs; with bg_legacyTimings / bg_legacyAnims at 1 an
+               # MW2 gun takes MW2's class (codol_319_iw4_timings.c). r1-mod legacy_anims.c does the same at 0x423DDD.
+               ('if ( a2 != 0 && *(_DWORD *)(v32 + 1420) == 5 )', 'if ( a2 != 0 && CODOL_319SwitchQuickClass(a2, *(_DWORD *)(v32 + 1420) == 5) )')],
     # weapon select by buttons: edx = cmd buttons (mov edx,[esi+8] at 0x429EFC; the callees keep edx)
     '429E10': [('r319_sub_429880(v1, v5)', 'r319_sub_429880(v1, *(_DWORD *)(a1 + 8))'),
                ('r319_sub_4298B0(v1, v7)', 'r319_sub_4298B0(v1, *(_DWORD *)(a1 + 8))'),
@@ -100,6 +104,16 @@ FIXUPS = {
                 'v7 == 8 && (int)(*(_DWORD *)(v2 + 704) - *(_DWORD *)(v4 + 3216)) > 0'),
                ('v7 == 12 && *(_DWORD *)(v2 + 704) - *(_DWORD *)(v4 + 3216) > 0',
                 'v7 == 12 && (int)(*(_DWORD *)(v2 + 704) - *(_DWORD *)(v4 + 3216)) > 0')],
+    # Hex-Rays split the per-hand int[2] into "i" and "v15" and indexes it as *(&i + hand). gcc does not keep the two
+    # adjacent: with akimbo the second hand's value landed on the function's saved ebx and the server crashed reading
+    # ps+344 from a null pointer (2026-11-25, 2026-11-27). A stack-protector build only moved the slot out of the way.
+    '42B4E0': [('int i; // [esp+10h] [ebp-1Ch]', 'int hand[2] = { 0, 0 }; // [esp+10h] [ebp-1Ch] one value per hand'),
+               ('  int v15; // [esp+14h] [ebp-18h]\n', ''),
+               ('v15 = 0;\n      for ( i = 0; v8 <= r319_sub_432FE0(v2); ++v8 )\n        *(&i + v8) =',
+                'for ( ; v8 <= r319_sub_432FE0(v2) && v8 < 2; ++v8 )\n        hand[v8] ='),
+               ('v10 = v15;\n        if ( i >= v15 )\n          v10 = i;',
+                'v10 = hand[1];\n        if ( hand[0] >= hand[1] )\n          v10 = hand[0];'),
+               ('*(&i + v12)', 'hand[v12 & 1]')],
     '4041C0': [('r319_sub_404100(&v3, a1);', 'if ( r319_sub_404100(&v3, a1) == 0 ) return 0.0;')],
     # the same uninitialised ability read in the weapon-time adjust (perk scale ps+1448[idx] during raise/drop): a
     # garbage idx crashed 28962 on 2026-11-18 15:39; without a value the time is left unscaled

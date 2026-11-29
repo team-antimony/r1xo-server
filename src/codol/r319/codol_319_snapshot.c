@@ -1,14 +1,18 @@
 /* CoD Online 3.19.26.22 snapshot message. See codol_319_snapshot.h.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
+#include "codol_script_hud_notifications.h"
 #include "codol_319_snapshot.h"
 #include "codol_player_arrays.h"
 #include "codol_delta.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #ifdef CODOL_SERVER
 #include "codol_glass_world.h"
 #include "codol_glass_snapshot.h"
+#include "codol_player_worldweapon.h"
 #include "qcommon_io.h"
+#include "cvar.h"
 #endif
 
 static char snapshot_failure[256];
@@ -16,7 +20,7 @@ const char *CODOL_319SnapshotFailure(void) { return snapshot_failure; }
 #define FAIL(...) do { snprintf(snapshot_failure, sizeof(snapshot_failure), __VA_ARGS__); \
                        msg->overflowed = qtrue; return 0; } while (0)
 
-/* sub_671D80 after the field list: stats gate (a 17-bit mask in 3.19; not sent), clips (4-bit slot, 11-bit weapon,
+/* sub_671D80 after the field list: stats gate (write_stats), clips (4-bit slot, 11-bit weapon,
  * 2047 = none, per hand a bit + 9-bit count), weapons (15 slots: present, index bit + 11-bit weapon, 5 record bits,
  * a 12-bit value 3.19 added, sent 0), reserves (4-bit slot, 11-bit weapon, 12-bit count), then 13 empty gates.
  * Weapon numbers are 3.19's (CODOL_QABuildPlayerArrays in the 3.19 build). */
@@ -26,14 +30,29 @@ static void write_inventory(codol_msg_t *w, const codol_player_array_updates_t *
 {
     write_inventory_values(w, u, NULL);
 }
+/* Stats gate (sub_671D80 after the field list): a 17-bit mask, bits 0..2 i16 -> ps+420/+424/+428, bit 3 u8 -> +432,
+ * bits 4..16 i16 -> +436..+484 (new in 3.19, meaning unknown, never sent). Bits 0..3 are QA's: health, dead yaw,
+ * max health. Every 3.19 snapshot is full against an empty baseline, so leaving the gate off (as before 2026-11-18)
+ * gave the client health 0 / max 0 for the whole match: blood overlay from the moment of spawning, and a death
+ * camera stuck at yaw 0. */
+static void write_stats(codol_msg_t *w, const codol_qa_playerstate_t *ps)
+{
+    unsigned i, mask = ps ? ps->stats_mask & 15u : 0u;
+    CODOL_WriteBits(w, !!mask, 1);
+    if (!mask) return;
+    CODOL_WriteBits(w, mask, 17);
+    for (i = 0; i < 3; ++i)
+        if (mask & (1u << i)) CODOL_WriteShort(w, (uint32_t)(uint16_t)(int16_t)ps->stats[i]);
+    if (mask & 8u) CODOL_WriteByte(w, (uint32_t)(uint8_t)ps->stats[3]);
+}
+
 static void write_inventory_values(codol_msg_t *w, const codol_player_array_updates_t *u, const uint16_t *record_values)
 {
     unsigned i, hand;
     if (!u) {
-        for (i = 0; i < 4; ++i) CODOL_WriteBits(w, 0, 1);
+        for (i = 0; i < 3; ++i) CODOL_WriteBits(w, 0, 1);
         return;
     }
-    CODOL_WriteBits(w, 0, 1);                               /* stats */
     for (i = 0; i < 16; ++i) if (u->clip_mask & (1u << i)) {
         CODOL_WriteBits(w, 1, 1);
         CODOL_WriteBits(w, i, 4);
@@ -153,6 +172,37 @@ static int write_client(codol_msg_t *w, const codol_qa_client_t *e)
         for (w = 0; w < 12; ++w)
             if (mask[w]) { fi[nf] = (uint8_t)(21 + w); fb[nf] = 32; fv[nf++] = mask[w]; }
     }
+    {
+        /* The action slot [{ACTION_SLOT_HELP}] names in a killstreak splash (script setActionSlotHelp, set before the
+         * splash): 3.19 client field 39, offset 16, 3 bits, slot - 1 as in C1's client state. Without it every hint said
+         * slot 1's key (7) whichever slot the reward was in. */
+        unsigned help = CODOL_ClientActionSlotHelp((unsigned)e->slot);
+        if (help > 1 && help <= 8) { fi[nf] = 39; fb[nf] = 3; fv[nf++] = help - 1u; }
+    }
+    {
+        /* The killcam playercard: cgame 0x54BD4A..0x54BE1E copies entry +68 / +72 (fields 43 rank, 49 prestige) to
+         * clientinfo +0x9C / +0xA0 and +128..+144 (fields 51..55: icon, title, background, nameplate, frame rows) to
+         * +0x3C0..+0x3D0; the 'L' command's card slot (sub_7C31B0) takes them from there. Without them every card in a
+         * killcam was level 1 with the default emblem, title, background and name colour. */
+        static const uint8_t card_field[CODOL_319_CARD_VALUES] = {43, 49, 51, 52, 53, 54, 55};
+        static const uint8_t card_bits[CODOL_319_CARD_VALUES] = {8, 8, 10, 10, 11, 10, 10};
+        unsigned card[CODOL_319_CARD_VALUES], k;
+        if (CODOL_319ClientCard(e->slot, card))
+            for (k = 0; k < CODOL_319_CARD_VALUES; ++k)
+                if (card[k]) { fi[nf] = card_field[k]; fb[nf] = card_bits[k]; fv[nf++] = card[k]; }
+    }
+    {
+        /* The world gun per hand: 3.19 cgame copies entry +320 / +324 (fields 0 / 41, 11 bits each; client netfield
+         * table 0xDA8074, clientNum at +0 so ebx = entry + 4 in sub_54B3F0 0x54BD7A / 0x54BD86, build 1649370) to
+         * client info +916 / +920. A shot (sub_595DF0) looks up tag_flash on that entity's DObj (word_7855720[n]);
+         * with 0 it uses the shooter's own body, which holds no gun on codoMP_319 (the gun is the linked mover of
+         * codol_player_worldweapon.c): no muzzle flash, tracer from the head (2026-11-26). Fields 86 / 0 (+316 /
+         * +320) were one word early: the right gun went into the last ability slot and the left one into hand 0. */
+        unsigned right = CODOL_PlayerWorldWeaponEntity((unsigned)e->slot, 0);
+        unsigned left = CODOL_PlayerWorldWeaponEntity((unsigned)e->slot, 1);
+        if (right && right < 2048) { fi[nf] = 0; fb[nf] = 11; fv[nf++] = right; }
+        if (left && left < 2048) { fi[nf] = 41; fb[nf] = 11; fv[nf++] = left; }
+    }
     for (a = 1; a < nf; ++a)
         for (b = a; b > 0 && fi[b - 1] > fi[b]; --b) {
             uint8_t ti = fi[b], tb = fb[b]; uint32_t tv = fv[b];
@@ -179,6 +229,167 @@ static int write_client(codol_msg_t *w, const codol_qa_client_t *e)
         }
     }
     return !w->failed;
+}
+
+/* Actor composition list (3.19 sub_471980 / MSG_ReadDeltaStruct sub_670FF0, the same framing as QA's codol_actors.c): per
+ * entry a "more" bit, a "next slot" bit or a 5-bit slot, a "removed" bit, then the fields that differ from the BASELINE
+ * (a changed bit, the last changed field in 5 bits, mode-3 gaps, each value in the table's code). The baseline of a new
+ * actor is NOT zero: the client starts it from a default record (0xDA9920, 88 bytes; Ember Forge's server holds the same
+ * bytes at 0x853D40 and builds every actor from them), e.g. base model 0x4f2, part 0 model 0x4f3, flags 3. A value is
+ * XOR-coded against that default, and a field the server leaves alone must equal it. Codes of the 24 rows (0xDA63E8). */
+static const int actor_codes_319[CODOL_319_ACTOR_FIELDS] = {
+    -58,-100,-100,-57,-97,16,-57,-100,10,12,-97,-57,32,10,10,6,10,6,10,6,11,11,11,6
+};
+/* the default record's value of each of the 24 rows (the bytes at the row's offset) */
+static const uint32_t actor_default_319[CODOL_319_ACTOR_FIELDS] = {
+    0,0,0,0,0,0,0,0, 0x4f2, 0,0,1, 3, 0x4f3, 0x525, 3, 0,0,0,0, 0x159, 2, 0xFFFFFFFFu, 0
+};
+const uint32_t *CODOL_319ActorDefault(void) { return actor_default_319; }
+static int write_actors(codol_msg_t *m, const codol_319_actor_t *a, size_t n)
+{
+    codol_delta_context_t ctx;
+    int last = -1;
+    size_t k;
+    unsigned i;
+    memset(&ctx, 0, sizeof(ctx));
+    for (k = 0; k < n; ++k) {
+        int lc = -1, previous = -1;
+        if (a[k].number >= 32 || (k && a[k].number <= a[k - 1].number)) { m->failed = 1; return 0; }
+        CODOL_WriteBits(m, 1, 1);
+        CODOL_WriteBits(m, a[k].number == (unsigned)(last + 1), 1);
+        if (a[k].number != (unsigned)(last + 1)) CODOL_WriteBits(m, a[k].number, 5);
+        last = (int)a[k].number;
+        CODOL_WriteBits(m, 0, 1);                           /* not removed */
+        for (i = 0; i < CODOL_319_ACTOR_FIELDS; ++i) if (a[k].field[i] != actor_default_319[i]) lc = (int)i;
+        CODOL_WriteBits(m, lc >= 0, 1);
+        if (lc < 0) continue;
+        CODOL_WriteBits(m, (uint32_t)lc, 5);
+        for (i = 0; (int)i <= lc; ++i) {
+            unsigned gap;
+            if (a[k].field[i] == actor_default_319[i]) continue;
+            gap = (unsigned)((int)i - previous); previous = (int)i;
+            CODOL_WriteBits(m, gap == 1, 1);
+            if (gap != 1) {
+                --gap;
+                while (gap >= 7) { CODOL_WriteBits(m, 7, 3); gap -= 7; }
+                CODOL_WriteBits(m, gap, 3);
+            }
+            if (!CODOL_WriteDeltaValue(m, actor_codes_319[i], actor_default_319[i], a[k].field[i], &ctx)) {
+                m->failed = 1; return 0;
+            }
+        }
+    }
+    CODOL_WriteBits(m, 0, 1);                               /* actors: end */
+    return !m->failed;
+}
+
+/* ---- actor animation commands (client sub_471D80 / sub_671650 / sub_671700; layout from Ember Forge's sub_4B8A0B) ----
+ * One bit "any commands", then (bit 1, a byte count, that many 12-bit animation numbers: the table every record indexes
+ * with bitlength(count - 1) bits), then per record: bit 0 (new), an entity (command 3, 11 bits) and a time (command 4,
+ * delta to the server time) when they change, the type's command (1 anim, 2 knob, 8 knob-all, 11 clear, 12 clear-all,
+ * 13 set-time), the table index (a second for knob-all), and the weights; the list ends with command 5. Commands use
+ * the prefix code of sub_4B88D4: 1..4 '1'+2 bits, 5..8 '01'+2, 9..12 '001'+2, 13..16 '000'+2. */
+static void anim_command(codol_msg_t *m, unsigned c)
+{
+    if (c <= 4) { CODOL_WriteBits(m, 1, 1); CODOL_WriteBits(m, c - 1, 2); }
+    else {
+        CODOL_WriteBits(m, 0, 1);
+        if (c <= 8) { CODOL_WriteBits(m, 1, 1); CODOL_WriteBits(m, c - 5, 2); }
+        else { CODOL_WriteBits(m, 0, 1); CODOL_WriteBits(m, c <= 12, 1); CODOL_WriteBits(m, c - (c < 13 ? 9 : 13), 2); }
+    }
+}
+static unsigned anim_quant(double x) { double f = floor(x); return f < 0 ? 0u : f > 31 ? 31u : (unsigned)f; }
+static void anim_blend(codol_msg_t *m, float v)
+{
+    unsigned n = (unsigned)floor(((double)(v + 0.05f)) * 10.0);
+    int small;
+    CODOL_WriteBits(m, n != 2, 1);
+    if (n == 2) return;
+    CODOL_WriteBits(m, n != 1, 1);
+    if (n == 1) return;
+    small = n == 0 || (n >= 3 && n <= 5);
+    CODOL_WriteBits(m, small, 1);
+    if (small) CODOL_WriteBits(m, n ? n - 2 : 0, 2);
+    else CODOL_WriteBits(m, n > 12 ? 7u : n - 6, 3);
+}
+static int anim_ok(float v, float max) { return v == v && v >= 0.0f && max >= v; }
+static const unsigned char anim_code[7] = { 0, 11, 12, 1, 2, 8, 13 };
+/* 1 = written (or nothing to write), 0 = the list cannot be expressed (the caller writes "no commands") */
+static int write_anim_commands(codol_msg_t *m, const codol_319_animcmd_t *c, size_t n, uint32_t server_time)
+{
+    uint16_t table[260];
+    unsigned nt = 0, width = 0, i, j;
+    long ent = -1;
+    uint32_t last_time = 0;
+    int have_time = 0;
+    if (!n) { CODOL_WriteBits(m, 0, 1); return 1; }
+    if (n > 0x400 || !c) return 0;
+    for (i = 0; i < n; ++i) {
+        const codol_319_animcmd_t *r = &c[i];
+        unsigned ids[2], k, nid = r->type == 5 ? 2u : 1u;
+        if (r->type < 1 || r->type > 6 || r->entity > 2043 || r->arg2 > 3 || (r->type < 3 && r->arg2) || r->id > 0xFFE ||
+            r->id2 > 0xFFE || !anim_ok(r->goal_weight, 5.0f) || !anim_ok(r->playback_rate, 5.0f) ||
+            !anim_ok(r->blend, 1.7f) || !anim_ok(r->fraction, 1.0f))
+            return 0;
+        ids[0] = r->id; ids[1] = r->id2;
+        for (k = 0; k < nid; ++k) {
+            for (j = 0; j < nt && table[j] != ids[k]; ++j) {}
+            if (j == nt) { if (nt >= 255) return 0; table[nt++] = (uint16_t)ids[k]; }
+        }
+    }
+    CODOL_WriteBits(m, 1, 1);
+    CODOL_WriteBits(m, 1, 1);
+    /* the table count is a BYTE (client sub_66ED70 reads data[readcount++], not 8 bits of the bit stream): written as a
+     * byte after the partial byte the two flag bits sit in. As 8 bits it straddled that byte and every later field read
+     * from the wrong place ("156 1070", "155 bathroom": 2026-11-19). */
+    CODOL_WriteByte(m, nt);
+    for (i = 0; i < nt; ++i) CODOL_WriteBits(m, table[i], 12);
+    if (nt > 1) { unsigned v = nt - 1; while (v) { ++width; v >>= 1; } }
+    for (i = 0; i < n; ++i) {
+        const codol_319_animcmd_t *r = &c[i];
+        unsigned idx;
+        CODOL_WriteBits(m, 0, 1);
+        if ((long)r->entity != ent) { anim_command(m, 3); CODOL_WriteBits(m, r->entity, 11); ent = r->entity; }
+        if (!have_time || r->time != last_time) {
+            uint32_t delta = server_time - r->time;
+            anim_command(m, 4);
+            CODOL_WriteBits(m, delta > 0xFF, 1);
+            if (delta > 0xFF) CODOL_WriteLong(m, r->time); else CODOL_WriteBits(m, delta, 8);
+            last_time = r->time; have_time = 1;
+        }
+        anim_command(m, anim_code[r->type]);
+        if (r->type >= 3 && r->type <= 5) CODOL_WriteBits(m, r->arg2, 2);
+        for (idx = 0; idx < nt && table[idx] != r->id; ++idx) {}
+        CODOL_WriteBits(m, idx, width);
+        if (r->type == 5) {
+            for (idx = 0; idx < nt && table[idx] != r->id2; ++idx) {}
+            CODOL_WriteBits(m, idx, width);
+        }
+        if (r->type <= 2) anim_blend(m, r->blend);
+        else if (r->type > 5) CODOL_WriteBits(m, anim_quant(((double)(r->fraction + 0.016129032f)) * 31.0), 5);
+        else {
+            float w = r->goal_weight, rate = r->playback_rate;
+            if (fabs(w - 1.0f) >= 0.032258064f && fabs(w) >= 0.032258064f) {
+                float lo = w > 1.0f ? 1.0f : 0.0f, range = w > 1.0f ? 4.0f : 1.0f;
+                CODOL_WriteBits(m, 1, 1);
+                CODOL_WriteBits(m, w > 1.0f, 1);
+                CODOL_WriteBits(m, anim_quant((double)((range * 0.032258064f * 0.5f + (w - lo)) / range) * 31.0), 5);
+            } else {
+                CODOL_WriteBits(m, 0, 1);
+                CODOL_WriteBits(m, fabs(w - 1.0f) < 0.032258064f, 1);
+            }
+            anim_blend(m, r->blend);
+            CODOL_WriteBits(m, fabs(rate - 1.0f) >= 0.032258064f, 1);
+            if (fabs(rate - 1.0f) >= 0.032258064f) {
+                float lo = rate > 2.0f ? 2.0f : 0.0f, range = rate > 2.0f ? 3.0f : 2.0f;
+                CODOL_WriteBits(m, rate > 2.0f, 1);
+                CODOL_WriteBits(m, anim_quant((double)((range * 0.032258064f * 0.5f + (rate - lo)) / range) * 31.0), 5);
+            }
+        }
+    }
+    CODOL_WriteBits(m, 0, 1);
+    anim_command(m, 5);
+    return !m->failed;
 }
 
 int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
@@ -219,6 +430,7 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
         CODOL_WriteBits(&wire, 0, 1);                       /* predicted */
         CODOL_WriteBits(&wire, 0, 8);                       /* changed field count (246 fields) */
     }
+    write_stats(&wire, s->ps);
     if (s->ps && s->ps->weap319) {
         /* the inventory of the 3.19 block the server's PM_Weapon runs on (weapons +756, their records +816, reserves
          * +1052, clips +1172), not the engine's: a clip only the block holds (an alternate fire's) never reached the
@@ -261,8 +473,17 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
     } else
         write_inventory(&wire, s->ps ? s->ps->arrays : NULL);
     write_tail_gates(&wire, s->ps, s->server_time, s->center);
-    CODOL_WriteBits(&wire, 0, 1);                           /* actor animation commands absent */
-    CODOL_WriteBits(&wire, 0, 1);                           /* actors: end */
+    /* actor animation commands; a list the format cannot hold is dropped whole (the actors still go out) */
+    /* codol_319ActorAnims 0 (default): no commands. The first client to receive them (2026-11-19, 155 commands in one
+     * snapshot) failed in the snapshot parser right after ("156 1070": an 11-bit entity number past 1024; "155 bathroom":
+     * an event number 221 past the 185 events), so the encoder is suspected of a bit misalignment until it is proven. */
+    {
+        static const cvar_t *gate;
+        if (!gate) gate = Cvar_FindVar("codol_319ActorAnims");
+        if (!(gate && gate->integer) || !write_anim_commands(&wire, s->anims, s->anims ? s->nanims : 0, s->server_time))
+            CODOL_WriteBits(&wire, 0, 1);
+    }
+    if (!write_actors(&wire, s->actors, s->actors ? s->nactors : 0)) FAIL("actor list (%u)", (unsigned)s->nactors);
     if (s->delta_num) {
         if (!CODOL_Write319EntitiesDelta(&wire, s->center, s->entities, s->nentities, s->old, s->old_n, s->counts))
             FAIL("delta entity list (%u against %u)", (unsigned)s->nentities, (unsigned)s->old_n);

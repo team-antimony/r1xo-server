@@ -113,6 +113,10 @@ static void actor_report_overflow(const gentity_s *entity, unsigned dropped)
  * follow. Every translation failure fails the capture, because a rejected
  * model or tag would otherwise be published as index 0 - an empty name, which
  * the client reads as "the parts list ends here" or as no model at all. */
+static int s_why_code, s_why_entity;
+#define ACTOR_FAIL(code, e) do { s_why_code = (code); s_why_entity = (e) ? (e)->s.number : -1; return 0; } while (0)
+int CODOL_ActorCaptureWhy(int *entity) { if (entity) *entity = s_why_entity; return s_why_code; }
+int CODOL_ActorCaptureState(unsigned client, unsigned *valid, unsigned *seq, unsigned *count);
 static int actor_from_entity(codol_actor_state_t *out, int slot, gentity_s *entity)
 {
     unsigned published = 0;
@@ -123,11 +127,11 @@ static int actor_from_entity(codol_actor_state_t *out, int slot, gentity_s *enti
 
     if (!entity || !entity->r.inuse)
     {
-        return 0;
+        ACTOR_FAIL(1, entity);
     }
     if (entity->s.number < 0 || entity->s.number >= MAX_GENTITIES)
     {
-        return 0;
+        ACTOR_FAIL(2, entity);
     }
     /* gentity_s::model is the field G_SetModel writes and G_DObjUpdate builds
      * parts[0] from, so publishing it is what keeps the client's composition
@@ -139,7 +143,7 @@ static int actor_from_entity(codol_actor_state_t *out, int slot, gentity_s *enti
                                                              : (uint16_t)entity->s.index));
     if (model < 0 || (unsigned)model >= CODOL_MODEL_SLOTS)
     {
-        return 0;
+        ACTOR_FAIL(3, entity);
     }
 
     memset(out, 0, sizeof(*out));
@@ -160,7 +164,7 @@ static int actor_from_entity(codol_actor_state_t *out, int slot, gentity_s *enti
         codol_sentient_t *sentient;
         if (enemyModel < 0 || (unsigned)enemyModel >= CODOL_MODEL_SLOTS)
         {
-            return 0;
+            ACTOR_FAIL(4, entity);
         }
         out->enemyModel = (unsigned)enemyModel;
         sentient = CODOL_Sentient_ForEntity(entity);
@@ -190,13 +194,13 @@ static int actor_from_entity(codol_actor_state_t *out, int slot, gentity_s *enti
         partModel = CODOL_ServerModelToWire((unsigned)entity->attachModelNames[i]);
         if (partModel <= 0 || (unsigned)partModel >= CODOL_MODEL_SLOTS)
         {
-            return 0;
+            ACTOR_FAIL(5, entity);
         }
         partTag = CODOL_ServerTagToWire(
             (unsigned)actor_attach_tag_index(entity->attachTagNames[i]));
         if (partTag < 0 || (unsigned)partTag >= CODOL_TAG_SLOTS)
         {
-            return 0;
+            ACTOR_FAIL(6, entity);
         }
         actor_put(out, CODOL_ACTOR_OFF_PART_MODEL + published * 4, (uint32_t)partModel);
         actor_put(out, CODOL_ACTOR_OFF_PART_TAG + published * 4, (uint32_t)partTag);
@@ -440,6 +444,13 @@ int CODOL_CaptureClientSnapshotActors(unsigned client, uint32_t sequence,
     s_captures[client].count = count;
     s_captures[client].sequence = sequence;
     s_captures[client].valid = 1;
+    return 1;
+}
+
+int CODOL_ActorCaptureState(unsigned client, unsigned *valid, unsigned *seq, unsigned *count)
+{
+    if (client >= MAX_CLIENTS) return 0;
+    *valid = (unsigned)s_captures[client].valid; *seq = s_captures[client].sequence; *count = s_captures[client].count;
     return 1;
 }
 

@@ -46,6 +46,7 @@
 #include "xassets.h"
 #include "nvconfig.h"
 #include "codol_playerstate_ext.h"
+#include "codol_usercmd.h"
 #include "codol_clientstate_ext.h"
 #include "codol_entitystate_ext.h"
 #include "hl2rcon.h"
@@ -91,6 +92,7 @@
 #include "codol_qa_gamestate.h"
 #include "codol_qa_csmap.h"
 #include "codol_319_csmap.h"
+#include "codol_smooth_origin.h"
 #include "codol_qa_inventory.h"
 #include "codol_replicated_dvars.h"
 #include "codol_sv_weapons.h"
@@ -1398,7 +1400,8 @@ __optimize3 __regparm1 void SVC_Info( netadr_t *from ) {
     Info_SetValueForKey( infostring, "build", va("%i", Sys_GetBuild()));
     Info_SetValueForKey( infostring, "shortversion", va("x%d", PROTOCOL_VERSION) );
 
-    if(*sv_password->string)
+    /* r1-mod joins ask for r1_joinPassword (getmatchkey), so it counts as a password too */
+    if(*sv_password->string || (Cvar_FindVar("r1_joinPassword") && Cvar_FindVar("r1_joinPassword")->string[0]))
     {
         Info_SetValueForKey( infostring, "pswrd", "1");
     }else{
@@ -1459,6 +1462,18 @@ __optimize3 __regparm1 void SVC_Info( netadr_t *from ) {
     if( fs_gameDirVar->string[0] != '\0' ) {
         Info_SetValueForKey( infostring, "game", fs_gameDirVar->string );
     }
+
+#ifdef CODOL_SERVER
+    /* r1-mod's join check (r1-mod docs/COMPATIBILITY.md): which client build this server is for, its compatibility
+     * number, and on codoMP_319 where composed weapons start and a checksum of the net-const weapons before them. A
+     * client whose own numbering differs would end the join in error 181, so the browser refuses it first. */
+    Info_SetValueForKey( infostring, "gamename", CODOL_319Enabled() ? "CoDOL319" : "CoDOLQA" );
+    Info_SetValueForKey( infostring, "r1_compat", "1" );
+    if (CODOL_319Enabled()) {
+        Info_SetValueForKey( infostring, "r1_wfirst", va("%d", CODOL_319ComposedFirst()) );
+        Info_SetValueForKey( infostring, "r1_ncs", va("%08x", CODOL_319NcsWeaponChecksum()) );
+    }
+#endif
 
     NET_OutOfBandPrint( NS_SERVER, from, "infoResponse\n%s", infostring );
 }
@@ -3872,7 +3887,7 @@ void SV_InitCvarsOnce(void){
     sv_referencedFFNames = Cvar_RegisterString("sv_referencedFFNames", "", 0x48, "Names of all referenced FastFiles used by the server");
     sv_serverid = Cvar_RegisterInt("sv_serverid", 0, 0x80000000, 0x7fffffff, 0x48, "The current id of server to let client and server distinguish between gamestates");
     sv_pure = Cvar_RegisterBool("sv_pure", qtrue, 0xc, "Cannot use modified IWD files");
-    sv_fps = Cvar_RegisterInt("sv_fps", 20, 1, 250, 0, "Server frames per second");
+    sv_fps = Cvar_RegisterInt("sv_fps", 30, 1, 250, 0, "Server frames per second");
     sv_showAverageBPS = Cvar_RegisterBool("sv_showAverageBPS", qfalse, 0, "Show average bytes per second for net debugging");
     sv_botsPressAttackBtn = Cvar_RegisterBool("sv_botsPressAttackBtn", qtrue, 0, "Allow testclients to press attack button");
     sv_debugRate = Cvar_RegisterBool("sv_debugRate", qfalse, 0, "Enable snapshot rate debugging info");
@@ -5426,6 +5441,52 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
     }
 #endif
 
+#ifdef CODOL_SERVER
+    /* sv_smoothClients: human players' sent origins at an even time step (codol_smooth_origin.c) */
+    CODOL_SmoothClientOrigins(svs.time);
+    {
+        /* codol_traceSnapOrigin <client>: one line per server frame for that client, to <fs_homepath>/main/
+         * snaporigin.tsv (not the console log): server time, the player's command time, origin, velocity and the
+         * origin the snapshot sends (s.lerp.pos.trBase). A diagnostic for uneven movement per snapshot
+         * (2026-11-26); -1 (default) is off and costs one dvar read a frame. */
+        static cvar_t *trace;
+        static FILE *traceFile;
+        static int lines;
+        if (!trace)
+            trace = Cvar_RegisterInt("codol_traceSnapOrigin", -1, -1, MAX_CLIENTS - 1, 0,
+                                     "client number: log its command time and origins every server frame to "
+                                     "main/snaporigin.tsv (diagnostic; -1 off)");
+        if (trace && trace->integer >= 0 && trace->integer < sv_maxclients->integer && sv.state == SS_GAME) {
+            gentity_t *te = SV_GentityNum(trace->integer);
+            if (!traceFile) {
+                char path[MAX_OSPATH];
+                { cvar_t *home = Cvar_FindVar("fs_homepath"); Com_sprintf(path, sizeof(path), "%s/main/snaporigin.tsv", home ? home->string : "."); }
+                traceFile = fopen(path, "w");
+                if (traceFile)
+                    fputs("svs_time\tcommand_time\torigin_x\torigin_y\tvel_x\tvel_y\tsnap_x\tsnap_y\tpm_flags\tyaw\tbot_fwd\tbot_right\n",
+                          traceFile);
+                lines = 0;
+            }
+            if (traceFile && te && te->client) {
+                const playerState_t *tps = &te->client->ps;
+                /* yaw and a bot's analog move for its last command (-999 = none): picks the windows where the bot
+                 * meant to walk straight (bot zigzag check, 2026-11-26) */
+                float bf = -999.0f, br = -999.0f;
+                CODOL_BotAnalogMove(trace->integer, (uint32_t)tps->commandTime, &bf, &br);
+                fprintf(traceFile, "%d\t%d\t%.3f\t%.3f\t%.2f\t%.2f\t%.3f\t%.3f\t0x%x\t%.2f\t%.1f\t%.1f\n", svs.time,
+                        tps->commandTime, tps->origin[0], tps->origin[1], tps->velocity[0], tps->velocity[1],
+                        te->s.lerp.pos.trBase[0], te->s.lerp.pos.trBase[1], (unsigned)tps->pm_flags,
+                        tps->viewangles[1], bf, br);
+                if (++lines % 20 == 0)
+                    fflush(traceFile);
+            }
+        } else if (traceFile) {
+            fclose(traceFile);
+            traceFile = NULL;
+        }
+    }
+#endif
+
     // send messages back to the clients
     ftMark = Sys_MicrosecondsLong();
     SV_SendClientMessages();
@@ -6539,6 +6600,14 @@ void SV_SpawnServer(const char *mapname)
          * gamestate; leave them alone. */
         if ( cl->netchan.remoteAddress.type == NA_BOT )
         {
+            continue;
+        }
+        /* Sent back to the lobby by the last match's exitLevel: do not carry it into this map (it would load the map
+         * again and hold its slot; see codol_script_exitlevel_trace.c). No message: it already left. */
+        if ( CODOL_TakeSentToLobby(i) )
+        {
+            Com_Printf(CON_CHANNEL_SERVER, "SV_SpawnServer: %s went back to the lobby at the match end; slot %i freed\n", cl->name, i);
+            SV_DropClientNoNotify(cl, "silent");
             continue;
         }
 #endif

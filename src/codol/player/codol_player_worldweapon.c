@@ -5,6 +5,7 @@
 #include "codol_weapon_native.h"
 #include "codol_weapon_state.h"
 #include "codol_bomb.h"
+#include "codol_bot.h"
 #include "codol_animation_tables.h"
 #include "g_shared.h"
 #include "server.h"
@@ -60,6 +61,12 @@ void CODOL_ResetPlayerWorldWeaponEntity(unsigned number)
         if(owners[client].child[hand].number==number+1)
             memset(&owners[client].child[hand],0,sizeof(owners[client].child[hand]));
 }
+/* the entity number of client's world gun in hand 0 / 1, 0 when it has none (3.19 client info +916 / +920) */
+unsigned CODOL_PlayerWorldWeaponEntity(unsigned client,unsigned hand)
+{
+    if(client>=MAX_CLIENTS || hand>1 || !child_entity(&owners[client].child[hand]))return 0;
+    return owners[client].child[hand].number-1;
+}
 int CODOL_PlayerWorldWeaponOwner(unsigned entity)
 {
     unsigned client,hand;
@@ -67,6 +74,13 @@ int CODOL_PlayerWorldWeaponOwner(unsigned entity)
         if(owners[client].child[hand].number==entity+1 && child_entity(&owners[client].child[hand]))
             return (int)client;
     return -1;
+}
+const char *CODOL_PlayerWorldWeaponTag(unsigned entity)
+{
+    gentity_t *ent;
+    if(entity>=ENTITYNUM_WORLD)return NULL;
+    ent=&g_entities[entity];
+    return ent->r.inuse && ent->tagInfo && ent->tagInfo->name ? SL_ConvertToString(ent->tagInfo->name) : NULL;
 }
 static int using_knife(const playerState_t *ps)
 {
@@ -242,6 +256,18 @@ void CODOL_UpdatePlayerWorldWeapons(void)
         }
         if(original.type==3) { if(state->initialized)clear_owner(client); continue; }
         weapon_state=CODOL_ClientWeaponState(client);
+        /* Diagnostic (2026-11-20): the user sees bots knife with the gun still held. One line per melee start, humans
+         * and bots, so the two can be compared (anim, weapon state, flags). */
+        {
+            static unsigned char melee_prev[MAX_CLIENTS];
+            int in_melee=player->client->ps.weaponstate>=12 && player->client->ps.weaponstate<=14;
+            if(in_melee && !melee_prev[client])
+                Com_Printf(CON_CHANNEL_DONT_FILTER,"codol_meleelog: client %u %s weapon %u held %u state %d weapAnim %d torsoAnim %d legsAnim %d knifeAnim %d pm_flags 0x%x eFlags 0x%x\n",
+                    client,CODOL_ClientIsBotClient(client)?"bot":"human",weapon,held,(int)player->client->ps.weaponstate,
+                    (int)player->client->ps.weapAnim,(int)player->client->ps.torsoAnim,(int)player->client->ps.legsAnim,
+                    using_knife(&player->client->ps),(unsigned)player->client->ps.pm_flags,(unsigned)player->client->ps.eFlags);
+            melee_prev[client]=(unsigned char)in_melee;
+        }
         hands=weapon!=held && weapon_state && weapon_state->initialized && weapon_state->dual_wield && !(def->worldKnifeModel && using_knife(&player->client->ps)) ? 2 : 1;
         if(!state->initialized || state->generation!=player->useCount || state->weapon!=weapon || state->hands!=hands) {
             clear_owner(client);

@@ -2375,7 +2375,12 @@ int CODOL_LoadMountedModelPhysics(const char *name,unsigned type,codol_mounted_m
     result.name=dependency_asset_name(archive,&result.asset);
     if (!result.name || !*result.name) return -1;
     archive=find_dependency_definition(type,result.name[0]==',' ? result.name+1 : result.name,&result.asset);
-    if (!archive) return -1;
+    if (!archive) {
+        /* a preset no mounted zone defines (a CoD4 map's model naming one of CoD4's common_mp presets): 0 with the
+         * name, as CODOL_LoadMountedDynamicDependency reports it, so the caller can stub it */
+        if (type==0) { out->name=result.name[0]==',' ? result.name+1 : result.name; return 0; }
+        return -1;
+    }
     result.name=dependency_asset_name(archive,&result.asset);
     CODOL_LoadBlockViews(&archive->blocks,result.blocks); result.blocks[0]=(codol_model_block_t){0};
     *out=result; return 1;
@@ -2677,9 +2682,15 @@ int CODOL_LoadMountedPhysicsXModel(const char *name,codol_bone_string_acquire_t 
     if (CODOL_LoadMountedXModelSkeleton(name,&skeleton)!=1) return -1;
     cached=((model_cache_t *)skeleton)->collision_model;
     if (!cached->physics_ready) {
-        if (cached->core.physics_preset_reference &&
-            (CODOL_LoadMountedModelPhysics(name,0,&dependency)!=1 ||
-             CODOL_LoadEnginePhysicsPreset(dependency.name,&preset)!=1)) return model_stage_failed(name,"physics preset");
+        if (cached->core.physics_preset_reference) {
+            int found;
+            memset(&dependency,0,sizeof(dependency));
+            found=CODOL_LoadMountedModelPhysics(name,0,&dependency);
+            /* defined in no mounted zone: the named stub the dynamic entities get (the server simulates no prop physics) */
+            if (found==0 && dependency.name) preset=CODOL_MissingPhysicsPreset(name,dependency.name);
+            else if (found!=1 || CODOL_LoadEnginePhysicsPreset(dependency.name,&preset)!=1) preset=NULL;
+            if (!preset) return model_stage_failed(name,"physics preset");
+        }
         if (cached->core.physics_map_reference &&
             (CODOL_LoadMountedModelPhysics(name,1,&dependency)!=1 ||
              CODOL_LoadEnginePhysicsMap(dependency.name,&map)!=1)) return model_stage_failed(name,"physics map");

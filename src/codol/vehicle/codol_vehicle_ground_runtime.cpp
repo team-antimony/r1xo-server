@@ -63,6 +63,13 @@ void release(ground_owner_t &o) {
     CODOL_DestroyVehicleODEBody(o.physics.body);std::free(o.definition);
     std::memset(&o,0,sizeof(o));
 }
+/* sh1x_rcRemoteMix: 1 reads a 3.19 remote-control car's keys as the sum / difference of the two remote-angle bytes,
+ * 0 the older one-byte-per-axis guess (sh1x_rcRemoteFwdAxis / SteerAxis). */
+static bool rcRemoteMix() {
+    static cvar_t *mix;
+    if(!mix) mix=Cvar_RegisterInt("sh1x_rcRemoteMix",1,0,1,0,"RC-XD keys: 1 = throttle/steer from sum/difference of both remote bytes");
+    return mix->integer!=0;
+}
 bool demand(ground_owner_t &o,int now,float seconds) {
     gentity_t *e=&g_entities[o.physics.entity];
     float origin[3],axis[3][3],velocity[3],angular[3],angles[3],mass;
@@ -88,8 +95,38 @@ bool demand(ground_owner_t &o,int now,float seconds) {
             Com_Printf(CON_CHANNEL_SERVER,"CoDOL rc: ent %u driver client %d has no executed usercmd; zero input\n",o.physics.entity,driverNow-1);
         }
         if(haveCommand) {
+            /* Trace every change of the driver's raw input (direction nibble, remote-angle bytes, buttons): a 3.19 client
+             * in remote control may send its stick in the remote-angle bytes instead of the direction bits (the
+             * RC-XD could not be steered on 3.19 although the car, the view and the timer ran). */
+            static unsigned lastDir=~0u,lastRa=~0u,lastBtn=~0u;static int lines;
+            const unsigned ra=((unsigned)command.remoteAngles[0]<<8)|command.remoteAngles[1];
+            if(lines<300&&(command.direction!=lastDir||ra!=lastRa||command.buttons!=lastBtn)) {
+                lastDir=command.direction;lastRa=ra;lastBtn=command.buttons;++lines;
+                Com_Printf(CON_CHANNEL_SERVER,"CoDOL rc input: dir %u remote %d %d btn 0x%x\n",(unsigned)command.direction,
+                    (int)(signed char)command.remoteAngles[0],(int)(signed char)command.remoteAngles[1],command.buttons);
+            }
             forward=(command.direction&1)?127:(command.direction&2)?-127:0;
             right=(command.direction&4)?127:(command.direction&8)?-127:0;
+            /* 3.19 client in remote control: the stick arrives in the two signed remote-angle bytes and the direction
+             * bits stay 0. Which byte is throttle / steering and its sign are not known yet (trace above): four dvars
+             * let it be set live (axis 0 or 1, sign +1 / -1; axis -1 = off), defaults are a first guess. */
+            if(!forward&&!right&&(command.buttons&0x200000u)) {
+                static cvar_t *fwdAxis,*fwdSign,*rightAxis,*rightSign;
+                if(!fwdAxis) {
+                    fwdAxis=Cvar_RegisterInt("sh1x_rcRemoteFwdAxis",1,-1,1,0,"RC-XD throttle from this remote-angle byte (-1 off)");
+                    fwdSign=Cvar_RegisterInt("sh1x_rcRemoteFwdSign",-1,-1,1,0,"RC-XD throttle sign (+1 / -1)");
+                    rightAxis=Cvar_RegisterInt("sh1x_rcRemoteRightAxis",1,-1,1,0,"RC-XD steering from this remote-angle byte (-1 off)");
+                    rightSign=Cvar_RegisterInt("sh1x_rcRemoteRightSign",1,-1,1,0,"RC-XD steering sign (+1 / -1)");
+                }
+                /* sh1x_rcRemoteMix 1 (default): the keys arrive mixed across both bytes (W/S move both the same way, A/D
+                 * opposite ways: (127,127) (-127,-127) (127,-127) (-127,127) with ramps between, trace 2026-11-25), so
+                 * throttle is their half sum and the left/right key their half difference (steering below). */
+                if(rcRemoteMix()) forward=(fwdSign->integer<0?-1:1)*(((int)(signed char)command.remoteAngles[0]+(int)(signed char)command.remoteAngles[1])/2);
+                else {
+                if(fwdAxis->integer>=0) forward=(fwdSign->integer<0?-1:1)*(int)(signed char)command.remoteAngles[fwdAxis->integer&1];
+                if(rightAxis->integer>=0) right=(rightSign->integer<0?-1:1)*(int)(signed char)command.remoteAngles[rightAxis->integer&1];
+                }
+            }
         }
         /* C1 683b50 (thirdPersonDriver) steers from the driver's ps yaw
          * (ps+0x150). Our remote enter sets the controls-linked pm bit, under
@@ -101,6 +138,23 @@ bool demand(ground_owner_t &o,int now,float seconds) {
         yaw=driver->client->ps.viewangles[1];
         if(haveCommand)
             yaw=AngleNormalize360((float)SHORT2ANGLE(command.angles[1])+driver->client->ps.delta_angles[1]);
+        /* 3.19 remote control: the other remote-angle byte is the left / right key (the throttle byte is the other one,
+         * dvar sh1x_rcRemoteFwdAxis). The car steers toward a driver yaw, so a held key aims that yaw off the car's own
+         * heading (up to sh1x_rcRemoteSteerDeg, 45 by default); with no key the view yaw steers as before. */
+        if(haveCommand&&(command.buttons&0x200000u)&&!command.direction) {
+            static cvar_t *steerAxis,*steerSign,*steerDeg;
+            if(!steerAxis) {
+                steerAxis=Cvar_RegisterInt("sh1x_rcRemoteSteerAxis",0,-1,1,0,"RC-XD left/right key from this remote-angle byte (-1 off)");
+                steerSign=Cvar_RegisterInt("sh1x_rcRemoteSteerSign",1,-1,1,0,"RC-XD left/right sign (+1: positive byte = right)");
+                steerDeg=Cvar_RegisterFloat("sh1x_rcRemoteSteerDeg",45.0f,0.0f,90.0f,0,"RC-XD steering aim off the car heading at full key");
+            }
+            if(rcRemoteMix()||steerAxis->integer>=0) {
+                const float key=rcRemoteMix()
+                    ?(float)(((int)(signed char)command.remoteAngles[0]-(int)(signed char)command.remoteAngles[1])/2)/127.0f
+                    :(float)(int)(signed char)command.remoteAngles[steerAxis->integer&1]/127.0f;
+                if(key>0.1f||key<-0.1f) yaw=AngleNormalize360(angles[1]-(steerSign->integer<0?-1.0f:1.0f)*key*steerDeg->value);
+            }
+        }
     }
     /* Test lever: sh1x_rcTestThrottle forces the throttle of a driven car
      * (bots drive with zero input) so wall hits can be reproduced without a

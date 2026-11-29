@@ -599,6 +599,22 @@ void Sys_PlatformInit( void )
 	 * needs nothing. Released in Sys_TermProcess. */
 	if ( timeBeginPeriod( 1 ) == TIMERR_NOERROR )
 		sys_timerPeriodSet = 1;
+	/* Windows 11 ignores that request while the process's window is minimised or fully covered, which is the
+	 * console's normal state under a full-screen game: measured 2026-11-27 on a spare, same exe, sv_fps 30:
+	 * console hidden, NET_Sleep ran at most 1.4 ms over; console shown but covered, up to 15.9 ms over and the
+	 * frame interval alternated 31.2 / 46.6 ms. Taking PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION under
+	 * control with its state off makes Windows honour the request always. The call is looked up at run time:
+	 * WINVER is 0x501 here, and Windows before 11 and Wine either lack it or refuse the flag, which is fine. */
+	{
+		typedef struct { ULONG Version; ULONG ControlMask; ULONG StateMask; } powerThrottling_t;
+		typedef BOOL (WINAPI *setProcessInformation_t)( HANDLE, int, LPVOID, DWORD );
+		HMODULE kernel = GetModuleHandleA( "kernel32.dll" );
+		setProcessInformation_t set = kernel ? (setProcessInformation_t)(void *)GetProcAddress( kernel, "SetProcessInformation" ) : NULL;
+		if ( set ) {
+			powerThrottling_t state = { 1, 0x4, 0 };
+			set( GetCurrentProcess(), 4 /* ProcessPowerThrottling */, &state, sizeof( state ) );
+		}
+	}
 #if 0
 	void *allocptr = (void*)0x8040000;  /* Image base of cod4_lnxded-bin */
 	void *received_mem;
@@ -864,6 +880,15 @@ void Sys_WaitForErrorConfirmation(const char* error)
 	MSG msg;
 	unsigned int maxwait;
 	threadid_t tid;
+
+	/* CODOL_NO_ERROR_BOX=1: a background test instance exits without the topmost crash box or console window,
+	 * which would take focus from whoever is at the machine. The error is in the log either way. */
+	{
+		char quiet[8];
+		DWORD n = GetEnvironmentVariableA("CODOL_NO_ERROR_BOX", quiet, sizeof(quiet));
+		if(n > 0 && n < sizeof(quiet) && quiet[0] == '1')
+			return;
+	}
 
 	CON_Show( 1, qtrue );
 

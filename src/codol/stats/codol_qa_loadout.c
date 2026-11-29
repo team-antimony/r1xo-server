@@ -23,6 +23,7 @@
 #define QA_ATTACH 6
 #define QA_PERKS 6
 #define QA_STREAKS 4
+#define QA_WILDCARDS 3
 #define C1_MARKETPLACE "mp/coMarketplaceItems.csv"
 
 unsigned CODOL_QACamoIndex(const char *item);   /* codol_qa_inventory.c */
@@ -34,13 +35,17 @@ typedef struct {
 } qa_class_layout_t;
 
 static qa_class_layout_t layout[QA_CLASSES];
+/* Pick 10 (QA / 3.19): the wildcards (item id + 1) and the two double-ammo bits; optional in the layout file.
+ * size -1 = one bit, off its bit offset; size 0 = not described */
+typedef struct { qa_leaf_t wildcards[QA_WILDCARDS], lethal_double, tactical_double, sword; } qa_pick10_layout_t;
+static qa_pick10_layout_t pick10[QA_CLASSES];
 static qa_leaf_t current_character;
 static char layout_path[MAX_OSPATH];
 static int layout_ok;
 
 /* weapon: a "wea" row; equipment: an "equ" row (group "let"/"tac"); part: a "cat" row (group = one of the
  * eleven character part categories). qa_mounted: 0 unknown, 1 yes, -1 no */
-typedef struct { int id; char *name; int weapon, equipment, part, qa_mounted; char group[4]; } qa_item_t;
+typedef struct { int id; char *name; int weapon, equipment, part, streak, qa_mounted; char group[4]; } qa_item_t;
 static qa_item_t *qa_items;
 static int qa_item_count;
 static char items_path[MAX_OSPATH];
@@ -84,6 +89,7 @@ static int load_layout(void)
     Q_strncpyz(layout_path, cv->string, sizeof(layout_path));
     layout_ok = 0;
     memset(layout, 0, sizeof(layout));
+    memset(pick10, 0, sizeof(pick10));
     memset(&current_character, 0, sizeof(current_character));
     if (!(f = fopen(layout_path, "rb"))) {
         Com_PrintWarning(CON_CHANNEL_SERVER, "QA loadout: cannot open codol_qaClassLayoutPath %s\n", layout_path);
@@ -91,9 +97,28 @@ static int load_layout(void)
     }
     while (fgets(line, sizeof(line), f)) {
         char field[64];
-        int klass, index, off, size;
+        int klass, index, off, size, bit = -1;
         qa_leaf_t *leaf;
-        if (line[0] == '#' || sscanf(line, "%63s %d %d %d %d", field, &klass, &index, &off, &size) != 5) continue;
+        if (line[0] == '#' || sscanf(line, "%63s %d %d %d %d %d", field, &klass, &index, &off, &size, &bit) < 5)
+            continue;
+        if (klass >= 0 && klass < QA_CLASSES && !strcmp(field, "swordWpn")) {
+            /* 3.19's class melee weapon (item id + 1), optional like the Pick 10 leaves */
+            if (size == 4 && off >= 0 && off + 4 <= QA_PD_SIZE) { pick10[klass].sword.off = off; pick10[klass].sword.size = 4; }
+            continue;
+        }
+        if (klass >= 0 && klass < QA_CLASSES && (!strcmp(field, "wildcards") || !strcmp(field, "lethalDoubleAmmo") ||
+                                                 !strcmp(field, "tacticalDoubleAmmo"))) {
+            qa_leaf_t *p = !strcmp(field, "wildcards") ? (index >= 0 && index < QA_WILDCARDS ?
+                                                          &pick10[klass].wildcards[index] : NULL)
+                           : field[0] == 'l' ? &pick10[klass].lethal_double : &pick10[klass].tactical_double;
+            if (!p) continue;
+            /* a bool: byte offset, size 1, bit 0-7 in a sixth column; kept as one bit offset with size -1 */
+            if (field[0] != 'w' && size == 1 && bit >= 0 && bit < 8 && off >= 0 && off < QA_PD_SIZE) {
+                p->off = off * 8 + bit;
+                p->size = -1;
+            } else if (field[0] == 'w' && size == 4 && off >= 0 && off + 4 <= QA_PD_SIZE) { p->off = off; p->size = 4; }
+            continue;
+        }
         if (off < 0 || (size != 1 && size != 2 && size != 4) || off + size > QA_PD_SIZE) { ++bad; continue; }
         if (klass == -1 && !strcmp(field, "currentCharacterIndex")) leaf = &current_character;
         else leaf = layout_leaf(field, klass, index);
@@ -160,6 +185,7 @@ static int load_items(void)
         qa_items[qa_item_count].weapon = !strncmp(type, "wea", 3);
         qa_items[qa_item_count].equipment = !strncmp(type, "equ", 3);
         qa_items[qa_item_count].part = !strncmp(type, "cat", 3);
+        qa_items[qa_item_count].streak = !strncmp(type, "kis", 3);
         qa_items[qa_item_count].group[0] = 0;
         group = strchr(type, ',');
         if (group) {
@@ -254,7 +280,7 @@ const char *CODOL_QALoadoutItemName(int item)
 {
     const qa_item_t *entry;
     if (item < CODOL_QA_ITEM_BASE || !load_items() || !(entry = qa_item(item - CODOL_QA_ITEM_BASE)) ||
-        (!entry->weapon && !entry->equipment))
+        (!entry->weapon && !entry->equipment && !entry->streak))
         return NULL;
     return entry->name;
 }
@@ -263,9 +289,9 @@ int CODOL_QALoadoutItemType(int item, const char **type, const char **group)
 {
     const qa_item_t *entry;
     if (item < CODOL_QA_ITEM_BASE || !load_items() || !(entry = qa_item(item - CODOL_QA_ITEM_BASE)) ||
-        (!entry->weapon && !entry->equipment))
+        (!entry->weapon && !entry->equipment && !entry->streak))
         return 0;
-    if (type) *type = entry->equipment ? "equ" : "wea";
+    if (type) *type = entry->streak ? "kis" : entry->equipment ? "equ" : "wea";
     if (group) *group = entry->group[0] ? entry->group : NULL;
     return 1;
 }
@@ -289,6 +315,13 @@ static int translate(int qa)
     if ((item->weapon || item->equipment) && qa_mounted_weapon((qa_item_t *)item)) {
         if (!warned(item->name))
             Com_Printf(CON_CHANNEL_SERVER, "QA loadout: %s has no C1 row; giving the QA definition\n", item->name);
+        return CODOL_QA_ITEM_BASE + qa;
+    }
+    /* A killstreak reward only 3.19 ships (missile_drone, juggernaut): kept by its own name, the way a QA-only weapon is;
+     * the scripts look it up in the killstreak table by that name. */
+    if (item->streak) {
+        if (!warned(item->name))
+            Com_Printf(CON_CHANNEL_SERVER, "QA loadout: killstreak %s has no C1 row; kept by its own name\n", item->name);
         return CODOL_QA_ITEM_BASE + qa;
     }
     /* A gun the QA client defines from 3.19 (honeybadger_mp): the C1 gun codol_qaStandInPath names for it. */
@@ -319,7 +352,9 @@ static int translate(int qa)
 
 static int read_leaf(const uint8_t *pd, qa_leaf_t leaf)
 {
-    const uint8_t *p = pd + leaf.off;
+    const uint8_t *p = pd + (leaf.size < 0 ? leaf.off / 8 : leaf.off);
+    if (leaf.size == 0) return 0;
+    if (leaf.size < 0) return (p[0] >> (leaf.off & 7)) & 1;
     if (leaf.size == 1) return p[0];
     if (leaf.size == 2) return (int)(int16_t)(uint16_t)(p[0] | p[1] << 8);
     return (int)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
@@ -415,8 +450,58 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
     }
     for (i = 0; i < CODOL_LOADOUT_PERKS; ++i)
         next.perks[i] = i < QA_PERKS ? translate(read_leaf(pd, c->perks[i]) - 1) : -1;
+    {
+        /* Pick 10 wildcards (3.19 / QA): perks[0..2] are the red / green / blue perk, perks[3..5] a second perk
+         * that Perk Greed of its colour allows; Danger Close a second lethal, Tactician a second tactical. Each
+         * extra counts only with its wildcard equipped: the menu leaves a double-ammo bit set when the card is
+         * taken off (2026-11-18 upload: tacticalDoubleAmmo on with no Tactician). */
+        const qa_pick10_layout_t *p = &pick10[klass];
+        int greed[3] = {0, 0, 0}, danger = 0, tactician = 0;
+        for (i = 0; i < QA_WILDCARDS; ++i) {
+            const qa_item_t *item = p->wildcards[i].size ? qa_item(read_leaf(pd, p->wildcards[i]) - 1) : NULL;
+            if (!item) continue;
+            if (!strcmp(item->name, "wild_perk1_greed")) greed[0] = 1;
+            else if (!strcmp(item->name, "wild_perk2_greed")) greed[1] = 1;
+            else if (!strcmp(item->name, "wild_perk3_greed")) greed[2] = 1;
+            else if (!strcmp(item->name, "wild_danger_close")) danger = 1;
+            else if (!strcmp(item->name, "wild_tactician")) tactician = 1;
+        }
+        for (i = 3; i < QA_PERKS && i < CODOL_LOADOUT_PERKS; ++i) {
+            const qa_item_t *item = qa_item(read_leaf(pd, c->perks[i]) - 1);
+            int colour = item && item->group[0] == 'p' && item->group[1] == 'k' ? item->group[2] - '1' : -1;
+            if (colour < 0 || colour > 2 || !greed[colour]) next.perks[i] = -1;
+        }
+        next.lethal_double = danger && read_leaf(pd, p->lethal_double);
+        next.tactical_double = tactician && read_leaf(pd, p->tactical_double);
+        next.sword = p->sword.size && read_leaf(pd, p->sword) > 1 ? translate(read_leaf(pd, p->sword) - 1) : 0;
+        if (client < QA_CLIENTS && reported[client] != klass + 1 && p->sword.size) {
+            const qa_item_t *item = qa_item(read_leaf(pd, p->sword) - 1);
+            Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u melee weapon stored %d = %s -> server id %d\n", client,
+                       read_leaf(pd, p->sword), item ? item->name : "-", next.sword);
+        }
+        if (client < QA_CLIENTS && reported[client] != klass + 1)
+            Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u pick 10: greed %d%d%d, extra perks %d %d %d, "
+                       "second lethal %d, second tactical %d\n", client, greed[0], greed[1], greed[2], next.perks[3],
+                       next.perks[4], next.perks[5], next.lethal_double, next.tactical_double);
+    }
     for (i = 0; i < CODOL_LOADOUT_KILLSTREAKS; ++i)
         next.killstreaks[i] = i < QA_STREAKS ? translate(read_leaf(pd, c->streaks[i]) - 1) : -1;
+#ifdef CODOL_319
+    {
+        /* 3.19's class editor keeps the three killstreaks in the class record of the class number itself
+         * (weaponClasses[0..4]), not in the operator's record (weaponClasses[5 * operator + n]) that the weapons are
+         * read from: a 2026-11-20 profile has classes 0..2 = uav, predator_missile, helicopter and the operator 11
+         * records all zero, so every slot read as none. The operator's record is tried first and kept when it names any.
+         * (The slots line up with QA's layout; the profile file's own offsets are 4 higher, its 4-byte prefix.) */
+        int any = 0;
+        for (i = 0; i < CODOL_LOADOUT_KILLSTREAKS; ++i) if (next.killstreaks[i] > 0) any = 1;
+        if (!any) {
+            const qa_class_layout_t *k = &layout[class_index];
+            for (i = 0; i < CODOL_LOADOUT_KILLSTREAKS; ++i)
+                next.killstreaks[i] = i < QA_STREAKS ? translate(read_leaf(pd, k->streaks[i]) - 1) : -1;
+        }
+    }
+#endif
     if (client < QA_CLIENTS && reported[client] != klass + 1) {
         reported[client] = klass + 1;
         Com_Printf(CON_CHANNEL_SERVER, "QA loadout: client %u uses its own class (operator %d, pack %u = "
@@ -459,6 +544,54 @@ const char *CODOL_QAItemName(int qa_id)
     const qa_item_t *item = qa_id > 0 && load_items() ? qa_item(qa_id) : NULL;
     return item ? item->name : NULL;
 }
+
+#ifdef CODOL_319
+int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part);   /* codol_qa_inventory.c */
+unsigned CODOL_319ComposedCount(void);                                  /* codol_319_csmap.c */
+
+/* The guns of a 3.19 player's classes (the current operator's five packs, primary and secondary), named to the
+ * clients as soon as the profile upload is complete, which is before the gamestate goes out. A gun composed only at
+ * the spawn that first holds it went out under its plain number, which has no model, for a second or more
+ * (CODOL_319PrecomposeGun). The names are the ones codol_getLoadoutWeapon gives: the QA definition's own name, or
+ * the C1 gun the item translates to; a class gun this misses is composed at its first spawn, as before.
+ * codol_319PrecomposeClasses 0 turns it off. The composed table (400) lives across maps, so the last quarter is
+ * left to guns that are actually held. */
+#define PRECOMPOSE_ROOM 300u
+void CODOL_319PrecomposeClientClasses(unsigned client)
+{
+    const cvar_t *flag = Cvar_FindVar("codol_319PrecomposeClasses");
+    const uint8_t *pd;
+    int character;
+    unsigned pack, w, i, guns = 0, before;
+    if (flag && flag->string && flag->string[0] && !flag->integer) return;
+    if (!(pd = client_playerdata(client)) || !load_layout() || !load_items()) return;
+    character = read_leaf(pd, current_character);
+    if (character < 0 || character >= QA_CHARACTERS) return;
+    before = CODOL_319ComposedCount();
+    for (pack = 0; pack < QA_PACKS; ++pack) {
+        const qa_class_layout_t *c = &layout[QA_PACKS * character + (int)pack];
+        for (w = 0; w < 2 && w < CODOL_LOADOUT_WEAPONS; ++w) {
+            int raw = read_leaf(pd, c->base[w]), id;
+            const char *name = NULL, *akimbo = NULL;
+            if (raw <= 0 || (id = translate(raw)) <= 0) continue;
+            if (CODOL_LoadoutItemName(id, &name, NULL, NULL) != 1 || !name || !name[0]) continue;
+            for (i = 0; i < QA_ATTACH && !akimbo; ++i) {
+                int part = read_leaf(pd, c->attach[w][i]);
+                const qa_item_t *item = part > 0 ? qa_item(part) : NULL;
+                if (item && item->name && !Q_strncmp(item->name, "cqc_akimbo", 10)) akimbo = item->name;
+            }
+            if (CODOL_319ComposedCount() >= PRECOMPOSE_ROOM) {
+                Com_Printf(CON_CHANNEL_SERVER, "3.19 precompose: client %u stopped, %u composed weapons already\n",
+                           client, CODOL_319ComposedCount());
+                return;
+            }
+            if (CODOL_319PrecomposeGun(name, akimbo) > 0) ++guns;
+        }
+    }
+    Com_Printf(CON_CHANNEL_SERVER, "3.19 precompose: client %u, %u class gun(s) named ahead of the first spawn "
+               "(%u new slot(s))\n", client, guns, CODOL_319ComposedCount() - before);
+}
+#endif
 
 /* ---- QA akimbo, per player (codol_qa_loadout.h) ---- */
 #define QA_AKIMBO_CLIENTS 64

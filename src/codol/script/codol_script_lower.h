@@ -25,6 +25,20 @@ const char *CODOL_LowerScriptDiagnostic(unsigned *);
 /* Installs the builtin lookup used to redirect ::name pointers to registered
  * builtins (0 unknown, 1 function, 2 method); NULL disables the rewrite. */
 void CODOL_SetScriptBuiltinResolver(int (*)(const char *));
+/* codol_script_macros.cpp: the #define table of the file being loaded (filled by codol_script_precompile.c,
+ * expanded by CODOL_LowerScriptSyntax) and #if expressions. Names are case-sensitive; a use takes the definition in
+ * force on its line. */
+void CODOL_ScriptMacrosReset(void);                     /* empty table, plus R1_SERVER / R1_GSC for #if */
+int CODOL_ScriptMacroDefine(const char *definition);    /* "NAME", "NAME text", "NAME(a, b) text"; 0 ok, -1 bad */
+void CODOL_ScriptMacroSetLine(unsigned line);           /* the line the next #define / #undef is in force from */
+void CODOL_ScriptMacroUndefine(const char *name);
+int CODOL_ScriptMacroDefined(const char *name);
+int CODOL_ScriptMacroCount(void);
+/* integers, defined(NAME), macros, ! ~ unary + -, * / %, + -, < <= > >=, == !=, &, |, &&, || and parentheses;
+ * 0 with *value, or -1 with *error (static text) */
+int CODOL_ScriptEvalCondition(const char *expression, long *value, const char **error);
+/* 1 with *out (malloc'd, same line count) when a macro was expanded, 0 when none occurs, -1 on an error */
+int CODOL_ScriptExpandMacros(const char *source, size_t length, char **out, size_t *out_length);
 #ifdef __cplusplus
 }
 #endif

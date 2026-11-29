@@ -28,6 +28,12 @@ int CODOL_ReadScriptSourceWithNativeOverlayForZone(const char *base,const char *
  * instead of the OS filesystem (the server passes its search-path reader, so a
  * script tree can ship inside an .iwd). The reader returns 1 with a malloc'd
  * buffer of at least length+1 bytes, 0 when the file does not exist, -1 on error. */
+/* Script mod roots: a '|'-separated list searched first (before the native overlay) by the ...ForZone reader when a
+ * native overlay is given. "" clears it. CODOL_NextScriptModRoot walks a list: the next root in out, the position
+ * after it, NULL at the end. */
+void CODOL_SetScriptModRoots(const char *list);
+const char *CODOL_ScriptModRoots(void);
+const char *CODOL_NextScriptModRoot(const char *list,char *out,size_t capacity);
 typedef int (*codol_script_fs_reader_t)(const char *path,char **out,size_t *length);
 void CODOL_SetScriptFsReader(codol_script_fs_reader_t reader);
 #ifdef __cplusplus

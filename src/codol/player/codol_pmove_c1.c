@@ -43,6 +43,7 @@ void __cdecl Sys_SnapVector(vec3_t v);   /* q_math.c: round each component to th
 #include "q_math.h"
 #include <math.h>
 #include <string.h>
+static void c1_cmd_axes_for(int client,const codol_usercmd_t *cmd,float *forward,float *right);
 
 #define C1_BUTTON_PRONE          0x00000100u
 #define C1_BUTTON_CROUCH         0x00000200u
@@ -1196,8 +1197,12 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
         pm->cmd.angles[0]=move.cmd.angles[0];
         pm->cmd.angles[1]=move.cmd.angles[1];
         pm->cmd.angles[2]=move.cmd.angles[2];
-        pm->cmd.forwardmove=(move.cmd.direction&1)?127:(move.cmd.direction&2)?-127:0;
-        pm->cmd.rightmove=(move.cmd.direction&4)?127:(move.cmd.direction&8)?-127:0;
+        {
+            float af,ar;
+            c1_cmd_axes_for(move.ps->clientNum,&move.cmd,&af,&ar);
+            pm->cmd.forwardmove=(char)(int)af;
+            pm->cmd.rightmove=(char)(int)ar;
+        }
         pm->cmd.meleeChargeYaw=move.cmd.meleeChargeYaw*(360.0f/65536.0f);
         pm->cmd.meleeChargeDist=move.cmd.meleeChargeDist;
         pm->oldcmd.buttons=(int)move.oldcmd.buttons;
@@ -1249,8 +1254,12 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
         /* C1 0x4163af adjusts spread only after the filtered command and
          * local-frame timing exist, immediately before view-angle update. */
         pm->cmd.buttons=(int)move.cmd.buttons;
-        pm->cmd.forwardmove=(move.cmd.direction&1)?127:(move.cmd.direction&2)?-127:0;
-        pm->cmd.rightmove=(move.cmd.direction&4)?127:(move.cmd.direction&8)?-127:0;
+        {
+            float af,ar;
+            c1_cmd_axes_for(move.ps->clientNum,&move.cmd,&af,&ar);
+            pm->cmd.forwardmove=(char)(int)af;
+            pm->cmd.rightmove=(char)(int)ar;
+        }
         pm->oldcmd.buttons=(int)move.oldcmd.buttons;
         update_aim_spread_c1(&move);
 
@@ -1287,8 +1296,12 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
         /* The filters above changed the native command after the shell was
          * first bound; keep retained weapon callbacks on the same input. */
         pm->cmd.buttons=(int)move.cmd.buttons;
-        pm->cmd.forwardmove=(move.cmd.direction&1)?127:(move.cmd.direction&2)?-127:0;
-        pm->cmd.rightmove=(move.cmd.direction&4)?127:(move.cmd.direction&8)?-127:0;
+        {
+            float af,ar;
+            c1_cmd_axes_for(move.ps->clientNum,&move.cmd,&af,&ar);
+            pm->cmd.forwardmove=(char)(int)af;
+            pm->cmd.rightmove=(char)(int)ar;
+        }
         pm->oldcmd.buttons=(int)move.oldcmd.buttons;
         {
             /* set codol_traceUsercmdBase 1: the command as the dispatch below sees it. */
@@ -1622,6 +1635,41 @@ static void c1_cmd_axes(const codol_usercmd_t *cmd,float *forward,float *right)
     *right=(cmd->direction&4)?127.0f:(cmd->direction&8)?-127.0f:0.0f;
 }
 
+/* bot analog movement (codol_usercmd.h): one slot per client, valid for one command */
+static struct { uint32_t serverTime; float forward, right; int set; } bot_analog[MAX_CLIENTS];
+
+void CODOL_BotSetAnalogMove(int client, uint32_t serverTime, float forward, float right)
+{
+    if(client<0 || client>=MAX_CLIENTS) return;
+    if(forward>127.0f) forward=127.0f; if(forward<-127.0f) forward=-127.0f;
+    if(right>127.0f) right=127.0f; if(right<-127.0f) right=-127.0f;
+    bot_analog[client].serverTime=serverTime;
+    bot_analog[client].forward=forward;
+    bot_analog[client].right=right;
+    bot_analog[client].set=1;
+}
+
+int CODOL_BotAnalogMove(int client, uint32_t serverTime, float *forward, float *right)
+{
+    if(client<0 || client>=MAX_CLIENTS || !bot_analog[client].set ||
+       bot_analog[client].serverTime!=serverTime) return 0;
+    *forward=bot_analog[client].forward;
+    *right=bot_analog[client].right;
+    return 1;
+}
+
+/* the movement amounts of this client's command: a bot's stored analog values, else the bits. Bits the filters
+ * cleared (direction&3 / &12 zero) stay zero. */
+static void c1_cmd_axes_for(int client,const codol_usercmd_t *cmd,float *forward,float *right)
+{
+    float f,r;
+    c1_cmd_axes(cmd,forward,right);
+    if(!CODOL_BotAnalogMove(client,cmd->serverTime,&f,&r)) return;
+    *forward=(cmd->direction&3u)?f:0.0f;
+    *right=(cmd->direction&12u)?r:0.0f;
+}
+
+
 /* C1 PM_LadderMove 0x415741 calls PM_JumpStart, then
  * PM_LadderJumpOff 0x4094c0 and takes the air-move arm. */
 static int c1_ladder_jump(codol_pmove_c1_t *move)
@@ -1668,7 +1716,7 @@ void CODOL_PM_LadderVelocityC1(codol_pmove_c1_t *move)
     float fm,rm,biggest,total,scale,t,k,wishspeed,pushlen,step;
     float along,drop,next,len;
     if(!move || !(ps=move->ps) || !(ps->pm_flags&C1_PMF_LADDER)) return;
-    c1_cmd_axes(&move->cmd,&fm,&rm);
+    c1_cmd_axes_for(move->ps->clientNum,&move->cmd,&fm,&rm);
     AngleVectors(ps->viewangles,forward,right,up);
     t=(forward[2]+C1_LADDER_PITCH_BIAS)*C1_LADDER_PITCH_GAIN;
     if(t>1.0f)t=1.0f; else if(t< -1.0f)t=-1.0f;

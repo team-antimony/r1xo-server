@@ -77,6 +77,27 @@ void GScr_ExitLevel(void);
 
 static cvar_t *codol_exitToLobby;
 
+/* A client that got the leave is in the lobby, but nothing ever freed its slot: SV_SpawnServer carried it into the
+ * next map (CS_CONNECTED, new gamestate: the client started loading that map before the lobby showed), its packets
+ * then decoded as garbage on the new key ("bad command byte 6", thousands of them, so it never timed out either),
+ * and a later join from the same address was refused as an uncompleted connection: black screen, no snapshots
+ * (live 2026-11-26). SV_SpawnServer drops these slots quietly instead. */
+static unsigned char codol_sentToLobby[MAX_CLIENTS];
+
+int CODOL_TakeSentToLobby(int clientNum)
+{
+    int was;
+    if (clientNum < 0 || clientNum >= MAX_CLIENTS) return 0;
+    was = codol_sentToLobby[clientNum];
+    codol_sentToLobby[clientNum] = 0;
+    return was;
+}
+
+void CODOL_ClearSentToLobby(int clientNum)
+{
+    if (clientNum >= 0 && clientNum < MAX_CLIENTS) codol_sentToLobby[clientNum] = 0;
+}
+
 void CODOL_Scr_ExitLevel(void)
 {
     int i;
@@ -102,6 +123,7 @@ void CODOL_Scr_ExitLevel(void)
             if (client->state < CS_PRIMED || !client->gamestateSent) continue;
             if (client->netchan.remoteAddress.type == NA_BOT) continue;
             SV_SendServerCommandNoLoss(client, "t \"" CODOL_MATCH_END_REASON "\"");
+            codol_sentToLobby[i] = 1;
             ++sent;
         }
         if (sent) Com_Printf(CON_CHANNEL_SERVER,

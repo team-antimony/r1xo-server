@@ -330,6 +330,9 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
         /* QA 46DB20: full strings cannot represent typed asset references. */
         if (types[i] < 21 && types[i] != 19) { msg->failed = 1; return 0; }
         if (is319 && CODOL_319ConfigstringIndex((unsigned)i) < 0) continue;
+        if (is319 && CODOL_319ConfigstringIndex((unsigned)i) >= CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST &&
+            CODOL_319ConfigstringIndex((unsigned)i) < CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST +
+                                                      CODOL_319_LINK_TAG_COUNT) continue;   /* the hand link tags' */
         /* QA's bigstring reader returns at most 8191 chars. Count empty
          * strings too: 46DAA0 stores a NUL even when the value is empty. */
         for (length = 0; length < 8192 && effective_values[i][length]; ++length) {}
@@ -341,6 +344,7 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
     }
     if (is319 && CODOL_319ArmsConfigstring() >= 0) ++full_count;   /* the arms model's slot, written last */
     if (is319) full_count += CODOL_319ComposedNamedCount();          /* composed 3.19 weapons, written last */
+    if (is319) full_count += CODOL_319_LINK_TAG_COUNT;               /* hand link tags (world guns), written last */
     CODOL_WriteByte(msg, 3);
     CODOL_WriteLong(msg, command_sequence);
     CODOL_WriteString(msg, map);
@@ -353,6 +357,8 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
         if (is319) {
             int slot = CODOL_319ConfigstringIndex((unsigned)i);
             if (slot < 0) continue;
+            if (slot >= CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST &&
+                slot < CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST + CODOL_319_LINK_TAG_COUNT) continue;
             CODOL_WriteBits(msg, 0, 1);
             CODOL_WriteBits(msg, (uint32_t)slot, 14);
         } else {
@@ -373,6 +379,11 @@ int CODOL_WriteQAGamestate(codol_msg_t *msg, const char *const *effective_values
             CODOL_WriteBits(msg, 0, 1);
             CODOL_WriteBits(msg, 5960u + CODOL_319_COMPOSED_FIRST + c, 14);
             CODOL_WriteString(msg, CODOL_319ComposedText(c));
+        }
+        for (c = 0; c < CODOL_319_LINK_TAG_COUNT; ++c) {
+            CODOL_WriteBits(msg, 0, 1);
+            CODOL_WriteBits(msg, CODOL_319_LINK_TAG_BASE + CODOL_319_LINK_TAG_FIRST + c, 14);
+            CODOL_WriteString(msg, CODOL_319LinkTagName(c));
         }
     }
     CODOL_WriteBits(msg, 0, 10);

@@ -47,6 +47,11 @@ int CODOL_EncodeProfilePush(uint8_t *sent, const uint8_t *current, size_t size,
 void CODOL_PushSecureProfiles(void);
 /* Send any final in-match edits before the reliable match-end leave command. */
 void CODOL_FlushSecureProfiles(void);
+
+/* Clients that exitLevel sent back to the lobby (t "EXE_MATCHENDED"); SV_SpawnServer drops them instead of carrying
+ * them into the next map (codol_script_exitlevel_trace.c). */
+int CODOL_TakeSentToLobby(int clientNum);
+void CODOL_ClearSentToLobby(int clientNum);
 /* Drops the per-client copy (connect, disconnect, map change). */
 void CODOL_ResetProfilePush(unsigned client);
 void CODOL_ResetAllProfilePush(void);

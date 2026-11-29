@@ -3,12 +3,87 @@
 Versions are release dates: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`, like r1-mod's. The history of the CoD4x server this
 fork started from follows the releases.
 
+## Unreleased
+
+- 3.19 composed guns after a map change (found 2026-11-21: a CheyTac turned into a full-auto UMP45 on Skidrow after the same
+  server process had run Mogadishu): a composed gun's number is the first composed slot (one past the client's last
+  net-const weapon, which the map's level weapons move) plus its place in `composed319`, and the table, the per-gun slot
+  cache in `CODOL_319WeaponForClient`, the announcement marks and the built 3.19 records (`defs319`) were all kept when
+  that first slot changed, so a held gun's number named another gun's text. `CODOL_319ComposedFirst` now clears the table
+  when the first slot changes (log: `3.19 composed weapons: first slot A -> B, table cleared`); the slot cache, the
+  announcement marks of composed guns and the composed records follow `CODOL_319ComposedGeneration`. Built as
+  `bin/codoMP_319_ks1.exe`, which also carries every killstreak change listed below (one shared tree).
+- 3.19: the server also mounts `localized_common_mp` and `localized_common_gametype_mp`. They define the announcer and
+  player voice aliases (`ab_1mc_use_moab`, `uk_1mc_enemy_uav`, ...); the sound-slot check took all of them for
+  missing and dropped every announcer line. The Nuke countdown (`ui_mp_nukebomb_timer`) is now a local sound to each
+  player (an entity sound at (0,0,0) never reached the client), and a team match shows `MP_FRIENDLY_TACTICAL_NUKE`
+  to the caller's team (the 3.19 splash table has no text for `used_nuke`).
+- Nuke (`scripts/overlay319/maps/mp/killstreaks/_nuke.gsc`, new): the game-over text used `MP_TACTICAL_NUKE`, a key the
+  3.19 client does not have, so it printed the raw key. It now uses `KILLSTREAKS_TACTICAL_NUKE`, which 3.19 holds.
+- Killstreaks (`scripts/overlay319/maps/mp/killstreaks`): the Nuke no longer raises a script error when it is granted
+  (its d-pad material was never precached); the Attack Helicopter, Pavelow and Harrier no longer raise "Entity N is not
+  locked on to anything" when they fire a missile (the target is set before the flight mode, as the lock state
+  requires) and the Harrier no longer indexes `level.airPlane[-1]` when it leaves. `getKillstreakBaseRef` names the base
+  of 3.19's variant rows (`uav_pro`, `dogs_mp_pro`, `helicopter_shark`, ...), which the 3.19 table has no column for.
+  codoMP_319 can read 3.19's own `mp/coKillstreakStatsTable.csv` (`codol_319Tables`, set in the live `codomp319.cfg`):
+  costs now match the client (Chopper Gunner 8, AC-130 12, Dogs 10, RC-XD 25) and the rows 23 and up carry 3.19's ids.
+  Juggernaut, which 3.19 offers, is handled by the entry below.
+- Juggernaut look on the 3.19 client: the client dresses a player from the operator and the worn-items mask, not from the entity model a script sets, so `CODOL_319CharacterLook` (sv_snapshot.c) now swaps the mask of a player whose model is `mp_fullbody_juggernaut_*`: per jacket / pants / hands / head-gear type the operator's own wargod piece (wargodjugg1, else s11wargod1, mr17wargod, mr18wargodhelmet1, esportsbundle_wargod) replaces the other items. Seen in killcam and by other players. Logs `3.19 juggernaut look: operator ...` once per change.
+- AC-130 view on 3.19: the ps writer sent linkWeaponEnt (68) as none and no link flags / angles (154, 155, 156, 166, 164, 153, 165), so `playerLinkWeaponViewToDelta` left the view on the player. They are published from the captured links as the QA path does (codol_qa_playerstate.c, sv_snapshot.c).
+- Known gap: the 3.19 snapshot sends no objectives, so crate / flag minimap icons (care package) do not show.
+- Juggernaut (`killstreaks/_juggernaut.gsc`, new, structure from the Ghosts / Advanced Warfare `_juggernaut.gsc`; all four
+  rows `juggernaut`, `_kingpin`, `_pro`, `_wargod` run it): the player gets 3.19's own description, "heavy armour, a
+  light machine gun and a Desert Eagle": his weapons are replaced by `mg4juggernaut_mp` and `deserteagle_mp` (streak
+  items on the d-pad stay), the body and arms become `mp_fullbody_juggernaut_wargod_{tf,sc}_s` / `viewhands_juggernaut_ally_wargod_{tf,sc}_s`
+  (net-const models of the client's zones), health 500 (`scr_juggernaut_health`; 300 fell to 8 rifle bullets, 3.19 hits are about 50 before the perk), speed 80 % (`scr_juggernaut_speed`), and the
+  `specialty_armorvest` perk, which `_damage.gsc` / `_perks.gsc` already treat as the Juggernaut (bullet damage x0.75, "hit
+  Juggernaut" feedback). Death, team change or `lost_juggernaut` ends it. After the old weapons go the engine does not take
+  `switchToWeapon` at once, so the machine gun is re-requested and then set with `setSpawnWeapon`, as `giveLoadout` does.
+  Checked on the spare server with a bot; not yet seen from a 3.19 client. The Pro (melee only) and Kingpin variants are not
+  told apart yet.
+- Missile Drone (3.19's Hunter-Killer, `killstreaks/_missile_drone.gsc`, adapted from BO2's `_missile_drone.gsc`): thrown
+  like a care-package marker, it climbs to the map's air height, looks for an enemy player, aircraft, sentry, RC-XD or
+  dog in widening cones (measured on its horizontal heading) and dives on it; it is lost when line of sight breaks three
+  checks in a row, or when the target dies. It needs the
+  guided-missile fix below, so it registers only when the server sets `codol_missileSteering`.
+- 3.19 held grenade-type rewards (care-package markers, the Missile Drone) no longer crash the server on the throw:
+  the bridge passed `EV_PULLBACK_WEAPON`'s raw 3.19 weapon number on to the engine, whose `grenade_pullback` notify then
+  read the name of a weapon that does not exist (`HandleClientEvent` now also drops an event naming no weapon). Pressing
+  an action slot on a 3.19 server raises the reward's weapon from the script, since the 3.19 client gets no slot.
+- 3.19 loadouts read the killstreaks from the class record the 3.19 class editor writes (weaponClasses[class number]) when the operator's own record names none, and a reward only 3.19 ships (Missile Drone, Juggernaut) keeps
+  its own name instead of becoming an empty slot. Before, every streak slot read as none and nothing could be earned.
+- Sidewinder-guided missiles steer (`src/codol/weapon/codol_guided_missile.cpp`): the weapon loaders copied a weapon's
+  guidance type but not the two fields after it, so every guided weapon had a steering acceleration of 0 and an ignition
+  delay of 0 (`maxSteeringAccel`, `projIgnitionDelay`: QA +0xa50 / +0xa54, C1 +0x8e4 / +0x8e8) and flew straight.
+  The retained guided branch of `MissileTrajectory` cannot be used once they are set: it assumes a thrust phase
+  (`timeToAccelerate` > 0) that no 3.19 homing weapon has, and bleeds the missile's speed (the drone climbed straight
+  up and hovered). `G_FireRocket` now leaves such a missile on TR_LINEAR and `CODOL_GuidedMissileTrajectory` turns its
+  velocity toward the target at `maxSteeringAccel` after the ignition delay, keeping the speed. Affects every
+  guidance-1 weapon (Stinger, AT4, the SAM turret, Harrier and helicopter rockets, the Missile Drone). Built as
+  `bin/codoMP_319_drone2.exe`.
+
+- GSC: a preprocessor (`#define` with object- and function-like macros, `#undef`, `#if` / `#elif` / `#else` /
+  `#endif` over C expressions, `#ifdef` / `#ifndef`, `#insert "header"`, `#error`), the ternary `cond ? a : b`
+  (only the branch taken is evaluated), paths written with `/` (`common_scripts/utility::flag_set`),
+  `replaceFunc( old, new )` / `restoreFunc` / `isFuncReplaced` (every call of
+  a script function runs another one; VM opcode 0x8B), the builtins `typeOf`, `strFind`, `strStartsWith`,
+  `strEndsWith`, `strTrim`, and the `r1\util` library of array and string helpers. Line numbers in errors stay the
+  ones you wrote. Reference: `scripts/r1/README-gsc.md`; the lowering test covers the ternary, macro and `#if` cases.
+
 ## 2026.11.11
 
 - codoMP_319: legacy (MW2) weapon behaviour, sent to r1-mod clients with the movement settings: `bg_legacyTimings`
   (MW2 guns take MW2's weapon times), `bg_legacyDoubleTap` (the gun being put away is ready at once when switched
   back to) and `bg_legacyAnims` (rebolt by reload; hip holster clips on the client), matching the r1-mod
   client's prediction (`src/codol/r319/codol_319_iw4_timings.c`, `iw4_weapon_times.h`); rcon `codol_weaptimings`.
+  `bg_legacyAnims` also lets any offhand cut a melee short; with `bg_legacyTimings` or `bg_legacyAnims` on, switching
+  to an MW2 gun is a quick drop only when MW2 calls it a pistol (TMP, G18, PP2000 are MW2 SMGs).
+- codoMP_319: the 3.19 Pick 10 wildcards Perk Greed (a second red / green / blue perk), Danger Close (a second
+  lethal) and Tactician (a second tactical) are given. Each needs its wildcard equipped in the class; Overkill and
+  the Gunfighters already worked (the class stores their guns and attachments). New `_class.gsc` overlay in
+  `scripts/overlay319`; `qa_weapon_classes.tsv` lists the wildcards and the two double-ammo bits.
+- codoMP_319: a 3.19 class's melee weapon (the menu's sword slot: swords, axes, bats such as nailbat_mp) is given
+  as a third weapon; 3.19 keeps it outside QA's class record (swordWpn, byte 15159 + 4 per class).
 - codoMP_319: a class gun held under its plain number while its attachment build goes live at spawn stays in the
   hands (it used to drop to empty hands and the next gun until the player swapped).
 - codoMP_319: the weapon-time adjust no longer reads an unset ability value as an index (a server crash on a

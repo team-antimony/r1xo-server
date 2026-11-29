@@ -384,6 +384,174 @@ struct Lowerer {
     }
 };
 
+/* --- ternary: c ? a : b ----------------------------------------------------
+ * The retained grammar has no ?: (see the top of this file), and its compiler is the lifted IW3 assembly, so the
+ * operator is lowered here. Each ternary becomes a call to a function appended to the file,
+ *     __r1_ternary_N(c, v1, v2, ...)  with body  { if (c) return a; return b; }
+ * where v1.. are the local variables a and b read. The call is a plain one, so the helper runs with the caller's
+ * self; the condition is evaluated in place, and only the branch taken is evaluated (in the helper), so
+ * isDefined(x) ? x.y : 0 is safe. Operator precedence is C's: the condition reaches left to the nearest ( [ { , ;
+ * = ? : return or wait, the false branch right to the nearest ) ] } , ; ? or :. The rightmost ? is lowered
+ * first, so a ? b : c ? d : e and nested ones come out right-associative. Line numbers are kept. */
+const char *const kTernaryNonLocals[]={
+    "self","level","game","anim","undefined","true","false","thread","childthread","call","return","wait",
+    "waittill","waittillmatch","notify","endon"
+};
+bool pathColon(const std::vector<Token> &t,size_t j)
+{
+    if(t[j].text!=":") return false;
+    if(j+1<t.size() && t[j+1].text==":" && t[j+1].begin==t[j].end) return true;
+    return j>0 && t[j-1].text==":" && t[j-1].end==t[j].begin;
+}
+bool assignment(const std::vector<Token> &t,size_t j)
+{
+    if(t[j].text!="=") return false;
+    if(j+1<t.size() && t[j+1].text=="=" && t[j+1].begin==t[j].end) return false;
+    if(j>0 && t[j-1].end==t[j].begin &&
+       (t[j-1].text=="=" || t[j-1].text=="!" || t[j-1].text=="<" || t[j-1].text==">")) {
+        /* <<= and >>= are assignments; <=, >=, ==, != are not */
+        return (t[j-1].text=="<" || t[j-1].text==">") && j>1 && t[j-2].text==t[j-1].text &&
+               t[j-2].end==t[j-1].begin;
+    }
+    return true;
+}
+/* the ( matching the ) at j, scanning left; npos when unbalanced */
+size_t matchingOpen(const std::vector<Token> &t,size_t j)
+{
+    int depth=0;
+    for(size_t k=j+1;k-->0;) {
+        if(t[k].text==")" || t[k].text=="]") ++depth;
+        else if((t[k].text=="(" || t[k].text=="[") && --depth==0) return k;
+    }
+    return std::string::npos;
+}
+bool controlWord(const std::string &x)
+{
+    return x=="if" || x=="while" || x=="for" || x=="foreach" || x=="switch";
+}
+bool opening(const std::string &x) { return x=="(" || x=="[" || x=="{"; }
+bool closing(const std::string &x) { return x==")" || x=="]" || x=="}"; }
+
+std::string lowerTernaries(const std::string &input,size_t &failure)
+{
+    if(input.find('?')==std::string::npos) return {}; /* most files: no ? at all (a string may hold one: harmless) */
+    std::string text=input,helpers; unsigned serial=0; bool any=false;
+    for(unsigned guard=0;guard<100000;++guard) {
+        Lowerer l(text.data(),text.size());
+        std::vector<Token> &t=l.tokens;
+        size_t q=std::string::npos;
+        for(size_t i=0;i+1<t.size();++i) if(t[i].text=="?") q=i;
+        if(q==std::string::npos) break;
+        failure=t[q].begin;
+        /* the condition */
+        size_t i=q; int depth=0;
+        while(i>0) {
+            size_t j=i-1; const std::string &x=t[j].text;
+            if(!depth && x==")") { /* the closing ) of if (...) / while (...) ends the condition's reach */
+                size_t open=matchingOpen(t,j);
+                if(open!=std::string::npos && open>0 && t[open-1].id && controlWord(t[open-1].text)) break;
+            }
+            if(!depth && t[j].id && (x=="else" || x=="do")) break;
+            if(x==")" || x=="]") { ++depth; i=j; continue; }
+            if(x=="(" || x=="[") { if(!depth) break; --depth; i=j; continue; }
+            if(!depth) {
+                if(x==";" || x=="{" || x=="}" || x=="," || x=="?") break;
+                if(x==":" && !pathColon(t,j)) break;
+                if(assignment(t,j)) break;
+                if(t[j].id && (x=="return" || x=="wait")) break;
+            }
+            i=j;
+        }
+        size_t cond=i;
+        if(cond>=q || depth) l.reject("ternary without a condition",t[q].begin);
+        /* the colon, then the end of the false branch */
+        size_t colon=std::string::npos,k; depth=0;
+        for(k=q+1;k+1<t.size();++k) {
+            const std::string &x=t[k].text;
+            if(opening(x)) ++depth;
+            else if(closing(x)) { if(!depth) break; --depth; }
+            else if(!depth && x==":" && !pathColon(t,k)) { colon=k; break; }
+            else if(!depth && (x==";" || x==",")) break;
+        }
+        if(colon==std::string::npos || colon==q+1) l.reject("ternary without ':' or a true value",t[q].begin);
+        depth=0;
+        for(k=colon+1;k+1<t.size();++k) {
+            const std::string &x=t[k].text;
+            if(opening(x)) ++depth;
+            else if(closing(x)) { if(!depth) break; --depth; }
+            else if(!depth && (x==";" || x=="," || x=="?" || (x==":" && !pathColon(t,k)))) break;
+        }
+        size_t end=k;
+        if(end==colon+1 || depth) l.reject("ternary without a false value",t[q].begin);
+        /* the locals the branches read */
+        std::vector<std::string> params; std::set<std::string> seen;
+        for(size_t p=q+1;p<end;++p) {
+            if(p==colon || !t[p].id) continue;
+            const std::string &x=t[p].text; bool skip=false;
+            for(const char *w:kTernaryNonLocals) if(x==w) skip=true;
+            if(skip || seen.count(x)) continue;
+            if(t[p+1].text=="(") continue;                                  /* a call */
+            if(p>0 && (t[p-1].text=="." || t[p-1].text=="#" || t[p-1].text=="\\")) continue;
+            if(t[p+1].text=="\\" || pathColon(t,p+1)) continue;             /* a path: module\file::func */
+            if(p>0 && pathColon(t,p-1)) continue;                            /* ::func */
+            if(p>0 && t[p-1].text=="%" && !(p>=2 && l.valueEnd(p-2))) continue; /* %animation */
+            seen.insert(x); params.push_back(x);
+        }
+        std::string name;
+        do name="__r1_ternary_"+std::to_string(serial++); while(l.ids.count(name)); /* serial: unique across passes */
+        auto span=[&](size_t a,size_t b) { return text.substr(t[a].begin,t[b-1].end-t[a].begin); };
+        std::string call=name+"("+span(cond,q);
+        std::string head=name+"(__r1_cond";
+        for(const std::string &p:params) { call+=", "+p; head+=", "+p; }
+        call+=")";
+        head+=")";
+        std::string truth=span(q+1,colon),falsity=span(colon+1,end);
+        for(char &c:truth) if(c=='\n') c=' ';
+        for(char &c:falsity) if(c=='\n') c=' ';
+        std::string helper="\n"+head+"\n{\n\tif(__r1_cond)\n\t\treturn "+truth+";\n\treturn "+falsity+";\n}\n";
+        size_t begin=t[cond].begin,finish=t[end-1].end;
+        size_t lines=std::count(text.begin()+begin,text.begin()+finish,'\n');
+        for(char &c:call) if(c=='\n') c=' ';
+        call.append(lines,'\n');
+        text=text.substr(0,begin)+call+text.substr(finish);
+        helpers+=helper; /* appended once at the end: the passes left of here never see them */
+        any=true;
+        if(text.size()+helpers.size()>32*1024*1024) l.require(false);
+    }
+    return any ? text+helpers : std::string();
+}
+
+/* --- file paths written with / ---------------------------------------------
+ * IW3 spells a script path with backslashes (common_scripts\utility::flag_set, #include maps\mp\_utility;). The
+ * forward-slash spelling IW4x and Plutonium accept is rewritten: a run name/name/... is a path, not a division, when
+ * :: follows it at once, or when it is the operand of #include / #using_animtree. Nothing else is touched. */
+std::string slashPaths(const std::string &input)
+{
+    if(input.find('/')==std::string::npos) return {};
+    Lowerer l(input.data(),input.size());
+    std::vector<Token> &t=l.tokens;
+    std::vector<Edit> edits;
+    for(size_t i=0;i+1<t.size();++i) {
+        if(!t[i].id) continue;
+        if(i>0 && (t[i-1].text=="/" || t[i-1].text=="\\")) continue; /* inside a run already seen */
+        size_t j=i; std::vector<size_t> slashes;
+        while(j+2<t.size() && (t[j+1].text=="/" || t[j+1].text=="\\") && t[j+2].id &&
+              t[j+1].begin==t[j].end && t[j+2].begin==t[j+1].end) {
+            if(t[j+1].text=="/") slashes.push_back(j+1);
+            j+=2;
+        }
+        if(slashes.empty()) continue;
+        bool path=j+2<t.size() && t[j+1].text==":" && t[j+2].text==":" && t[j+1].begin==t[j].end &&
+                  t[j+2].begin==t[j+1].end;
+        if(!path && i>=2 && t[i-2].text=="#" && (t[i-1].text=="include" || t[i-1].text=="using_animtree")) path=true;
+        if(!path && i>=3 && t[i-1].text=="(" && t[i-3].text=="#" && t[i-2].text=="using_animtree") path=true;
+        if(path) for(size_t s:slashes) edits.push_back({t[s].begin,t[s].end,"\\"});
+        i=j;
+    }
+    if(edits.empty()) return {};
+    return l.apply(edits);
+}
+
 const char *g_diagnostic=0;
 unsigned g_diagnosticLine=0;
 
@@ -409,23 +577,49 @@ int CODOL_LowerScriptSyntax(const char *source,size_t length,char **out,size_t *
 {
     g_diagnostic=0; g_diagnosticLine=0;
     if(!source || !out || !out_length || length>16*1024*1024 || std::memchr(source,0,length)) return -1;
+    /* Each stage keeps the line count, so a diagnostic's line read from the text of the stage that failed is the
+     * line of the file. */
+    std::string text; bool changed=false;
     try {
-        Lowerer lowerer(source,length);
-        lowerer.checkUnsupported();
-        std::string constants=lowerer.constants();
-        std::string result;
-        if(constants.empty()) result=lowerer.run();
-        else {
-            Lowerer expanded(constants.data(),constants.size()); result=expanded.run();
-            if(result.empty()) result=constants;
+        text.assign(source,length);
+        /* #define macros (codol_script_macros.cpp; the precompiler filled the table from this file's directives) */
+        char *expanded=0; size_t expandedLength=0;
+        int status=CODOL_ScriptExpandMacros(source,length,&expanded,&expandedLength);
+        if(status<0) { recordDiagnostic("macro expansion",source,0); g_diagnosticLine=0; return -1; }
+        if(status==1) { text.assign(expanded,expandedLength); std::free(expanded); changed=true; }
+        {
+            std::string slashed=slashPaths(text);
+            if(!slashed.empty()) { text=slashed; changed=true; }
         }
-        if(result.empty()) return 0;
-        if(result.size()>32*1024*1024) return -1;
-        char *data=static_cast<char *>(std::malloc(result.size()+1)); if(!data) return -1;
-        std::memcpy(data,result.c_str(),result.size()+1); *out=data; *out_length=result.size(); return 1;
+        {
+            Lowerer lowerer(text.data(),text.size());
+            lowerer.checkUnsupported();
+            std::string constants=lowerer.constants();
+            if(!constants.empty()) { text=constants; changed=true; }
+        }
+        {
+            size_t at=0;
+            try {
+                std::string lowered=lowerTernaries(text,at);
+                if(!lowered.empty()) { text=lowered; changed=true; }
+            } catch(const Unsupported &failure) {
+                recordDiagnostic(failure.construct,text.c_str(),failure.offset); return -1;
+            } catch(...) {
+                recordDiagnostic("ternary",text.c_str(),at); return -1;
+            }
+        }
+        {
+            Lowerer lowerer(text.data(),text.size());
+            std::string result=lowerer.run();
+            if(!result.empty()) { text=result; changed=true; }
+        }
+        if(!changed) return 0;
+        if(text.size()>32*1024*1024) return -1;
+        char *data=static_cast<char *>(std::malloc(text.size()+1)); if(!data) return -1;
+        std::memcpy(data,text.c_str(),text.size()+1); *out=data; *out_length=text.size(); return 1;
     }
     catch(const Unsupported &failure) {
-        recordDiagnostic(failure.construct,source,failure.offset); return -1;
+        recordDiagnostic(failure.construct,text.c_str(),failure.offset); return -1;
     }
     catch(...) { return -1; }
 }

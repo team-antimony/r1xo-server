@@ -115,6 +115,32 @@ int main(void)
         assert(!strcmp(data,"main().{}"));free(data);
         assert(!unlink(file) && !rmdir(dir));
     }
+    {
+        /* script mods: ';'-separated roots read above the native overlay, first root first; a lookup without a native
+         * overlay (the scripts/r1 last resort) does not see them */
+        char a[256],b[256],list[600],fa[256],fb[256],fn[256];
+        snprintf(a,sizeof(a),"%s/moda",root); snprintf(b,sizeof(b),"%s/modb",root);
+        assert(!mkdir(a,0700) && !mkdir(b,0700));
+        snprintf(fa,sizeof(fa),"%s/test.gsc",a); snprintf(fb,sizeof(fb),"%s/test.gsc",b);
+        snprintf(fn,sizeof(fn),"%s/test.gsc",native_overlay);
+        write_file(fn,"native",6);
+        snprintf(list,sizeof(list),"%s| %s |",a,b);
+        CODOL_SetScriptModRoots(list);
+        assert(CODOL_ReadScriptSourceWithNativeOverlay(root,overlay,native_overlay,"test.gsc",&data,&length)==1 && !strcmp(data,"native")); free(data);
+        write_file(fb,"modb",4);
+        assert(CODOL_ReadScriptSourceWithNativeOverlay(root,overlay,native_overlay,"test.gsc",&data,&length)==1 && !strcmp(data,"modb")); free(data);
+        write_file(fa,"moda",4);
+        assert(CODOL_ReadScriptSourceWithNativeOverlay(root,overlay,native_overlay,"test.gsc",&data,&length)==1 && !strcmp(data,"moda")); free(data);
+        if(CODOL_ReadScriptSourceWithNativeOverlay(root,overlay,NULL,"test.gsc",&data,&length)==1) { assert(strcmp(data,"moda") && strcmp(data,"modb")); free(data); }
+        {
+            const char *at=list; char one[256]; int n=0;
+            while((at=CODOL_NextScriptModRoot(at,one,sizeof(one)))) { ++n; assert(!strcmp(one,n==1?a:b)); }
+            assert(n==2);
+        }
+        CODOL_SetScriptModRoots("");
+        assert(CODOL_ReadScriptSourceWithNativeOverlay(root,overlay,native_overlay,"test.gsc",&data,&length)==1 && !strcmp(data,"native")); free(data);
+        assert(!unlink(fa) && !unlink(fb) && !unlink(fn) && !rmdir(a) && !rmdir(b));
+    }
     assert(!rmdir(native_overlay) && !rmdir(overlay) && !rmdir(mp) && !rmdir(root));
     puts("PASS: native script roots, overlay precedence, binary rejection and atomic failure");
 }

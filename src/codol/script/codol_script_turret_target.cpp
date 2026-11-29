@@ -1315,6 +1315,18 @@ void CODOL_Scr_SetSentryCarried(scr_entref_t ref)
  * player, its view origin), otherwise the target origin raised by 2.0 units.
  * There is no velocity extrapolation anywhere in the chain. */
 
+static qboolean TurretAuto_AimChest(void)
+{
+    static cvar_t *chest = NULL;
+
+    if (!chest)
+    {
+        chest = Cvar_RegisterBool("codol_turretAimChest", qtrue, 0,
+                                  "Auto turrets fire at a player's upper chest instead of the eye");
+    }
+    return chest->boolean ? qtrue : qfalse;
+}
+
 /* C1 0x57c030. In the firing state it asks the target's sentient for its eye
  * (0x578a10): an actor answers with its own eye (actor +0xffc), a client with
  * its view origin. Aiming an actor at its feet instead sent nearly every
@@ -1325,6 +1337,15 @@ static void TurretAuto_AimPoint(turretInfo_s *turret, gentity_s *target, vec3_t 
     if (turret->fireState == CODOL_TURRET_FIRESTATE_FIRING && target->client)
     {
         G_GetPlayerViewOrigin(&target->client->ps, out);
+        /* r1 2026-11-28: a player is shot in the chest, not the eye. The sentry's rounds scatter by the weapon's
+         * playerSpread (1 degree for sentry_minigun_mp: 10 units at 600) around this point; centred on the eye, most of
+         * them passed over or beside the head (a standing bot 300 units away took 115 damage a second of a possible
+         * ~170; a live player called it "inaccurate"). 0.65 of the eye height is the upper chest in every stance.
+         * codol_turretAimChest 0 aims at the eye again, as measured in C1 (0x57c030 -> 0x578a10). */
+        if (TurretAuto_AimChest())
+        {
+            out[2] = target->r.currentOrigin[2] + (out[2] - target->r.currentOrigin[2]) * 0.65f;
+        }
     }
     else if (turret->fireState == CODOL_TURRET_FIRESTATE_FIRING &&
              CODOL_ActorEyePosition(target, out))
@@ -1530,6 +1551,15 @@ static qboolean TurretAuto_FriendlyBlocked(turretInfo_s *turret, gentity_s *targ
         {
             continue;
         }
+        /* r1 2026-11-28: only a teammate who is alive and in the match stands in the way. C1's loop does not look at
+         * health, and here a sentient outlives its player's death, so a dead teammate's last spot (or a spectator's)
+         * kept blocking a line of fire until the respawn. */
+        if (sentient->entity->client &&
+            (sentient->entity->health <= 0 ||
+             sentient->entity->client->sess.sessionState != SESS_STATE_PLAYING))
+        {
+            continue;
+        }
         if (TurretAuto_FriendlyBlocks(sentient->entity, muzzle, targetPoint, blockDot))
         {
             return qtrue;
@@ -1643,6 +1673,97 @@ static gentity_s *TurretAuto_Acquire(gentity_s *entity, turretInfo_s *turret,
     /* Developer trace, once a second per turret: the candidate this think
      * offered and why it was refused. An acquisition that never fires is
      * otherwise silent. */
+    {
+        static cvar_t *trace = NULL;
+        static int lastSec[MAX_GENTITIES];
+
+        if (!trace)
+        {
+            trace = Cvar_RegisterBool("codol_turretTrace", qfalse, 0,
+                                      "Print each auto turret's acquisition candidate and why it was refused, once a second");
+        }
+        if (trace->boolean && lastSec[entity->s.number] != level.time / 1000)
+        {
+            vec3_t aim;
+            vec3_t muzzle;
+            float g[2];
+            float d = 0.0f;
+            qboolean valid = qfalse;
+            qboolean bear = qfalse;
+            qboolean los = qfalse;
+            qboolean hasMuzzle = qfalse;
+            qboolean losEye = qfalse;
+            qboolean blocked = qfalse;
+
+            lastSec[entity->s.number] = level.time / 1000;
+            if (candidate)
+            {
+                valid = TurretAuto_ValidateTarget(entity, turret, candidate, aim, g, &d);
+                bear = TurretTarget_CanBearOn(entity, turret, candidate, aim, g);
+                hasMuzzle = TurretTarget_MuzzlePosition(entity, muzzle);
+                los = hasMuzzle ? TurretAuto_LineOfSight(entity, candidate, muzzle, aim) : qfalse;
+            }
+            /* every living player of another team, not only this think's candidate */
+            if (TurretTarget_MuzzlePosition(entity, muzzle))
+            {
+                int c;
+
+                Com_Printf(CON_CHANNEL_SCRIPT,
+                           "CoDOL turret trace: turret %d spread %.2f convergence %d/%d ms angles (%.0f %.0f %.0f) gun (%.0f %.0f) muzzle (%.0f %.0f %.0f) fireState %d\n",
+                           entity->s.number, turret->playerSpread, turret->convergenceTime[0], turret->convergenceTime[1],
+                           entity->r.currentAngles[0], entity->r.currentAngles[1], entity->r.currentAngles[2],
+                           entity->s.lerp.u.turret.gunAngles[0], entity->s.lerp.u.turret.gunAngles[1],
+                           muzzle[0], muzzle[1], muzzle[2], (int)turret->fireState);
+                for (c = 0; c < level.maxclients; ++c)
+                {
+                    gentity_s *o = &g_entities[c];
+                    codol_sentient_t *os;
+                    vec3_t feet;
+                    vec3_t eye;
+                    vec3_t chest;
+                    vec3_t dv;
+                    float og[2];
+
+                    if (!o->r.inuse || !o->client || o->health <= 0 ||
+                        o->client->sess.sessionState != SESS_STATE_PLAYING)
+                    {
+                        continue;
+                    }
+                    os = CODOL_Sentient_ForEntity(o);
+                    if (!os || os->team == turret->turretTeam)
+                    {
+                        continue;
+                    }
+                    VectorCopy(o->r.currentOrigin, feet);
+                    feet[2] += CODOL_TURRET_AIM_HEIGHT;
+                    G_GetPlayerViewOrigin(&o->client->ps, eye);
+                    VectorCopy(o->r.currentOrigin, chest);
+                    chest[2] += (eye[2] - o->r.currentOrigin[2]) * 0.65f;
+                    VectorSubtract(o->r.currentOrigin, entity->r.currentOrigin, dv);
+                    losEye = TurretAuto_LineOfSight(entity, o, muzzle, eye);
+                    blocked = TurretAuto_FriendlyBlocked(turret, o, muzzle, feet);
+                    Com_Printf(CON_CHANNEL_SCRIPT,
+                               "CoDOL turret trace: turret %d enemy %d dist %.0f eyeUp %.0f bearFeet %d bearChest %d losFeet %d losChest %d losEye %d friendlyBlocked %d\n",
+                               entity->s.number, c, VectorLength(dv), eye[2] - o->r.currentOrigin[2],
+                               (int)TurretTarget_CanBearOn(entity, turret, o, feet, og),
+                               (int)TurretTarget_CanBearOn(entity, turret, o, chest, og),
+                               (int)TurretAuto_LineOfSight(entity, o, muzzle, feet),
+                               (int)TurretAuto_LineOfSight(entity, o, muzzle, chest),
+                               (int)losEye, (int)blocked);
+                }
+            }
+            Com_Printf(CON_CHANNEL_SCRIPT,
+                       "CoDOL turret trace: turret %d team %d flags 0x%x owner %d candidate %d sentient %d team %d dontTarget %d "
+                       "client %d health %d state %d dist %.0f range %.0f valid %d bear %d muzzle %d los %d cursor %d\n",
+                       entity->s.number, turret->turretTeam, (unsigned)turret->flags, sentryOwner,
+                       candidate ? candidate->s.number : -1, sentient ? 1 : 0, sentient ? sentient->team : -1,
+                       sentient ? (int)sentient->dontTarget : -1, candidate && candidate->client ? 1 : 0,
+                       candidate ? candidate->health : 0,
+                       candidate && candidate->client ? (int)candidate->client->sess.sessionState : -1,
+                       sqrtf(d), turret->targetRangeSq < 1e30f ? sqrtf(turret->targetRangeSq) : -1.0f,
+                       (int)valid, (int)bear, (int)hasMuzzle, (int)los, turret->acquireCursor);
+        }
+    }
     if (candidate && sentient && !sentient->dontTarget &&
         !(turret->turretTeam == CODOL_TURRET_TEAM_THREE &&
           sentryOwner == candidate->s.number) &&

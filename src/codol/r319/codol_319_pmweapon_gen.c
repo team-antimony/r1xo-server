@@ -304,6 +304,7 @@ void r319_sub_421DE0(int a1);
 BOOL r319_sub_4287A0(int a1);
 
 void CODOL_319AbilityLookupFailed(int id, int reason);   /* codol_319_pmweapon_glue.c */
+int CODOL_319AbilitySlot(int id, int *slot);              /* codol_319_pmweapon_glue.c */
 /* 3.19 0x404100 */
 char r319_sub_404100(int *a1, int ArgList)
 {
@@ -317,23 +318,16 @@ char r319_sub_404100(int *a1, int ArgList)
   /* r1-server: the client's callers assume this lookup succeeds and index ps+1448 with *a1, several with an
    * uninitialised variable. A failure leaves *a1 = 0 (an in-range slot) and is reported once per ability id;
    * the reload branch of sub_4254E0 crashed the server reading through an unset index (2026-11-18). */
-  *a1 = 0;
-  r319_sub_774900(Buffer, 256, "%i", ArgList);
-  v2 = (_DWORD *)r319_sub_49CF30(37, "mp/coAbilityModifiersTable.csv", 1);
-  v3 = v2;
-  if ( v2 == nullptr )
-    return CODOL_319AbilityLookupFailed(ArgList, 0), 0;
-  v4 = r319_sub_76B350(v2, 0, (int)Buffer);
-  v5 = v3[1];
-  if ( v5 <= 2 )
-    return CODOL_319AbilityLookupFailed(ArgList, 1), 0;
-  if ( v4 >= v3[2] || v4 < 0 )
-    return CODOL_319AbilityLookupFailed(ArgList, 2), 0;
-  v6 = *(const char **)(v3[3] + 8 * v4 * v5 + 16);
-  if ( v6 == nullptr || *v6 == 0 )
-    return CODOL_319AbilityLookupFailed(ArgList, 3), 0;
-  *a1 = atoi(v6);
-  return 1;
+  /* r1-server 2026-11-18: answered from the glue's id -> slot map (CODOL_319AbilitySlot), not by searching the
+   * table's string cells (r319_sub_49CF30 / r319_sub_76B350): a damaged cell pointer crashed the server there. */
+  {
+    int slot = 0, r = CODOL_319AbilitySlot(ArgList, &slot);
+    (void)v2; (void)v3; (void)v4; (void)v5; (void)v6; (void)Buffer;
+    if ( r != 1 )
+      return CODOL_319AbilityLookupFailed(ArgList, -r), 0;
+    *a1 = slot;
+    return 1;
+  }
 }
 
 /* 3.19 0x4041c0 */
@@ -4248,7 +4242,7 @@ LABEL_17:
     goto LABEL_17;
   }
 LABEL_18:
-  if ( a2 != 0 && *(_DWORD *)(v32 + 1420) == 5 )
+  if ( a2 != 0 && CODOL_319SwitchQuickClass(a2, *(_DWORD *)(v32 + 1420) == 5) )
     a3 = 1;
   ((void (*)(int, char *))(r319_dword_E60B78 ^ *(_DWORD *)(v4 + 36) ^ (v4 + 32)))(v4 + 16, v36);
   v34 = (*(int *)(v36 + 4));
@@ -9563,8 +9557,7 @@ int *r319_sub_42B4E0(int *a1, int a2)
   int v11; // eax
   int v12; // esi
   int *v13; // [esp-4h] [ebp-30h]
-  int i; // [esp+10h] [ebp-1Ch]
-  int v15; // [esp+14h] [ebp-18h]
+  int hand[2] = { 0, 0 }; // [esp+10h] [ebp-1Ch] one value per hand; Hex-Rays split it into "i" and "v15"
   int v16; // [esp+18h] [ebp-14h] BYREF
   _BYTE v17[8]; // [esp+1Ch] [ebp-10h] BYREF
 
@@ -9584,9 +9577,8 @@ int *r319_sub_42B4E0(int *a1, int a2)
     {
       r319_sub_425440(a1);
       v8 = 0;
-      v15 = 0;
-      for ( i = 0; v8 <= r319_sub_432FE0(v2); ++v8 )
-        *(&i + v8) = r319_sub_4258E0(a1, v8, v16);
+      for ( ; v8 <= r319_sub_432FE0(v2) && v8 < 2; ++v8 )
+        hand[v8] = r319_sub_4258E0(a1, v8, v16);
       if ( !r319_sub_4253D0(v2, 0) && !r319_sub_4253D0(v2, 1) )
       {
         r319_sub_42AA10((int)a1);
@@ -9598,9 +9590,9 @@ int *r319_sub_42B4E0(int *a1, int a2)
         r319_sub_429E10((int)a1);
         r319_sub_425EE0((int)v9, (int)a1);
         r319_sub_425040(a1, v9);
-        v10 = v15;
-        if ( i >= v15 )
-          v10 = i;
+        v10 = hand[1];
+        if ( hand[0] >= hand[1] )
+          v10 = hand[0];
         r319_sub_428D40((int)a1, v16, v10, v9);
         r319_sub_428810(a1);
         r319_sub_42A1A0(a1);
@@ -9621,7 +9613,7 @@ int *r319_sub_42B4E0(int *a1, int a2)
       {
         do
         {
-          r319_sub_42B280(a1, v16, *(&i + v12), v12);
+          r319_sub_42B280(a1, v16, hand[v12 & 1], v12);
           ++v12;
           result = (int *)r319_sub_432FE0(v2);
         }

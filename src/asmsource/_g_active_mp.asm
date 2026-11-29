@@ -2470,6 +2470,11 @@ HandleClientEvent_210:
 HandleClientEvent_180:
 	mov [esp], ecx
 	call BG_GetWeaponDef
+%ifdef CODOL_SERVER
+	; an event naming a weapon index with no definition is dropped, not dereferenced
+	test eax, eax
+	jz HandleClientEvent_20
+%endif
 	mov eax, [eax]
 	mov [esp], eax
 	call Scr_AddString

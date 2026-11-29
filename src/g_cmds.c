@@ -43,6 +43,9 @@ If you have questions concerning this license or the applicable additional terms
 #ifdef CODOL_SERVER
 #include "codol_script_notify.h"
 #include "codol_scoreboard_sender.h"
+#ifdef CODOL_319
+#include "codol_319_snapshot.h"
+#endif
 #endif
 
 /*
@@ -972,6 +975,21 @@ void ClientCommand( int clientNum ) {
         if(SV_Cmd_Argc()==2)CODOL_HandleActionNotify((unsigned)clientNum,SV_Cmd_Argv(1));
         return;
     }
+#ifdef CODOL_319
+    /* r1-mod (card319.c): "r1card <rank> <prestige> <icon> <title> <background> <nameplate> <frame>", the
+     * player's own killcam card as 3.19 table rows; published in its client entry (codol_319_snapshot.c). */
+    if(Q_stricmp(cmd,"r1card")==0) {
+        unsigned v[CODOL_319_CARD_VALUES], i;
+        int ok=SV_Cmd_Argc()==1+CODOL_319_CARD_VALUES;
+        for(i=0;ok && i<CODOL_319_CARD_VALUES;++i) {
+            const char *a=SV_Cmd_Argv(1+i);char *end;unsigned long n=strtoul(a,&end,10);
+            if(!*a || *end || n>0xFFFFu)ok=0;else v[i]=(unsigned)n;
+        }
+        ok=ok && CODOL_319SetClientCard(clientNum,v);
+        Com_Printf(CON_CHANNEL_SERVER,"CoDOL r1card client %d: %s\n",clientNum,ok ? "stored" : "rejected");
+        return;
+    }
+#endif
 #endif
 
 	if ( Q_stricmp( cmd, "say" ) == 0 ) {

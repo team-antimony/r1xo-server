@@ -14,6 +14,7 @@
  * linkage guard; this one accessor is all the parser needs. */
 extern "C" const char *CODOL_ServerZoneType(void);
 #include "codol_script_lower.h"
+#include "codol_script_precompile.h"
 static int CODOL_ScriptBuiltinKind(const char *name);
 #include "cvar.h"
 #include <stdlib.h>
@@ -404,9 +405,41 @@ static char *Scr_PrepareChildThreadSource(const char *name,const char *codePos,
 }
 #endif
 
+#ifdef CODOL_SERVER
+/* Script mods: cvar codol_scriptMods ("<root>|<root>", first wins) is read on every script load, so a mod can be
+ * switched with `set codol_scriptMods ...` and a map_restart. Searched above all other roots (codol_script_source.c). */
+static void Scr_SyncModRoots(void)
+{
+  cvar_t *mods = Cvar_RegisterString("codol_scriptMods", "", 0, "Script mod folders, '|'-separated, searched before every other script root");
+  CODOL_SetScriptModRoots(mods->string);
+}
+#endif
+
+#ifdef CODOL_SERVER
+/* #insert "path" (codol_script_precompile.c): a header resolved through the same roots, in the same order, as a
+ * script file in Scr_ReadFile below. 1 with a malloc'd text, 0 when no root has it, -1 when it is unreadable. */
+static int Scr_ReadInsertHeader(const char *name, char **out, size_t *length)
+{
+  cvar_t *base = Cvar_RegisterString("codol_scriptPath", "", 0, "Native server GSC source root (mp subdirectory before common files)");
+  cvar_t *overlay = Cvar_RegisterString("codol_scriptOverlay", "", 0, "Native server GSC source overrides");
+  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", "scripts/codol", 0, "sh1x script adaptations, above the user overlay");
+  int status;
+  Scr_SyncModRoots();
+  status = CODOL_ReadScriptSourceWithNativeOverlayForZone(base->string, overlay->string, nativeOverlay->string,
+                                                              CODOL_ServerZoneType(), name, out, length);
+  if (status == 0) {
+    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", "scripts/r1", 0, "r1-server's own GSC, read when no other script root has the file");
+    if (own->string[0])
+      status = CODOL_ReadScriptSourceWithNativeOverlayForZone("", own->string, NULL, NULL, name, out, length);
+  }
+  return status;
+}
+#endif
+
 static char *Scr_PrepareSource(const char *name,const char *codePos,char *source,int length,bool archive)
 {
 #ifdef CODOL_SERVER
+  CODOL_SetScriptInsertReader(Scr_ReadInsertHeader);
   if(!source || length<0 || memchr(source,0,(size_t)length)) {
     Com_Error(ERR_DROP,"CoDOL script %s is not complete text source",name);
     return NULL;
@@ -568,6 +601,7 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
   cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", "scripts/codol", 0, "sh1x script adaptations, above the user overlay");
   char *payload = NULL; size_t length = 0;
   int status;
+  Scr_SyncModRoots();
   /* Animation trees belong to the mounted CoDOL archives: C1 ships its own
    * animtrees/*.atr as rawfiles and mp/playeranim.script names animations
    * (dive-to-prone and others) that the vendor IW4 tree does not carry. The

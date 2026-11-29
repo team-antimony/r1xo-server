@@ -13,6 +13,22 @@ init()
 	level thread watchEndGame();
 }
 
+// The game plays a final killcam only for the kill that ends the match (attacker.finalKill in _damage.gsc), so a
+// match the host ends had none. The 3.19 overlay's _damage.gsc keeps the last killcam-able kill in
+// level.r1_lastKill; replay it the same way (doFinalKillcam waits for round_end_finished) when it is recent enough
+// for the killcam archive. Without the overlay (QA servers) level.r1_lastKill is never set and nothing changes.
+finalKillcamForEnd()
+{
+	if ( !isDefined( level.r1_lastKill ) || level.showingFinalKillcam || isDefined( level.nukeDetonated ) )
+		return;
+	k = level.r1_lastKill;
+	if ( getTime() - k.time > 15000 || !isDefined( k.victim ) || !isDefined( k.attacker ) )
+		return;
+	codolPrintLn( "r1 admin: final killcam of the last kill before the end" );
+	level thread maps\mp\gametypes\_damage::doFinalKillcam( 5.0, k.victim, k.attacker, k.attackerNum, k.killcamentityindex,
+		k.killcamentitystarttime, k.sWeapon, k.deathTimeOffset, k.psOffsetTime );
+}
+
 watchEndGame()
 {
 	level endon( "game_ended" );
@@ -25,6 +41,7 @@ watchEndGame()
 		if ( level.gameEnded )
 			return;
 		codolPrintLn( "r1 admin: endgame requested, ending the match" );
+		finalKillcamForEnd();
 		level thread maps\mp\gametypes\_gamelogic::forceEnd();
 		return;
 	}

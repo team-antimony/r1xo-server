@@ -211,6 +211,12 @@ static void *load_collision_model(void *context,const char *name)
         return (void *)model;
     }
 #endif
+    /* 0: a model no mounted zone defines (a CoD4 map's static props from CoD4's common_mp, e.g. mp_citystreets'
+     * prop_flag_opfor): void, no collision, as above */
+    if(status==0 && CODOL_LoadEngineCollisionXModel("void",&model)==1) {
+        Com_PrintWarning(CON_CHANNEL_SERVER,"CoDOL collision model %s is defined in no mounted zone; void (no collision)\n",name);
+        return (void *)model;
+    }
     if(status!=1) Com_Printf(CON_CHANNEL_SERVER,"CoDOL collision model %s failed: %d\n",name,status);
     return status==1 ? (void *)model : NULL;
 }
@@ -240,8 +246,14 @@ int CODOL_BuildEngineClipMap(const char *name,const codol_collision_map_t *sourc
             memset(&dependency,0,sizeof(dependency));
             if (entity->model_reference) {
                 const XModel *model;
-                if (CODOL_LoadMountedDynamicDependency(name,category,i,4,&dependency)!=1 ||
-                    CODOL_LoadEnginePhysicsXModel(dependency.name,&model)!=1) {
+                int found=CODOL_LoadMountedDynamicDependency(name,category,i,4,&dependency);
+                /* 0 with a name: a model no mounted zone defines (a CoD4 map's props from CoD4's common_mp, e.g.
+                 * mp_citystreets' com_cinderblock). The prop keeps its slot (the client indexes dynamic entities)
+                 * and stands in as void, as unreadable 3.19 streamed props do: no collision on the server. */
+                if (found==0 && dependency.name && CODOL_LoadEnginePhysicsXModel("void",&model)==1) {
+                    Com_PrintWarning(CON_CHANNEL_SERVER,"CoDOL collision %s: dynamic %u/%u model %s is defined in no mounted zone; "
+                        "void (no collision)\n",name,category,i,dependency.name);
+                } else if (found!=1 || CODOL_LoadEnginePhysicsXModel(dependency.name,&model)!=1) {
                     Com_Printf(CON_CHANNEL_SERVER,"CoDOL collision %s: dynamic %u/%u model %s failed\n",name,category,i,dependency.name); goto done;
                 }
                 binding->model=(XModel *)model;

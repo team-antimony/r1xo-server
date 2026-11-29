@@ -27,5 +27,6 @@ void *r319_sub_B73FC0(void *state);                                   /* random 
 /* codol_movement_dvars.c: bg_legacyAnims (MW2 weapon behaviour; the generated code asks it at the switch back) */
 int CODOL_LegacyAnimsMode(void);      /* bg_legacyAnims: rebolt by reload (4237C0) */
 int CODOL_LegacyDoubleTapMode(void);  /* bg_legacyDoubleTap: the switch back (425EE0) */
+int CODOL_319SwitchQuickClass(int weapon, int pistol319); /* codol_319_iw4_timings.c: the pistol test of 423CF0 */
 
 #endif

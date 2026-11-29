@@ -10,7 +10,7 @@ extern int Scr_IsSystemActive(unsigned char system);
 
 /* C1.exe 1.1.1.13, pointer table 00cd62c4. CL_SendActionNotify 499aa0
  * sends these one-based IDs. Keep this order separate from IW3 button bits. */
-static const char *const actions[]={
+static const char *const actions[] __attribute__((unused))={
     "+attack", "-attack", "+melee", "-melee", "+frag", "-frag",
     "+smoke", "-smoke", "+tact", "-tact", "+breath_sprint", "-breath_sprint",
     "+usereload", "-usereload", "+speed_throw", "-speed_throw",
@@ -29,6 +29,39 @@ static const char *const actions[]={
     "chatmodeteam", "weapprev", "centerview", "toggletalk", "togglecrouch",
     "toggleprone", "goprone", "gocrouch", "toggleads", "leaveads"
 };
+#ifdef CODOL_319
+/* CoD Online 3.19.26.22 (build 1649370), pointer table 0xE582AC, 105 entries; sent as "n %i" by sub_5C82C0 from the
+ * action dispatcher sub_5B3720. It matches C1's up to 26 and then inserts "+actionslot 6" (27/28), so every later C1
+ * id named the wrong command for a 3.19 client: +activate (3.19 55) was read as +reload, +stance (29) as +gostand,
+ * and weapnext / weapalt / weapprev (88 / 89 / 93) were past the end of C1's table and never fired (the sentry carry's
+ * cancel keys among them). Lowercase here because registrations are stored lowercase. */
+static const char *const actions_319[]={
+    "+attack", "-attack", "+melee", "-melee", "+frag", "-frag",
+    "+smoke", "-smoke", "+tact", "-tact", "+breath_sprint", "-breath_sprint",
+    "+usereload", "-usereload", "+speed_throw", "-speed_throw",
+    "+actionslot 1", "-actionslot 1", "+actionslot 2", "-actionslot 2",
+    "+actionslot 3", "-actionslot 3", "+actionslot 4", "-actionslot 4",
+    "+actionslot 5", "-actionslot 5", "+actionslot 6", "-actionslot 6", "+stance", "-stance",
+    "+gostand", "-gostand", "+forward", "-forward", "+back", "-back",
+    "+moveleft", "-moveleft", "+moveright", "-moveright",
+    "+movedown", "-movedown", "+left", "-left", "+right", "-right",
+    "+lookup", "-lookup", "+lookdown", "-lookdown", "+strafe", "-strafe",
+    "+holdbreath", "-holdbreath", "+activate", "-activate",
+    "+reload", "-reload", "+prone", "-prone", "+mlook", "-mlook",
+    "+toggleads_throw", "-toggleads_throw", "+sprint", "-sprint",
+    "+scores", "-scores", "+time", "-time", "+markerslot 1", "-markerslot 1",
+    "+markerslot 2", "-markerslot 2", "+help", "-help", "+inspectweapon", "-inspectweapon",
+    "+targetmap", "-targetmap", "togglecamo", "togglecamo", "+talk", "-talk", "+switchscope", "-switchscope",
+    "togglemenu", "weapnext", "weapalt", "pause", "chatmodepublic",
+    "chatmodeteam", "weapprev", "centerview", "toggletalk", "togglecrouch",
+    "toggleprone", "goprone", "gocrouch", "toggleads", "leaveads",
+    "screenshotjpeg", "toggleloadoutmenu", "screenshotdev", "togglerecordvideo"
+};
+#define ACTION_TABLE actions_319
+#else
+#define ACTION_TABLE actions
+#endif
+#define ACTION_COUNT (sizeof(ACTION_TABLE)/sizeof(ACTION_TABLE[0]))
 
 /* IW4 457fa0: 256 total registrations, exact (player, command, event)
  * duplicates suppressed. Own text independently of VM string-table lifetime
@@ -110,10 +143,10 @@ static unsigned action_number(const char *action_id)
     if(!cursor || !*cursor)return 0;
     /* Reject malformed IDs rather than letting atoi map a prefix to an action. */
     while(*cursor) {
-        if(*cursor<'0' || *cursor>'9' || id>85)return 0;
+        if(*cursor<'0' || *cursor>'9' || id>ACTION_COUNT)return 0;
         id=id*10+(*cursor++-'0');
     }
-    return id && id<=sizeof(actions)/sizeof(actions[0]) ? id:0;
+    return id && id<=ACTION_COUNT ? id:0;
 }
 int CODOL_IsActionNotifyCommand(const char *command)
 {
@@ -155,7 +188,7 @@ void CODOL_HandleActionNotify(unsigned client,const char *action_id)
     }
     if(!Scr_IsSystemActive(1))return;
     generation=client_generation[client];
-    action=notification_command(actions[id-1],fallback);
+    action=notification_command(ACTION_TABLE[id-1],fallback);
     /* Snapshot event references: script notifications may register commands
      * or disconnect a player. Those mutations must not invalidate iteration. */
     for(i=0;i<subscription_count;++i)

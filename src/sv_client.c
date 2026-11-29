@@ -43,6 +43,16 @@
 #include "sec_crypto.h"
 #include "g_public.h"
 
+/* PMW_PRINTF_DEFINED: per-event diagnostics, printed only with codol_319TracePmWeapon 1 (they wrote ~4 KB/s to the
+ * log of a 5-player match, 2026-11-26) */
+static int pmw_trace_flag(void)
+{
+    static const cvar_t *f;
+    if (!f) f = Cvar_FindVar("codol_319TracePmWeapon");
+    return f && f->integer;
+}
+#define PMW_PRINTF(...) do { if (pmw_trace_flag()) Com_Printf(__VA_ARGS__); } while (0)
+
 #include "sapi.h"
 #include "xac_helper.h"
 
@@ -61,7 +71,9 @@
 #include "codol_client_command.h"
 #include "codol_pure.h"
 #include "codol_stats.h"
+#include "codol_profile_push.h"
 #include "codol_qa_inventory.h"
+#include "codol_qa_loadout.h"
 #include "codol_319_csmap.h"
 #include "codol_qa_csmap.h"
 #include "codol_assets.h"
@@ -241,6 +253,18 @@ as well as IPv6 connections, since there is no way to use the
 v4-only auth server for these new types of connections.
 =================
 */
+/* the xuid the client in slot cl connected with equals xuid; also true when either is unknown (the old rule) */
+static qboolean SV_SameConnectXuid( client_t *cl, const char *xuid )
+{
+	char have[32];
+	if ( !xuid || !xuid[0] )
+		return qtrue;
+	Q_strncpyz( have, Info_ValueForKey( cl->userinfo, "xuid" ), sizeof(have) );
+	if ( !have[0] )
+		return qtrue;
+	return Q_stricmp( have, xuid ) == 0 ? qtrue : qfalse;
+}
+
 
 __optimize3 __regparm1 void SV_GetChallenge(netadr_t *from)
 {
@@ -299,6 +323,7 @@ A "connect" OOB command has been received
 */
 
 __optimize3 __regparm1 void SV_DirectConnect( netadr_t *from ) {
+	char connect_xuid[32];
 	char		userinfo[MAX_INFO_STRING];
 //	int			reconnectTime;
 
@@ -377,6 +402,8 @@ __optimize3 __regparm1 void SV_DirectConnect( netadr_t *from ) {
 #endif
 	challenge = atoi( Info_ValueForKey( userinfo, "challenge" ) );
 	qport = atoi( Info_ValueForKey( userinfo, "qport" ) );
+	/* who is connecting: a same-address, same-qport connect is a reconnect only for the same player (below) */
+	Q_strncpyz( connect_xuid, Info_ValueForKey( userinfo, "xuid" ), sizeof(connect_xuid) );
 
 	if(challenge != NET_CookieHash(from))
 	{
@@ -410,7 +437,13 @@ __optimize3 __regparm1 void SV_DirectConnect( netadr_t *from ) {
 	// quick reject
 	for (n=0, cl=svs.clients; n < sv_maxclients->integer; n++, cl++) {
 
-		if ( NET_CompareBaseAdr( from, &cl->netchan.remoteAddress ) && (cl->netchan.qport == qport || from->port == cl->netchan.remoteAddress.port )){
+		/* Two 3.19 clients behind one address (two players at one home behind NAT, or two clients on one PC) send the
+		 * same qport, so "same address + same qport" dropped the player already in the match ("dropped: silent",
+		 * 2026-11-26). Same port is still a reconnect; same qport only when the xuid matches too (or one side has
+		 * none, as before). */
+		if ( NET_CompareBaseAdr( from, &cl->netchan.remoteAddress ) &&
+		     ( from->port == cl->netchan.remoteAddress.port ||
+		       ( cl->netchan.qport == qport && SV_SameConnectXuid( cl, connect_xuid ) ) ) ){
 
 			/*
 			reconnectTime = (svs.time - cl->lastConnectTime);
@@ -766,6 +799,9 @@ __optimize3 __regparm1 void SV_DirectConnect( netadr_t *from ) {
 
 #endif
 		Com_Printf(CON_CHANNEL_SERVER, "Going from CS_FREE to CS_CONNECTED for %s num %i from: %s\n", nick, clientNum, NET_AdrToConnectionString(from));
+#ifdef CODOL_SERVER
+		CODOL_ClearSentToLobby(clientNum); /* a new player in this slot is not the one the last match sent away */
+#endif
 
 #ifdef IW4OL_UPDATE
 	}
@@ -938,6 +974,10 @@ __optimize3 __regparm2 void SV_ReceiveStats(netadr_t *from, msg_t* msg){
                     Com_Printf(CON_CHANNEL_SERVER, "QA public profile stand-in for client %d: %s\n", clientnum,
                         status == 1 ? "loaded" : status == 0 ? "no mpdata in codol_profilePath" : "unreadable or invalid");
                 }
+#ifdef CODOL_319
+                /* the class guns, named before this client's gamestate: usable at its first spawn */
+                CODOL_319PrecomposeClientClasses(clientnum);
+#endif
             }
             cl->lastPacketTime = svs.time;
             size = CODOL_WriteStatsResponse(reply, sizeof(reply), missing);
@@ -1641,7 +1681,7 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
                                        : CODOL_QAWeaponToC1WireOwned(ps, requested);
                 if (requested != qa_last_cmd_weapon[clientNum]) {
                     qa_last_cmd_weapon[clientNum] = requested;
-                    Com_Printf(CON_CHANNEL_SERVER, "CoDOL QA weapon request: client %d qa %u -> wire %d (holding engine %d)\n",
+                    PMW_PRINTF(CON_CHANNEL_SERVER, "CoDOL QA weapon request: client %d qa %u -> wire %d (holding engine %d)\n",
                                clientNum, requested, w, ps->weapon);
                 }
             }
@@ -1818,7 +1858,7 @@ __optimize3 __regparm3 void SV_UserMove( client_t *cl, msg_t *msg, qboolean delt
                 static int qa_wstate_next[MAX_CLIENTS];
                 if (qa_move && svs.time >= qa_wstate_next[clientNum]) {
                     qa_wstate_next[clientNum] = svs.time + 1000;
-                    Com_Printf(CON_CHANNEL_SERVER, "CoDOL QA wstate: client %d weapon %d state %d time %d delay %d anim %x flags %x pm %d/%x cmdw %u\n",
+                    PMW_PRINTF(CON_CHANNEL_SERVER, "CoDOL QA wstate: client %d weapon %d state %d time %d delay %d anim %x flags %x pm %d/%x cmdw %u\n",
                         clientNum, ps->weapon, ps->weaponstate, ps->weaponTime, ps->weaponDelay,
                         (unsigned)ps->weapAnim, (unsigned)ps->weapFlags, ps->pm_type, (unsigned)ps->pm_flags,
                         CODOL_UsercmdWeapon(&cmds[i]));
@@ -3867,6 +3907,8 @@ qboolean SV_ClientCommand( client_t *cl, msg_t *msg, qboolean inDl) {
      * poll that followed any other command inside the flood window was acked
      * and silently dropped, leaving the board empty until the next 2 s poll. */
     if(s[0]=='s' && (s[1]=='\0' || s[1]==' '))floodprotect=qfalse;
+    /* r1-mod's killcam card (once per match and on a change): dropped, the player's card stays the default */
+    if(!Q_strncmp("r1card ", s, 7))floodprotect=qfalse;
 #endif
 
 	// malicious users may try using too many string commands

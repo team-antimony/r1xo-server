@@ -72,6 +72,37 @@ static int zone_type_prefix(const char *zone_type,char *out,size_t capacity)
     memcpy(out,zone_type,i); out[i]='/'; out[i+1]=0;
     return 1;
 }
+/* Script mods (cvar codol_scriptMods): '|'-separated roots ('|' cannot be in a Windows path, and ';' would end a console command) searched before every other root, first one first, so
+ * a mod replaces only the files it holds and the native overlay, user overlay and reference scripts stay beneath it. */
+static char mod_roots[4096];
+void CODOL_SetScriptModRoots(const char *list)
+{
+    size_t n=list?strlen(list):0;
+    if(n>=sizeof(mod_roots)) n=sizeof(mod_roots)-1;
+    if(n) memcpy(mod_roots,list,n);
+    mod_roots[n]=0;
+}
+const char *CODOL_ScriptModRoots(void) { return mod_roots; }
+/* The next root of a '|' list in out (trimmed); returns the position after it, NULL at the end. */
+const char *CODOL_NextScriptModRoot(const char *list,char *out,size_t capacity)
+{
+    size_t n;
+    while(list && (*list=='|' || *list==' ')) ++list;
+    if(!list || !*list) return NULL;
+    for(n=0;*list && *list!='|';++list) if(n+1<capacity) out[n++]=*list;
+    while(n && out[n-1]==' ') --n;
+    out[n]=0;
+    return list;
+}
+static int read_mod_roots(const char *prefix,const char *name,char **out,size_t *length)
+{
+    const char *at=mod_roots; char root[1024]; int status;
+    while((at=CODOL_NextScriptModRoot(at,root,sizeof(root)))) {
+        if(prefix && *prefix) { status=read_source(root,prefix,name,out,length); if(status) return status; }
+        status=read_source(root,"",name,out,length); if(status) return status;
+    }
+    return 0;
+}
 int CODOL_ReadScriptSourceWithNativeOverlayForZone(const char *base,const char *overlay,
     const char *native_overlay,const char *zone_type,const char *name,char **out,size_t *length)
 {
@@ -98,8 +129,21 @@ int CODOL_ReadScriptSourceWithNativeOverlayForZone(const char *base,const char *
      * (maps/mp/gametypes/_callbacksetup) resolves to that category's file.
      * "mp" has no directory of its own today, so this probe misses and the
      * multiplayer order below is exactly what it was. */
+    prefix[0]=0;
+    if(native_overlay && mod_roots[0]) {
+        /* a root read with no native overlay is a last-resort lookup (scripts/r1): mods were already asked */
+        status=read_mod_roots(zone_type_prefix(zone_type,prefix,sizeof(prefix))?prefix:NULL,name,out,length);
+        if(status) return status;
+    }
     if(zone_type_prefix(zone_type,prefix,sizeof(prefix))) {
         status=read_source(native_overlay,prefix,name,out,length); if(status) return status;
+        /* The vendor tree keeps each category's set under <base>/<category>/ (codol_rawfiles/zm/maps/mp/
+         * gametypes/_zombiemode*.gsc, zm/animscripts, coop/maps/mp/...), so a native overlay that has no copy of
+         * the category (codoMP_319's overlay319) still resolves it ahead of the shared multiplayer files.
+         * "mp" is skipped: the multiplayer order below already reads <base>/mp/ in its own place. */
+        if(strcmp(zone_type,"mp")) {
+            status=read_reference(base,prefix,name,out,length); if(status) return status;
+        }
     }
     status=read_source(native_overlay,"",name,out,length); if(status) return status;
     status=read_source(overlay,"",name,out,length); if(status) return status;

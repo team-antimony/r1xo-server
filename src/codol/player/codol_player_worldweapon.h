@@ -11,6 +11,10 @@ void CODOL_ResetPlayerWorldWeaponEntity(unsigned entity);
 void CODOL_ResetPlayerWorldWeapons(void);
 /* The client whose linked world gun entity this is (0..MAX_CLIENTS-1), -1 for any other entity. */
 int CODOL_PlayerWorldWeaponOwner(unsigned entity);
+/* the entity number of client's world gun in hand 0 / 1, 0 when it has none */
+unsigned CODOL_PlayerWorldWeaponEntity(unsigned client, unsigned hand);
+/* The tag name that world gun entity is linked to on its player, NULL when none. */
+const char *CODOL_PlayerWorldWeaponTag(unsigned entity);
 /* Re-arms the per-(cause,tag) entity-link warnings. A link that cannot be
  * published is otherwise invisible, and the previous global eight-message cap
  * was exhausted during boot by one repeating tag. */

@@ -146,7 +146,7 @@ struct codol_actor_lifetime_s {
      * builtin published owns the tree, the mover only faces the given angles,
      * consumes the origin offset and applies the clip's root motion.  Popped by
      * stopanimscripted(), the clip's length, or death. */
-    unsigned char scripted, scriptedAlign;
+    unsigned char scripted, scriptedAlign, scriptedAlignBlocked;
     int scriptedStartTime, scriptedEndTime;
     float scriptedOrigin[3];
     /* Physics verdicts inside the stuck window: moves the physics refused
@@ -1649,6 +1649,24 @@ static void ActorScriptedFrame(gentity_s *entity)
         if (len > 0.1f) CODOL_ActorMoveDelta(entity, d);
         a = CODOL_ActorForEntity(entity);
         if (!a || a->generation != generation) return;
+        /* The collision-checked step is stopped by the barrier's own clip brush (the zombie stood 27-32 units short of
+         * the window for the whole tear, live 2026-11-19: "from (1631 144 60) 32 away", org never changed).  T5's
+         * zombies pass those brushes, and the spot is meant to be reached: after two frames with no progress the
+         * actor is placed on the spot (xy only; the walk already put it on the ground). */
+        if (a->scriptedAlign) {
+            float e[2] = {a->scriptedOrigin[0]-entity->r.currentOrigin[0], a->scriptedOrigin[1]-entity->r.currentOrigin[1]};
+            float len2 = sqrtf(e[0]*e[0]+e[1]*e[1]);
+            if (len2 > len - 0.25f*most) {
+                if (++a->scriptedAlignBlocked >= 2) {
+                    float origin[3] = {a->scriptedOrigin[0], a->scriptedOrigin[1], entity->r.currentOrigin[2]};
+                    G_SetOrigin(entity, origin);
+                    memcpy(a->sentient->origin, origin, sizeof(origin));
+                    SV_LinkEntity(entity);
+                    a->scriptedAlign = 0;
+                    DOG_DIAG("ent %d animscripted: blocked %.0f units short, placed on the spot\n", entity->s.number, len2);
+                }
+            } else a->scriptedAlignBlocked = 0;
+        }
     }
     CODOL_ActorAdvanceGoalAnimation(entity, level.time, 0);
 }
@@ -1670,6 +1688,7 @@ extern "C" int CODOL_ActorScriptedAnimBegin(gentity_s *entity, const float *orig
     int align = isfinite(dx) && isfinite(dy) && isfinite(dz) && dx*dx+dy*dy <= 64.0f*64.0f && fabsf(dz) <= 64.0f;
     a->scripted = 1;
     a->scriptedAlign = (unsigned char)align;
+    a->scriptedAlignBlocked = 0;
     a->safeToChangeScript = 0;
     a->scriptedStartTime = level.time;
     a->scriptedEndTime = level.time + (durationMsec > 0 ? durationMsec : 0) + 500;

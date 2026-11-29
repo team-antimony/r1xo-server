@@ -65,11 +65,24 @@ static int fail(const codol_319_entity_t *e, unsigned offset, int code, uint32_t
     return 0;
 }
 
-/* Origins: the 16-bit form around the map centre (decoder bias c_int(center + 2^-30), C truncation). */
+/* x87 fistp under the default round-to-nearest-even mode, which is what 3.19's reader uses. */
+static long fistp_round(double x)
+{
+    double base = floor(x), part = x - base;
+    return (long)(part > 0.5 || (part == 0.5 && fmod(base, 2.0) != 0) ? base + 1 : base);
+}
+
+/* Origins: the 16-bit form around the map centre. 3.19's reader (sub_66FC40 x/y, sub_66FCF0 z) converts the centre
+ * and the old value with fistp(x + 2^-30), i.e. rounds to nearest; Hex-Rays prints that as an (int) cast. Truncating
+ * the centre here put a map whose centre has a fraction >= .5 (mp_nuked "12.6501 460.6 -14") one unit off, which XORed
+ * the low bits of every origin: entities zigzagged up to ~12 units (measured 2026-11-28). The value is rounded the
+ * same way so the error is at most half a unit. */
 static int origin_payload(float value, float center, uint16_t *payload)
 {
-    long c = (long)(int)(center + 9.313225746154785e-10f);
-    long v = (long)value;
+    long c = fistp_round((double)center + 9.313225746154785e-10);
+    long v;
+    if (!isfinite(value)) return 0;
+    v = fistp_round((double)value + 9.313225746154785e-10);
     long biased = v - c + 0x8000;
     long bias = (0x8000 - c) & 0xFFFF;
     if (!isfinite(value) || biased < 0 || biased > 0xFFFF) return 0;

@@ -123,6 +123,15 @@ int CODOL_SetServerInfo(const char *map,const char *gametype,unsigned max_client
         Cvar_VariableStringBuffer("codol_319NativeWeapons",native,sizeof(native));
         if(native[0]=='1') length+=snprintf(info+length,sizeof(info)-(size_t)length,"\\codol_319NativeWeapons\\1");
     }
+    /* A 3.19 client gets no systeminfo (configstring 1), so its own sv_cheats stays 0 and r1-mod's cheats-only tools
+     * (DevGui, collision, path, strafe bar) stayed off on a devmap server. sv_cheats only changes with a map load,
+     * which sends a new gamestate, so the key is current. */
+    if(length>=0 && (size_t)length<sizeof(info)) {
+        extern const char *Cvar_VariableStringBuffer(const char *var_name,char *buffer,int bufsize);
+        char cheats[8];
+        Cvar_VariableStringBuffer("sv_cheats",cheats,sizeof(cheats));
+        if(cheats[0]=='1') length+=snprintf(info+length,sizeof(info)-(size_t)length,"\\sv_cheats\\1");
+    }
 #endif
     return length>=0 && (size_t)length<sizeof(info) && CODOL_SetConfigstring(&configstrings,0,info);
 }

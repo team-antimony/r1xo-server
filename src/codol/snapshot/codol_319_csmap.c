@@ -44,6 +44,9 @@ static const unsigned char *load_types(void)
         strncpy(types_path, want, sizeof(types_path) - 1);
         types_path[sizeof(types_path) - 1] = 0;
         types_state = 0;
+        /* another file is another zone set (codoMP_319 zm: CODOL_319SelectCategoryTables): start from it alone, so
+         * the mp gametype's weapon slots (7119..7183) do not stay "net-const" where zm publishes its own guns */
+        types_mtime = 0;
     }
     if (types_state > 0 && time(NULL) - types_tried >= 5) {
         struct stat st;
@@ -95,6 +98,10 @@ static const unsigned char *load_types(void)
 #define CODOL_319_WEAPONS 2048
 #define CODOL_319_MODEL_BASE 2568
 #define CODOL_319_MODELS 1024
+/* vehicle definitions: 3.19's definition n is configstring 3592 + n (net-consts 3593 defaultvehicle, cobra_minigun_mp,
+ * cobra_mp, disposal_robot_mp, harrier_mp, littlebird_mp, pavelow_mp, rc_car_medium_mp on the mp zones) */
+#define CODOL_319_VEHICLE_BASE 3592
+#define CODOL_319_VEHICLES 32
 /* 3.19 HUD materials: QA 4355 + 517, net-consts 4873..5300 (damage_feedback 5010, the _headshot markers beside it) */
 #define CODOL_319_MATERIAL_BASE 4872
 #define CODOL_319_MATERIALS 1024
@@ -105,8 +112,18 @@ static const unsigned char *load_types(void)
 static char effect_names[CODOL_319_EFFECTS][64];
 static char menu_names[CODOL_319_MENUS][64];
 static char weapon_names[CODOL_319_WEAPONS][48];
+static int weapon_top;   /* the highest net-const weapon number in the loaded table (1223 with mp zones) */
 static char model_names[CODOL_319_MODELS][64];
+static char vehicle_names[CODOL_319_VEHICLES][40];
 static char material_names[CODOL_319_MATERIALS][64];
+/* tags: 3.19's tag n is configstring 5896 + n (net-consts j_head 5901, tag_origin 5916 ...), 6 bits in an actor record */
+#define CODOL_319_TAG_BASE 5896
+#define CODOL_319_TAGS 64
+static char tag_names[CODOL_319_TAGS][40];
+/* animations: the client's animation net-consts, listed from 7670 ("void" is 0), the 12-bit id of an animation command */
+#define CODOL_319_ANIM_BASE 7670
+#define CODOL_319_ANIMS 1280
+static char anim_names[CODOL_319_ANIMS][64];
 static void ncs_load(void)
 {
     static time_t loaded_mtime;
@@ -118,27 +135,47 @@ static void ncs_load(void)
     if (!path || !path->string[0]) return;
     slash = strrchr(path->string, '\\');
     if (!slash) slash = strrchr(path->string, '/');
-    snprintf(tsv, sizeof(tsv), "%.*sr1-mod_ncs319.tsv", slash ? (int)(slash - path->string + 1) : 0, path->string);
     static time_t checked_ncs;
-    if (reload_check_due(&checked_ncs) && !stat(tsv, &st) && (st.st_mtime != loaded_mtime || strcmp(tsv, loaded_path))) {
+    if (!reload_check_due(&checked_ncs)) return;
+    snprintf(tsv, sizeof(tsv), "%.*sr1-mod_ncs319.tsv", slash ? (int)(slash - path->string + 1) : 0, path->string);
+    {
+        /* The client's table is the last map it joined, and where composed guns start depends on the map (a level
+         * weapon such as mp_mogadishu_sh's turret_minigun_mp moves it): r1-mod keeps r1-mod_ncs319_<map>.tsv per map,
+         * and this match's own wins over the shared one (live 2026-11-21: "181 *a ... 1233 1234"). */
+        const cvar_t *map = Cvar_FindVar("mapname");
+        char per_map[260];
+        if (map && map->string[0] && strlen(map->string) < 64 && !strpbrk(map->string, "\\/.:")) {
+            snprintf(per_map, sizeof(per_map), "%.*sr1-mod_ncs319_%s.tsv",
+                     slash ? (int)(slash - path->string + 1) : 0, path->string, map->string);
+            if (!stat(per_map, &st)) snprintf(tsv, sizeof(tsv), "%s", per_map);
+        }
+    }
+    if (!stat(tsv, &st) && (st.st_mtime != loaded_mtime || strcmp(tsv, loaded_path))) {
         FILE *file = fopen(tsv, "rb");
         if (file) {
             memset(menu_names, 0, sizeof(menu_names));
             memset(weapon_names, 0, sizeof(weapon_names));
+            weapon_top = 0;
             memset(model_names, 0, sizeof(model_names));
+            memset(vehicle_names, 0, sizeof(vehicle_names));
             memset(material_names, 0, sizeof(material_names));
             memset(effect_names, 0, sizeof(effect_names));
+            memset(tag_names, 0, sizeof(tag_names));
+            memset(anim_names, 0, sizeof(anim_names));
             while (fgets(line, sizeof(line), file)) {
                 char *cat, *str, *end;
                 long index = strtol(line, &cat, 10);
-                int menu, weapon, model, effect, material;
+                int menu, weapon, model, effect, material, tag, anim, vehicle;
                 if (*cat != '\t') continue;
                 menu = !strncmp(cat + 1, "mnu\t", 4);
                 weapon = !strncmp(cat + 1, "wep\t", 4);
                 model = !strncmp(cat + 1, "mdl\t", 4);
                 effect = !strncmp(cat + 1, "vfx\t", 4);
                 material = !strncmp(cat + 1, "mat\t", 4);
-                if (!menu && !weapon && !model && !effect && !material) continue;
+                tag = !strncmp(cat + 1, "tag\t", 4);
+                anim = !strncmp(cat + 1, "ani\t", 4);
+                vehicle = !strncmp(cat + 1, "veh\t", 4);
+                if (!menu && !weapon && !model && !effect && !material && !tag && !anim && !vehicle) continue;
                 str = cat + 5;
                 end = strchr(str, '\t');
                 if (end) *end = 0;
@@ -146,12 +183,20 @@ static void ncs_load(void)
                 if (end) *end = 0;
                 if (menu && index >= CODOL_319_MENU_BASE && index < CODOL_319_MENU_BASE + CODOL_319_MENUS)
                     snprintf(menu_names[index - CODOL_319_MENU_BASE], sizeof(menu_names[0]), "%s", str);
-                if (weapon && index > CODOL_319_WEAPON_BASE && index < CODOL_319_WEAPON_BASE + CODOL_319_WEAPONS)
+                if (weapon && index > CODOL_319_WEAPON_BASE && index < CODOL_319_WEAPON_BASE + CODOL_319_WEAPONS) {
                     snprintf(weapon_names[index - CODOL_319_WEAPON_BASE], sizeof(weapon_names[0]), "%s", str);
+                    if ((int)(index - CODOL_319_WEAPON_BASE) > weapon_top) weapon_top = (int)(index - CODOL_319_WEAPON_BASE);
+                }
+                if (vehicle && index > CODOL_319_VEHICLE_BASE && index < CODOL_319_VEHICLE_BASE + CODOL_319_VEHICLES)
+                    snprintf(vehicle_names[index - CODOL_319_VEHICLE_BASE], sizeof(vehicle_names[0]), "%s", str);
                 if (model && index > CODOL_319_MODEL_BASE && index < CODOL_319_MODEL_BASE + CODOL_319_MODELS)
                     snprintf(model_names[index - CODOL_319_MODEL_BASE], sizeof(model_names[0]), "%s", str);
                 if (material && index > CODOL_319_MATERIAL_BASE && index < CODOL_319_MATERIAL_BASE + CODOL_319_MATERIALS)
                     snprintf(material_names[index - CODOL_319_MATERIAL_BASE], sizeof(material_names[0]), "%s", str);
+                if (tag && index > CODOL_319_TAG_BASE && index < CODOL_319_TAG_BASE + CODOL_319_TAGS)
+                    snprintf(tag_names[index - CODOL_319_TAG_BASE], sizeof(tag_names[0]), "%s", str);
+                if (anim && index >= CODOL_319_ANIM_BASE && index < CODOL_319_ANIM_BASE + CODOL_319_ANIMS)
+                    snprintf(anim_names[index - CODOL_319_ANIM_BASE], sizeof(anim_names[0]), "%s", str);
                 if (effect && index > CODOL_319_EFFECT_BASE && index < CODOL_319_EFFECT_BASE + CODOL_319_EFFECTS)
                     snprintf(effect_names[index - CODOL_319_EFFECT_BASE], sizeof(effect_names[0]), "%s", str);
             }
@@ -175,6 +220,82 @@ int CODOL_319MenuSlot(const char *name)
     (void)name;
 #endif
     return -1;
+}
+
+/* codol_319CategoryTables <dir>: a non-mp match on map M uses <dir>\M\r1-mod_cstypes319.bin (and the r1-mod_*319
+ * files beside it, made by tools/r319/gen_ncs319_category.py from that map's and its gametype zone's
+ * netconststrings) in place of the client-dumped mp set; an mp match, or a map without its own set, goes back to the
+ * codol_319TypesPath it started with. Called at every map mount. */
+void CODOL_319SelectCategoryTables(const char *zone_type, const char *map)
+{
+#ifdef CODOL_SERVER
+    static char mp_types[260];
+    static int saved;
+    cvar_t *types = Cvar_FindVar("codol_319TypesPath");
+    const cvar_t *dir = Cvar_FindVar("codol_319CategoryTables");
+    char want[260];
+    struct stat st;
+    if (!types) return;
+    if (!saved) { snprintf(mp_types, sizeof(mp_types), "%s", types->string); saved = 1; }
+    snprintf(want, sizeof(want), "%s", mp_types);
+    if (dir && dir->string[0] && zone_type && strcmp(zone_type, "mp") && map && map[0]) {
+        char candidate[260];
+        /* one separator kind: the readers take the files beside it from the LAST '\\' when there is one */
+        const char sep = strchr(dir->string, '\\') ? '\\' : '/';
+        int n = snprintf(candidate, sizeof(candidate), "%s%c%s%cr1-mod_cstypes319.bin", dir->string, sep, map, sep);
+        if (n > 0 && (size_t)n < sizeof(candidate) && !stat(candidate, &st)) snprintf(want, sizeof(want), "%s", candidate);
+        else Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 tables: no %s set for %s (%s); keeping the mp numbering, "
+                              "which 3.19 clients will not match\n", zone_type, map, candidate);
+    }
+    if (strcmp(types->string, want)) {
+        Cvar_SetString(types, want);
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 tables for %s %s: %s\n", zone_type ? zone_type : "?", map ? map : "?", want);
+    }
+#else
+    (void)zone_type; (void)map;
+#endif
+}
+
+/* The first weapon number the client leaves to the server (composed / non-net-const guns): one past the last
+ * net-const weapon of the zones it loaded. 1224 with the mp zones (code_post_gfx 1 + common_mp 1134 +
+ * common_gametype_mp 88); 1159 on zm_prototype_sh (common_gametype_zm 19 + the map's 4). 1224 when no table. */
+static void composed319_reset(void);
+int CODOL_319ComposedFirst(void)
+{
+    int first = 1224;
+#ifdef CODOL_SERVER
+    static int seen_first;
+    ncs_load();
+    if (weapon_top > 0 && weapon_top + 1 < CODOL_319_WEAPONS) first = weapon_top + 1;
+    /* A slot number is FIRST + the entry's index, so a table kept across a change of FIRST (the next map's level
+     * weapons move it: live 2026-11-21, Mogadishu -> Skidrow in one server process) names every held gun by the
+     * wrong entry: the player's CheyTac slot then carried the UMP45's text, and 3.19's own weapon code fired it as
+     * a full-auto UMP45. Start the table over; guns are composed again on demand under the new numbering. */
+    if (seen_first && seen_first != first) {
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapons: first slot %d -> %d, table cleared\n", seen_first, first);
+        composed319_reset();
+    }
+    seen_first = first;
+#endif
+    return first;
+}
+
+unsigned CODOL_319NcsWeaponChecksum(void)
+{
+#ifdef CODOL_SERVER
+    unsigned h = 2166136261u;
+    int i;
+    const char *c;
+    ncs_load();
+    if (weapon_top <= 0) return 0;
+    for (i = 1; i <= weapon_top; ++i) {
+        for (c = weapon_names[i]; *c; ++c) { h ^= (unsigned char)*c; h *= 16777619u; }
+        h ^= 10u; h *= 16777619u; /* name separator */
+    }
+    return h;
+#else
+    return 0;
+#endif
 }
 
 int CODOL_319WeaponId(const char *name)
@@ -201,6 +322,21 @@ int CODOL_319WeaponId(const char *name)
  * 2971 .. 3592 are free. QA's dynamic model slots land on 3.19 constants (QA model 96, the server's arms
  * fja_redsnake_ss_f_vmchar, is 3.19's projectile_us_smoke_grenade: "1073 tag_weapon projectile_us_smoke_grenade").
  * Until models are renumbered by name, the first-person arms are a 3.19 net-const model: codol_319Arms. */
+/* 3.19's vehicle definition number of a definition name (cobra_mp, pavelow_mp, rc_car_medium_mp ...), 0 when it has none */
+int CODOL_319VehicleId(const char *name)
+{
+#ifdef CODOL_SERVER
+    int i;
+    if (!name || !name[0]) return 0;
+    ncs_load();
+    for (i = 1; i < CODOL_319_VEHICLES; ++i)
+        if (vehicle_names[i][0] && !strcmp(vehicle_names[i], name)) return i;
+#else
+    (void)name;
+#endif
+    return 0;
+}
+
 int CODOL_319ModelId(const char *name)
 {
 #ifdef CODOL_SERVER
@@ -209,6 +345,41 @@ int CODOL_319ModelId(const char *name)
     ncs_load();
     for (i = 1; i < CODOL_319_MODELS; ++i)
         if (model_names[i][0] && !strcmp(model_names[i], name)) return i;
+#else
+    (void)name;
+#endif
+    return 0;
+}
+
+/* 3.19's animation number (the 12-bit id an actor animation command carries) of an animation name, 0 when the client
+ * holds none. Script names and the net-const list differ by a leading '%' on the knob nodes. */
+int CODOL_319AnimId(const char *name)
+{
+#ifdef CODOL_SERVER
+    int i;
+    if (!name || !name[0]) return 0;
+    if (name[0] == '%') ++name;
+    ncs_load();
+    for (i = 1; i < CODOL_319_ANIMS; ++i) {
+        const char *have = anim_names[i];
+        if (have[0] == '%') ++have;
+        if (have[0] && !strcmp(have, name)) return i;
+    }
+#else
+    (void)name;
+#endif
+    return 0;
+}
+
+/* 3.19's tag number (configstring 5896 + n) of a bone / tag name, 0 when the client holds no such net-const */
+int CODOL_319TagId(const char *name)
+{
+#ifdef CODOL_SERVER
+    int i;
+    if (!name || !name[0]) return 0;
+    ncs_load();
+    for (i = 1; i < CODOL_319_TAGS; ++i)
+        if (tag_names[i][0] && !strcmp(tag_names[i], name)) return i;
 #else
     (void)name;
 #endif
@@ -508,10 +679,19 @@ int CODOL_319PartIndex(const char *name)
 
 /* Composed 3.19 weapons published by the server: weapon slot 5960 + id with ids from 1224 (3.19's net-const
  * weapons end at 7183 = id 1223 on mp_killhouse_sh; 7184..7660 are free). */
-#define COMPOSED319_FIRST 1224
+#define COMPOSED319_FIRST ((unsigned)CODOL_319ComposedFirst())   /* 1224 mp; per match from the loaded table */
 #define COMPOSED319_MAX 400
 static char composed319[COMPOSED319_MAX][160];
 static unsigned composed319_count;
+static unsigned composed319_generation;
+static void composed319_reset(void)
+{
+    memset(composed319, 0, sizeof(composed319));
+    composed319_count = 0;
+    ++composed319_generation;
+}
+/* Bumped each time the table is cleared: caches of composed slot numbers compare it and drop themselves. */
+unsigned CODOL_319ComposedGeneration(void) { return composed319_generation; }
 int CODOL_319ComposedSlot(const char *text, int *created)
 {
     unsigned i;
@@ -548,6 +728,17 @@ unsigned CODOL_319ComposedNamedCount(void)
     return n;
 }
 const char *CODOL_319ComposedText(unsigned i) { return i < composed319_count ? composed319[i] : NULL; }
+
+static const char *const link_tags319[CODOL_319_LINK_TAG_COUNT] = {"tag_weapon_right", "tag_weapon_left", "tag_inhand"};
+const char *CODOL_319LinkTagName(unsigned i) { return i < CODOL_319_LINK_TAG_COUNT ? link_tags319[i] : ""; }
+int CODOL_319LinkTag(const char *name)
+{
+    unsigned i;
+    if (!name) return 0;
+    for (i = 0; i < CODOL_319_LINK_TAG_COUNT; ++i)
+        if (!strcmp(link_tags319[i], name)) return (int)(CODOL_319_LINK_TAG_FIRST + i);
+    return 0;
+}
 
 int CODOL_319ConfigstringSlot(unsigned qa)
 {

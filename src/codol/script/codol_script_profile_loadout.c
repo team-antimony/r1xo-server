@@ -69,12 +69,13 @@ int CODOL_ReadProfileLoadout(unsigned client,unsigned class_index,codol_profile_
         }
     }
     path[2]=(codol_structured_path_t){"perks",0};
-    for(i=0;i<CODOL_LOADOUT_PERKS;++i) {
+    for(i=0;i<CODOL_C1_LOADOUT_PERKS;++i) {
         path[3]=(codol_structured_path_t){NULL,(int32_t)i};
         if(!read_short(d,record,capacity,path,4,&next.perks[i]))return -1;
         /* C1 getter 591488 / setter 59173a use the same ID+1 codec. */
         --next.perks[i];
     }
+    for(;i<CODOL_LOADOUT_PERKS;++i)next.perks[i]=-1;
     path[2]=(codol_structured_path_t){"killstreaks",0};
     for(i=0;i<CODOL_LOADOUT_KILLSTREAKS;++i) {
         path[3]=(codol_structured_path_t){NULL,(int32_t)i};
@@ -597,8 +598,8 @@ void CODOL_Scr_GetLoadoutItem(scr_entref_t ref)
     static const char method[]="codol_getLoadoutItem";
     codol_profile_loadout_t loadout;const char *member;unsigned i;
     static const char *const names[]={"primaryBase","secondaryBase","lethal","tactical",
-        "special","meleeWpn","deathstreak"};
-    const int *values[7];
+        "special","meleeWpn","deathstreak","swordWpn"};
+    const int *values[8];
     if(!loadout_for(ref,method,2,&loadout))return;
     if(Scr_GetType(1)!=VAR_STRING && Scr_GetType(1)!=VAR_ISTRING) {
         Scr_ParamError(1,va("%s: member must be a name",method));return;
@@ -617,9 +618,12 @@ void CODOL_Scr_GetLoadoutItem(scr_entref_t ref)
         CODOL_SetServerMeleeRow((int)ref.entnum,row);
     }
 #endif
+    /* Pick 10: 1 when the class carries a second lethal (Danger Close) / tactical (Tactician), else 0 */
+    if(member && !strcmp(member,"lethalDoubleAmmo")) { Scr_AddInt(loadout.lethal_double); return; }
+    if(member && !strcmp(member,"tacticalDoubleAmmo")) { Scr_AddInt(loadout.tactical_double); return; }
     values[0]=&loadout.base[0];values[1]=&loadout.base[1];values[2]=&loadout.lethal;
     values[3]=&loadout.tactical;values[4]=&loadout.special;values[5]=&loadout.melee;
-    values[6]=&loadout.deathstreak;
+    values[6]=&loadout.deathstreak;values[7]=&loadout.sword;
     for(i=0;i<sizeof(names)/sizeof(*names);++i)
         if(member && !strcmp(member,names[i])) {
             if(i>=2 && i<=4)
@@ -629,7 +633,8 @@ void CODOL_Scr_GetLoadoutItem(scr_entref_t ref)
 #ifdef CODOL_SERVER
             /* QA-only equipment (fragholiday_grenade_mp, ...) is given by its QA name, published as a stock
              * definition first as a QA-only weapon is, so the script's giveWeapon finds it. */
-            if(i>=2 && i<=4 && *values[i]>=CODOL_QA_ITEM_BASE) {
+            /* the 3.19 melee weapon (swordWpn) too: nailbat_mp and the other 3.19 swords are QA definitions */
+            if(((i>=2 && i<=4) || i==7) && *values[i]>=CODOL_QA_ITEM_BASE) {
                 const char *qa_name=CODOL_QALoadoutItemName(*values[i]);
                 unsigned qa_slot=0;
                 if(qa_name && CODOL_PublishStockWeapon(qa_name,&qa_slot)==1) { Scr_AddString(qa_name); return; }

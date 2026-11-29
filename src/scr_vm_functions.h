@@ -607,6 +607,28 @@ void CODOL_Scr_WeaponInventoryTypeSafe(void);
  * nothing and never registers a definition. */
 void CODOL_Scr_IsWeaponPublished(void);
 void CODOL_Scr_IsWeaponMounted(void);
+
+/* Ember Forge zombies-script compatibility (codol_script_ef_compat.c) */
+void CODOL_Scr_IsModelMounted(void);
+void CODOL_Scr_GetDefaultWeapon(void);
+void CODOL_Scr_LocalizedText(void);
+void CODOL_Scr_WeaponSourceAvailable(void);
+void CODOL_Scr_WeaponRecipeVersion(void);
+void CODOL_Scr_RecordFinalOutcome(void);
+void CODOL_Scr_MatchResultReady(void);
+void CODOL_Scr_FxKillOnDelete(void);
+void CODOL_Scr_NavComponent(void);
+void CODOL_Scr_GetWeaponUpgradeLevel(void);
+void CODOL_Scr_GetWeaponUpgradeName(void);
+void CODOL_Scr_HasTag(scr_entref_t);
+void CODOL_Scr_GetUseTarget(scr_entref_t);
+void CODOL_Scr_SetWorldWeapon(scr_entref_t);
+void CODOL_Scr_PlayJumpAnimation(scr_entref_t);
+void CODOL_Scr_HideFromPlayer(scr_entref_t);
+void CODOL_Scr_SetDamageCallback(scr_entref_t);
+void CODOL_Scr_ZmBackpackMenuReady(scr_entref_t);
+void CODOL_Scr_ZmReviveToken(scr_entref_t);
+void CODOL_Scr_ReviveTokenUi(scr_entref_t);
 void CODOL_Scr_GetWeaponClassSafe(void);
 void CODOL_Scr_GetWeaponArray(void);
 void CODOL_Scr_GetWeaponFireSound(void);

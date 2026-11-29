@@ -255,6 +255,26 @@ const char *CODOL_ServerAnimTreeName(unsigned server_tree)
     return name;
 }
 
+/* The name of entry `index` of the server animation tree whose XAnim set is `anims`: from the references the scripts
+ * resolved (production has them), else the developer names when the build kept them. NULL when neither knows it. */
+const char *CODOL_ServerAnimNameByAnims(const void *anims_in, unsigned index)
+{
+    XAnim_s *anims = (XAnim_s *)anims_in;
+    unsigned t, i;
+    if(!anims) return NULL;
+    for(t = 1; t <= CODOL_ServerAnimTreeCount(); ++t) {
+        if(Scr_GetAnims(t) != anims) continue;
+        for(i = 0; i < s_animlist_entries; ++i) {
+            uint32_t resolved = s_animlist_refs[i].resolved;
+            if(resolved && (resolved >> 16) == t && (resolved & 0xffffu) == index && s_animlist_refs[i].anim[0])
+                return s_animlist_refs[i].anim;
+        }
+        break;
+    }
+    if(anims->size && index < anims->size && anims->debugAnimNames) return XAnimGetAnimDebugName(anims, index);
+    return NULL;
+}
+
 int CODOL_FindAnimInServerTree(unsigned server_tree, const char *name, unsigned *index)
 {
     XAnim_s *anims;

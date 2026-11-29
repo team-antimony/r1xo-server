@@ -21,6 +21,9 @@
 #include "codol_script_vehicle_builtins.h"
 #include "codol_hud_icon_overrides.h"
 #include "codol_player_appearance.h"
+#ifdef CODOL_319
+void CODOL_319ResetClientCard(int slot);   /* sv_snapshot.c, see codol_319_snapshot.h */
+#endif
 
 void CODOL_ResetGameInput(void)
 {
@@ -58,6 +61,9 @@ void CODOL_ResetClientInput(unsigned client)
      * rest of the client input state, so a reused slot cannot inherit them. */
     CODOL_ResetPlayerVisionSets(client);
     CODOL_ResetPlayerBuiltinsClient(client);
+#ifdef CODOL_319
+    CODOL_319ResetClientCard((int)client);   /* r1card: a reused slot must not show the last player's card */
+#endif
     CODOL_PlayerRemoteView_ResetClient((int)client);
     CODOL_VehicleTurretControl_ClientLeft((int)client);
     /* A fresh or leaving client slot: both halves of the weapon HUD icon

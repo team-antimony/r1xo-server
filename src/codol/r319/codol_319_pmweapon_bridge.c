@@ -10,9 +10,9 @@
  * {event, parameter} x4 at +268) becomes the engine's event (inverse of codol_319_event_map.inc).
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifdef CODOL_319
-#include "codol_319_anims.h"
-#include "codol_animation_tables.h"
 #include "codol_engine_state.h"
+#include "codol_animation_tables.h"
+#include "codol_319_anims.h"
 #include <math.h>
 #include "q_shared.h"
 #include "qcommon_io.h"
@@ -29,6 +29,16 @@
 #include "codol_usercmd.h"
 #include "server.h"
 #include "sys_main.h"
+
+/* PMW_PRINTF_DEFINED: per-event diagnostics, printed only with codol_319TracePmWeapon 1 (they wrote ~4 KB/s to the
+ * log of a 5-player match, 2026-11-26) */
+static int pmw_trace_flag(void)
+{
+    static const cvar_t *f;
+    if (!f) f = Cvar_FindVar("codol_319TracePmWeapon");
+    return f && f->integer;
+}
+#define PMW_PRINTF(...) do { if (pmw_trace_flag()) Com_Printf(__VA_ARGS__); } while (0)
 #include "codol_weapon_bits.h"
 #include "codol_configstrings.h"
 #include "cmd.h"
@@ -39,12 +49,16 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
-int __cdecl BG_AnimScriptEvent(struct playerState_s *ps, int event, int isContinue, int force);   /* _bg_animation_mp */
+
+/* _g_missile.asm: (parent, start, velocity, weapon, rotate, magic bullet, fuse ms) */
+gentity_t *G_FireGrenade(gentity_t *parent, const float *start, const float *dir, int weapon, unsigned char rotate,
+                         int magicBullet, int time);
 extern void __cdecl BG_SetConditionValue(int client, int condition, unsigned long long value);
 static void fix_engine_anim_type(unsigned w);
 
 /* bg_local.h is C++; the engine function that queues a playerState event */
 void __cdecl BG_AddPredictableEventToPlayerstate(int newEvent, unsigned int eventParm, struct playerState_s *ps);
+int __cdecl BG_AnimScriptEvent(struct playerState_s *ps, int event, int isContinue, int force);   /* _bg_animation_mp */
 int BG_GetNumWeapons(void);
 unsigned CODOL_319RequestedWeapon(int client);   /* sv_client.c */
 unsigned CODOL_319RequestedWeapon2(int client);  /* sv_client.c: cmd+22, the pair's second weapon */
@@ -78,10 +92,12 @@ static const unsigned short ps_in[][2] = {
 #define PS319_WEAPON 1016
 #define PS319_OFFHAND 996
 #define PS319_ADS 1028
+#define PS319_WEAP_FLAGS 1024    /* bit 0 = queued reload request (consumed by 0x425040) */
 #define PS319_WEAPONS 756
 #define PS319_RECORDS 816
 #define PS319_RESERVES 1052
 #define PS319_CLIPS 1172
+#define PS319_DUAL_ACTIVE 1048   /* 1 = the held gun is dual-wielded (set by the raise, sub_424470) */
 
 static unsigned char ps319[MAX_CLIENTS][CODOL_319_PS_SIZE];
 static void history_record(int client, int command_time, const unsigned char *ps);
@@ -93,6 +109,12 @@ static int started[MAX_CLIENTS];
 #define PS319_RESPAWN_TIME 14116
 static int respawn_time[MAX_CLIENTS];
 static int engine_event_of[256];   /* 3.19 event -> engine BGEvent, -1 none */
+/* codol_319AnimEvents 0: the 3.19 weapon events play no third-person body animation (copy_out) */
+static int SV_319_ANIM_EVENTS_OFF(void)
+{
+    const cvar_t *v = Cvar_FindVar("codol_319AnimEvents");
+    return v && v->string && v->string[0] == '0' && !v->string[1];
+}
 
 /* 3.19 weaponstate -> the engine's (retained IW3 + CoDOL states), for the engine code that still reads it (sprint and
  * ADS gates, isreloading/isswitchingweapon, bots). The inverse of CODOL_TranslateEngineWeaponState /
@@ -101,12 +123,6 @@ static int engine_event_of[256];   /* 3.19 event -> engine BGEvent, -1 none */
  * lower": the offhand run is reordered, 3.19 inserts the offhand detonation at 20, and night vision / dive sit higher.
  * The old "st - 1" gave the engine dive states for night vision, OFFHAND_DETONATE for 3.19's 28 and no state at all
  * for inspect (34). */
-static int SV_319_ANIM_EVENTS_OFF(void)
-{
-    const cvar_t *v = Cvar_FindVar("codol_319AnimEvents");
-    return v && v->string && v->string[0] == '0' && !v->string[1];
-}
-
 static int engine_weaponstate_of_319(int st, int previous)
 {
     switch (st) {
@@ -136,7 +152,7 @@ static int engine_weaponstate_of_319(int st, int previous)
  * count, then u32 index, 64-byte name, 4,124-byte record), to diff against what the client predicts on. */
 static void cmd_dumpdef(void)
 {
-    int first = Cmd_Argc() >= 2 ? atoi(Cmd_Argv(1)) : 1224, last = Cmd_Argc() >= 3 ? atoi(Cmd_Argv(2)) : first, i;
+    int first = Cmd_Argc() >= 2 ? atoi(Cmd_Argv(1)) : CODOL_319_COMPOSED_FIRST, last = Cmd_Argc() >= 3 ? atoi(Cmd_Argv(2)) : first, i;
     unsigned count = 0;
     char name[64];
     FILE *f = fopen("codol_319defs_server.bin", "wb");
@@ -168,6 +184,28 @@ static int native_on(void)
     return flag && flag->integer;
 }
 
+/* The 3.19 weapon definitions, once (the files sit next to codol_319TypesPath, like r1-mod_ncs319.tsv).  Called from the
+ * weapon mapping as well as the first PM_Weapon: loaded only at the first pmove, a joining player's first snapshots named
+ * the held gun by its plain id (no model: empty hands) and the composed id came a second later (live 2026-11-19). */
+static void load_anims(void);
+void CODOL_319PmWeaponEnsureLoaded(void)
+{
+    static int loaded;
+    if (loaded || !native_on()) return;
+    {
+        const cvar_t *types = Cvar_FindVar("codol_319TypesPath");
+        char dir[260] = "";
+        const char *slash;
+        if (types && types->string[0] && ((slash = strrchr(types->string, 0x5C)) || (slash = strrchr(types->string, '/'))))
+            snprintf(dir, sizeof(dir), "%.*s", (int)(slash - types->string + 1), types->string);
+        loaded = 1;
+        CODOL_319PmWeaponLoadDefs(dir);
+        load_anims();
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 PM_Weapon: %u weapon definitions (%u native) from %s\n",
+                   CODOL_319PmWeaponDefsLoaded(), CODOL_319PmWeaponDefsNative(), dir[0] ? dir : "(no codol_319TypesPath)");
+    }
+}
+
 static void build_event_map(void)
 {
     static int built;
@@ -190,6 +228,20 @@ static void build_event_map(void)
                 engine_event_of[n] = engine_event_of[k];
                 break;
             }
+        /* A dual-wielded gun's left-hand shot (EV_SV_FIRE_WEAPON_LEFT, ..._LASTSHOT_LEFT): the engine has one hand,
+         * so it is the engine's shot of the same name without _LEFT. Unmapped, the left gun fired no bullet on the
+         * server (akimbo .44 / TMP, 2026-11-18: 36 left shots -> engine -1). */
+        if (engine_event_of[n] < 0) {
+            size_t len = strlen(plain);
+            if (len > 5 && !strcmp(plain + len - 5, "_LEFT")) {
+                plain[len - 5] = 0;
+                for (k = 1; k < CODOL_319_EVENTS; ++k)
+                    if (!strcmp(CODOL_319EventName((unsigned)k), plain) && engine_event_of[k] >= 0) {
+                        engine_event_of[n] = engine_event_of[k];
+                        break;
+                    }
+            }
+        }
     }
     built = 1;
 }
@@ -323,6 +375,20 @@ static int block_free(const unsigned char *ps, unsigned base, unsigned stride)
     for (i = 0; i < 15; ++i) { int k = (int)get32(ps, base + stride * i); if (k == 0 || k == -1) return (int)i; }
     return -1;
 }
+/* A weapon record's dual-wield byte (+1). 3.19 dual-wields a gun only when its record has it AND the definition's
+ * akimbo byte (+3820, which a cqc_akimbo<gun> part's override sets) is on (cgame 0x432FE0 / 0x433030; PM_Weapon
+ * 0x424400 picks the two-hand path the same way). The block took only byte 0 from the engine, so a class's akimbo
+ * .44 Magnum was held single (2026-11-18). On when the engine dual-wields it (flag 2) or the composed record is akimbo. */
+#define DEF319_AKIMBO 3820
+static unsigned char record_dual(int w, unsigned flags)
+{
+    const unsigned char *def;
+    if (flags & 2u) return 1;
+    if (w <= 0) return 0;
+    CODOL_319PmWeaponEnsureDef(w);
+    def = CODOL_319PmWeaponDef(w);
+    return def && def[DEF319_AKIMBO] ? 1 : 0;
+}
 static int arr_has_weapon(const codol_player_array_updates_t *a, int w, unsigned *flags)
 {
     unsigned i;
@@ -434,6 +500,46 @@ static void filter_arrays(const codol_player_array_updates_t *now, codol_player_
     }
     *out = filtered;
 }
+/* The class melee weapon (swordWpn: nailbat_mp and the swords / axes, 3.19 inventoryType 6 at def +1428) is only
+ * reachable through the client's own weapnext (3.19 0x594980 via 0x5944F0, key 1): it cycles over weapons of type 0
+ * and 6 but only up to the SECOND such slot in slot order, and weapprev (0x594550, key 2) over type 0 alone. The
+ * engine hands the weapons over in engine-index order (CODOL_QABuildPlayerArrays), which put the melee weapon after
+ * the secondary, so it could never be selected (live 2026-11-19; the server-side notifyOnPlayerCommand("weapnext")
+ * never fired: the 3.19 client does not send weapnext). Moved into the second such slot instead: key 1 then swaps
+ * primary and melee weapon, key 2 primary and secondary, as on retail. Slot-indexed in the block: the weapon list
+ * and the 12-byte records; clips and reserves are keyed by weapon. */
+#define DEF319_INVENTORY_TYPE 1428
+static int inventory_type(int w)
+{
+    const unsigned char *def;
+    int t;
+    if (w <= 0) return -1;
+    CODOL_319PmWeaponEnsureDef(w);
+    if (!(def = CODOL_319PmWeaponDef(w))) return -1;
+    memcpy(&t, def + DEF319_INVENTORY_TYPE, 4);
+    return t;
+}
+static void melee_slot_early(unsigned char *ps)
+{
+    int i, first = -1, second = -1, melee = -1;
+    unsigned char rec[12];
+    uint32_t w;
+    for (i = 0; i < 15; ++i) {
+        int t = inventory_type((int)get32(ps, PS319_WEAPONS + 4 * i));
+        if (t != 0 && t != 6) continue;
+        if (first < 0) first = i;
+        else if (second < 0) second = i;
+        if (t == 6 && melee < 0) melee = i;
+    }
+    if (melee < 0 || second < 0 || melee == first || melee == second) return;
+    w = get32(ps, PS319_WEAPONS + 4 * second);
+    put32(ps, PS319_WEAPONS + 4 * second, get32(ps, PS319_WEAPONS + 4 * melee));
+    put32(ps, PS319_WEAPONS + 4 * melee, w);
+    memcpy(rec, ps + PS319_RECORDS + 12 * second, 12);
+    memcpy(ps + PS319_RECORDS + 12 * second, ps + PS319_RECORDS + 12 * melee, 12);
+    memcpy(ps + PS319_RECORDS + 12 * melee, rec, 12);
+}
+
 static void engine_delta(int c, unsigned char *ps, const codol_player_array_updates_t *now)
 {
     static codol_player_array_updates_t filtered;
@@ -475,7 +581,26 @@ static void engine_delta_apply(int c, unsigned char *ps, const codol_player_arra
                 ps[PS319_RECORDS + 12 * slot] = (unsigned char)(f_now & 1u);
             } else if (!had || (f_now & 1u) != (f_last & 1u))
                 ps[PS319_RECORDS + 12 * slot] = (unsigned char)(f_now & 1u);
+            {
+                unsigned char dual = record_dual(w, f_now);
+                if (ps[PS319_RECORDS + 12 * slot + 1] != dual) {
+                    ps[PS319_RECORDS + 12 * slot + 1] = dual;
+                    Com_Printf(CON_CHANNEL_SERVER, "3.19 PM_Weapon: weapon %d %s (engine flags %u)\n", w,
+                               dual ? "dual-wielded" : "single", f_now);
+                }
+            }
         }
+    /* melee_slot_early(ps) is no longer applied: the r1-mod client now cycles every slot (legacy_anims.c, cycle cap
+     * patch at 0x594B55), so the class melee weapon stays the third slot, after primary and secondary. */
+    (void)melee_slot_early;
+    /* Clip keys of dual-wielded guns: the engine keeps one magazine (it does not dual-wield a gun only 3.19's
+     * akimbo part makes akimbo), so its second count is always 0. Taken as the left magazine, the left gun spawned
+     * empty and reloaded at once (2026-11-18). The left count stays the block's; a new record starts it full. */
+    int dual_keys[15], ndual = 0;
+    for (i = 0; i < 15; ++i) {
+        int w = (int)get32(ps, PS319_WEAPONS + 4 * i), ak, ck;
+        if (w > 0 && ps[PS319_RECORDS + 12 * i + 1] && def_keys(w, &ak, &ck) && ck > 0) dual_keys[ndual++] = ck;
+    }
     /* clips and reserves: a key the engine dropped goes, a new or changed count is taken */
     for (i = 0; i < 16; ++i)
         if (last->clip_mask & (1u << i)) {
@@ -486,13 +611,18 @@ static void engine_delta_apply(int c, unsigned char *ps, const codol_player_arra
     for (i = 0; i < 16; ++i)
         if (now->clip_mask & (1u << i)) {
             int key = now->clip_index[i], l0 = 0, l1 = 0, h0 = now->clip_ammo[i][0], h1 = now->clip_ammo[i][1];
-            int changed = !arr_clip(last, key, &l0, &l1) || l0 != h0 || l1 != h1;
+            int changed = !arr_clip(last, key, &l0, &l1) || l0 != h0 || l1 != h1, created = 0, dual = 0, d;
+            for (d = 0; d < ndual; ++d) if (dual_keys[d] == key) dual = 1;
             if ((slot = block_find(ps, PS319_CLIPS, 12, key)) < 0) {
                 if ((slot = block_free(ps, PS319_CLIPS, 12)) < 0) continue;
                 put32(ps, PS319_CLIPS + 12 * slot, (uint32_t)key);
-                changed = 1;
+                changed = created = 1;
             }
-            if (changed) { put32(ps, PS319_CLIPS + 12 * slot + 4, (uint32_t)h0); put32(ps, PS319_CLIPS + 12 * slot + 8, (uint32_t)h1); }
+            if (changed) {
+                put32(ps, PS319_CLIPS + 12 * slot + 4, (uint32_t)h0);
+                if (!dual) put32(ps, PS319_CLIPS + 12 * slot + 8, (uint32_t)h1);
+                else if (created) put32(ps, PS319_CLIPS + 12 * slot + 8, (uint32_t)h0);
+            }
         }
     for (i = 0; i < 16; ++i)
         if (last->reserve_mask & (1u << i)) {
@@ -540,6 +670,19 @@ static void copy_in(struct pmove_t *pm, unsigned char *ps)
     /* the protected value at +16 (otherFlags): plain value, our getter / setter */
     put32(ps, PS319_OTHER_FLAGS + 4, (uint32_t)eps->otherFlags);
     CODOL_319PmWeaponEncodeValue(ps);
+    /* +usereload: the client sends button 0x20 (3.19 CL_CmdButtons 0x5B1E00, key action 13); the engine's
+     * Player_UpdateActivate (after Pmove) uses an entity in reach or else queues a reload in weapFlags bit 0, which
+     * only the retained IW3 PM_Weapon read. 3.19's reload check (0x425040) takes the same queued request from ps+1024
+     * bit 0 (and clears it), so hand it over. Player_UpdateActivate clears the engine bit at its next call. */
+    if (eps->weapFlags & 1) put32(ps, PS319_WEAP_FLAGS, get32(ps, PS319_WEAP_FLAGS) | 1u);
+    /* Weapons disabled by script (disableWeapons: engine weapFlags 0x80; a carried sentry, a planted bomb ...). 3.19
+     * keeps the same bit at ps+1024 (PM_Weapon_CheckForChangeWeapon 0x425EE0 `*(char *)(ps + 1024) < 0` puts the gun
+     * away, the fire paths skip). It never reached the block, so a 3.19 player kept the gun out and fired it with
+     * the press that places the sentry (2026-11-28). The block's flags go to the client as field 77. */
+    {
+        uint32_t wf = get32(ps, PS319_WEAP_FLAGS);
+        put32(ps, PS319_WEAP_FLAGS, (eps->weapFlags & 0x80) ? (wf | 0x80u) : (wf & ~0x80u));
+    }
     /* the spread scale is one value: the engine's C1 pmove decays it every frame (update_aim_spread_c1, outside
      * PM_Weapon), 3.19's weapon code adds the shot kick and forces 255 when sprinting. The block kept its own copy
      * with no decay, so it sat at 255 and every shot, aimed or not, used full hip spread (2026-11-17). */
@@ -692,7 +835,7 @@ static void copy_in(struct pmove_t *pm, unsigned char *ps)
         int held = (int)get32(ps, PS319_WEAPON), now_w = engine_to_319(eps, eps->clientNum, eps->weapon);
         if (held > 0 && now_w > 0 && now_w != held && !is_alt_of(now_w, held) && !is_alt_of(held, now_w) &&
             block_find(ps, PS319_WEAPONS, 4, held) < 0 && block_find(ps, PS319_WEAPONS, 4, now_w) >= 0) {
-            Com_Printf(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d held %d renumbered -> %d\n", eps->clientNum, held, now_w);
+            PMW_PRINTF(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d held %d renumbered -> %d\n", eps->clientNum, held, now_w);
             put32(ps, PS319_WEAPON, (uint32_t)now_w);
         }
     }
@@ -753,6 +896,51 @@ static void build_cmd(unsigned char *out, const usercmd_t *cmd, const playerStat
     out[32] = cmd->meleeChargeDist;
 }
 
+/* The scope sway clock, ps+1384 (playerState field 4, code -70).
+ *
+ * The 3.19 client draws a scoped gun's sway as sin(clock * 0.0007) / sin(clock * 0.001) (view: 0x4355D0, gun: 0x4339B0)
+ * from the counter at cg+0xC82E8. While the snapshot's ADS fraction is not 0, every prediction pass sets that counter
+ * to the snapshot's ps+1384 (0x464A35) and then advances it once per replayed command (0x463E40, called from the
+ * prediction loop 0x464A90 for every command but the newest). The server never kept ps+1384, so an aiming client was
+ * handed the same near-zero value 30 times a second: the counter stayed between 0 and ~200 and the scope did not move
+ * at all (read from a live client 2026-11-28: 174 -> 152 over 7.8 s aimed, against +5000 a second at the hip).
+ *
+ * So the block keeps the clock and advances it for every command it runs, with 0x463E40's own arithmetic:
+ *   speed (0x433910) = record+3806 ? (f2444 - f2448) * ads + f2448 : f2440 == 0 ? 1 : f2448
+ *   scoped (record+2348 != 0) and ads != 0:  clock += (int)(holdBreathScale ps+664 * dt * 1000 * speed)   0x435550
+ *   always (a weapon in hand):               clock += (int)(dt * 1000 * speed)
+ * with dt the command's milliseconds as a float of seconds, both products in x87 extended precision and truncated
+ * (__ftol2_sse), after the command's own weapon update, as the client replays it. Holding breath (scale 0) halves the
+ * rate; it does not stop it. The value itself is arbitrary (only its sine is drawn), so it starts at the command time,
+ * which keeps code -70 (server time minus value) in its short form at first. Same idea as the C1 producer
+ * codol_sway_phase.c (C1 netfield 4), on 3.19's own record offsets. */
+static void sway_clock(unsigned char *ps, int msec, int command_time)
+{
+    int weapon = (int)((get32(ps, PS319_WEAP_FLAGS) & 2u) ? get32(ps, PS319_OFFHAND) : get32(ps, PS319_WEAPON));
+    const unsigned char *def;
+    int32_t clock = (int32_t)get32(ps, 1384);
+    float ads, scale, a, b, hip, speed, dt;
+    if (!clock) clock = command_time;
+    if (weapon > 0 && msec > 0 && (def = CODOL_319PmWeaponDef(weapon)) != NULL) {
+        if (msec > 1000) msec = 1000;                 /* a stall must not fling the clock */
+        memcpy(&ads, ps + PS319_ADS, 4);
+        memcpy(&scale, ps + 664, 4);
+        memcpy(&a, def + 2444, 4);
+        memcpy(&b, def + 2448, 4);
+        memcpy(&hip, def + 2440, 4);
+        if (!isfinite(ads)) ads = 0.0f;
+        if (!isfinite(scale)) scale = 0.0f;
+        speed = def[3806] ? (float)(((long double)a - (long double)b) * (long double)ads + (long double)b)
+                          : hip == 0.0f ? 1.0f : b;
+        if (!isfinite(speed)) speed = 1.0f;
+        dt = (float)((double)msec * 0.0010000000474974513);
+        if (get32(def, 2348) != 0 && ads != 0.0f)
+            clock += (int32_t)((long double)scale * (long double)dt * 1000.0L * (long double)speed);
+        clock += (int32_t)((long double)dt * 1000.0L * (long double)speed);
+    }
+    put32(ps, 1384, (uint32_t)clock);
+}
+
 static int trace_on(void)
 {
     static const cvar_t *flag;
@@ -800,8 +988,12 @@ static void ammo_in(const playerState_t *eps, unsigned char *ps)
         find_record(ps, PS319_CLIPS, 12, clip_key) < 0) {
         for (slot = -1, i = 0; i < 15 && slot < 0; ++i) if (clip_slot_free(ps, i)) slot = i;
         if (slot >= 0) {
+            int wslot = block_find(ps, PS319_WEAPONS, 4, id);
+            uint32_t right = (uint32_t)(eps->ammoclip[def->iClipIndex] < 0 ? 0 : eps->ammoclip[def->iClipIndex]);
             put32(ps, PS319_CLIPS + 12 * slot, (uint32_t)clip_key);
-            put32(ps, PS319_CLIPS + 12 * slot + 4, (uint32_t)(eps->ammoclip[def->iClipIndex] < 0 ? 0 : eps->ammoclip[def->iClipIndex]));
+            put32(ps, PS319_CLIPS + 12 * slot + 4, right);
+            /* a dual-wielded gun's left magazine: the engine has none (see engine_delta_apply), it starts full too */
+            put32(ps, PS319_CLIPS + 12 * slot + 8, wslot >= 0 && ps[PS319_RECORDS + 12 * wslot + 1] ? right : 0u);
         }
     }
     if (ammo_key > 0 && def->iAmmoIndex >= 0 && def->iAmmoIndex < 128 && find_record(ps, PS319_RESERVES, 8, ammo_key) < 0) {
@@ -819,11 +1011,42 @@ static void ammo_out(struct pmove_t *pm, const unsigned char *ps)
     const struct WeaponDef *def = eps->weapon && (int)eps->weapon < BG_GetNumWeapons() ? BG_GetWeaponDef((int)eps->weapon) : NULL;
     int id = (int)get32(ps, PS319_WEAPON), ammo_key = 0, clip_key = 0, slot;
     const int alt_held = is_alt_of(engine_to_319(eps, eps->clientNum, eps->weapon), id);   /* see ammo_in */
-    if (!def || !def_keys(id, &ammo_key, &clip_key)) return;
-    if (!alt_held && def->iClipIndex >= 0 && def->iClipIndex < 128 && (slot = find_record(ps, PS319_CLIPS, 12, clip_key)) >= 0)
-        eps->ammoclip[def->iClipIndex] = (int)get32(ps, PS319_CLIPS + 12 * slot + 4);
-    if (def->iAmmoIndex >= 0 && def->iAmmoIndex < 128 && (slot = find_record(ps, PS319_RESERVES, 8, ammo_key)) >= 0)
-        eps->ammo[def->iAmmoIndex] = (int)get32(ps, PS319_RESERVES + 8 * slot + 4);
+    if (def && def_keys(id, &ammo_key, &clip_key)) {
+        if (!alt_held && def->iClipIndex >= 0 && def->iClipIndex < 128 && (slot = find_record(ps, PS319_CLIPS, 12, clip_key)) >= 0)
+            eps->ammoclip[def->iClipIndex] = (int)get32(ps, PS319_CLIPS + 12 * slot + 4);
+        if (def->iAmmoIndex >= 0 && def->iAmmoIndex < 128 && (slot = find_record(ps, PS319_RESERVES, 8, ammo_key)) >= 0)
+            eps->ammo[def->iAmmoIndex] = (int)get32(ps, PS319_RESERVES + 8 * slot + 4);
+    }
+    {
+        /* Equipment counts back to the engine. 3.19's PM_Weapon takes a thrown or planted item off its own records;
+         * the engine's PM_Weapon no longer runs and its throw (CODOL_UseOffHand) takes no ammo, so the engine kept the
+         * full count. A recoverable item (throwing knife, tomahawk) then found the player full: Touch_Item's
+         * BG_GetMaxPickupableAmmo / Add_Ammo added nothing and the block, which only takes engine changes, stayed at
+         * the thrown count (2026-11-26). Written here, before engine_baseline, so this is no delta next frame and a
+         * pickup's Add_Ammo is. */
+        int ids[4], n, k;
+        ids[0] = (int)get32(ps, PS319_OFFHAND);
+        for (n = 0; n < 3; ++n) ids[n + 1] = (int)get32(ps, 1000 + 4 * n);
+        for (n = 0; n < 4; ++n) {
+            unsigned w2;
+            const struct WeaponDef *od;
+            int dup = 0;
+            if (ids[n] <= 0 || !def_keys(ids[n], &ammo_key, &clip_key)) continue;
+            for (k = 0; k < n; ++k) if (ids[k] == ids[n]) dup = 1;
+            if (dup) continue;
+            for (w2 = 1; (int)w2 < BG_GetNumWeapons(); ++w2)
+                if (CODOL_WeaponBitsOwned(eps, w2) && CODOL_319WeaponFromEngine(w2) == ids[n]) break;
+            if ((int)w2 >= BG_GetNumWeapons() || w2 == eps->weapon || !(od = BG_GetWeaponDef((int)w2)) ||
+                od->inventoryType != WEAPINVENTORY_OFFHAND)
+                continue;
+            if (clip_key > 0 && od->iClipIndex >= 0 && od->iClipIndex < 128 &&
+                (slot = find_record(ps, PS319_CLIPS, 12, clip_key)) >= 0)
+                eps->ammoclip[od->iClipIndex] = (int)get32(ps, PS319_CLIPS + 12 * slot + 4);
+            if (ammo_key > 0 && od->iAmmoIndex >= 0 && od->iAmmoIndex < 128 &&
+                (slot = find_record(ps, PS319_RESERVES, 8, ammo_key)) >= 0)
+                eps->ammo[od->iAmmoIndex] = (int)get32(ps, PS319_RESERVES + 8 * slot + 4);
+        }
+    }
 }
 
 /* the engine weapon that fires a gun's alternate fire: the gun's altWeaponIndex when its engine definition has one,
@@ -852,13 +1075,13 @@ static void copy_out(struct pmove_t *pm, const unsigned char *ps, unsigned event
         uint32_t now[3] = {get32(ps, PS319_WEAPON), get32(ps, PS319_WEAPSTATE + 16), (uint32_t)pm->cmd.buttons};
         if (c >= 0 && c < MAX_CLIENTS && memcmp(last[c], now, sizeof(now))) {
             memcpy(last[c], now, sizeof(now));
-            Com_Printf(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d weapon %u state %u time %d buttons 0x%x clip0 %d ammo-weapons %u\n",
+            PMW_PRINTF(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d weapon %u state %u time %d buttons 0x%x clip0 %d ammo-weapons %u\n",
                        c, now[0], now[1], (int)get32(ps, PS319_WEAPSTATE + 4), now[2],
                        (int)get32(ps, PS319_CLIPS + 4), get32(ps, PS319_WEAPONS));
         }
         for (s = event_seq_before; s != seq; s = (s + 1) & 0xFFu) {
             unsigned slot = s & 3u, ev = get32(ps, PS319_EVENTS + 8 * slot);
-            Com_Printf(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d event %u %s param %u -> engine %d\n", c, ev,
+            PMW_PRINTF(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d event %u %s param %u -> engine %d\n", c, ev,
                        CODOL_319EventName(ev), get32(ps, PS319_EVENTS + 8 * slot + 4), ev < 256 ? engine_event_of[ev] : -1);
         }
     }
@@ -906,7 +1129,7 @@ static void copy_out(struct pmove_t *pm, const unsigned char *ps, unsigned event
 searched:
         if (engine >= 0 && (unsigned)engine != eps->weapon) {
             if (trace_on())
-                Com_Printf(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d held weapon %u -> engine %d (3.19 %d)\n",
+                PMW_PRINTF(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d held weapon %u -> engine %d (3.19 %d)\n",
                            c, eps->weapon, engine, now);
             eps->weapon = (unsigned)engine;
         }
@@ -943,11 +1166,27 @@ searched:
                 found = (unsigned)eps->offHandIndex;
             if (!found || found > 0xFFu) continue;
             parm = found;
+            {
+                /* The engine's handler only kills the player (MOD_SUICIDE); nothing went off (2026-11-25). Drop the
+                 * grenade at the player's chest with no fuse left, as a throw does (Weapon_Throw_Grenade ->
+                 * G_FireGrenade): it explodes next frame and hurts whoever stands near. */
+                static const float still[3] = {0.0f, 0.0f, 0.0f};
+                const struct WeaponDef *gd = BG_GetWeaponDef((int)found);
+                if (gd && gd->weapType == WEAPTYPE_GRENADE && eps->clientNum >= 0 && eps->clientNum < MAX_CLIENTS) {
+                    float at[3];
+                    at[0] = eps->origin[0]; at[1] = eps->origin[1]; at[2] = eps->origin[2] + 32.0f;
+                    eps->grenadeTimeLeft = 0;
+                    G_FireGrenade(&g_entities[eps->clientNum], at, still, (int)found, 0, 0, 1);
+                }
+            }
         }
-        if (engine > 0 && (ev == 72 || ev == 73 || ev == 74)) {
+        if (engine > 0 && (ev == 72 || ev == 73 || ev == 74 || ev == 36)) {
             /* EV_PREP_OFFHAND / EV_USE_OFFHAND / EV_SWITCH_OFFHAND name the offhand weapon in 3.19 numbers: the
              * engine's handler takes its own weapon index, and the raw 3.19 number crashed HandleClientEvent on a
-             * bot's first throw (SIGSEGV 2026-11-17 16:05). The owned engine weapon of that 3.19 number, else none. */
+             * bot's first throw (SIGSEGV 2026-11-17 16:05). The owned engine weapon of that 3.19 number, else none. 
+     * EV_PULLBACK_WEAPON (36) names the held weapon the same way: a held grenade-type weapon (a care-package marker,
+             * 3.19's Missile Drone) sent its raw 3.19 number's low byte to HandleClientEvent, whose grenade_pullback
+             * notify read the name of a weapon that does not exist and crashed the server on the throw (2026-11-20). */
             unsigned w2, found = 0;
             for (w2 = 1; parm && (int)w2 < BG_GetNumWeapons(); ++w2)
                 if (CODOL_WeaponBitsOwned(eps, w2) && CODOL_319WeaponFromEngine(w2) == (int)parm) { found = w2; break; }
@@ -957,7 +1196,7 @@ searched:
         if (engine > 0 && ev == 54 && trace_on())
             /* each shot the engine fires: its weapon and the ADS fraction it reads (exactly 1.0 = ADS spread, else
              * hip spread; the Liberty's slug fired like a no-scope while aimed, 2026-11-17) */
-            Com_Printf(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d shot: engine weapon %u ads %.4f (3.19 block %.4f) spread %.1f\n",
+            PMW_PRINTF(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d shot: engine weapon %u ads %.4f (3.19 block %.4f) spread %.1f\n",
                        eps->clientNum, eps->weapon, eps->fWeaponPosFrac, *(const float *)(ps + PS319_ADS),
                        eps->aimSpreadScale);
         if (engine > 0) BG_AddPredictableEventToPlayerstate(engine, parm & 0xFFu, eps);
@@ -1107,7 +1346,7 @@ searched:
         }
         if (c >= 0 && c < MAX_CLIENTS && memcmp(last[c], now, sizeof(now))) {
             memcpy(last[c], now, sizeof(now));
-            Com_Printf(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d ammo weapon %d keys %d/%d: 3.19 clip %d reserve %d -> engine clip %d reserve %d\n",
+            PMW_PRINTF(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d ammo weapon %d keys %d/%d: 3.19 clip %d reserve %d -> engine clip %d reserve %d\n",
                        c, id, ck, ak, now[0], now[1], now[2], now[3]);
             {
                 /* every clip and reserve record the 3.19 block holds (the alt fire's clip vanished frame to frame,
@@ -1122,7 +1361,7 @@ searched:
                         n += (size_t)snprintf(line + n, sizeof(line) - n, " r%u=%d:%d", r, (int)get32(ps, PS319_RESERVES + 8 * r),
                                               (int)get32(ps, PS319_RESERVES + 8 * r + 4));
                 line[n] = 0;
-                Com_Printf(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d records%s\n", c, line);
+                PMW_PRINTF(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d records%s\n", c, line);
             }
         }
     }
@@ -1236,7 +1475,7 @@ int CODOL_319TraceAdsOn(void)
 {
     static const cvar_t *ta;
     if (!ta) ta = Cvar_FindVar("codol_319TraceAds");
-    return ta && ta->integer;
+    return ta && ta->string ? atoi(ta->string) : 0;
 }
 void CODOL_319TraceAdsLine(const char *fmt, ...)
 {
@@ -1268,22 +1507,7 @@ int CODOL_319PmWeaponFrame(struct pmove_t *pm, struct pml_t *pml)
     client = pm->ps->clientNum;
     if (client < 0 || client >= MAX_CLIENTS) return 0;
     build_event_map();
-    {
-        /* the definitions, once (the files sit next to codol_319TypesPath, like r1-mod_ncs319.tsv) */
-        static int loaded;
-        if (!loaded) {
-            const cvar_t *types = Cvar_FindVar("codol_319TypesPath");
-            char dir[260] = "";
-            const char *slash;
-            if (types && types->string[0] && ((slash = strrchr(types->string, '\\')) || (slash = strrchr(types->string, '/'))))
-                snprintf(dir, sizeof(dir), "%.*s", (int)(slash - types->string + 1), types->string);
-            CODOL_319PmWeaponLoadDefs(dir);
-            load_anims();
-            Com_Printf(CON_CHANNEL_SERVER, "3.19 PM_Weapon: %u weapon definitions (%u native) from %s\n",
-                       CODOL_319PmWeaponDefsLoaded(), CODOL_319PmWeaponDefsNative(), dir[0] ? dir : "(no codol_319TypesPath)");
-            loaded = 1;
-        }
-    }
+    CODOL_319PmWeaponEnsureLoaded();   /* the definitions, once (also called from the snapshot builder, before the first player acts) */
     ps = ps319[client];
     if (!started[client]) {
         memset(ps, 0, CODOL_319_PS_SIZE); started[client] = 1; engine_last_valid[client] = 0;
@@ -1293,6 +1517,15 @@ int CODOL_319PmWeaponFrame(struct pmove_t *pm, struct pml_t *pml)
     copy_in(pm, ps);
     fix_engine_anim_type(pm->ps->weapon);
     fix_engine_anim_type((unsigned)pm->ps->offHandIndex);
+    {
+        /* ps+1048: 3.19's raise (sub_424470) sets it when the held gun's record has the dual byte and its definition
+         * the akimbo byte; it swaps the hands' fire buttons (sub_426150: dual, left gun 0x1 and right gun 0x100000).
+         * The record's dual byte is set after the raise here (engine_delta_apply), so it stayed 0 on the server while
+         * the client had 1: every click fired one gun on each side (left click "both guns", 2026-11-18). */
+        int held = (int)get32(ps, PS319_WEAPON), slot = held > 0 ? block_find(ps, PS319_WEAPONS, 4, held) : -1;
+        const unsigned char *hdef = held > 0 ? CODOL_319PmWeaponDef(held) : NULL;
+        put32(ps, PS319_DUAL_ACTIVE, slot >= 0 && ps[PS319_RECORDS + 12 * slot + 1] && hdef && hdef[DEF319_AKIMBO] ? 1u : 0u);
+    }
     prof_t1 = Sys_MicrosecondsLong();
     memset(pm319, 0, sizeof(pm319));
     *(unsigned char **)(pm319 + CODOL_319_PM_PS) = ps;
@@ -1343,7 +1576,7 @@ int CODOL_319PmWeaponFrame(struct pmove_t *pm, struct pml_t *pml)
                     static int last_pair[MAX_CLIENTS][3];
                     if (last_pair[client][0] != held || last_pair[client][1] != req || last_pair[client][2] != req2) {
                         last_pair[client][0] = held; last_pair[client][1] = req; last_pair[client][2] = req2;
-                        Com_Printf(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d holds %d asks %d / second %d\n", client, held, req, req2);
+                        PMW_PRINTF(CON_CHANNEL_SERVER, "3.19 pmweapon: client %d holds %d asks %d / second %d\n", client, held, req, req2);
                     }
                 }
             }
@@ -1383,9 +1616,45 @@ int CODOL_319PmWeaponFrame(struct pmove_t *pm, struct pml_t *pml)
         return 0;
     }
     prof_t3 = Sys_MicrosecondsLong();
+    sway_clock(ps, (int)get32(pml319, 40), pm->cmd.serverTime);
     copy_out(pm, ps, seq_before);
     engine_baseline(pm->ps);   /* the engine after our write-back: next frame's delta baseline */
     history_record(client, pm->ps->commandTime, ps);
+    {
+        /* hold-breath trace (codol_319TraceBreath 1; 2 = bots too): once a second per player, the values 3.19's
+         * hold-breath update 0x422D90 keeps in the block - scale ps+664 (the client's scope sway speed), timer
+         * ps+668, weapFlags ps+1024 (4 = holding), the ADS fraction - with the inputs it reads (button 0x2000, the
+         * ability words) and the engine's own C1 values beside them. */
+        static const cvar_t *bt;
+        static int last_breath[MAX_CLIENTS];
+        if (!bt) bt = Cvar_RegisterInt("codol_319TraceBreath", 0, 0, 2, 0, "Print each player's 3.19 hold-breath state once a second (2: bots too)");
+        if (bt && bt->integer && client < MAX_CLIENTS &&
+            (bt->integer > 1 || svs.clients[client].netchan.remoteAddress.type != NA_BOT) &&
+            (pm->cmd.serverTime - last_breath[client] >= 1000 || pm->cmd.serverTime < last_breath[client])) {
+            float scale, ads, v7, v19;
+            const playerState_t *e = pm->ps;
+            last_breath[client] = pm->cmd.serverTime;
+            memcpy(&scale, ps + 664, 4);
+            memcpy(&ads, ps + PS319_ADS, 4);
+            memcpy(&v7, ps + 1448 + 4 * 7, 4);
+            memcpy(&v19, ps + 1448 + 4 * 19, 4);
+            {
+                /* the held gun's record: +2348 the scope mode (0 none, 1 sniper scope, 3 no sway), +2436 the aimed
+                 * idle amount; a composed gun by its text */
+                int w = (int)get32(ps, PS319_WEAPON), overlay = -1;
+                float idle = 0.0f;
+                const unsigned char *def = w > 0 ? CODOL_319PmWeaponDef(w) : NULL;
+                const char *nm = w >= CODOL_319_COMPOSED_FIRST ? CODOL_319ComposedText((unsigned)(w - CODOL_319_COMPOSED_FIRST))
+                                                               : (w > 0 ? CODOL_319WeaponName((unsigned)w) : NULL);
+                if (def) { memcpy(&overlay, def + 2348, 4); memcpy(&idle, def + 2436, 4); }
+                Com_Printf(CON_CHANNEL_SERVER, "3.19 breath: client %d w319 %d (%s) scope %d idle %.1f scale %.3f timer %d flags 0x%x ads %.2f "
+                           "buttons 0x%x abilities 0x%08x value7 %.2f value19 %.2f msec %d | engine scale %.3f timer %d weapFlags 0x%x\n",
+                           client, w, nm ? nm : "-", overlay, idle, scale, (int)get32(ps, 668), get32(ps, PS319_WEAP_FLAGS), ads,
+                           get32(pm319 + CODOL_319_PM_CMD, 4), get32(ps, 1424), v7, v19, (int)get32(pml319, 40),
+                           e->holdBreathScale, e->holdBreathTimer, (unsigned)e->weapFlags);
+            }
+        }
+    }
     {
         /* movement trace (codol_319TraceMove 1): a human's engine movement state every 300 ms, to tell where a walk
          * direction comes from (weapon, pm_flags 0x4000 sprint / 0x10000 lunge, inputs, yaw vs velocity) */

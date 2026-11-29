@@ -105,6 +105,10 @@ static void field(codol_msg_t *m, int code, uint32_t value, uint32_t param)
         CODOL_WriteLong(m, value);
         break;
     case QA_ZERO_BIT_101:
+        /* 3.19's radar byte (see radar_packed): changed bit + 6 value bits. QA never sets a value. */
+        if (value) { CODOL_WriteBits(m, 1, 1); CODOL_WriteBits(m, value & 0x3Fu, 6); }
+        else CODOL_WriteBits(m, 0, 1);
+        break;
     case QA_ZERO_BIT_57:
         if (value) m->failed = 1; else CODOL_WriteBits(m, 0, 1);
         break;
@@ -170,7 +174,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(17, 6, ps->weaponstate & 63u);                   /* weapState[0].weaponState */
     ADD(18, QA_ANGLE, fangle(ps->yaw));
     ADD(19, QA_ANGLE, fangle(ps->pitch));
-    ADD(20, 32, ps->pm_flags);                           /* pm_flags */
+    ADD(20, 32, (ps->pm_flags & ~ps->pm_flags_clear) | ps->link_pm_flags);       /* pm_flags (+ controls linked) */
     for (k = 0; k < 4; ++k)                              /* events[4] (248..272) */
         if (ps->events[k]) { ADD(21 + k, QA_EVENT, ps->events[k]); f[n - 1].param = ps->event_params[k]; }
     if (ps->torso_anim) ADD(27, 11, ps->torso_anim & 0x7FFu);         /* torsoAnim */
@@ -200,7 +204,10 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
      * 0x2000 while spectating. Absent (0) the client takes its "no player entity" path every snapshot
      * (CG frame 0x527F37: otherFlags & 0x1800 == 0) and re-runs its respawn reset, which zeroes
      * cg.weaponSelect each frame: no usercmd weapon, no viewmodel placement. */
-    ADD(54, 28, ps->other_flags & 0x0FFFFFFFu);
+    ADD(54, 28, (ps->other_flags | ps->link_other_flags) & 0x0FFFFFFFu);
+    /* directional damage indicator (P_DamageFeedback): 55 damageYaw, 66 damageEvent, 73 damagePitch, 74 damageCount;
+     * same indices and widths in QA and 3.19, kept in index order for the gap coder */
+    if (ps->damage_yaw) ADD(55, 8, ps->damage_yaw & 0xFFu);
     /* 56 viewmodelIndex (ps+328, 10 bits): QA model configstring 2051+n for the first-person
      * arms. The viewmodel update (0x5593E0) loads it as the hands model the gun attaches to;
      * absent, the gun has no rig and hangs at the eye. */
@@ -209,14 +216,18 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(58, QA_FLOAT0, fbits(ps->move_speed_scale));     /* moveSpeedScaleMultiplier */
     ADD(59, 8, ps->client_num);                          /* clientNum */
     ADD(60, 16, ps->speed);
-    ADD(61, 16, CODOL_QA_ENTITY_NONE);                   /* viewlocked_entNum */
+    ADD(61, 16, ps->viewlocked_ent1 ? ps->viewlocked_ent1 - 1u : CODOL_QA_ENTITY_NONE);   /* viewlocked_entNum */
     if (ps->dual_wield) ADD(62, 6, ps->hand1_state & 63u);
     ADD(63, 16, ps->gravity);
+    if (ps->damage_event) ADD(66, 8, ps->damage_event & 0xFFu);
     /* 67 cursorHint (ps+588, 11 bits): 1..3 icons, 4 + weapon = "pick up / swap for <weapon>" (3.19 sub_45A510 reads
      * the weapon definition hint - 4); only set for 3.19 clients, with the weapon in 3.19's numbering */
     if (ps->cursor_hint) ADD(67, 11, ps->cursor_hint & 0x7FFu);
-    ADD(68, 11, CODOL_QA_ENTITY_NONE);                   /* linkWeaponEnt */
+    ADD(68, 11, ps->link_weapon_ent1 ? ps->link_weapon_ent1 - 1u : CODOL_QA_ENTITY_NONE);   /* linkWeaponEnt */
     ADD(70, QA_DELTA_ANGLE, fangle(ps->delta_angles[0]));
+    if (ps->viewlocked_ent1 && ps->viewlocked_type) ADD(72, 2, ps->viewlocked_type & 3u);   /* viewlocked type */
+    if (ps->damage_pitch) ADD(73, 8, ps->damage_pitch & 0xFFu);
+    if (ps->damage_count) ADD(74, 7, ps->damage_count & 0x7Fu);
     /* 77 weapFlags (ps+840, 22 bits). QA's offhand prepare and hold (sub_427630, sub_4277A0) set 0x2 and its
      * end (sub_427B70) clears it; the viewmodel shows the offhand while it is set. Unsent, every snapshot
      * reset the prediction to "not using the offhand" and a cooked grenade showed the gun. */
@@ -227,6 +238,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(83, 8, ps->pm_type);                             /* pm_type */
     if (ps->corpse_index) ADD(84, 3, ps->corpse_index & 7u);   /* corpseIndex */
     ADD(87, 3, ps->shot_count & 7u);                     /* weapState[0].weaponShotCount */
+    if (ps->killstreak_count) ADD(88, 8, ps->killstreak_count & 0xFFu);          /* the killstreak HUD's kill count */
     if (ps->view_clamp_base[0] != 0.0f) ADD(90, QA_FLOAT0, fbits(ps->view_clamp_base[0]));
     if (ps->view_clamp_base[1] != 0.0f) ADD(91, QA_FLOAT0, fbits(ps->view_clamp_base[1]));
     if (ps->view_height_lerp_time) ADD(92, 32, (uint32_t)ps->view_height_lerp_time);
@@ -250,7 +262,11 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     if (ps->mantle_yaw != 0.0f) ADD(115, QA_FLOAT0, fbits(ps->mantle_yaw));     /* mantleState.yaw */
     if (ps->view_clamp_range[1] != 0.0f) ADD(119, QA_FLOAT0, fbits(ps->view_clamp_range[1]));
     if (ps->view_clamp_range[0] != 0.0f) ADD(120, QA_FLOAT0, fbits(ps->view_clamp_range[0]));
-    ADD(121, 1, ps->weapon_latch & 1u);                  /* weapState[0] fire latch (C1 +0x27c) */
+    ADD(121, 1, ps->weapon_latch & 1u);                /* weapState[0] fire latch (C1 +0x27c) */
+    for (k = 0; k < 5; ++k)                              /* killstreak HUD: reward rows, then kills needed */
+        if (ps->killstreak_id[k]) ADD(126 + k, 8, ps->killstreak_id[k]);
+    for (k = 0; k < 5; ++k)
+        if (ps->killstreak_target[k]) ADD(131 + k, 5, ps->killstreak_target[k] & 31u);
     ADD(136, 11, ps->delta_time ? entity_ref(ps->killcam_entity) : CODOL_QA_ENTITY_NONE);  /* killCamEntity */
     ADD(137, 11, CODOL_QA_ENTITY_NONE);                  /* killCamLookAtEntity */
     if (ps->dual_wield) ADD(140, 3, ps->hand1_shot_count & 7u);
@@ -258,13 +274,27 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     if (ps->melee_charge_time) ADD(148, QA_TIME, (uint32_t)ps->melee_charge_time);  /* meleeChargeTime (ps+1200) */
     if (ps->melee_charge_yaw != 0.0f) ADD(149, QA_DELTA_ANGLE, fangle(ps->melee_charge_yaw)); /* meleeChargeYaw */
     if (ps->melee_charge_dist) ADD(150, 8, ps->melee_charge_dist & 0xFFu);          /* meleeChargeDist (ps+1196) */
+    if (ps->link_flags) {
+        float v;
+        memcpy(&v, &ps->link_angle_bits[1], sizeof(v)); if (v != 0.0f && isfinite(v)) ADD(153, QA_DELTA_ANGLE, fangle(v));
+        ADD(154, 3, ps->link_flags & 7u);                /* link flags (ps+20) */
+        memcpy(&v, &ps->link_weapview_bits[0], sizeof(v)); if (v != 0.0f && isfinite(v)) ADD(155, QA_DELTA_ANGLE, fangle(v));
+        memcpy(&v, &ps->link_weapview_bits[1], sizeof(v)); if (v != 0.0f && isfinite(v)) ADD(156, QA_DELTA_ANGLE, fangle(v));
+    }
     if (ps->ladder_vec[0] != 0.0f) ADD(161, QA_FLOAT0, fbits(ps->ladder_vec[0]));   /* vLadderVec x (ps+176) */
     if (ps->dual_wield) {
         ADD(162, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->hand1_time);
         ADD(163, 1, ps->hand1_latch & 1u);
     }
-    ADD(168, 11, CODOL_QA_ENTITY_NONE);                  /* remoteEyesEnt */
-    ADD(170, 11, CODOL_QA_ENTITY_NONE);                  /* remoteControlEnt */
+    if (ps->link_flags) {
+        float v;
+        memcpy(&v, &ps->link_angle_bits[0], sizeof(v)); if (v != 0.0f && isfinite(v)) ADD(164, QA_DELTA_ANGLE, fangle(v));
+        memcpy(&v, &ps->link_angle_bits[2], sizeof(v)); if (v != 0.0f && isfinite(v)) ADD(165, QA_DELTA_ANGLE, fangle(v));
+        memcpy(&v, &ps->link_weapview_bits[2], sizeof(v)); if (v != 0.0f && isfinite(v)) ADD(166, QA_DELTA_ANGLE, fangle(v));
+    }
+    ADD(168, 11, ps->link_camera_ent1 ? ps->link_camera_ent1 - 1u : CODOL_QA_ENTITY_NONE);   /* remoteEyesEnt */
+    if (ps->link_camera_tag) ADD(169, 6, ps->link_camera_tag & 63u);                         /* its tag */
+    ADD(170, 11, ps->link_controls_ent1 ? ps->link_controls_ent1 - 1u : CODOL_QA_ENTITY_NONE); /* remoteControlEnt */
     if (ps->ladder_vec[1] != 0.0f) ADD(177, QA_FLOAT0, fbits(ps->ladder_vec[1]));   /* vLadderVec y (ps+180) */
     if (ps->ladder_vec[2] != 0.0f) ADD(188, QA_FLOAT0, fbits(ps->ladder_vec[2]));   /* vLadderVec z (ps+184) */
     ADD(189, QA_S16, (uint32_t)(uint16_t)(int16_t)ps->restrict_kick);
@@ -380,13 +410,39 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
             f[out++] = g;
         }
         n = out;
+        {
+            /* 3.19 action slots: type fields 139, 187, 100, 174, 226 (ps +1600..1616) and weapon fields 144, 204, 141,
+             * 173, 225 (ps +1620..1636), from r1-mod data/server/r319_ps_fields.json. Only non-zero values are sent
+             * (the message is a delta from zero); the list stays sorted by field number. */
+            static const unsigned short type_field[5] = {139, 187, 100, 174, 226};
+            static const unsigned short weapon_field[5] = {144, 204, 141, 173, 225};
+            unsigned slot, which;
+            for (slot = 0; slot < 5; ++slot) {
+                for (which = 0; which < 2; ++which) {
+                    unsigned index = which ? weapon_field[slot] : type_field[slot];
+                    uint32_t value = which ? ps->action_slot_weapon[slot] : ps->action_slot_type[slot];
+                    unsigned j;
+                    if (!value || n >= sizeof(f) / sizeof(f[0])) continue;
+                    for (j = 0; j < n && f[j].index < index; ++j) {}
+                    if (j < n && f[j].index == index) { f[j].value = value; f[j].code = which ? 11 : 2; f[j].param = 0; continue; }
+                    memmove(f + j + 1, f + j, (n - j) * sizeof(f[0]));
+                    f[j].index = index; f[j].code = which ? 11 : 2; f[j].value = value; f[j].param = 0;
+                    ++n;
+                }
+            }
+        }
         if (ps->weap319) {
             /* Every field 3.19's weapon code maintains goes out from the 3.19 block the server's PM_Weapon runs on,
              * encoded as the client's own field table says (index, block offset, code: r1-mod
              * data/server/r319_ps_fields.json, the offsets the ported code writes from +600 on). It replaces a
              * per-field translation that drifted from the block in one field after another (2026-11-17). */
             static const struct { unsigned short index, off; short code; } own[] = {
-                {3, 704, -16}, {6, 1032, -88}, {9, 700, 12}, {17, 716, 6}, {30, 664, -88}, {39, 1016, 11},
+                {3, 704, -16},
+                /* 4 = ps+1384, the scope sway clock (codol_319_pmweapon_bridge.c sway_clock): the client sets its own
+                 * counter to this on every snapshot taken while aiming. The client's code for it is -70, which
+                 * reads like a time (-97): a flag bit, then server time minus the value in 8 bits or the whole
+                 * word. Written here in the whole-word form, as every time field is. */
+                {4, 1384, QA_TIME}, {6, 1032, -88}, {9, 700, 12}, {17, 716, 6}, {30, 664, -88}, {39, 1016, 11},
                 {40, 1020, 11}, {41, 1028, -88}, {44, 708, -16}, {51, 728, 12}, {53, 996, 11}, {62, 744, 6},
                 {77, 1024, 24}, {87, 724, 3}, {107, 736, -16}, {121, 720, 3}, {140, 752, 3}, {148, 1396, -97},
                 {149, 1388, -100}, {150, 1392, 8}, {151, 1400, 14}, {152, 1404, 2}, {158, 1720, 0}, {162, 732, -16},
@@ -434,11 +490,21 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     for (k = 0; k < sizeof(hint2) / sizeof(hint2[0]); ++k)
         if (hint2[k].index < count - 1)
             field(&w, hint2[k].code,
+                  hint2[k].index == 82 ? ps->radar_packed & 0x3Fu :           /* 3.19 radar byte */
                   hint2[k].index == 89 ? ps->view_height_lerp_down & 1u :     /* viewHeightLerpDown */
                   hint2[k].index == 93 ? ps->sprint_delay & 1u :              /* sprintState.sprintDelay */
+                  /* 98 (ps+600) is not radarEnabled: the 3.19 client copies ps+0x258 into its use-hint state
+                   * (cgame 0x45A450) and sub_45BA10 then draws a weapon pickup / swap prompt as two mirrored
+                   * icons while it is set. The radar rides on field 82 above, so this bit stays 0. */
+                  hint2[k].index == 98 ? 0u :
                   hint2[k].index == 101 ? ps->sprint_button_up & 1u :         /* sprintButtonUpRequired */
                   hint2[k].index == 104 ? ps->shellshock_duration & 0xFFFFu : /* shellshockDuration */
-                  hint2[k].index == 106 ? ps->dual_wield & 1u : 0u,           /* weapCommon akimbo (ps+864) */
+                  /* weapCommon akimbo (QA ps+864; 3.19 ps+1048, the hands' fire-button swap): from the server's
+                   * 3.19 block when it runs 3.19's PM_Weapon. The engine's flag stays 0 for a gun only 3.19's akimbo
+                   * part makes akimbo, so the client kept 0: right click aimed and the triggers were swapped
+                   * against the server's (2026-11-18). */
+                  hint2[k].index == 106 ? (ps->weap319 ? ps->weap319[1048] & 1u : ps->dual_wield & 1u) : 0u,
+                  /* (end of field 106) */
                   0);
     if (w.failed) {
         msg->failed = 1;

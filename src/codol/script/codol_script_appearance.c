@@ -26,7 +26,17 @@ void CODOL_Scr_ApplyProfileCharacter(scr_entref_t ref)
     if(gender<0 || gender>1) {Scr_ParamError(2,"character gender must be 0 or 1");return;}
     if(strlen(camo)!=3) {Scr_ParamError(3,"character camouflage must have three characters");return;}
     if(!CODOL_SelectClientCharacterForWeapon(ref.entnum,faction,(unsigned)gender,camo,weapon)) {
+#ifdef CODOL_319
+        /* codoMP_319 zm: the character publish does not work against the zombies zone's model constants (it works
+         * in mp: 0 failures on 28962). The player's own body is not seen from the first-person view and the arms come
+         * from codol_319Arms, so a warning instead of a script error that cut the spawn code short (live 2026-11-18,
+         * _zombiemode.gsc:856). */
+        Com_PrintWarning(CON_CHANNEL_SERVER,"CoDOL appearance: client %d: no character composed/published (%s, weapon %s); "
+            "keeping the default\n",(int)ref.entnum,faction,weapon);
+        return;
+#else
         Scr_Error("codol_applyProfileCharacter could not compose/publish this player's character");return;
+#endif
     }
 }
 /* <player> codol_getZombieCharacter(): the mp/cyborgclasstable.csv row key

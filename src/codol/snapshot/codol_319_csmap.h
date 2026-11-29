@@ -44,9 +44,14 @@ int CODOL_319WeaponId(const char *name);
 const char *CODOL_319WeaponName(unsigned id);
 /* 3.19's model number (configstring 2568 + n) of a net-const model name, 0 when none; the arms model to use. */
 int CODOL_319ModelId(const char *name);
+/* 3.19's vehicle definition number (configstring 3592 + n) of a definition name, 0 when none */
+int CODOL_319VehicleId(const char *name);
 /* 3.19's effect number (configstring 4136 + n) of a net-const effect name, 0 when none */
 int CODOL_319EffectId(const char *name);
 int CODOL_319MaterialId(const char *name);
+/* 3.19's tag number (configstring 5896 + n) of a bone / tag name (j_head, tag_origin ...), 0 when none */
+int CODOL_319TagId(const char *name);
+int CODOL_319AnimId(const char *name);
 int CODOL_319ArmsModel(void);
 const char *CODOL_319ArmsName(void);
 /* the configstring the gamestate must carry for a non-net-const arms model (with CODOL_319ArmsName), else -1 */
@@ -67,7 +72,23 @@ int CODOL_319ComposedSlot(const char *text, int *created);
 unsigned CODOL_319ComposedCount(void);
 unsigned CODOL_319ComposedNamedCount(void);   /* without the reserved alternate-fire slots */
 const char *CODOL_319ComposedText(unsigned i);
-#define CODOL_319_COMPOSED_FIRST 1224
+/* switch codol_319TypesPath to codol_319CategoryTables/<map>/ for a coop / zm match, back to the start value for mp */
+void CODOL_319SelectCategoryTables(const char *zone_type, const char *map);
+/* one past the client's last net-const weapon for the zones of this match (1224 mp, 1159 zm_prototype_sh) */
+int CODOL_319ComposedFirst(void);
+/* r1-mod's join check (getinfo r1_wfirst / r1_ncs): the first composed weapon slot and an FNV-1a checksum of the
+ * net-const weapon names 1..first-1 in the loaded table (0 = no table) */
+unsigned CODOL_319NcsWeaponChecksum(void);
+/* counts the times the composed table was cleared (a changed first slot); slot caches compare it */
+unsigned CODOL_319ComposedGeneration(void);
+#define CODOL_319_COMPOSED_FIRST (CODOL_319ComposedFirst())
+/* Link tags: 3.19 names a linked entity's tag (entity +238) by configstring 12248 + n (its own G code registers
+ * them from n = 1, sub_4EC5D0). The server publishes the hand tags its world guns link to at the top of that range. */
+#define CODOL_319_LINK_TAG_BASE 12248
+#define CODOL_319_LINK_TAG_FIRST 253
+#define CODOL_319_LINK_TAG_COUNT 3
+const char *CODOL_319LinkTagName(unsigned i);            /* i < CODOL_319_LINK_TAG_COUNT */
+int CODOL_319LinkTag(const char *name);                  /* n (253..255) of a published tag name, 0 when none */
 /* codol_319TraceAnims: log weapon animation slots; CODOL_319Trace prints to the server log (server builds) */
 int CODOL_319TraceWeaponAnims(void);
 void CODOL_319Trace(const char *format, ...);

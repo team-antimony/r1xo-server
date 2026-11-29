@@ -24,6 +24,7 @@
 
 extern int r319_dword_1988B50[IW4T_WEAPONS];
 int CODOL_LegacyTimingsMode(void);   /* codol_movement_dvars.c: bg_legacyTimings */
+int CODOL_LegacyAnimsMode(void);     /* codol_movement_dvars.c: bg_legacyAnims */
 
 typedef struct {
     unsigned char *def;
@@ -75,6 +76,18 @@ static int gun_of(int id, int *base)
         name = CODOL_319WeaponName((unsigned)id);
     }
     return name && name[0] ? iw4t_find(name) : -1;
+}
+
+/* the 3.19 PM_Weapon's "switching to a pistol is a quick drop" test (0x423CF0, FIXUP 423CF0): 3.19 files the machine
+ * pistols (tmp, g18, pp2000) under weaponClass pistol, MW2 under smg, so a CheyTac -> TMP swap went below the hip. With
+ * bg_legacyTimings or bg_legacyAnims at 1 an MW2 gun takes MW2's class; other guns keep 3.19's answer (pistol319). */
+int CODOL_319SwitchQuickClass(int weapon, int pistol319)
+{
+    int base, gun;
+    if (CODOL_LegacyTimingsMode() != 1 && CODOL_LegacyAnimsMode() != 1)
+        return pistol319;
+    gun = gun_of(weapon, &base);
+    return gun < 0 ? pistol319 : iw4t_gun[gun].pistol;
 }
 
 

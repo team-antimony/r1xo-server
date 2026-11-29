@@ -630,7 +630,7 @@ test-codol: test-external test-codol-missile test-codol-match-status test-codol-
 	./$(OBJ_DIR)/test_codol_trigger_models$(BIN_EXT)
 	$(CC) -m32 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER $(CODOL_INC) tests/test_codol_script_menu.c src/codol/script/codol_script_menu.c src/codol/snapshot/codol_configstrings.c src/codol/snapshot/codol_sv_state.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_script_menu$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_script_menu$(BIN_EXT)
-	$(CPP) -m32 -O1 $(CODOL_INC) tests/test_codol_script_lower.cpp src/codol/script/codol_script_lower.cpp -o $(OBJ_DIR)/test_codol_script_lower$(BIN_EXT)
+	$(CPP) -m32 -O1 $(CODOL_INC) tests/test_codol_script_lower.cpp src/codol/script/codol_script_lower.cpp src/codol/script/codol_script_macros.cpp -o $(OBJ_DIR)/test_codol_script_lower$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_script_lower$(BIN_EXT)
 	$(CPP) -m32 -O1 -static-libgcc -static-libstdc++ $(CODOL_INC) tests/test_codol_xanim_native.cpp src/codol/assets/codol_xanim_native.cpp -o $(OBJ_DIR)/test_codol_xanim_native$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_xanim_native$(BIN_EXT)
@@ -647,4 +647,10 @@ test-codol: test-external test-codol-missile test-codol-match-status test-codol-
 	$(CC) -m32 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) tests/test_codol_stream_fs.c src/codol/assets/codol_sv_xmodel.c src/codol/assets/codol_stream_model.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_stream_fs$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_stream_fs$(BIN_EXT)
 	python3 tests/test_codol_iwd_crypto.py
+endif
+
+# Stack-canary build of the ported 3.19 weapon code (make ... CODOL_SSP=1): finds a local buffer overrun; the
+# glue's __stack_chk_fail logs the overrunning function before it stops the server.
+ifdef CODOL_SSP
+$(OBJ_DIR)/codol_319_pmweapon_gen.o $(OBJ_DIR)/codol_319_pmweapon_glue.o $(OBJ_DIR)/codol_319_pmweapon_bridge.o: DCFLAGS += -fstack-protector-all -DCODOL_SSP
 endif

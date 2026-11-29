@@ -302,6 +302,16 @@ int CODOL_ApplyQANativeWeaponScalars(const uint8_t *qa, size_t size, struct Weap
     if (def.weapType == WEAPTYPE_GRENADE && def.fuseTime > 0 && !def.timedDetonation) def.timedDetonation = 1;
     def.guidedMissileType = guidance < MISSILE_GUIDANCE_COUNT ? (guidedMissileType_t)guidance
                                                               : MISSILE_GUIDANCE_NONE;
+    /* The retained steering code turns a guided missile by maxSteeringAccel (+0x6bc) after projIgnitionDelay
+     * (+0x6c0). They follow the guidance word in the asset (QA +0xa50 / +0xa54) and were never copied, so every guided
+     * weapon had a turn rate of zero: 3.19's missile_drone_projectile_mp (8000 / 500) flew straight. */
+    {
+        float steering; int32_t ignition;
+        memcpy(&steering, qa + 0xa50, sizeof(steering));
+        memcpy(&ignition, qa + 0xa54, sizeof(ignition));
+        def.maxSteeringAccel = (isfinite(steering) && steering >= 0.0f && steering <= 1000000.0f) ? steering : 0.0f;
+        def.projIgnitionDelay = (ignition >= 0 && ignition <= 60000) ? ignition : 0;
+    }
     /* The engine's two-point damage holds the curve's endpoints until the bullet path evaluates the curve. */
     def.damage = ext.damage_curve.damage[0];
     def.minDamage = ext.damage_curve.damage[ext.damage_curve.count - 1];

@@ -36,10 +36,12 @@ void CODOL_319PmWeaponReset(int client);
 /* (re)build the 3.19 weapon definitions; dir holds r1-mod_weapon_anims319.tsv (ends with a slash) */
 void CODOL_319PmWeaponLoadDefs(const char *dir);
 unsigned CODOL_319PmWeaponDefsLoaded(void);
+void CODOL_319PmWeaponEnsureLoaded(void);
 unsigned CODOL_319PmWeaponDefsNative(void);   /* how many came from r1-mod_weapdefs319_raw.bin */
 /* the 3.19 definition record (4,124 bytes) of a 3.19 weapon id, NULL when none */
 const unsigned char *CODOL_319PmWeaponDef(int id);
-int CODOL_319PmWeaponEnsureDef(int id);   /* composed ids: the base gun's record (or the alternate fire's) */
+int CODOL_319PmWeaponEnsureDef(int id);
+int CODOL_319AttachSlotSetting(unsigned weapon, unsigned offset);   /* part slot whose override writes offset */   /* composed ids: the base gun's record (or the alternate fire's) */
 void CODOL_319PmWeaponSetAltLink(int id, int link);   /* def+3720 */
 /* the 3.19 player animation table storage (dword_827F734), filled by the bridge */
 unsigned char *CODOL_319PmWeaponAnimTable(void);

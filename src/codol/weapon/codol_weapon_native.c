@@ -723,6 +723,18 @@ int CODOL_ApplyNativeWeaponProjectile(const codol_mounted_weapon_t *source,struc
         out->guidedMissileType=guided<MISSILE_GUIDANCE_COUNT ?
             (guidedMissileType_t)guided : MISSILE_GUIDANCE_NONE;
     }
+    /* The two fields that follow it in the schema (+0x8e4 maxSteeringAccel, +0x8e8 projIgnitionDelay) were not
+     * converted either, so every guided weapon reached the retained steering code with a turn rate of zero and
+     * flew straight (codol_checkweapon: missile_drone_projectile_mp guidance 1, steering 0, ignition 0 against
+     * 8000 / 500 in the 3.19 asset). Same layout as the guidance word; values are taken as the asset has them. */
+    {
+        float steering;
+        int32_t ignition;
+        memcpy(&steering,source->asset.data+0x8e4,sizeof(steering));
+        memcpy(&ignition,source->asset.data+0x8e8,sizeof(ignition));
+        out->maxSteeringAccel=(isfinite(steering) && steering>=0.0f && steering<=1000000.0f) ? steering : 0.0f;
+        out->projIgnitionDelay=(ignition>=0 && ignition<=60000) ? ignition : 0;
+    }
     return 1;
 }
 int CODOL_ReadNativeWeaponBounce(const codol_mounted_weapon_t *source,codol_weapon_bounce_t *out)

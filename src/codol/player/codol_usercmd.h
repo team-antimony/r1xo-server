@@ -20,6 +20,16 @@ int CODOL_ReadUsercmd(codol_msg_t *m, uint32_t key,
                       const codol_usercmd_t *from, codol_usercmd_t *to);
 uint32_t CODOL_UsercmdKey(uint32_t ack, uint32_t checksum,
                          const uint8_t *command, size_t command_length);
+/* Bot analog movement (2026-11-26). A command carries movement only as direction bits, which pmove turns into
+ * forward/right of +-127: a bot could walk straight or at 45 degrees and nothing between, so following a path at
+ * any other angle alternated straight / diagonal command by command and the body slid left and right under a
+ * smooth walk animation (hit registration against it suffered). A bot stores the exact forward/right (-127..127)
+ * for the command it built (keyed by the command's serverTime); pmove uses them instead of the bits for that
+ * command only. Players never set them. */
+void CODOL_BotSetAnalogMove(int client, uint32_t serverTime, float forward, float right);
+/* 1 and the stored values when client's command at serverTime has analog movement */
+int CODOL_BotAnalogMove(int client, uint32_t serverTime, float *forward, float *right);
+
 /* Gameplay input filter; preserves the original wire command. */
 void CODOL_FilterUsercmd(const codol_usercmd_t *wire, codol_usercmd_t *game);
 

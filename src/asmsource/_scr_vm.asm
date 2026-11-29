@@ -49,6 +49,7 @@
 	extern AllocChildThread
 	extern AllocThread
 	extern Scr_ChildThread_Start
+	extern CODOL_ScriptRedirect
 	extern GetNewObjectVariableReverse
 	extern Scr_DumpScriptThreads
 	extern Scr_DumpScriptVariablesDefault
@@ -1263,6 +1264,16 @@ VM_ExecuteInternal_3710:
 	cmp eax, 0x8a
 	jbe VM_ExecuteInternal_30
 VM_ExecuteInternal_20:
+	; an opcode past OP_count is skipped, except 0x8B, OP_R1Redirect: replaceFunc wrote it over the first opcode
+	; of a replaced function; CODOL_ScriptRedirect (codol_script_replacefunc.c) answers where the VM goes on
+	cmp eax, 0x8b
+	jnz VM_ExecuteInternal_20_skip
+	lea eax, [edx-0x1]
+	mov [esp], eax
+	call CODOL_ScriptRedirect
+	mov ecx, eax
+	jmp VM_ExecuteInternal_40
+VM_ExecuteInternal_20_skip:
 	mov ecx, edx
 	jmp VM_ExecuteInternal_40
 VM_ExecuteInternal_3520:

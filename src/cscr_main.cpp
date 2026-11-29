@@ -80,6 +80,7 @@ int __cdecl Scr_GetFunctionHandle(const char *filename, const char *name)
 
 
 extern "C" void Scr_CheckObjectFreeList(const char *where);
+extern "C" void CODOL_ScriptRedirectsClear(void); /* codol_script_replacefunc.c */
 void __cdecl Scr_EndLoadScripts( )
 {
 /*
@@ -184,6 +185,8 @@ void __cdecl Scr_FreeScripts( )
 */
   SL_ShutdownSystem(1u);
   Scr_ShutdownOpcodeLookup( );
+  /* replaceFunc records name positions in this program buffer; the next one usually gets the same address */
+  CODOL_ScriptRedirectsClear();
   if ( gScrVarPub.programHunkUser )
   {
     Hunk_UserDestroy(gScrVarPub.programHunkUser);

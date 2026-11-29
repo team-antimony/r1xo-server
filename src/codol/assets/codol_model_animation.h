@@ -181,6 +181,7 @@ const char *CODOL_ServerAnimTreeName(unsigned server_tree);
  * table, a name no entry carries, and a matching entry whose index the 11-bit
  * wire field cannot carry. Never scans another tree. */
 int CODOL_FindAnimInServerTree(unsigned server_tree, const char *name, unsigned *index);
+const char *CODOL_ServerAnimNameByAnims(const void *anims, unsigned index);
 
 /* --- client (realm 0) correspondence --------------------------------- */
 

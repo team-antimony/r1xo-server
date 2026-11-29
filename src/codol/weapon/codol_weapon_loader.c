@@ -29,6 +29,13 @@ static const FxEffectDef *load_explosion_effect(const char *weapon,const codol_w
                 "CoDOL weapon %s: explosion effect '%s' did not resolve in any mounted zone (%s)\n",
                 weapon ? weapon : "?",entry->name,CODOL_NativeEffectFailureDetail());
             effect=NULL;
+            /* A smoke grenade without an effect leaves no smoke at all (see above). A themed smoke whose own effect
+             * is in no mounted zone (props/christmas_smoke_grenade) uses the standard grenade's, so it still smokes. */
+            if(strstr(entry->name,"smoke") && CODOL_LoadEngineNativeEffect("props/american_smoke_grenade_mp",&effect)==1 && effect)
+                Com_Printf(CON_CHANNEL_SYSTEM,"CoDOL weapon %s: using props/american_smoke_grenade_mp for '%s'\n",
+                    weapon ? weapon : "?",entry->name);
+            else
+                effect=NULL;
         }
         break;
     }
@@ -340,8 +347,16 @@ int CODOL_LoadEngineWeaponCore(const char *name,codol_native_weapon_core_t *out)
         if(!present) {
             if(entry->name || entry->asset.data || entry->asset.size) return core_fail(__LINE__);
         } else if(!entry->name || !*entry->name || entry->asset.type!=30 ||
-            !entry->asset.data || !entry->asset.size ||
-            CODOL_LoadEngineNativeEffect(entry->name,&ejection[i])!=1 || !ejection[i]) return core_fail(__LINE__);
+            !entry->asset.data || !entry->asset.size) return core_fail(__LINE__);
+        else if(CODOL_LoadEngineNativeEffect(entry->name,&ejection[i])!=1 || !ejection[i]) {
+            /* Shell ejection is cosmetic, like the muzzle flash above: degrade with a named warning instead of
+             * killing the map. MEASURED 2026-11-18 on codoMP_319 zm (3.19 zones mounted above 1.1.1.13's):
+             * coltanaconda_zm stopped here with only a line number. */
+            Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                "CoDOL weapon %s: shell eject effect %u '%s' did not resolve in any mounted zone (%s); "
+                "loading the weapon without it\n",name,i,entry->name,CODOL_NativeEffectFailureDetail());
+            ejection[i]=NULL;
+        }
     }
     /* Every sound name the definition carries becomes a native alias list
      * before the core is replaced. Names no mounted archive defines stay null;

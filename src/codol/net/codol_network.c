@@ -5,6 +5,7 @@
 #include "sys_main.h"
 #include "qcommon.h"
 #include "qcommon_io.h"
+#include "cmd.h"
 #include "codol_network.h"
 #include "codol_handshake.h"
 #include "codol_crypto.h"
@@ -87,11 +88,19 @@ void CODOL_NetworkInit(void)
     Cvar_RegisterString("codol_319TypesPath", "", 0,
         "the 3.19 client's net-const configstring types (r1-mod_cstypes319.bin, 12761 bytes, written by r1-mod); "
         "3.19 net-const slots are then not sent");
+    { extern void SV_319DumpModels_f(void); Cmd_AddCommand("codol_319models", SV_319DumpModels_f); }
+    { extern void SV_319DumpActors_f(void); Cmd_AddCommand("codol_319actors", SV_319DumpActors_f); }
+    Cvar_RegisterInt("codol_319TraceActors", 0, 0, 1, 0, "3.19 clients: 1 logs how many actor compositions each snapshot carries");
+    Cvar_RegisterString("codol_319CategoryTables", "", 0,
+        "directory of per-map 3.19 table sets for coop / zm matches (<dir>/<map>/r1-mod_cstypes319.bin and the "
+        "r1-mod_*319 files beside it, tools/r319/gen_ncs319_category.py); empty keeps codol_319TypesPath");
     Cvar_RegisterString("codol_319Arms", "fja_redsnake_ss_f_vmchar", 0,
         "3.19 clients: the first-person arms model (a jacket *_vmchar); a name 3.19 does not hold is sent in model slot 1023");
     Cvar_RegisterInt("codol_319WeaponAnims", 1, 0, 1, 0,
         "3.19 clients: 0 leaves the weapon timing and animation player-state fields out (the client predicts them)");
     Cvar_RegisterInt("codol_319TraceAnims", 0, 0, 1, 0, "3.19 clients: 1 logs the weapon animation slots sent");
+    Cvar_RegisterInt("codol_319TraceCorpses", 0, 0, 1, 0, "3.19 clients: 1 logs the fields of every dead actor entity (design aid for sending corpses)");
+    Cvar_RegisterInt("codol_319ActorAnims", 0, 0, 1, 0, "3.19 clients: 1 sends the actor (zombie) animation commands; 0 sends none (T-pose, but the snapshot stream stays safe) until the encoder is verified");
     Cvar_RegisterInt("codol_319TracePmWeapon", 0, 0, 1, 0, "1 logs each change of a client's 3.19 weapon / state / buttons and every event 3.19's PM_Weapon queues");
     Cvar_RegisterInt("codol_319NativeWeapons", 0, 0, 1, CVAR_SERVERINFO,
         "1 = run 3.19's own PM_Weapon for players (docs/CODOMP319_WEAPONS.md); 0 = the retained weapon code");
@@ -100,9 +109,11 @@ void CODOL_NetworkInit(void)
         "player legs / torso animations are sent by name in 3.19's numbering");
     Cvar_RegisterInt("codol_319EntityPlainWeapons", 0, 0, 1, 0, "1 sends other players' held gun as its plain base gun (no attachments), for testing");
     Cvar_RegisterInt("codol_319EntityWeapon104", 0, 0, 1, 0, "1 sends a player's / corpse's held gun in 3.19 entity field +104 too");
+    Cvar_RegisterInt("codol_319KillcamKillerEntity", 1, 0, 1, 0,
+        "3.19 killcams: 1 = send the killer's own entity (body hidden): its events are the killcam's gunfire sounds");
     Cvar_RegisterInt("codol_319WorldGunLink", 0, 0, 1, 0,
-        "3.19 third-person guns: 1 = send the hand gun's link to its player (tag numbering unverified), "
-        "0 = send it unlinked at the server's hand position");
+        "3.19 third-person guns: 1 = link the hand gun to its player's hand tag (live 2026-11-18: the guns vanished), "
+        "0 = send it unlinked at the server's hand position (lags behind the body at snapshot rate)");
     Cvar_RegisterInt("codol_319TraceMove", 0, 0, 1, 0, "1 logs a human player's engine movement state every 300 ms (weapon, pm_flags, inputs, yaw vs velocity)");
     Cvar_RegisterString("codol_319CharsPath", "", 0,
         "3.19 operators' customization lists (r1-mod cx_chars319 -> r1-mod_chars319.tsv): players are sent with the "
@@ -112,6 +123,9 @@ void CODOL_NetworkInit(void)
         "named in codol_319Tables are read from there before the mounted zones");
     Cvar_RegisterString("codol_319Tables", "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv", 0,
         "string tables taken from codol_319TablesPath (space separated): 3.19's perks and ability ids differ from QA's");
+    Cvar_RegisterString("codol_missileSteering", "1", 0,
+        "1 in a build whose guided missiles steer (weapon steering acceleration and ignition delay converted, speed held at "
+        "the projectile speed); scripts that need a homing projectile, the Missile Drone, register only when it is set");
 #endif
     Cvar_RegisterString("codol_qaDumpSnapshots", "", 0,
         "Write the first QA snapshot messages (hex, pre-netchan) to this file for offline decoding");

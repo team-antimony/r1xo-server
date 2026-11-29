@@ -100,6 +100,8 @@ void CODOL_ActorDamage_LoadCallbacks(void);
 #include "cscr_parser.h"
 
 #include <stdarg.h>
+#include "sys_main.h"
+#include "codol_script_source.h"
 #include <ctype.h>
 
 typedef struct
@@ -111,6 +113,14 @@ typedef struct
 
 
 void __cdecl GScr_AddFieldsForEntity();
+void GScr_ReplaceFunc(void);
+void GScr_RestoreFunc(void);
+void GScr_IsFuncReplaced(void);
+void GScr_TypeOf(void);
+void GScr_StrFind(void);
+void GScr_StrStartsWith(void);
+void GScr_StrEndsWith(void);
+void GScr_StrTrim(void);
 
 
 void Scr_AddStockFunctions()
@@ -125,6 +135,16 @@ void Scr_AddStockFunctions()
 	 * RuntimeError is silent there too.  codolprintln is the always-on
 	 * counterpart for stage reporting that must survive a production boot. */
 	Scr_AddFunction("codolprintln", GScr_CoDOLPrintLn, 0 );
+	/* codol_script_replacefunc.c: replaceFunc( old, new ), restoreFunc( f ), isFuncReplaced( f ) */
+	Scr_AddFunction("replacefunc", GScr_ReplaceFunc, 0 );
+	Scr_AddFunction("restorefunc", GScr_RestoreFunc, 0 );
+	Scr_AddFunction("isfuncreplaced", GScr_IsFuncReplaced, 0 );
+	/* codol_script_strings.c */
+	Scr_AddFunction("typeof", GScr_TypeOf, 0 );
+	Scr_AddFunction("strfind", GScr_StrFind, 0 );
+	Scr_AddFunction("strstartswith", GScr_StrStartsWith, 0 );
+	Scr_AddFunction("strendswith", GScr_StrEndsWith, 0 );
+	Scr_AddFunction("strtrim", GScr_StrTrim, 0 );
 	Scr_AddFunction("iprintln", iprintln, 0 );
 	Scr_AddFunction("iprintlnbold", iprintlnbold, 0 );
 	Scr_AddFunction("print3d", GScr_Print3D, 1 );
@@ -492,6 +512,17 @@ void Scr_AddStockFunctions()
      * definition, so a roster can ask whether a name is mounted without
      * burning a weapon slot on a defaultweapon_mp clone. */
     Scr_AddFunction("codol_isweaponmounted", CODOL_Scr_IsWeaponMounted, 0);
+    Scr_AddFunction("codol_ismodelmounted", CODOL_Scr_IsModelMounted, 0);
+    Scr_AddFunction("codol_getdefaultweapon", CODOL_Scr_GetDefaultWeapon, 0);
+    Scr_AddFunction("codol_localizedtext", CODOL_Scr_LocalizedText, 0);
+    Scr_AddFunction("codol_weaponsourceavailable", CODOL_Scr_WeaponSourceAvailable, 0);
+    Scr_AddFunction("codol_weaponrecipeversion", CODOL_Scr_WeaponRecipeVersion, 0);
+    Scr_AddFunction("codol_recordfinaloutcome", CODOL_Scr_RecordFinalOutcome, 0);
+    Scr_AddFunction("codolmatchresultready", CODOL_Scr_MatchResultReady, 0);
+    Scr_AddFunction("codol_fxkillondelete", CODOL_Scr_FxKillOnDelete, 0);
+    Scr_AddFunction("codol_navcomponent", CODOL_Scr_NavComponent, 0);
+    Scr_AddFunction("codol_getweaponupgradelevel", CODOL_Scr_GetWeaponUpgradeLevel, 0);
+    Scr_AddFunction("codol_getweaponupgradename", CODOL_Scr_GetWeaponUpgradeName, 0);
     Scr_AddFunction("codol_getweaponclass", CODOL_Scr_GetWeaponClassSafe, 0);
     Scr_AddFunction("magicbullet", CODOL_Scr_MagicBullet, 0);
     Scr_AddFunction("setslowmotion", CODOL_Scr_SetSlowMotion, 0);
@@ -692,6 +723,15 @@ void Scr_AddStockMethods()
     Scr_AddMethod("codol_getloadoutcamo", CODOL_Scr_GetLoadoutCamo, 0);
     Scr_AddMethod("codol_getloadoutweapon", CODOL_Scr_GetLoadoutWeapon, 0);
     Scr_AddMethod("codol_applyprofilecharacter", CODOL_Scr_ApplyProfileCharacter, 0);
+    Scr_AddMethod("codol_hastag", CODOL_Scr_HasTag, 0);
+    Scr_AddMethod("codol_getusetarget", CODOL_Scr_GetUseTarget, 0);
+    Scr_AddMethod("codol_setworldweapon", CODOL_Scr_SetWorldWeapon, 0);
+    Scr_AddMethod("codol_playjumpanimation", CODOL_Scr_PlayJumpAnimation, 0);
+    Scr_AddMethod("codol_hidefromplayer", CODOL_Scr_HideFromPlayer, 0);
+    Scr_AddMethod("codol_setdamagecallback", CODOL_Scr_SetDamageCallback, 0);
+    Scr_AddMethod("codol_zmbackpackmenuready", CODOL_Scr_ZmBackpackMenuReady, 0);
+    Scr_AddMethod("codol_zmrevivetoken", CODOL_Scr_ZmReviveToken, 0);
+    Scr_AddMethod("revivetokenui", CODOL_Scr_ReviveTokenUi, 0);
     Scr_AddMethod("codol_getzombiecharacter", CODOL_Scr_GetZombieCharacter, 0);
     Scr_AddMethod("codol_getvoiceprefix", CODOL_Scr_GetVoicePrefix, 0);
     Scr_AddMethod("codol_getloadoutitemtype", CODOL_Scr_GetLoadoutItemType, 0);
@@ -1316,6 +1356,13 @@ void Scr_InitFunctions()
 
 
 static int r1_start_scripts[4];
+/* Script mods (cvar codol_scriptMods = their folders, codol_scriptModInit = the scripts that start them): the init
+ * scripts are loaded with the level and run after r1-server's own start scripts, in the order of the list
+ * (dependencies first). R1_LoadModScripts is defined with R1_StartupGameType. */
+#define R1_MAX_MOD_SCRIPTS 8
+static int r1_mod_scripts[R1_MAX_MOD_SCRIPTS];
+static unsigned r1_mod_script_count;
+static void R1_LoadModScripts(void);
 
 int GScr_LoadScriptAndLabel(const char *scriptName, const char *labelName, qboolean mandatory)
 {
@@ -1528,6 +1575,7 @@ void GScr_LoadGameTypeScript(void)
     r1_start_scripts[2] = r1_start_scripts[1] ? GScr_LoadScriptAndLabel("scripts/_integration_shared", "init", 0) : 0;
     r1_start_scripts[3] = r1_start_scripts[2] ? GScr_LoadScriptAndLabel("scripts/_integration_r1", "init", 0) : 0;
     if (!r1_start_scripts[3]) r1_start_scripts[1] = r1_start_scripts[2] = 0;
+    R1_LoadModScripts();
 }
 
 void Scr_StartupGameType(void);
@@ -1541,6 +1589,98 @@ void R1_StartupGameType(void)
     Scr_StartupGameType();
     for (i = 0; i < sizeof(r1_start_scripts) / sizeof(r1_start_scripts[0]); ++i)
         if (r1_start_scripts[i]) Scr_FreeThread(Scr_ExecThread(r1_start_scripts[i], 0));
+    for (i = 0; i < r1_mod_script_count; ++i)
+        if (r1_mod_scripts[i]) Scr_FreeThread(Scr_ExecThread(r1_mod_scripts[i], 0));
+}
+
+/* The last folder name of a mod root ("D:\r1-mod\mods\azza" -> "azza"). */
+static const char *R1_ModRootName(const char *root)
+{
+    const char *name = root, *p;
+    for (p = root; *p; ++p)
+        if ((*p == '/' || *p == '\\') && p[1]) name = p + 1;
+    return name;
+}
+
+/* a folder that exists and has a subfolder (every mod has maps/): through the engine's own directory listing, which is the
+ * same on both hosts (a plain stat() here wrote past its buffer on the 32-bit Windows build) */
+static int R1_ModRootExists(const char *root)
+{
+    int count = 0;
+    char **list = Sys_ListFiles(root, "/", NULL, &count, qtrue);
+    if (list)
+        Sys_FreeFileList(list);
+    return list != NULL;
+}
+
+/* Called while the level's scripts load, after the gametype's and r1-server's own start scripts were compiled: checks
+ * every mod root, loads each init script named in codol_scriptModInit ("path" or "path::function", spaces between,
+ * function default init) and publishes what it found, for the client's cx_mod to read back:
+ *   codol_scriptModsLoaded  the mod folders that exist, by name
+ *   codol_scriptDialect     what the script compiler of this binary accepts, for mods that declare what they use */
+static void R1_LoadModScripts(void)
+{
+    cvar_t *mods = Cvar_RegisterString("codol_scriptMods", "", 0, "Script mod folders, '|'-separated, searched before every other script root");
+    cvar_t *init = Cvar_RegisterString("codol_scriptModInit", "", 0, "Init scripts of the script mods, space-separated: path or path::function");
+    cvar_t *loaded = Cvar_RegisterString("codol_scriptModsLoaded", "", 0, "Script mod folders found at the last level load (read only)");
+    char root[1024], names[512], token[160], path[160];
+    const char *at, *list, *func;
+    char *colon;
+    unsigned id;
+    size_t n;
+
+    Cvar_RegisterString("codol_scriptDialect", "ternary preprocessor insert replacefunc mods", CVAR_ROM,
+                        "Script language features this server binary accepts");
+    r1_mod_script_count = 0;
+    memset(r1_mod_scripts, 0, sizeof r1_mod_scripts);
+    names[0] = 0;
+    for (at = mods->string; (at = CODOL_NextScriptModRoot(at, root, sizeof root)) != NULL;) {
+        if (!R1_ModRootExists(root)) {
+            Com_Printf(CON_CHANNEL_SCRIPT, "CoDOL: script mod folder %s does not exist on this server\n", root);
+            continue;
+        }
+        n = strlen(names);
+        Com_sprintf(names + n, sizeof names - n, "%s%s", n ? " " : "", R1_ModRootName(root));
+    }
+    Cvar_SetString(loaded, names);
+
+    for (list = init->string; *list && r1_mod_script_count < R1_MAX_MOD_SCRIPTS;) {
+        while (*list == ' ' || *list == ';') ++list;
+        for (n = 0; *list && *list != ' ' && *list != ';'; ++list)
+            if (n + 1 < sizeof token) token[n++] = *list;
+        token[n] = 0;
+        if (!n) break;
+        colon = strstr(token, "::");
+        func = "init";
+        if (colon) {
+            *colon = 0;
+            func = colon + 2;
+        }
+        Com_sprintf(path, sizeof path, "%s", token);
+        id = (unsigned)GScr_LoadScriptAndLabel(path, func, 0);
+        if (!id)
+            Com_Printf(CON_CHANNEL_SCRIPT, "CoDOL: script mod init %s::%s not found\n", path, func);
+        r1_mod_scripts[r1_mod_script_count++] = (int)id;
+    }
+}
+
+/* codol_scriptmodcheck <folder>: whether this server can see a script mod folder, as "<folder> ok" or "<folder>
+ * missing". r1-mod's cx_mod asks before it touches codol_scriptMods, so a path that exists only on the client's disk
+ * never causes a restart. */
+void R1_ScriptModCheck_f(void)
+{
+    char path[1024];
+    int i;
+    path[0] = 0;
+    for (i = 1; i < Cmd_Argc(); ++i) {
+        size_t n = strlen(path);
+        Com_sprintf(path + n, sizeof path - n, "%s%s", i > 1 ? " " : "", Cmd_Argv(i));
+    }
+    if (!path[0]) {
+        Com_Printf(CON_CHANNEL_DONT_FILTER, "Usage: codol_scriptmodcheck <folder>\n");
+        return;
+    }
+    Com_Printf(CON_CHANNEL_DONT_FILTER, "codol_scriptmodcheck: %s %s\n", path, R1_ModRootExists(path) ? "ok" : "missing");
 }
 
 

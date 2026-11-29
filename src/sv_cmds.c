@@ -2656,8 +2656,11 @@ static void SV_CodolCsDump_f( void ) {
 	Com_Printf(CON_CHANNEL_DONT_FILTER, "codol_csdump: %d configstrings written to %s\n", n, Cmd_Argv(1));
 }
 
+void R1_ScriptModCheck_f(void); /* scr_vm_main.c */
+
 void SV_AddOperatorCommands()
 {
+	Cmd_AddCommand ("codol_scriptmodcheck", R1_ScriptModCheck_f);
 	Cmd_AddCommand ("codol_csdump", SV_CodolCsDump_f);
 	//static qboolean	initialized; // Not used?
 	//initialized = qtrue;
@@ -2718,10 +2721,16 @@ void SV_AddOperatorCommands()
 	Cmd_AddPCommand("stoprecord", SV_StopRecord_f, 70);
 	Cmd_AddPCommand("record", SV_Record_f, 50);
 
+#ifdef CODOL_SERVER
+	/* r1-mod's `devmap` starts a server with +devmap and developer 0 (developer prints stall the server on rapid
+	 * weapon switches), so the command cannot depend on developer. Console and rcon only, like `map`. */
+	Cmd_AddCommand ("devmap", SV_Map_f);
+#endif
 	if(Com_IsDeveloper()){
 		Cmd_AddCommand ("showconfigstring", SV_ShowConfigstring_f);
+#ifndef CODOL_SERVER
 		Cmd_AddCommand ("devmap", SV_Map_f);
-
+#endif
 	}
 //	Cmd_AddCommand ("hostmigration", SV_DoHostMigration_f);
 }
