@@ -508,7 +508,7 @@ int Sys_Main(char* commandLine){
     /* Inspect this development build without opening sockets or loading assets. */
     if (!strncmp(commandLine, "--codol-info", 12) &&
         (commandLine[12] == '\0' || commandLine[12] == ' ')) {
-        puts("sh1x server - Call of Duty Online Closed Alpha Server\n"
+        puts("R1 server - Call of Duty Online 3.19.26.22\n"
              "Protocol: 187; default port: 17733\n"
              "Native netchan: integrated; bdDTLS DATA codec: tested\n"
              "Usercmd wire decoder and engine bridge: integrated\n"

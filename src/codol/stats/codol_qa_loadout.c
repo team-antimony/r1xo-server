@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_qa_loadout.h"
 #include "codol_qa_gamestate.h"
+#include "v461_tables.h"
 #include "codol_stats.h"
 #include "codol_assets.h"
 #include "q_shared.h"
@@ -80,10 +81,77 @@ static qa_leaf_t *layout_leaf(const char *field, int klass, int index)
  * must be present with an in-range 1/2/4-byte slot, or the layout is rejected. */
 static int load_layout(void)
 {
-    const cvar_t *cv = Cvar_FindVar("codol_qaClassLayoutPath");
+    static int loaded_native;
+    const cvar_t *cv;
     FILE *f;
     char line[256];
     int k, n = 0, bad = 0;
+    if (loaded_native)
+        return layout_ok;
+    if (V461_TablesIsLoaded() || V461_TablesBuild()) {
+        unsigned lcnt = V461_TablesClassLeafCount(), li;
+        if (lcnt > 0u) {
+            layout_ok = 0;
+            memset(layout, 0, sizeof(layout));
+            memset(pick10, 0, sizeof(pick10));
+            memset(&current_character, 0, sizeof(current_character));
+            for (li = 0; li < lcnt; ++li) {
+                const v461_class_leaf_t *lf = V461_TablesClassLeafAt(li);
+                qa_leaf_t *leaf;
+                if (!lf || !lf->field) continue;
+                if (lf->klass >= 0 && lf->klass < QA_CLASSES && !strcmp(lf->field, "swordWpn")) {
+                    if (lf->size == 4 && lf->offset >= 0 && lf->offset + 4 <= QA_PD_SIZE) {
+                        pick10[lf->klass].sword.off = lf->offset;
+                        pick10[lf->klass].sword.size = 4;
+                    }
+                    continue;
+                }
+                if (lf->klass >= 0 && lf->klass < QA_CLASSES &&
+                    (!strcmp(lf->field, "wildcards") || !strcmp(lf->field, "lethalDoubleAmmo") ||
+                     !strcmp(lf->field, "tacticalDoubleAmmo"))) {
+                    qa_leaf_t *p = !strcmp(lf->field, "wildcards")
+                        ? (lf->index >= 0 && lf->index < QA_WILDCARDS ? &pick10[lf->klass].wildcards[lf->index] : NULL)
+                        : lf->field[0] == 'l' ? &pick10[lf->klass].lethal_double : &pick10[lf->klass].tactical_double;
+                    if (!p) continue;
+                    if (lf->field[0] != 'w' && lf->size == 1 && lf->bit >= 0 && lf->bit < 8 &&
+                        lf->offset >= 0 && lf->offset < QA_PD_SIZE) {
+                        p->off = lf->offset * 8 + lf->bit;
+                        p->size = -1;
+                    } else if (lf->field[0] == 'w' && lf->size == 4 && lf->offset >= 0 && lf->offset + 4 <= QA_PD_SIZE) {
+                        p->off = lf->offset;
+                        p->size = 4;
+                    }
+                    continue;
+                }
+                if (lf->offset < 0 || (lf->size != 1 && lf->size != 2 && lf->size != 4) ||
+                    lf->offset + lf->size > QA_PD_SIZE) {
+                    ++bad;
+                    continue;
+                }
+                if (lf->klass == -1 && !strcmp(lf->field, "currentCharacterIndex"))
+                    leaf = &current_character;
+                else
+                    leaf = layout_leaf(lf->field, lf->klass, lf->index);
+                if (!leaf) continue;
+                leaf->off = lf->offset;
+                leaf->size = lf->size;
+                ++n;
+            }
+            for (k = 0; k < QA_CLASSES && !bad; ++k) {
+                const qa_leaf_t *leaf = (const qa_leaf_t *)&layout[k];
+                size_t i, count = sizeof(layout[k]) / sizeof(qa_leaf_t);
+                for (i = 0; i < count; ++i)
+                    if (!leaf[i].size) ++bad;
+            }
+            if (!current_character.size) ++bad;
+            layout_ok = !bad;
+            loaded_native = 1;
+            Com_Printf(CON_CHANNEL_SERVER, "3.19 loadout: native mp/playerdata.def class layout (%d leaves%s)\n",
+                       n, layout_ok ? "" : ", INCOMPLETE");
+            return layout_ok;
+        }
+    }
+    cv = Cvar_FindVar("codol_qaClassLayoutPath");
     if (!cv || !cv->string[0]) return 0;
     if (!strcmp(cv->string, layout_path)) return layout_ok;
     Q_strncpyz(layout_path, cv->string, sizeof(layout_path));
@@ -151,10 +219,45 @@ static int item_cmp(const void *a, const void *b)
 /* codol_qaMarketplacePath: the QA client's mp/coMarketplaceItems.csv (id,name,type,...). */
 static int load_items(void)
 {
-    const cvar_t *cv = Cvar_FindVar("codol_qaMarketplacePath");
+    static int loaded_native;
+    const cvar_t *cv;
     FILE *f;
     char line[1024];
     int cap = 0, i;
+    if (loaded_native)
+        return qa_item_count > 0;
+    if (V461_TablesIsLoaded() || V461_TablesBuild()) {
+        unsigned mcnt = V461_TablesMarketItemCount(), mi;
+        if (mcnt > 0u) {
+            qa_items = calloc(mcnt, sizeof(*qa_items));
+            if (qa_items) {
+                qa_item_count = 0;
+                for (mi = 0; mi < mcnt; ++mi) {
+                    int id = 0;
+                    const char *nm = NULL;
+                    uint8_t cat = 0xFFu;
+                    char grp[8];
+                    if (!V461_TablesMarketItemAt(mi, &id, &nm, &cat, grp) || id <= 0 || !nm || !nm[0])
+                        continue;
+                    qa_items[qa_item_count].id = id;
+                    qa_items[qa_item_count].weapon = (cat == 0u);
+                    qa_items[qa_item_count].equipment = (cat == 5u);
+                    qa_items[qa_item_count].part = (cat == 3u);
+                    qa_items[qa_item_count].streak = (cat == 6u);
+                    Q_strncpyz(qa_items[qa_item_count].group, grp, sizeof(qa_items[0].group));
+                    qa_items[qa_item_count].qa_mounted = 0;
+                    qa_items[qa_item_count].name = strdup(nm);
+                    if (qa_items[qa_item_count].name)
+                        ++qa_item_count;
+                }
+                qsort(qa_items, (size_t)qa_item_count, sizeof(*qa_items), item_cmp);
+                loaded_native = 1;
+                Com_Printf(CON_CHANNEL_SERVER, "3.19 loadout: %d native marketplace items loaded\n", qa_item_count);
+                return qa_item_count > 0;
+            }
+        }
+    }
+    cv = Cvar_FindVar("codol_qaMarketplacePath");
     if (!cv || !cv->string[0]) return 0;
     if (!strcmp(cv->string, items_path)) return qa_item_count > 0;
     Q_strncpyz(items_path, cv->string, sizeof(items_path));

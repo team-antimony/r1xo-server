@@ -22,14 +22,17 @@ $ErrorActionPreference = 'Stop'
 $tree = Split-Path $PSScriptRoot -Parent
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 if ((Test-Path $Out) -and (Get-ChildItem $Out -Force)) { throw "$Out is not empty: give a new or empty folder" }
-foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Game\cacert.pem.orig", "$Launcher\r1-mod.exe",
-                  "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-mod_cstypes319.bin",
-                  "$Launcher\r1-mod_tables319", "$Python\python.exe", "$tree\bin\codoMP_319.exe",
+foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Launcher\r1-mod.exe",
+                  "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll",
+                  "$Python\python.exe", "$tree\bin\codoMP_319.exe",
                   "$tree\data\local.json", "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv",
+                  "$tree\data\state\profiles\mpdata", "$tree\data\state\profiles\mpdata_s.ranklevel31.proposed",
                   "$ModRepo\backend\local_auth\server.py", "$ModRepo\backend\publisher\319\configs_s.info") {
     if (-not (Test-Path $need)) { throw "missing source: $need" }
 }
-if (Select-String "$Game\cacert.pem.orig" -Pattern 'codol-local-ca' -Quiet) { throw 'cacert.pem.orig is not the stock list' }
+$stockCa = if (Test-Path "$Game\cacert.pem.orig") { "$Game\cacert.pem.orig" } else { "$Game\cacert.pem" }
+if (-not (Test-Path $stockCa)) { throw "missing source: $stockCa" }
+if (Select-String $stockCa -Pattern 'codol-local-ca' -Quiet) { throw "$stockCa is not the stock list" }
 
 function Copy-Tree([string] $from, [string] $to, [string[]] $skipDirs = @(), [string[]] $skipFiles = @()) {
     $options = @('/E', '/R:1', '/W:1', '/NP', '/NFL', '/NDL', '/NJH', '/NJS')
@@ -52,22 +55,20 @@ $modFiles = @('r1-mod*', 'r1-iips*', 'r1_english*', 'r1_xanims*', 'custom_locali
 Copy-Tree $Game "$Out\game" @('players', 'profiles', 'playerdata_backups', 'Logs', 'minidumps', 'TimeLog', 'backend',
                               'build', 'mods', 'skins', 'usermaps', 'IIPS\vodcache', 'r1-mod_tables319') ($personal + $modFiles)
 # the stock trust list; first_run.py writes cacert.pem from it plus the installation's own authority
-Copy-One "$Game\cacert.pem.orig" "$Out\game\cacert.pem.orig"
-Copy-One "$Game\cacert.pem.orig" "$Out\game\cacert.pem"
+Copy-One $stockCa "$Out\game\cacert.pem.orig"
+Copy-One $stockCa "$Out\game\cacert.pem"
 
-Write-Host 'client (launcher, DLLs, the client table dumps the server reads)'
+Write-Host 'client (launcher, DLLs, and skins)'
 foreach ($file in 'r1-mod.exe', 'r1-mod.dll', 'r1-iips.dll') { Copy-One "$Launcher\$file" "$Out\client\$file" }
-$dumps = Get-ChildItem $Launcher -File | Where-Object {
-    $_.Name -match '^r1-mod_(attach319|chars319|cstypes319|loaded319|ncs319|parts319|player_anims319|rumble319|tables319|vmchar319|weapdefidx319|weapdefs319|weapon_anims319|weapon_keys319|weapon_times319)' -and
-    $_.Name -notmatch '\.bak' -and $_.Name -notmatch 'brony|citystreets' }
-foreach ($file in $dumps) { Copy-One $file.FullName "$Out\client\$($file.Name)" }
-Copy-Tree "$Launcher\r1-mod_tables319" "$Out\client\r1-mod_tables319"
+$skinDir = if (Test-Path "$Launcher\skins") { "$Launcher\skins" } else { "$ModRepo\assets\launcher" }
+if (-not (Test-Path $skinDir)) { throw "missing launcher skin assets: $skinDir" }
+Copy-Tree $skinDir "$Out\client\skins"
 foreach ($file in 'r1_english.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
     if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$Out\client\$file" }
 }
 Copy-One "$tree\tools\portable\r1-mod.ini" "$Out\client\r1-mod.ini"
 
-# the build those table dumps belong to; first_run.py refuses to start with any other game programs
+# the game build stamp first_run.py verifies against accidental binary mix-ups
 $buildFiles = [ordered]@{}
 foreach ($file in 'codoMP_client_shipRetail.exe', 'codoMP_client_shipRetailBase.dll') {
     $buildFiles["game/$file"] = (Get-FileHash "$Out\game\$file" -Algorithm SHA256).Hash.ToLower()
@@ -79,11 +80,6 @@ Write-Host 'login service'
 Copy-Tree "$ModRepo\backend\local_auth" "$Out\backend\local_auth" @('__pycache__') @('*.pyc')
 Copy-Tree "$ModRepo\backend\publisher\319" "$Out\backend\publisher\319" @() @('*.r1mod-*', '*.bak*')
 Copy-One "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv" "$Out\data\319\tables\mp_coMarketplaceItems.csv"
-Copy-One "$ModRepo\tools\r319\gen_map_ncs319.py" "$Out\tools\r319\gen_map_ncs319.py"
-# its command-line defaults name folders of the developer's PC; the login service passes its own, so empty them
-$helper = "$Out\tools\r319\gen_map_ncs319.py"
-$text = [IO.File]::ReadAllText($helper) -replace "(?m)^(ATLAS_DEFAULT|GAME_DEFAULT) = r'[^']*'", '$1 = r'''''
-[IO.File]::WriteAllText($helper, $text)
 
 Write-Host 'Python runtime and its one package (no download: from this PC''s package cache)'
 Copy-Tree $Python "$Out\python" @('include', 'Lib\test', 'Lib\idlelib', 'Lib\tkinter', 'Lib\turtledemo', 'tcl') @('*.pyc', '*.pdb')
@@ -101,9 +97,14 @@ foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copyin
 # left out: server homes, measurements, player state, keys of this PC; the old sources the default launch no longer
 # reads (1.1.1.13's key file, QA's loose models); and what the test runs showed the server never needs: 1.1.1.13's
 # videos, its image and sound archives, and every 1.1.1.13 / QA zone not in portable\server-zones.txt
-Copy-Tree "$tree\data" "$s\data" @('home', 'provenance', 'state\profiles', 'models-qa-3.3.3.3') `
-    @('securitykey.bin', 'game_admissions.txt', 'c1_keys.bin', 'local.json', '*.log', '*.bk2', 'iw_image_*.iwd',
+Copy-Tree "$tree\data" "$s\data" @('home', 'provenance', 'tables', 'zm\category-tables', 'state\profiles', 'models-qa-3.3.3.3') `
+    @('securitykey.bin', 'game_admissions.txt', 'c1_keys.bin', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv', '*.bk2', 'iw_image_*.iwd',
       'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
+# The two seed profiles the lobby hands the server: without the secure one a connecting client is dropped
+# ("Secure player profile unavailable"), and without the public one the gametype scripts get no class/gun
+# stand-in. Per-player files (mpdata_s.<uid>, match reports) stay behind: they are this PC's player state.
+Copy-One "$tree\data\state\profiles\mpdata" "$s\data\state\profiles\mpdata"
+Copy-One "$tree\data\state\profiles\mpdata_s.ranklevel31.proposed" "$s\data\state\profiles\mpdata_s.ranklevel31.proposed"
 # (the 3.19 map zones are all kept; the filter above names no .ff, so drop and re-add the older zones by list)
 $zones = @(Get-Content "$tree\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
 foreach ($old in 'base-1.1.1.13', 'zones-qa-3.3.3.3') {

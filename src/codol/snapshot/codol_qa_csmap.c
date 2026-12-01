@@ -3,6 +3,8 @@
 #include <ctype.h>
 #include "codol_qa_csmap.h"
 #include "codol_319_csmap.h"
+#include "v461_ncs.h"
+#include "v461_tables.h"
 #include "codol_configstrings.h"
 #include "codol_vehicle_assets.h"
 #include "codol_sv_state.h"
@@ -99,12 +101,69 @@ static char *constants[QA_CS_COUNT];
 /* dynamic[i] = name this server put in untyped QA slot i */
 static char *dynamic[QA_CS_COUNT];
 
+static unsigned loaded_v461_gen;
+
+static void sync_from_v461_if_loaded(void)
+{
+    unsigned gen, cat, qa;
+    const uint8_t *t319;
+    if (!V461_NcsIsLoaded()) {
+        const cvar_t *map = Cvar_FindVar("mapname");
+        const cvar_t *zt = Cvar_FindVar("codol_zoneType");
+        V461_NcsBuildFromCvars(zt && zt->string[0] ? zt->string : "mp", map ? map->string : "");
+    }
+    if (!V461_NcsIsLoaded())
+        return;
+    gen = V461_NcsGeneration();
+    if (gen == loaded_v461_gen && gen != 0u)
+        return;
+    loaded_v461_gen = gen;
+    t319 = V461_NcsTypes();
+    for (qa = 0; qa < QA_CS_COUNT; ++qa) {
+        int s319 = CODOL_319ConfigstringSlot(qa);
+        free(constants[qa]);
+        constants[qa] = NULL;
+        if (s319 >= 0 && s319 < (int)V461_CS_COUNT && t319) {
+            uint8_t tc = t319[s319];
+            types[qa] = (tc == 21u) ? QA_FREE_TEXT : (tc < 23u ? tc : QA_UNTYPED);
+        } else {
+            types[qa] = QA_UNTYPED;
+        }
+    }
+    /* Reverse-populate constants[qa] for every 3.19 net-const slot that maps into QA intermediate slots */
+    for (cat = 0; cat < V461_NCS_CAT_COUNT; ++cat) {
+        int cnt = V461_NcsCategoryCount(cat), p;
+        if (cat == V461_CAT_WEP || cat == V461_CAT_CODINFO_DVAR || cat == V461_CAT_CODINFOVALUE_DVAR)
+            continue;
+        for (p = 0; p < cnt; ++p) {
+            int cs319 = -1;
+            const char *s = V461_NcsCategoryString(cat, (unsigned)p, &cs319);
+            if (!s || !s[0] || cs319 < 0)
+                continue;
+            for (qa = 0; qa < QA_CS_COUNT; ++qa) {
+                if (CODOL_319ConfigstringSlot(qa) == cs319) {
+                    free(constants[qa]);
+                    constants[qa] = qa_dup(s);
+                    break;
+                }
+            }
+        }
+    }
+    ++qa_names_generation;
+    loaded = 1;
+}
+
 static void load(void)
 {
-    const cvar_t *ncs = Cvar_FindVar("codol_qaNcsPath");
-    const cvar_t *tp = Cvar_FindVar("codol_qaTypesPath");
+    const cvar_t *ncs;
+    const cvar_t *tp;
     FILE *f;
     char line[1024];
+    sync_from_v461_if_loaded();
+    if (loaded_v461_gen != 0u)
+        return;
+    ncs = Cvar_FindVar("codol_qaNcsPath");
+    tp = Cvar_FindVar("codol_qaTypesPath");
     loaded = 1;
     memset(types, QA_UNTYPED, sizeof(types));
     if (tp && tp->string[0] && (f = fopen(tp->string, "rb"))) {
@@ -136,6 +195,7 @@ void CODOL_QAResetConfigstringMap(void)
 {
     unsigned i;
     for (i = 0; i < QA_CS_COUNT; ++i) { free(dynamic[i]); dynamic[i] = NULL; }
+    sync_from_v461_if_loaded();
     ++qa_names_generation;
 }
 
@@ -155,11 +215,29 @@ static int repl_loaded;
 
 static void load_replicated(void)
 {
-    const cvar_t *path = Cvar_FindVar("codol_qaReplicatedPath");
+    const cvar_t *path;
     FILE *f;
     char line[512];
     unsigned n = 0;
     repl_loaded = 1;
+    if (V461_NcsIsLoaded()) {
+        int cnt = V461_NcsCategoryCount(V461_CAT_CODINFO_DVAR), p;
+        for (p = 0; p < cnt; ++p) {
+            int cs319 = -1;
+            const char *nm = V461_NcsCategoryString(V461_CAT_CODINFO_DVAR, (unsigned)p, &cs319);
+            int k = cs319 - 24;
+            if (!nm || !nm[0] || (nm[0] >= '0' && nm[0] <= '9') || k < 0 || k >= QA_REPL_MAX)
+                continue;
+            free(repl_names[k]);
+            repl_names[k] = qa_dup(nm);
+            ++n;
+        }
+        if (n > 0) {
+            Com_Printf(CON_CHANNEL_SERVER, "3.19 replicated dvars: %u native named slot(s)\n", n);
+            return;
+        }
+    }
+    path = Cvar_FindVar("codol_qaReplicatedPath");
     if (!path || !path->string[0] || !(f = fopen(path->string, "rb"))) {
         Com_PrintWarning(CON_CHANNEL_SERVER, "QA replicated dvars: no codol_qaReplicatedPath; "
                          "C1 replicated dvars are not sent\n");
@@ -364,9 +442,13 @@ static char qa_splash_path[MAX_OSPATH];
 
 static int qa_splash_row(const char *name)
 {
-    const cvar_t *cv = Cvar_FindVar("codol_qaSplashTablePath");
+    const cvar_t *cv;
     int row;
-    if (!cv || !cv->string[0] || !name) return -1;
+    if (!name || !name[0]) return -1;
+    if (V461_TablesIsLoaded() || V461_TablesBuild())
+        return V461_TablesSplashRow(name);
+    cv = Cvar_FindVar("codol_qaSplashTablePath");
+    if (!cv || !cv->string[0]) return -1;
     if (strcmp(cv->string, qa_splash_path)) {
         FILE *f;
         char line[2048];

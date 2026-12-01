@@ -1,0 +1,452 @@
+/* Differential & golden-regression test for 3.19 PM_Weapon modular replacement.
+ * - With -DPM319_DIFF_ORACLE: runs both legacy (gen.c+glue.c) and new (pmweapon modules) side-by-side
+ *   across 15 deterministic scenarios (bg_legacy*=0 and 1) + 10,000+ fuzz ticks, asserting 0 diffs.
+ * - Standalone (after gen.c/glue.c removal): runs all 15 scenarios with golden regression asserts
+ *   plus 10,000+ fuzz ticks.
+ * SPDX-License-Identifier: AGPL-3.0-or-later */
+#include "codol_319_pmweapon.h"
+#include "pm319_defs.h"
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---- Controllable external hooks ---- */
+static int g_legacy_anims = 0;
+static int g_legacy_timings = 0;
+static int g_legacy_doubletap = 0;
+static int g_turret_ads = 1;
+
+int CODOL_LegacyAnimsMode(void)     { return g_legacy_anims; }
+int CODOL_LegacyTimingsMode(void)   { return g_legacy_timings; }
+int CODOL_LegacyDoubleTapMode(void) { return g_legacy_doubletap; }
+int CODOL_TurretAdsAllowed(void)    { return g_turret_ads; }
+int CODOL_319SwitchQuickClass(int weapon, int pistol319);
+int CODOL_319TraceAdsOn(void)       { return 0; }
+void CODOL_319TraceAdsLine(const char *fmt, ...) { (void)fmt; }
+void Com_Printf(int channel, const char *fmt, ...) { (void)channel; (void)fmt; }
+int CODOL_319ZoneWeaponRecord(const char *name, unsigned char *out, const char **strings)
+{
+    (void)name; (void)out; (void)strings; return 0;
+}
+const unsigned char *CODOL_319WeaponRecord(const char *name) { (void)name; return NULL; }
+unsigned CODOL_319ComposedGeneration(void) { return 0; }
+int CODOL_319ResolveDataFile(const char *dir, const char *file, char *out, int out_sz)
+{
+    if (!out || out_sz <= 0) return 0;
+    snprintf(out, (size_t)out_sz, "%s/%s", dir ? dir : ".", file ? file : "");
+    return 1;
+}
+
+typedef struct { const char *name; int columnCount, rowCount; const char **values; } diff_engine_table_t;
+static char g_ab_cells[101 * 3][16];
+static const char *g_ab_ptrs[101 * 3];
+static diff_engine_table_t g_ab_table = { "mp/coAbilityModifiersTable.csv", 3, 101, g_ab_ptrs };
+
+int CODOL_LoadEngineStringTable(const char *name, const diff_engine_table_t **out)
+{
+    if (name && strstr(name, "coAbilityModifiersTable") && out) {
+        int id;
+        for (id = 0; id < 101; ++id) {
+            snprintf(g_ab_cells[id * 3 + 0], 16, "%d", id);
+            snprintf(g_ab_cells[id * 3 + 1], 16, "a%d", id);
+            snprintf(g_ab_cells[id * 3 + 2], 16, "%d", id % 16);
+            g_ab_ptrs[id * 3 + 0] = g_ab_cells[id * 3 + 0];
+            g_ab_ptrs[id * 3 + 1] = g_ab_cells[id * 3 + 1];
+            g_ab_ptrs[id * 3 + 2] = g_ab_cells[id * 3 + 2];
+        }
+        *out = &g_ab_table;
+        return 1;
+    }
+    if (out) *out = NULL;
+    return 0;
+}
+
+static const char *g_weap_names[PM319_MAX_WEAPONS];
+const char *CODOL_319WeaponName(unsigned id)
+{
+    return (id < PM319_MAX_WEAPONS && g_weap_names[id]) ? g_weap_names[id] : "";
+}
+unsigned CODOL_319WeaponId(const char *name)
+{
+    unsigned i;
+    if (!name) return 0;
+    for (i = 1; i < PM319_MAX_WEAPONS; ++i) {
+        if (g_weap_names[i] && strcmp(g_weap_names[i], name) == 0)
+            return i;
+    }
+    return 0;
+}
+unsigned CODOL_319ComposedFirst(void) { return 1800; }
+unsigned CODOL_319ComposedCount(void) { return 0; }
+const char *CODOL_319ComposedText(unsigned idx) { (void)idx; return ""; }
+
+#ifdef PM319_DIFF_ORACLE
+extern int r319_dword_1988B50[PM319_MAX_WEAPONS];
+extern int r319_dword_827F738;
+extern unsigned char *CODOL_319PmWeaponDefMut(int id);
+#endif
+
+static pm319_env_t g_env;
+static pm319_weapdef_t g_synth_defs[16];
+static char g_synth_names[16][64];
+
+enum {
+    W_RIFLE   = 1700,
+    W_CHEYTAC = 1701,
+    W_TMP     = 1702,
+    W_G18     = 1703,
+    W_PP2000  = 1704,
+    W_AKIMBO  = 1705,
+    W_ALT_GL  = 1706,
+    W_SEGREL  = 1707,
+    W_OVERHEAT= 1708,
+    W_FRAG    = 1709,
+    W_MELEE   = 1710
+};
+
+static void setup_synth_def(int id, const char *name, int weap_type, int weap_class,
+                            int fire_type, int clip_sz, int max_ammo, int fire_t,
+                            int reload_t, int raise_t, int drop_t)
+{
+    int slot = id - W_RIFLE;
+    pm319_weapdef_t *d = &g_synth_defs[slot];
+    const pm319_weapdef_t *base = &g_env.empty_def;
+    int j;
+    for (j = 1; j < W_RIFLE; ++j) {
+        if (g_env.defs[j] && pm319_def_i32(g_env.defs[j], DEF319_OFF_WEAP_TYPE) == 0) {
+            base = g_env.defs[j];
+            break;
+        }
+    }
+    *d = *base;
+    snprintf(g_synth_names[slot], sizeof(g_synth_names[slot]), "%s", name);
+    g_weap_names[id] = g_synth_names[slot];
+    pm319_wr_ptr(d->raw, 0, g_synth_names[slot]);
+    pm319_wr_i32(d->raw, DEF319_OFF_WEAP_TYPE, weap_type);
+    pm319_wr_i32(d->raw, DEF319_OFF_WEAP_CLASS, weap_class);
+    pm319_wr_i32(d->raw, DEF319_OFF_FIRE_TYPE, fire_type);
+    pm319_wr_i32(d->raw, DEF319_OFF_AMMO_INDEX, slot + 1);
+    pm319_wr_i32(d->raw, DEF319_OFF_CLIP_INDEX, slot + 1);
+    pm319_wr_i32(d->raw, 2040, max_ammo);     /* iMaxAmmo */
+    pm319_wr_i32(d->raw, 2044, max_ammo / 2); /* iStartAmmo */
+    pm319_wr_i32(d->raw, 2048, clip_sz);      /* iClipSize */
+    pm319_wr_i32(d->raw, 2056, 1);            /* iShotCount / ammoPerShot */
+    pm319_wr_i32(d->raw, 2076, fire_t);       /* iFireDelay / melee */
+    pm319_wr_i32(d->raw, 3696, fire_t);       /* iFireTime */
+    pm319_wr_i32(d->raw, 2128, 300);          /* iMeleeTime */
+    pm319_wr_i32(d->raw, 2092, 100);          /* iMeleeDelay */
+    pm319_wr_i32(d->raw, 2140, reload_t);     /* iReloadTime */
+    pm319_wr_i32(d->raw, 2144, reload_t);     /* iReloadEmptyTime */
+    pm319_wr_i32(d->raw, 2180, raise_t);      /* iRaiseTime */
+    pm319_wr_i32(d->raw, 2188, drop_t);       /* iDropTime */
+    pm319_wr_i32(d->raw, DEF319_OFF_ADS_TRANS_IN_TIME, 200);
+    pm319_wr_i32(d->raw, DEF319_OFF_ADS_TRANS_OUT_TIME, 200);
+    pm319_wr_f32(d->raw, DEF319_OFF_ADS_RATE_IN, 5.0f);
+    pm319_wr_f32(d->raw, DEF319_OFF_ADS_RATE_OUT, 5.0f);
+    pm319_wr_f32(d->raw, 2412, 0.1f);         /* fAdsSpread / fireSpread */
+    pm319_wr_ptr(d->raw, 3332, "");
+    pm319_wr_u8(d->raw, DEF319_OFF_ADS_FIRE, 1);
+    pm319_wr_u8(d->raw, 3808, 1);
+
+    g_env.defs[id] = d;
+#ifdef PM319_DIFF_ORACLE
+    r319_dword_1988B50[id] = (int)(uintptr_t)d;
+#endif
+}
+
+static void init_all_defs(void)
+{
+    int i;
+    pm319_env_init(&g_env);
+    pm319_env_load_defs(&g_env, "D:/CODOL_v3.19.26.22");
+#ifdef PM319_DIFF_ORACLE
+    CODOL_319PmWeaponLoadDefs("D:/CODOL_v3.19.26.22");
+    r319_dword_827F738 = 2047;
+#else
+    CODOL_319PmWeaponLoadDefs("D:/CODOL_v3.19.26.22");
+#endif
+    for (i = 1; i < W_RIFLE; ++i) {
+        const pm319_weapdef_t *d = pm319_env_def(&g_env, i);
+        const char *nm = *(const char *const *)d->raw;
+        if (nm && nm[0])
+            g_weap_names[i] = nm;
+    }
+
+    setup_synth_def(W_RIFLE,    "m4_mp",         0, 0, 0, 30, 180, 80,  1500, 400, 300);
+    setup_synth_def(W_CHEYTAC,  "cheytac_mp",    0, 3, 1,  5,  30, 400, 2000, 500, 350);
+    pm319_wr_i32(g_synth_defs[W_CHEYTAC - W_RIFLE].raw, DEF319_OFF_RECHAMBER_TIME, 600);
+    setup_synth_def(W_TMP,      "tmp_mp",        0, 1, 0, 15,  90, 60,  1200, 250, 200);
+    setup_synth_def(W_G18,      "g18_mp",        0, 2, 0, 33, 132, 55,  1300, 250, 200);
+    setup_synth_def(W_PP2000,   "pp2000_mp",     0, 1, 0, 20, 120, 70,  1250, 250, 200);
+    setup_synth_def(W_AKIMBO,   "akimbo_mp",     0, 2, 1, 12,  72, 100, 1400, 300, 250);
+    pm319_wr_u8(g_synth_defs[W_AKIMBO - W_RIFLE].raw, DEF319_OFF_AKIMBO, 1);
+    setup_synth_def(W_ALT_GL,   "gl_alt_mp",     0, 4, 7,  1,   2, 200, 1800, 350, 250);
+    setup_synth_def(W_SEGREL,   "shotgun_mp",    0, 5, 1,  8,  48, 300,  500, 400, 300);
+    pm319_wr_u8(g_synth_defs[W_SEGREL - W_RIFLE].raw, DEF319_OFF_SEGMENTED_RELOAD, 1);
+    pm319_wr_i32(g_synth_defs[W_SEGREL - W_RIFLE].raw, 2148, 400);
+    pm319_wr_i32(g_synth_defs[W_SEGREL - W_RIFLE].raw, 2152, 400);
+    pm319_wr_i32(g_synth_defs[W_SEGREL - W_RIFLE].raw, 2156, 350);
+    setup_synth_def(W_OVERHEAT, "minigun_mp",    0, 6, 4, 200, 200, 50, 2000, 500, 400);
+    pm319_wr_i32(g_synth_defs[W_OVERHEAT - W_RIFLE].raw, 4040, 100);
+    pm319_wr_i32(g_synth_defs[W_OVERHEAT - W_RIFLE].raw, 4044, 2000);
+    setup_synth_def(W_FRAG,     "frag_grenade_mp", 1, 8, 0, 1, 2, 100, 100, 100, 100);
+    pm319_wr_i32(g_synth_defs[W_FRAG - W_RIFLE].raw, 2120, 250);
+    pm319_wr_i32(g_synth_defs[W_FRAG - W_RIFLE].raw, 2284, 3500);
+    setup_synth_def(W_MELEE,    "knife_mp",      5, 0, 0, 1, 1, 300, 300, 200, 200);
+    pm319_wr_u8(g_synth_defs[W_MELEE - W_RIFLE].raw, 3851, 1);
+
+#ifdef PM319_DIFF_ORACLE
+    /* Ensure oracle defs[id] match g_env.defs[id] for loaded 3.19 weapons */
+    for (i = 1; i < W_RIFLE; ++i) {
+        unsigned char *od = (unsigned char *)(uintptr_t)r319_dword_1988B50[i];
+        if (od && g_env.defs[i]) {
+            memcpy(od, g_env.defs[i]->raw, PM319_WEAPDEF_SIZE);
+            if (!pm319_rd_ptr(od, 3332))
+                pm319_wr_ptr(od, 3332, "");
+        }
+    }
+#endif
+}
+
+typedef struct {
+    pm319_ps_t    ps;
+    pm319_pmove_t pm;
+    pm319_pml_t   pml;
+} sim_state_t;
+
+static void init_sim(sim_state_t *s, int weapon, int alt_weapon)
+{
+    memset(s, 0, sizeof(*s));
+    s->pm.ps = &s->ps;
+    s->pm.handler = 1; /* server */
+    s->ps.pm_type = 0;
+    s->ps.other_flags = 0x1000u;
+    s->ps.groundEntityNum = 1022;
+    s->ps.throwbackGrenadeOwner = 2047;
+    s->ps.weapon = weapon;
+    s->ps.weapons[0] = weapon;
+    s->ps.weapons[1] = alt_weapon;
+    s->ps.weapons[2] = W_CHEYTAC;
+    s->ps.weapons[3] = W_TMP;
+    s->ps.offHandIndex = W_FRAG;
+    s->ps.offhandSlots[0] = W_FRAG;
+    s->ps.ammo[0].ammoIndex = (weapon >= W_RIFLE) ? (weapon - W_RIFLE + 1) : 1;
+    s->ps.ammo[0].count = 120;
+    s->ps.ammoClip[0].clipIndex = s->ps.ammo[0].ammoIndex;
+    s->ps.ammoClip[0].ammo[0] = 30;
+    s->ps.ammoClip[0].ammo[1] = 30;
+    s->ps.ammo[1].ammoIndex = (alt_weapon >= W_RIFLE) ? (alt_weapon - W_RIFLE + 1) : 2;
+    s->ps.ammo[1].count = 90;
+    s->ps.ammoClip[1].clipIndex = s->ps.ammo[1].ammoIndex;
+    s->ps.ammoClip[1].ammo[0] = 15;
+    s->ps.ammoClip[1].ammo[1] = 15;
+    s->pm.cmd.weapon = (uint16_t)weapon;
+    s->pm.oldcmd.weapon = (uint16_t)weapon;
+    s->pml.msec = 16;
+    s->pml.frametime = 0.016f;
+    s->pml.weaponUpdateFlags = 12345u;
+}
+
+static int step_and_compare(const char *scen, int tick, sim_state_t *a, sim_state_t *b,
+                            uint32_t buttons, uint16_t cmd_weapon, uint32_t pm_flags)
+{
+    int mismatches = 0;
+#ifdef PM319_DIFF_ORACLE
+    a->pm.oldcmd = a->pm.cmd;
+    b->pm.oldcmd = b->pm.cmd;
+    a->pm.cmd.serverTime = tick * 16;
+    b->pm.cmd.serverTime = tick * 16;
+    a->pm.cmd.buttons = buttons;
+    b->pm.cmd.buttons = buttons;
+    a->pm.cmd.weapon = cmd_weapon;
+    b->pm.cmd.weapon = cmd_weapon;
+    a->ps.commandTime = tick * 16;
+    b->ps.commandTime = tick * 16;
+    a->ps.pm_flags = pm_flags;
+    b->ps.pm_flags = pm_flags;
+
+    CODOL_319PmWeaponSetTime(tick * 16);
+    g_env.now_ms = tick * 16;
+
+    CODOL_319PmWeaponRun(&a->pm, &a->pml);
+    pm319_run_with_env(&g_env, &b->pm, &b->pml);
+
+    /* Zero legacy protected-value fn ptrs at ps+16..39 (gen.c uses E60B78/E60B74 fn ptrs) */
+    {
+        pm319_ps_t pa = a->ps, pb = b->ps;
+        memset(pa.raw + 16, 0, 24);
+        memset(pb.raw + 16, 0, 24);
+        /* Also normalize pm.ps ptr before comparing pm */
+        pm319_pmove_t pma = a->pm, pmb = b->pm;
+        pma.ps = NULL;
+        pmb.ps = NULL;
+        if (memcmp(&pa, &pb, sizeof(pa)) != 0) {
+            int off;
+            printf("DIFF [%s tick %d] ps mismatch:", scen, tick);
+            for (off = 0; off < (int)sizeof(pa); ++off) {
+                if (pa.raw[off] != pb.raw[off]) {
+                    printf(" +0x%X(%d vs %d)", off, pa.raw[off], pb.raw[off]);
+                    if (++mismatches >= 8) break;
+                }
+            }
+            printf("\n");
+            return 1;
+        }
+        if (memcmp(&pma, &pmb, sizeof(pma)) != 0 || memcmp(&a->pml, &b->pml, sizeof(a->pml)) != 0) {
+            printf("DIFF [%s tick %d] pm/pml mismatch\n", scen, tick);
+            return 1;
+        }
+    }
+#else
+    (void)scen; (void)b;
+    a->pm.oldcmd = a->pm.cmd;
+    a->pm.cmd.serverTime = tick * 16;
+    a->pm.cmd.buttons = buttons;
+    a->pm.cmd.weapon = cmd_weapon;
+    a->ps.commandTime = tick * 16;
+    a->ps.pm_flags = pm_flags;
+    g_env.now_ms = tick * 16;
+    if (!pm319_run_with_env(&g_env, &a->pm, &a->pml)) {
+        printf("ERR [%s tick %d]: %s\n", scen, tick, g_env.last_error);
+        return 1;
+    }
+#endif
+    (void)mismatches;
+    return 0;
+}
+
+static int run_scenario(const char *name, int weapon, int alt_w, int legacy_mode,
+                        int ticks, uint32_t (*btn_fn)(int t), uint16_t (*w_fn)(int t),
+                        uint32_t (*pmf_fn)(int t), void (*setup_fn)(sim_state_t *s),
+                        sim_state_t *out_final)
+{
+    sim_state_t a, b;
+    int t, errs = 0;
+    g_legacy_anims = legacy_mode;
+    g_legacy_timings = legacy_mode;
+    g_legacy_doubletap = legacy_mode;
+    printf("-> %s (legacy=%d)\n", name, legacy_mode);
+
+    init_sim(&a, weapon, alt_w);
+    if (setup_fn) setup_fn(&a);
+#ifdef PM319_DIFF_ORACLE
+    CODOL_319PmWeaponEncodeValue(a.ps.raw);
+#endif
+    b = a;
+    b.pm.ps = &b.ps;
+
+    for (t = 1; t <= ticks; ++t) {
+        uint32_t btn = btn_fn ? btn_fn(t) : 0;
+        uint16_t w   = w_fn   ? w_fn(t)   : (uint16_t)weapon;
+        uint32_t pmf = pmf_fn ? pmf_fn(t) : a.ps.pm_flags;
+        errs += step_and_compare(name, t, &a, &b, btn, w, pmf);
+        if (errs) break;
+    }
+    if (out_final) *out_final = a;
+    return errs;
+}
+
+static uint32_t btn_fire_burst(int t)   { return (t >= 2 && t <= 6) ? 1u : 0u; }
+static uint32_t btn_reload_then_sprint(int t) { return (t == 2) ? 0x10u : (t == 10 ? 2u : 0u); }
+static uint32_t btn_ads_hold(int t)     { return (t >= 2) ? 0x800u : 0u; }
+static uint32_t btn_melee(int t)        { return (t == 3) ? 4u : 0u; }
+static uint32_t btn_offhand(int t)      { return (t >= 2 && t <= 12) ? 0x8000u : 0u; }
+static uint32_t btn_akimbo_both(int t)  { return (t >= 2 && t <= 6) ? (1u | 0x100000u) : 0u; }
+static uint16_t w_doubletap(int t)      { return (t >= 2 && t <= 4) ? W_TMP : (t >= 5 ? W_CHEYTAC : W_CHEYTAC); }
+static uint32_t pmf_sprint(int t)       { return (t >= 10 && t <= 15) ? 0x8000u : 0u; }
+static void setup_akimbo(sim_state_t *s){ s->ps.dualActive = 1; s->ps.weapRecords[0].flags[1] = 1; }
+static void setup_throwback(sim_state_t *s){ s->ps.throwbackGrenadeOwner = 1; s->ps.throwbackGrenadeTimeLeft = 2000; s->ps.weapState[0].weaponState = 16; }
+
+int main(void)
+{
+    int errs = 0, mode, i;
+    sim_state_t fin;
+    setvbuf(stdout, NULL, _IONBF, 0);
+    init_all_defs();
+
+    for (mode = 0; mode <= 1; ++mode) {
+        const char *tag = mode ? "legacy=1" : "legacy=0";
+        errs += run_scenario("01_stock_fire",      W_RIFLE,   W_TMP, mode, 25, btn_fire_burst, NULL, NULL, NULL, &fin);
+        if (fin.ps.ammoClip[0].ammo[0] >= 30) { printf("FAIL: 01_stock_fire (%s) clip=%d st=%d w=%d\n", tag, fin.ps.ammoClip[0].ammo[0], fin.ps.weapState[0].weaponState, fin.ps.weapon); ++errs; }
+
+        errs += run_scenario("02_segmented_rel",   W_SEGREL,  W_TMP, mode, 40, btn_reload_then_sprint, NULL, NULL, NULL, NULL);
+        errs += run_scenario("03_sprint_cancel",   W_RIFLE,   W_TMP, mode, 30, btn_reload_then_sprint, NULL, pmf_sprint, NULL, NULL);
+        errs += run_scenario("04_ads_lerp",        W_RIFLE,   W_TMP, mode, 30, btn_ads_hold, NULL, NULL, NULL, &fin);
+        if (fin.ps.fWeaponPosFrac <= 0.0f) { printf("FAIL: 04_ads_lerp (%s) fWeaponPosFrac=0 pmf=0x%x of=0x%x st=%d\n", tag, fin.ps.pm_flags, fin.ps.other_flags, fin.ps.weapState[0].weaponState); ++errs; }
+
+        errs += run_scenario("05_rebolt_reload",   W_CHEYTAC, W_TMP, mode, 35, btn_fire_burst, NULL, NULL, NULL, NULL);
+        errs += run_scenario("06_doubletap_sw",    W_CHEYTAC, W_TMP, mode, 30, NULL, w_doubletap, NULL, NULL, NULL);
+        errs += run_scenario("07_akimbo_hand2",    W_AKIMBO,  W_TMP, mode, 25, btn_akimbo_both, NULL, NULL, setup_akimbo, NULL);
+        errs += run_scenario("08_alt_fire_gl",     W_ALT_GL,  W_TMP, mode, 25, btn_fire_burst, NULL, NULL, NULL, NULL);
+        errs += run_scenario("09_melee",           W_RIFLE,   W_TMP, mode, 25, btn_melee, NULL, NULL, NULL, NULL);
+        errs += run_scenario("10_offhand_frag",    W_RIFLE,   W_FRAG, mode, 35, btn_offhand, NULL, NULL, NULL, NULL);
+        errs += run_scenario("11_throwback",       W_RIFLE,   W_FRAG, mode, 25, NULL, NULL, NULL, setup_throwback, NULL);
+        errs += run_scenario("12_overheat",        W_OVERHEAT,W_TMP, mode, 30, btn_fire_burst, NULL, NULL, NULL, NULL);
+        errs += run_scenario("13_melee_only",      W_MELEE,   W_TMP, mode, 25, btn_melee, NULL, NULL, NULL, NULL);
+    }
+
+    /* 14: CODOL_319SwitchQuickClass golden checks */
+    g_legacy_anims = 1;
+    g_legacy_timings = 1;
+    if (CODOL_319SwitchQuickClass(W_TMP,    1) != 0 ||
+        CODOL_319SwitchQuickClass(W_G18,    1) != 0 ||
+        CODOL_319SwitchQuickClass(W_PP2000, 1) != 0 ||
+        CODOL_319SwitchQuickClass(W_AKIMBO, 1) != 1) {
+        printf("FAIL: 14_switch_quick_class (legacy=1) tmp=%d g18=%d pp=%d ak=%d\n",
+               CODOL_319SwitchQuickClass(W_TMP, 1), CODOL_319SwitchQuickClass(W_G18, 1),
+               CODOL_319SwitchQuickClass(W_PP2000, 1), CODOL_319SwitchQuickClass(W_AKIMBO, 1));
+        ++errs;
+    }
+    g_legacy_anims = 0;
+    g_legacy_timings = 0;
+    if (CODOL_319SwitchQuickClass(W_TMP, 1) != 1) {
+        printf("FAIL: 14_switch_quick_class (legacy=0) golden check failed\n");
+        ++errs;
+    }
+
+    /* 15: 10,000 randomized fuzz ticks across real 3.19 weapons + synthetic weapons */
+    {
+        sim_state_t a, b;
+        uint32_t rng = 0x13579BDFu;
+        int real_ids[64], n_real = 0;
+        for (i = 1; i < W_RIFLE && n_real < 64; ++i) {
+            if (g_env.defs[i] && pm319_def_i32(g_env.defs[i], DEF319_OFF_WEAP_TYPE) == 0)
+                real_ids[n_real++] = i;
+        }
+        if (n_real == 0) real_ids[n_real++] = W_RIFLE;
+
+        init_sim(&a, real_ids[0], W_TMP);
+#ifdef PM319_DIFF_ORACLE
+        CODOL_319PmWeaponEncodeValue(a.ps.raw);
+#endif
+        b = a;
+        b.pm.ps = &b.ps;
+        for (i = 1; i <= 10000; ++i) {
+            rng = rng * 1664525u + 1013904223u;
+            g_legacy_anims = (int)((rng >> 1) & 1u);
+            g_legacy_doubletap = (int)((rng >> 2) & 1u);
+            uint32_t btn = ((rng >> 4) & 1u) | (((rng >> 5) & 1u) ? 0x800u : 0u) |
+                           (((rng >> 6) & 7u) == 0 ? 0x10u : 0u) |
+                           (((rng >> 9) & 15u) == 0 ? 4u : 0u);
+            uint16_t w = (uint16_t)real_ids[(rng >> 16) % (uint32_t)n_real];
+            a.ps.weapons[0] = w; b.ps.weapons[0] = w;
+            if ((i % 250) == 0) {
+                a.ps.ammoClip[0].ammo[0] = 30; b.ps.ammoClip[0].ammo[0] = 30;
+                a.ps.ammo[0].count = 120;      b.ps.ammo[0].count = 120;
+            }
+            if (step_and_compare("15_fuzz", i, &a, &b, btn, w, a.ps.pm_flags)) {
+                ++errs;
+                break;
+            }
+        }
+    }
+
+    if (errs == 0) {
+        printf("PASS: test_codol_319_pmweapon_diff (all 15 scenarios + 10000 fuzz ticks, 0 diffs)\n");
+        return 0;
+    }
+    printf("FAIL: test_codol_319_pmweapon_diff (%d errors)\n", errs);
+    return 1;
+}

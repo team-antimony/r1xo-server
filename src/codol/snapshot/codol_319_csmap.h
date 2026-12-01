@@ -18,6 +18,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifndef CODOL_319_CSMAP_H
 #define CODOL_319_CSMAP_H
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -65,6 +66,8 @@ unsigned CODOL_319ComposedNamedCount(void);   /* without the reserved alternate-
 const char *CODOL_319ComposedText(unsigned i);
 /* switch codol_319TypesPath to codol_319CategoryTables/<map>/ for a coop / zm match, back to the start value for mp */
 void CODOL_319SelectCategoryTables(const char *zone_type, const char *map);
+/* resolve <dir>/<filename>, falling back to the base MP codol_319TypesPath directory when absent */
+int CODOL_319ResolveDataFile(const char *dir, const char *filename, char *out, size_t out_sz);
 /* one past the client's last net-const weapon for the zones of this match (1224 mp, 1159 zm_prototype_sh) */
 int CODOL_319ComposedFirst(void);
 /* r1-mod's join check (getinfo r1_wfirst / r1_ncs): the first composed weapon slot and an FNV-1a checksum of the

@@ -1372,23 +1372,34 @@ searched:
  * (CODOL_AnimationRecords, stride 0x60, the same IW layout for those fields). */
 #include "codol_animation_tables.h"
 #include "codol_319_anims.h"
+#include "v461_tables.h"
 static void load_anims(void)
 {
     unsigned char *table = CODOL_319PmWeaponAnimTable();
-    const cvar_t *path = Cvar_FindVar("codol_319AnimsPath");
-    char line[256];
     unsigned count = 0, i;
-    FILE *f = path && path->string[0] ? fopen(path->string, "rb") : NULL;
     memset(table, 0, 0x1A000 + 4);
-    while (f && fgets(line, sizeof(line), f)) {
-        char *tab, *end;
-        long index = strtol(line, &tab, 10);
-        if (*tab != '\t' || index < 0 || index >= 1024) continue;
-        if ((end = strpbrk(tab + 1, "\r\n"))) *end = 0;
-        strncpy((char *)table + 104 * index, tab + 1, 63);
-        if ((unsigned)index + 1 > count) count = (unsigned)index + 1;
+    if (V461_TablesIsLoaded() || V461_TablesBuild()) {
+        unsigned n = V461_TablesPlayerAnimCount();
+        for (i = 0; i < n && i < 1024; ++i) {
+            const char *nm = V461_TablesPlayerAnimName(i);
+            if (nm)
+                strncpy((char *)table + 104 * i, nm, 63);
+        }
+        count = n <= 1024 ? n : 1024;
+    } else {
+        const cvar_t *path = Cvar_FindVar("codol_319AnimsPath");
+        char line[256];
+        FILE *f = path && path->string[0] ? fopen(path->string, "rb") : NULL;
+        while (f && fgets(line, sizeof(line), f)) {
+            char *tab, *end;
+            long index = strtol(line, &tab, 10);
+            if (*tab != '\t' || index < 0 || index >= 1024) continue;
+            if ((end = strpbrk(tab + 1, "\r\n"))) *end = 0;
+            strncpy((char *)table + 104 * index, tab + 1, 63);
+            if ((unsigned)index + 1 > count) count = (unsigned)index + 1;
+        }
+        if (f) fclose(f);
     }
-    if (f) fclose(f);
     for (i = 1; i < CODOL_AnimationCount && i < CODOL_ANIM_RECORD_COUNT; ++i) {
         const char *name = (const char *)&CODOL_AnimationRecords[0x60 * i];
         unsigned k = name[0] ? CODOL_319PlayerAnimByName(name) : 0;

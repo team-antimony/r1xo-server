@@ -49,6 +49,7 @@
 #include "codol_qa_gamestate.h"
 #include "codol_qa_inventory.h"
 #include "codol_319_csmap.h"
+#include "v461_tables.h"
 #include "codol_qa_csmap.h"
 #include "codol_loop_sound.h"
 #include "codol_qa_anims.h"
@@ -1997,10 +1998,16 @@ unsigned CODOL_319CharacterItem(int slot)
     static char loaded_path[MAX_OSPATH];
     static char names[256][48];
     static unsigned ids[256], count;
-    const cvar_t *path = Cvar_FindVar("codol_qaMarketplacePath");
+    const cvar_t *path;
     const char *op = NULL;
     unsigned i, fallback = 545;
-    if (path && strcmp(loaded_path, path->string)) {
+    if (slot >= 0 && slot < MAX_CLIENTS)
+        op = svs.clients[slot].netchan.remoteAddress.type == NA_BOT ? SV_QABotOperator(slot)
+                                                                    : CODOL_QAClientOperator((unsigned)slot);
+    if (V461_TablesIsLoaded() || V461_TablesBuild())
+        return V461_TablesCharacterItemByName(op) & 0xFFFFu;
+    path = Cvar_FindVar("codol_qaMarketplacePath");
+    if (path && path->string[0] && strcmp(loaded_path, path->string)) {
         char line[512];
         FILE *f = fopen(path->string, "rb");
         Q_strncpyz(loaded_path, path->string, sizeof(loaded_path));
@@ -2068,10 +2075,34 @@ static int SV_319OperatorGender(const char *name)
 static void SV_319LoadOperators(void)
 {
     static char loaded[MAX_OSPATH];
-    static int last_check;
-    const cvar_t *cv = Cvar_FindVar("codol_319CharsPath");
+    static int last_check, loaded_native;
+    const cvar_t *cv;
     FILE *f;
     char *line;
+    if (loaded_native)
+        return;
+    if (V461_TablesIsLoaded() || V461_TablesBuild()) {
+        unsigned n = V461_TablesOperatorCount(), idx;
+        sv_319_operator_count = 0;
+        for (idx = 0; idx < n && sv_319_operator_count < SV_319_OPERATORS; ++idx) {
+            unsigned oid = 0, icnt = 0, m;
+            const uint16_t *items = NULL;
+            int gender = -1;
+            if (!V461_TablesOperatorAt(idx, &oid, NULL, &items, &icnt, &gender))
+                continue;
+            sv_319_operators[sv_319_operator_count].id = oid;
+            if (icnt > SV_319_OPERATOR_ITEMS) icnt = SV_319_OPERATOR_ITEMS;
+            for (m = 0; m < icnt && items; ++m)
+                sv_319_operators[sv_319_operator_count].items[m] = items[m];
+            sv_319_operators[sv_319_operator_count].count = icnt;
+            sv_319_operators[sv_319_operator_count].gender = gender;
+            ++sv_319_operator_count;
+        }
+        loaded_native = 1;
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 operators: %u native customization lists loaded\n", sv_319_operator_count);
+        return;
+    }
+    cv = Cvar_FindVar("codol_319CharsPath");
     if (!cv || !cv->string[0]) { sv_319_operator_count = 0; loaded[0] = 0; return; }
     if (!strcmp(loaded, cv->string) && svs.time - last_check < 5000 && svs.time >= last_check) return;
     last_check = svs.time;
@@ -2125,9 +2156,31 @@ static unsigned sv_319_jugg_item_count;
 static void SV_319LoadJuggItems(void)
 {
     static char loaded[MAX_OSPATH];
-    const cvar_t *cv = Cvar_FindVar("codol_qaMarketplacePath");
+    static int loaded_native;
+    const cvar_t *cv;
     char line[512];
     FILE *f;
+    if (loaded_native)
+        return;
+    if (V461_TablesIsLoaded() || V461_TablesBuild()) {
+        unsigned n = V461_TablesJuggItemCount(), idx;
+        sv_319_jugg_item_count = 0;
+        for (idx = 0; idx < n && sv_319_jugg_item_count < 2048; ++idx) {
+            uint16_t id = 0;
+            uint8_t type = 0, prio = 0;
+            if (!V461_TablesJuggItemAt(idx, &id, &type, &prio))
+                continue;
+            sv_319_jugg_items[sv_319_jugg_item_count].id = id;
+            sv_319_jugg_items[sv_319_jugg_item_count].type = type;
+            sv_319_jugg_items[sv_319_jugg_item_count].prio = prio;
+            ++sv_319_jugg_item_count;
+        }
+        loaded_native = 1;
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 juggernaut look: %u native customization items loaded\n",
+                   sv_319_jugg_item_count);
+        return;
+    }
+    cv = Cvar_FindVar("codol_qaMarketplacePath");
     if (!cv || !cv->string[0]) { sv_319_jugg_item_count = 0; loaded[0] = 0; return; }
     if (!strcmp(loaded, cv->string)) return;
     Q_strncpyz(loaded, cv->string, sizeof(loaded));

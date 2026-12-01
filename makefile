@@ -58,7 +58,7 @@ CXXFLAGS=$(COMMON_FLAGS) -std=gnu++11
 ifeq ($(DEBUG), true)
 DCFLAGS=-fno-pie -O0 -g
 else
-DCFLAGS=-fno-pie -O1 -DNDEBUG
+DCFLAGS=-fno-pie -O2 -fno-strict-aliasing -DNDEBUG
 endif
 
 WIN_LFLAGS=-m32 -g -Wl,--nxcompat,--large-address-aware,--stack,0x800000 -mwindows -static-libgcc -static -lm
@@ -86,7 +86,7 @@ ASSETS_DIR=$(SRC_DIR)/xassets
 # Every area directory is an include path so `#include "codol_x.h"` keeps
 # working from anywhere; object files stay flat in $(OBJ_DIR).
 CODOL_DIR=$(SRC_DIR)/codol
-CODOL_AREAS=net snapshot player weapon vehicle script assets collision stats r319
+CODOL_AREAS=net snapshot player weapon vehicle script assets assets/v461 collision stats r319 r319/pmweapon
 CODOL_DIRS=$(addprefix $(CODOL_DIR)/,$(CODOL_AREAS))
 CODOL_INC=-I$(SRC_DIR) $(addprefix -I,$(CODOL_DIRS))
 EXTERNAL=mbedtls tomcrypt
@@ -125,7 +125,7 @@ LLIBS=-L$(LIB_DIR)/ $(addprefix -l,$(WIN_LLIBS))
 # (command not found) -- which only surfaces on a forced rebuild, because the
 # .res is otherwise never remade. Put mingw32/bin ahead of usr/bin on PATH so
 # the plain name resolves to the 32-bit one (tools/BUILD-CODOL.ps1 does).
-WINDRES?=$(shell command -v i686-w64-mingw32-windres >/dev/null 2>&1 && echo i686-w64-mingw32-windres || echo windres)
+WINDRES?=$(shell command -v windres >/dev/null 2>&1 && echo windres || echo i686-w64-mingw32-windres)
 RESOURCE_FILE=$(OBJ_DIR)/win_codol.res
 DEF_FILE=$(BIN_DIR)/$(TARGETNAME).def
 INTERFACE_LIB=$(PLUGINS_DIR)/libcom_plugin.a
@@ -232,7 +232,7 @@ mbedtls:
 # A rule to make tomcrypt library.
 tomcrypt:
 	@echo   $(MAKE)  $@
-	@$(MAKE) -C $(SRC_DIR)/$@
+	@$(MAKE) -C $(SRC_DIR)/$@ TARGET=libtomcrypt.a
 
 ##################################
 # A rule to make bot library.
@@ -629,8 +629,12 @@ test-codol: test-external test-codol-missile test-codol-match-status test-codol-
 	python3 tests/test_codol_iwd_crypto.py
 endif
 
-# Stack-canary build of the ported 3.19 weapon code (make ... CODOL_SSP=1): finds a local buffer overrun; the
-# glue's __stack_chk_fail logs the overrunning function before it stops the server.
+PM319_OBJS=$(OBJ_DIR)/pm319_defs.o $(OBJ_DIR)/pm319_util.o $(OBJ_DIR)/pm319_ads.o $(OBJ_DIR)/pm319_sprint_move.o $(OBJ_DIR)/pm319_switch.o $(OBJ_DIR)/pm319_reload.o $(OBJ_DIR)/pm319_fire.o $(OBJ_DIR)/pm319_weapon.o
+V461_OBJS=$(OBJ_DIR)/v461_ncs.o $(OBJ_DIR)/v461_weapon.o $(OBJ_DIR)/v461_attach.o $(OBJ_DIR)/v461_tables.o
+$(PM319_OBJS) $(V461_OBJS): DCFLAGS += -Wall -Wextra
+
+# Stack-canary build of the ported 3.19 weapon code (make ... CODOL_SSP=1): finds a local buffer overrun;
+# __stack_chk_fail logs the overrunning function before it stops the server.
 ifdef CODOL_SSP
-$(OBJ_DIR)/codol_319_pmweapon_gen.o $(OBJ_DIR)/codol_319_pmweapon_glue.o $(OBJ_DIR)/codol_319_pmweapon_bridge.o: DCFLAGS += -fstack-protector-all -DCODOL_SSP
+$(PM319_OBJS) $(OBJ_DIR)/codol_319_pmweapon_bridge.o: DCFLAGS += -fstack-protector-all -DCODOL_SSP
 endif

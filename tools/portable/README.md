@@ -28,7 +28,7 @@ Player data starts empty and is kept in `client\`, `build\`, `backend\state\` an
 | Folder | What |
 |---|---|
 | `game\` | The game |
-| `client\` | r1-mod launcher, its DLLs, settings (`r1-mod.ini`) and the table files the server reads |
+| `client\` | r1-mod launcher, its DLLs, skins (`skins\`) and settings (`r1-mod.ini`) |
 | `backend\`, `python\` | The local login service and the Python it runs on |
 | `server\` | The dedicated server: `bin\`, `config\`, `scripts\`, `data\` |
 | `build\`, `data\`, `tools\` | Certificates and accounts made on first use, the shop list, helper scripts |
@@ -42,6 +42,5 @@ Player data starts empty and is kept in `client\`, `build\`, `backend\state\` an
 
 ## Status
 
-Not yet confirmed on a second PC. The server still uses some files from older game versions (in `server\data\`), and
-the table files in `client\` were made by a running client of the game build 3.19.26.22 (1649370): they do not fit
-any other build.
+Not yet confirmed on a second PC. The server still uses some files from older game versions (in `server\data\`); both
+the client and server target retail game build 3.19.26.22 (1649370).

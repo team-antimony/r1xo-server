@@ -1,4 +1,4 @@
-/* codoMP_319: 3.19's own PM_Weapon (codol_319_pmweapon_gen.c, generated) run on a 3.19-layout pmove/playerState.
+/* codoMP_319: 3.19's own PM_Weapon (src/codol/r319/pmweapon/) run on a 3.19-layout pmove/playerState.
  * docs/CODOMP319_WEAPONS.md.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifndef CODOL_319_PMWEAPON_H
@@ -40,15 +40,12 @@ void CODOL_319PmWeaponEnsureLoaded(void);
 unsigned CODOL_319PmWeaponDefsNative(void);   /* how many came from r1-mod_weapdefs319_raw.bin */
 /* the 3.19 definition record (4,124 bytes) of a 3.19 weapon id, NULL when none */
 const unsigned char *CODOL_319PmWeaponDef(int id);
+unsigned char *CODOL_319PmWeaponDefMut(int id);
 int CODOL_319PmWeaponEnsureDef(int id);
 int CODOL_319AttachSlotSetting(unsigned weapon, unsigned offset);   /* part slot whose override writes offset */   /* composed ids: the base gun's record (or the alternate fire's) */
 void CODOL_319PmWeaponSetAltLink(int id, int link);   /* def+3720 */
-/* the 3.19 player animation table storage (dword_827F734), filled by the bridge */
+/* the 3.19 player animation table storage, filled by the bridge */
 unsigned char *CODOL_319PmWeaponAnimTable(void);
-/* the generated entry point */
-int *r319_sub_42B4E0(int *pm, int pml);
-/* 3.19 PM_UpdateAimDownSightFlag (generated), run on the block before PM_Weapon */
-void r319_sub_421DE0(int pm);
 
 #ifdef __cplusplus
 }

@@ -22,7 +22,7 @@
 #define IW4T_TRACK 4096
 #define IW4T_WALK_MS 250
 
-extern int r319_dword_1988B50[IW4T_WEAPONS];
+unsigned char *CODOL_319PmWeaponDefMut(int id);
 int CODOL_LegacyTimingsMode(void);   /* codol_movement_dvars.c: bg_legacyTimings */
 int CODOL_LegacyAnimsMode(void);     /* codol_movement_dvars.c: bg_legacyAnims */
 
@@ -55,7 +55,7 @@ static iw4t_tracked_t *track_slot(unsigned char *def, int add)
 
 static unsigned char *def_at(int id)
 {
-    return id > 0 && id < IW4T_WEAPONS ? (unsigned char *)(size_t)r319_dword_1988B50[id] : NULL;
+    return id > 0 && id < IW4T_WEAPONS ? CODOL_319PmWeaponDefMut(id) : NULL;
 }
 
 /* the MW2 gun of weapon id, -1 when none; *base set for an attachment build */
@@ -68,7 +68,7 @@ static int gun_of(int id, int *base)
         char tag[16];
         unsigned b = 0;
         if (!text || !text[0] || text[0] != '*' || sscanf(text, "%15s %u", tag, &b) != 2 || !b ||
-            b >= CODOL_319_COMPOSED_FIRST)
+            b >= (unsigned)CODOL_319_COMPOSED_FIRST)
             return -1;
         *base = (int)b;
         name = CODOL_319WeaponName(b);
@@ -122,7 +122,7 @@ static int holds_iw4(const unsigned char *def, int gun)
 
 static void walk_apply(void)
 {
-    unsigned char *empty = (unsigned char *)(size_t)r319_dword_1988B50[0];   /* weapon 0: the shared empty record */
+    unsigned char *empty = CODOL_319PmWeaponDefMut(0);   /* weapon 0: the shared empty record */
     int id;
     for (id = 1; id < IW4T_WEAPONS; ++id) {
         unsigned char *def = def_at(id);
@@ -170,7 +170,7 @@ static void restore_all(void)
                 unsigned roff = f ? IW4T_RATE_OUT : IW4T_RATE_IN;
                 float want = iw4t_rate(t->gun, f ? 0xC2C : 0xC28), r;
                 memcpy(&r, t->def + roff, 4);
-                if (want > 0.0f && r == want && t->orig_rate[f] > 0.0f) memcpy(t->def + roff, &t->orig_rate[f], 4);
+                if (want > 0.0f && memcmp(&r, &want, 4) == 0) memcpy(t->def + roff, &t->orig_rate[f], 4);
             }
             ++restored;
         }

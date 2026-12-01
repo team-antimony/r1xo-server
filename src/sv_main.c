@@ -3776,7 +3776,7 @@ void SV_InitCvarsOnce(void){
     sv_protocol = Cvar_RegisterInt("protocol", PROTOCOL_VERSION, PROTOCOL_VERSION, PROTOCOL_VERSION, 0x44, "Protocol version");
     sv_privateClients = Cvar_RegisterInt("sv_privateClients", 0, 0, 64, 4, "Maximum number of private clients allowed onto this server");
 #ifdef CODOL_SERVER
-    sv_hostname = Cvar_RegisterString("sv_hostname", "sh1x server", 5, "Host name of the server");
+    sv_hostname = Cvar_RegisterString("sv_hostname", "R1 server", 5, "Host name of the server");
 #else
     sv_hostname = Cvar_RegisterString("sv_hostname", "^5CoD4Host", 5, "Host name of the server");
 #endif

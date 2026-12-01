@@ -17,5 +17,5 @@ IDI_ICON1 ICON DISCARDABLE "codol.ico"
 
 STRINGTABLE DISCARDABLE
 BEGIN
-    IDS_STRING1 "Call of Duty Online Closed Alpha Server"
+    IDS_STRING1 "Call of Duty Online 3.19.26.22 Server"
 END

@@ -1,6 +1,9 @@
 /* CoD Online 3.19.26.22 configstring numbering; see codol_319_csmap.h.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_319_csmap.h"
+#include "v461_ncs.h"
+#include "v461_weapon.h"
+#include "v461_attach.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -33,11 +36,46 @@ static int types_state; /* 0 not tried, 1 loaded, -1 unavailable (tried again af
 static time_t types_tried;
 static time_t types_mtime; /* the loaded file's; r1-mod rewrites it whenever the client builds its tables */
 static char types_path[260];
+static char mp_types[260];
+static int mp_types_saved;
 #endif
+
+int CODOL_319ResolveDataFile(const char *dir, const char *filename, char *out, size_t out_sz)
+{
+    if (!out || !out_sz || !filename || !filename[0]) return 0;
+#ifdef CODOL_SERVER
+    {
+        struct stat st;
+        size_t dlen = dir ? strlen(dir) : 0;
+        const char *sep = (dlen && dir[dlen - 1] != '\\' && dir[dlen - 1] != '/') ? (strchr(dir, '\\') ? "\\" : "/") : "";
+        snprintf(out, out_sz, "%s%s%s", dir ? dir : "", sep, filename);
+        if (!stat(out, &st)) return 1;
+        if (mp_types[0]) {
+            const char *slash = strrchr(mp_types, '\\');
+            if (!slash) slash = strrchr(mp_types, '/');
+            if (slash) {
+                char fb[260];
+                snprintf(fb, sizeof(fb), "%.*s%s", (int)(slash - mp_types + 1), mp_types, filename);
+                if (!stat(fb, &st)) {
+                    snprintf(out, out_sz, "%s", fb);
+                    return 1;
+                }
+            }
+        }
+    }
+#else
+    snprintf(out, out_sz, "%s%s", dir ? dir : "", filename);
+#endif
+    return 0;
+}
+
+static int sync_from_v461_ncs(void);
 
 static const unsigned char *load_types(void)
 {
 #ifdef CODOL_SERVER
+    if (sync_from_v461_ncs())
+        return V461_NcsTypes();
     const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
     const char *want = path ? path->string : "";
     if (strcmp(want, types_path)) {
@@ -124,10 +162,76 @@ static char tag_names[CODOL_319_TAGS][40];
 #define CODOL_319_ANIM_BASE 7670
 #define CODOL_319_ANIMS 1280
 static char anim_names[CODOL_319_ANIMS][64];
+static int sync_from_v461_ncs(void)
+{
+    static unsigned synced_gen;
+    unsigned gen;
+    int i, n;
+    if (!V461_NcsIsLoaded()) {
+        const cvar_t *map = Cvar_FindVar("mapname");
+        V461_NcsBuildFromCvars("mp", map ? map->string : "");
+    }
+    if (!V461_NcsIsLoaded())
+        return 0;
+    gen = V461_NcsGeneration();
+    if (gen == synced_gen && gen != 0)
+        return 1;
+    memset(menu_names, 0, sizeof(menu_names));
+    memset(weapon_names, 0, sizeof(weapon_names));
+    weapon_top = 0;
+    memset(model_names, 0, sizeof(model_names));
+    memset(vehicle_names, 0, sizeof(vehicle_names));
+    memset(material_names, 0, sizeof(material_names));
+    memset(effect_names, 0, sizeof(effect_names));
+    memset(tag_names, 0, sizeof(tag_names));
+    memset(anim_names, 0, sizeof(anim_names));
+
+    n = V461_NcsCategoryCount(V461_CAT_MNU);
+    for (i = 0; i < n && i < CODOL_319_MENUS; ++i)
+        snprintf(menu_names[i], sizeof(menu_names[0]), "%s", V461_NcsCategoryString(V461_CAT_MNU, (unsigned)i, NULL));
+
+    n = V461_NcsCategoryCount(V461_CAT_WEP);
+    for (i = 0; i < n && i + 1 < CODOL_319_WEAPONS; ++i) {
+        snprintf(weapon_names[i + 1], sizeof(weapon_names[0]), "%s", V461_NcsCategoryString(V461_CAT_WEP, (unsigned)i, NULL));
+        weapon_top = i + 1;
+    }
+
+    n = V461_NcsCategoryCount(V461_CAT_VEH);
+    for (i = 0; i < n && i + 1 < CODOL_319_VEHICLES; ++i)
+        snprintf(vehicle_names[i + 1], sizeof(vehicle_names[0]), "%s", V461_NcsCategoryString(V461_CAT_VEH, (unsigned)i, NULL));
+
+    n = V461_NcsCategoryCount(V461_CAT_MDL);
+    for (i = 0; i < n && i + 1 < CODOL_319_MODELS; ++i)
+        snprintf(model_names[i + 1], sizeof(model_names[0]), "%s", V461_NcsCategoryString(V461_CAT_MDL, (unsigned)i, NULL));
+
+    n = V461_NcsCategoryCount(V461_CAT_MAT);
+    for (i = 0; i < n && i + 1 < CODOL_319_MATERIALS; ++i)
+        snprintf(material_names[i + 1], sizeof(material_names[0]), "%s", V461_NcsCategoryString(V461_CAT_MAT, (unsigned)i, NULL));
+
+    n = V461_NcsCategoryCount(V461_CAT_TAG);
+    for (i = 0; i < n && i + 1 < CODOL_319_TAGS; ++i)
+        snprintf(tag_names[i + 1], sizeof(tag_names[0]), "%s", V461_NcsCategoryString(V461_CAT_TAG, (unsigned)i, NULL));
+
+    n = V461_NcsCategoryCount(V461_CAT_ANI);
+    for (i = 0; i < n && i < CODOL_319_ANIMS; ++i)
+        snprintf(anim_names[i], sizeof(anim_names[0]), "%s", V461_NcsCategoryString(V461_CAT_ANI, (unsigned)i, NULL));
+
+    n = V461_NcsCategoryCount(V461_CAT_VFX);
+    for (i = 0; i < n && i + 1 < CODOL_319_EFFECTS; ++i)
+        snprintf(effect_names[i + 1], sizeof(effect_names[0]), "%s", V461_NcsCategoryString(V461_CAT_VFX, (unsigned)i, NULL));
+
+    synced_gen = gen;
+    Com_Printf(CON_CHANNEL_SERVER, "3.19 native NCS: %d weapons (first composed %d), %d models, %d anims\n",
+               weapon_top, weapon_top + 1, V461_NcsCategoryCount(V461_CAT_MDL), V461_NcsCategoryCount(V461_CAT_ANI));
+    return 1;
+}
+
 static void ncs_load(void)
 {
     static time_t loaded_mtime;
     static char loaded_path[260];
+    if (sync_from_v461_ncs())
+        return;
     const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
     char tsv[260], line[512];
     const char *slash;
@@ -229,14 +333,16 @@ int CODOL_319MenuSlot(const char *name)
 void CODOL_319SelectCategoryTables(const char *zone_type, const char *map)
 {
 #ifdef CODOL_SERVER
-    static char mp_types[260];
-    static int saved;
+    if (V461_NcsBuildFromCvars(zone_type, map)) {
+        sync_from_v461_ncs();
+        return;
+    }
     cvar_t *types = Cvar_FindVar("codol_319TypesPath");
     const cvar_t *dir = Cvar_FindVar("codol_319CategoryTables");
     char want[260];
     struct stat st;
     if (!types) return;
-    if (!saved) { snprintf(mp_types, sizeof(mp_types), "%s", types->string); saved = 1; }
+    if (!mp_types_saved) { snprintf(mp_types, sizeof(mp_types), "%s", types->string); mp_types_saved = 1; }
     snprintf(want, sizeof(want), "%s", mp_types);
     if (dir && dir->string[0] && zone_type && strcmp(zone_type, "mp") && map && map[0]) {
         char candidate[260];
@@ -510,6 +616,8 @@ static unsigned anim_key_hash(const char *weapon, const char *clip)
 int CODOL_319AnimSlot(const char *weapon, const char *clip)
 {
 #ifdef CODOL_SERVER
+    if (sync_from_v461_ncs() && V461_WeaponBuild())
+        return V461_WeaponAnimSlot(weapon, clip);
     static time_t loaded_mtime;
     static int tried;
     const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
@@ -520,8 +628,11 @@ int CODOL_319AnimSlot(const char *weapon, const char *clip)
     if (!weapon || !clip || !weapon[0] || !clip[0] || !path || !path->string[0]) return -1;
     slash = strrchr(path->string, '\\');
     if (!slash) slash = strrchr(path->string, '/');
-    snprintf(file, sizeof(file), "%.*sr1-mod_weapon_anims319.tsv", slash ? (int)(slash - path->string + 1) : 0,
-             path->string);
+    {
+        char dirbuf[260];
+        snprintf(dirbuf, sizeof(dirbuf), "%.*s", slash ? (int)(slash - path->string + 1) : 0, path->string);
+        CODOL_319ResolveDataFile(dirbuf, "r1-mod_weapon_anims319.tsv", file, sizeof(file));
+    }
     static time_t checked_0;
     if (reload_check_due(&checked_0) && !stat(file, &st) && st.st_mtime != loaded_mtime) {
         FILE *f = fopen(file, "rb");
@@ -580,6 +691,10 @@ static unsigned weapdef_count;
 const unsigned char *CODOL_319WeaponRecord(const char *name)
 {
 #ifdef CODOL_SERVER
+    if (sync_from_v461_ncs() && V461_WeaponBuild()) {
+        const uint8_t *qa = V461_WeaponQaProjection(name);
+        if (qa) return qa;
+    }
     static time_t loaded_mtime;
     const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
     char file[260];
@@ -589,8 +704,11 @@ const unsigned char *CODOL_319WeaponRecord(const char *name)
     if (!name || !name[0] || !path || !path->string[0]) return NULL;
     slash = strrchr(path->string, '\\');
     if (!slash) slash = strrchr(path->string, '/');
-    snprintf(file, sizeof(file), "%.*sr1-mod_weapdefs319.bin", slash ? (int)(slash - path->string + 1) : 0,
-             path->string);
+    {
+        char dirbuf[260];
+        snprintf(dirbuf, sizeof(dirbuf), "%.*s", slash ? (int)(slash - path->string + 1) : 0, path->string);
+        CODOL_319ResolveDataFile(dirbuf, "r1-mod_weapdefs319.bin", file, sizeof(file));
+    }
     static time_t checked_1;
     if (reload_check_due(&checked_1) && !stat(file, &st) && st.st_mtime != loaded_mtime) {
         FILE *f = fopen(file, "rb");
@@ -623,6 +741,8 @@ const unsigned char *CODOL_319WeaponRecord(const char *name)
 int CODOL_319WeaponKeys(unsigned id, int *ammo_key, int *clip_key)
 {
 #ifdef CODOL_SERVER
+    if (sync_from_v461_ncs() && V461_WeaponBuild())
+        return V461_WeaponKeys(id, ammo_key, clip_key);
     static short ammo[2048], clipk[2048];
     static time_t loaded_mtime;
     const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
@@ -666,9 +786,12 @@ int CODOL_319WeaponKeys(unsigned id, int *ammo_key, int *clip_key)
 /* 3.19 weapon part numbers by name (r1-mod cx_parts319: r1-mod_parts319.tsv next to codol_319TypesPath) */
 int CODOL_319PartIndex(const char *name)
 {
+#ifdef CODOL_SERVER
+    if (V461_AttachIsLoaded() || V461_AttachBuild())
+        return V461_AttachPartIndex(name);
+#endif
     /* 3.19 keeps part names in a 16,381-slot hash table (dword_1978640, sub_42F4C0): slot = h % 0x3FFD with
-     * h = c ^ 16777619 * h over the name's bytes (0 -> 1), probing forward on a collision. The slot is the part's
-     * number in a composed weapon string. Collisions depend on the client's load order and are not modelled. */
+     * h = c ^ 16777619 * h over the name's bytes (0 -> 1), probing forward on a collision. */
     uint32_t h = 0;
     const unsigned char *c;
     if (!name || !name[0]) return 0;

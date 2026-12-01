@@ -12,22 +12,12 @@ set scr_war_scorelimit 0
 set scr_game_playerwaittime 0
 set scr_game_matchstarttime 0
 set codol_iw4SpawnRaise 0
-set codol_qaClassLayoutPath "{DATA}\tables\qa_weapon_classes.tsv"
-set codol_qaMarketplacePath "{DATA}\tables\mp_coMarketplaceItems319.csv"
-set codol_qaSplashTablePath "{GAME}\r1-mod_tables319\mp_splashtable.csv"
-set codol_qaOperatorsPath "{DATA}\tables\qa_operators.tsv"
-set codol_319TypesPath "{GAME}\r1-mod_cstypes319.bin"
-set codol_qaStandInPath "{DATA}\tables\319\qa_standins.tsv"
 set codol_qaConstChecksum 2426699851
 set codol_319WeaponAnims 1
 set codol_319Arms body_juggernaut_vip_whiteblue_vmchar
 set codol_319TraceAnims 0
-set codol_qaWeaponTimesPath "{DATA}\tables\319\weapon_times319.tsv"
 set scr_codol_bots 4
-set codol_319AnimsPath "{DATA}\tables\player_anims319.tsv"
 set codol_319NativeWeapons 1
-set codol_319TablesPath "{GAME}\r1-mod_tables319"
-set codol_319CharsPath "{GAME}\r1-mod_chars319.tsv"
 
 // tables compared cell by cell with the older copy the server loaded before (2026-11-29): identical, so read from 3.19
 set codol_319Tables "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv mp/coKillstreakStatsTable.csv mp/coKnifeStatsTable.csv mp/camoTable.csv mp/coChestRigs.csv mp/coWeapModels/at4_mp.csv mp/factionTable.csv"

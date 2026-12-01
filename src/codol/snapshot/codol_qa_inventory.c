@@ -3,6 +3,8 @@
 #include <ctype.h>
 #include "codol_qa_inventory.h"
 #include "codol_319_csmap.h"
+#include "v461_attach.h"
+#include "v461_weapon.h"
 #include "codol_qa_csmap.h"
 #include "codol_qa_gamestate.h"
 #include "codol_qa_loadout.h"
@@ -404,6 +406,12 @@ unsigned CODOL_QACamoIndex(const char *item)
 {
     unsigned r;
     if (!item || Q_strncmp(item, "cam_", 4)) return 0;
+#ifdef CODOL_SERVER
+    if (V461_AttachIsLoaded() || V461_AttachBuild()) {
+        unsigned c = V461_AttachCamoIndex(item);
+        if (c) return c;
+    }
+#endif
     if (!qa_camos_state) load_qa_camos();
     for (r = 0; r < qa_camo_count; ++r)
         if (!Q_stricmp(qa_camo_rows[r].item, item)) return qa_camo_rows[r].index;
@@ -786,6 +794,10 @@ static int defaults319(const char *gun, char items[][48], int max)
     size_t glen;
     int n = 0, col = 0;
     if (!gun || !*gun) return -1;
+#ifdef CODOL_SERVER
+    if (V461_AttachIsLoaded() || V461_AttachBuild())
+        return V461_AttachWeaponDefaults(gun, items, max);
+#endif
     if (!tried) {
         const cvar_t *types = Cvar_FindVar("codol_319TypesPath");
         char path[300];
@@ -927,14 +939,13 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
 {
     CODOL_319PmWeaponEnsureLoaded();   /* the definitions before the first snapshot names a gun (else: plain id, empty hands) */
     int plain = CODOL_319WeaponFromEngine(engine), held, created = 0, slot;
+    const struct WeaponDef *edef = engine && (int)engine < BG_GetNumWeapons() ? BG_GetWeaponDef((int)engine) : NULL;
     const char *name;
     char copy[200], text[160], *tok;
     size_t len;
     unsigned field = 0, parts = 0;
     int akimbo319 = 0;
     if (plain <= 0 || client < 0) return plain;
-    held = CODOL_QAWeaponHeldIdFor(client, engine);
-    name = held > 0 ? CODOL_QAWeaponName((unsigned)held) : NULL;
     {
         /* The class's akimbo part (cqc_akimbo<gun>) goes into the 3.19 name by 3.19's own part number: the QA path
          * adds it only when QA's part table has it, and QA has no cqc_akimbomagnumgold, so an akimbo .44 Magnum gold
@@ -946,6 +957,133 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
             if (akimbo319 <= 0) akimbo319 = CODOL_319PartIndex(akimbo);
         }
     }
+#ifdef CODOL_SERVER
+    /* Native v461 composition from 3.19's own mp/coWeapItems* StringTables (zero QA .tsv dependency). */
+    if (edef && edef->szInternalName && (V461_AttachIsLoaded() || V461_AttachBuild())) {
+        codol_composed_weapon_t parsed;
+        if (edef->szInternalName[0] != '*' || CODOL_ParseComposedWeaponName(edef->szInternalName, &parsed) != 1) {
+            slot = compose_default319(plain, akimbo319 > 0 ? akimbo319 : 0);
+            if (slot <= 0) return plain;
+            return CODOL_QAAnnouncedUsable(300000 + slot) ? slot : plain;
+        }
+        {
+            static unsigned v461_comp_gen;
+            static struct {
+                int plain;
+                int akimbo319;
+                int slot;
+                char name[128];
+            } v461_comp_cache[2048];
+            unsigned gen = CODOL_319ComposedGeneration();
+            const char *gun_name;
+            char base_stem[64], defs[16][48];
+            const char *tags_used[CODOL_COMPOSED_ATTACHMENTS + 16];
+            int part_slots[CODOL_COMPOSED_ATTACHMENTS + 16];
+            unsigned ntags = 0, nslots = 0, k;
+            int dcount, d;
+            unsigned camo;
+            char *mp_sfx;
+
+            if (v461_comp_gen != gen) {
+                v461_comp_gen = gen;
+                memset(v461_comp_cache, 0, sizeof(v461_comp_cache));
+            }
+            if (engine < 2048 && v461_comp_cache[engine].plain == plain &&
+                v461_comp_cache[engine].akimbo319 == akimbo319 &&
+                !strcmp(v461_comp_cache[engine].name, edef->szInternalName)) {
+                slot = v461_comp_cache[engine].slot;
+                if (slot <= 0) return plain;
+                return CODOL_QAAnnouncedUsable(300000 + slot) ? slot : plain;
+            }
+
+            gun_name = CODOL_319WeaponName((unsigned)plain);
+            camo = qa_weapon_camo_for(edef->szInternalName);
+            if (!gun_name || !gun_name[0]) return plain;
+            Q_strncpyz(base_stem, gun_name, sizeof(base_stem));
+            mp_sfx = strstr(base_stem, "_mp");
+            if (mp_sfx && !mp_sfx[3]) *mp_sfx = 0;
+            if (!camo) camo = V461_AttachWeaponDefaultCamo(gun_name);
+
+            for (k = 0; k < parsed.count && k < CODOL_COMPOSED_ATTACHMENTS; ++k) {
+                const char *item = NULL, *tag = NULL, *chosen = NULL;
+                char part_nm[128];
+                if (CODOL_ComposedAttachmentItemName(parsed.items[k], &item) != 1 || !item || !item[0])
+                    continue;
+                if (!Q_strncmp(item, "sho_", 4) || !Q_strncmp(item, "gre_", 4))
+                    continue;
+                Com_sprintf(part_nm, sizeof(part_nm), "%s%s", item, base_stem);
+                if (!Q_strncmp(item, "cam_", 4)) {
+                    unsigned c = V461_AttachCamoIndex(part_nm);
+                    if (!c) c = V461_AttachCamoIndex(item);
+                    if (c) camo = c;
+                    continue;
+                }
+                tag = V461_AttachPartTag(gun_name, part_nm);
+                if (tag) chosen = part_nm;
+                else {
+                    tag = V461_AttachPartTag(gun_name, item);
+                    if (tag) chosen = item;
+                }
+                if (chosen) {
+                    int p319 = CODOL_319PartIndex(chosen);
+                    if (p319 > 0 && nslots < CODOL_COMPOSED_ATTACHMENTS + 16) {
+                        part_slots[nslots++] = p319;
+                        if (tag && ntags < CODOL_COMPOSED_ATTACHMENTS + 16)
+                            tags_used[ntags++] = tag;
+                    }
+                }
+            }
+            dcount = V461_AttachWeaponDefaults(gun_name, defs, 16);
+            for (d = 0; d < dcount; ++d) {
+                const char *dtag = V461_AttachPartTag(gun_name, defs[d]);
+                unsigned t;
+                int p319;
+                if (dtag) {
+                    for (t = 0; t < ntags && Q_stricmp(tags_used[t], dtag); ++t) {}
+                    if (t < ntags) continue;
+                }
+                p319 = CODOL_319PartIndex(defs[d]);
+                if (p319 > 0 && nslots < CODOL_COMPOSED_ATTACHMENTS + 16) {
+                    part_slots[nslots++] = p319;
+                    if (dtag && ntags < CODOL_COMPOSED_ATTACHMENTS + 16)
+                        tags_used[ntags++] = dtag;
+                }
+            }
+            if (akimbo319 > 0 && nslots < CODOL_COMPOSED_ATTACHMENTS + 16) {
+                unsigned s;
+                for (s = 0; s < nslots && part_slots[s] != akimbo319; ++s) {}
+                if (s == nslots) part_slots[nslots++] = akimbo319;
+            }
+            len = (size_t)Com_sprintf(text, sizeof(text), "** %d 0 %u", plain, camo);
+            for (k = 0; k < nslots; ++k) {
+                char piece[16];
+                Com_sprintf(piece, sizeof(piece), " %d", part_slots[k]);
+                if (len + strlen(piece) + 1 >= sizeof(text)) break;
+                strcpy(text + len, piece);
+                len += strlen(piece);
+                ++parts;
+            }
+            slot = CODOL_319ComposedSlot(text, &created);
+            if (engine < 2048) {
+                v461_comp_cache[engine].plain = plain;
+                v461_comp_cache[engine].akimbo319 = akimbo319;
+                v461_comp_cache[engine].slot = slot > 0 ? slot : -1;
+                Q_strncpyz(v461_comp_cache[engine].name, edef->szInternalName,
+                           sizeof(v461_comp_cache[engine].name));
+            }
+            if (slot <= 0) return plain;
+            if (created) {
+                SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+                CODOL_QAMarkAnnounced(300000 + slot);
+                Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s, %u part(s)): %s\n",
+                           slot, edef->szInternalName, parts, text);
+            }
+            return CODOL_QAAnnouncedUsable(300000 + slot) ? slot : plain;
+        }
+    }
+#endif
+    held = CODOL_QAWeaponHeldIdFor(client, engine);
+    name = held > 0 ? CODOL_QAWeaponName((unsigned)held) : NULL;
     if (akimbo319 > 0 && (!name || name[0] != '*')) {
         /* plain gun + akimbo: its default parts and the akimbo part, one composition per text */
         slot = compose_default319(plain, akimbo319);
@@ -1324,7 +1462,46 @@ void CODOL_QAApplyWeaponTimes(void)
     static int last_count = -1;
     int count = BG_GetNumWeapons(), i, patched = 0;
     if (!qa_times_state) load_qa_times();
+#ifdef CODOL_SERVER
+    if (qa_times_state != 1) {
+        /* Zero-TSV mode: apply 3.19 zone WeaponDef scalars directly via CODOL_319WeaponRecord (v461_weapon). */
+        if (!(V461_WeaponIsLoaded() || V461_WeaponBuild()))
+            return;
+        if (last_count == count)
+            return;
+        last_count = count;
+        for (i = 1; i < count && i < 4096; ++i) {
+            struct WeaponDef *def = BG_GetWeaponDef(i);
+            const uint8_t *rec;
+            if (!def || !def->szInternalName || def->inventoryType != WEAPINVENTORY_PRIMARY)
+                continue;
+            switch (def->weapClass) {
+            case WEAPCLASS_RIFLE: case WEAPCLASS_MG: case WEAPCLASS_SMG: case WEAPCLASS_SPREAD:
+            case WEAPCLASS_PISTOL: case WEAPCLASS_ROCKETLAUNCHER: break;
+            default: continue;
+            }
+            if (qa_times_patched[i] == def)
+                continue;
+            rec = CODOL_319WeaponRecord(def->szInternalName);
+            if (rec) {
+                codol_qa_weapon_extras_t ext;
+                weapFireType_t keep = def->fireType;
+                uint32_t raw = (uint32_t)rec[0x48c] | ((uint32_t)rec[0x48d] << 8) |
+                               ((uint32_t)rec[0x48e] << 16) | ((uint32_t)rec[0x48f] << 24);
+                if (CODOL_ApplyQANativeWeaponScalars(rec, CODOL_QA_WEAPON_SIZE, def, &ext)) {
+                    def->fireType = raw <= 1 ? (weapFireType_t)raw : raw == 2 ? (weapFireType_t)3 : keep;
+                    qa_times_patched[i] = def;
+                    ++patched;
+                }
+            }
+        }
+        if (patched)
+            Com_Printf(CON_CHANNEL_SERVER, "3.19 native weapon scalars applied to %d engine gun(s)\n", patched);
+        return;
+    }
+#else
     if (qa_times_state != 1) return;
+#endif
     last_count = count;
     for (i = 1; i < count && i < 4096; ++i) {
         struct WeaponDef *def = BG_GetWeaponDef(i);

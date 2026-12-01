@@ -54,28 +54,13 @@ Copy-Tree $QaZones "$data\zones-qa-3.3.3.3" @('*.ff')
 Copy-Tree (Join-Path (Split-Path (Split-Path $QaZones -Parent) -Parent) 'main\models') "$data\models-qa-3.3.3.3"
 Copy-Tree "$R1Mod\private\zones319_ifs" "$data\zones-319-maps"
 
-Write-Host 'tables from r1-mod'
-foreach ($name in 'qa_ncs', 'qa_player_anims', 'qa_replicated_dvars', 'qa_weapon_times', 'qa_weapon_classes',
-                  'qa_operators') {
-    Copy-One "$R1Mod\data\$name.tsv" "$data\tables\$name.tsv"
-}
-foreach ($name in 'qa_client_weapon_keys', 'qa_gun_bases', 'qa_parts', 'qa_weapon_parts', 'qa_weapon_camos',
-                  'qa_weapon_defaults', 'qa_standins', 'weapon_times319') {
-    Copy-One "$R1Mod\data\319\$name.tsv" "$data\tables\319\$name.tsv"
-}
-Copy-One "$R1Mod\private\data\mp_coMarketplaceItems319.csv" "$data\tables\mp_coMarketplaceItems319.csv"
-$anims = "$R1Mod\build\bin\Win32\Release\r1-mod_player_anims319.tsv"
-if (-not (Test-Path $anims)) { $anims = "$GameDir\r1-mod_player_anims319.tsv" }
-Copy-One $anims "$data\tables\player_anims319.tsv"
-
 Write-Host 'script overlay and 3.19 player animation files'
 $r1dbg = "$R1Mod\build\bin\Win32\Release\mods\r1dbg"
 if (-not (Test-Path $r1dbg)) { $r1dbg = "$R1Mod\mods\r1dbg" }
 Copy-Tree $r1dbg "$data\overlays\r1dbg"
 Copy-Tree "$R1Mod\build\atlas319_data\rawfiles" "$data\playeranim-319"
 
-Write-Host 'zombies tables and models'
-Copy-Tree "$R1Mod\private\ncs319_cat" "$data\zm\category-tables"
+Write-Host 'streamed 3.19 models'
 Copy-Tree "$R1Mod\private\models319" "$data\zm\models-319"
 
 Write-Host 'server home templates'
@@ -91,7 +76,6 @@ foreach ($mode in $homes.Keys) {
 }
 
 Write-Host 'state (only a newer file replaces player state in data\)'
-Copy-One "$StateDir\qa_cs_types.bin" "$data\state\qa_cs_types.bin"
 # the key the server shares with the login backend; the backend's copy is the original
 Copy-One "$R1Mod\backend\state\securitykey.bin" "$data\state\securitykey.bin"
 New-Item -ItemType Directory -Force "$data\state\profiles" | Out-Null

@@ -1853,6 +1853,49 @@ static int load_mounted_weapon_461(archive_t *archive,codol_qa_mounted_weapon_t 
 }
 /* Whether any mounted 3.19 (461) archive defines an asset of this type and name: -1 when no 461 archive is
  * mounted at all (the caller cannot tell), else 1 / 0. */
+int CODOL_319ForEachArchiveAsset(unsigned type,
+                                 int (*cb)(const codol_zone_t *zone, const codol_asset_t *asset, void *ctx),
+                                 void *ctx)
+{
+    archive_t *archive;
+    if(!cb) return 0;
+    for(archive=archives;archive;archive=archive->next) {
+        unsigned i;
+        if(!CODOL_319_LAYOUT(archive->zone.version)) continue;
+        for(i=0;i<archive->zone.asset_count;++i) {
+            codol_asset_t asset;
+            if(!CODOL_ZoneAsset(&archive->zone,i,&asset)) continue;
+            if(asset.type==type) {
+                int r=cb(&archive->zone,&asset,ctx);
+                if(r) return r;
+            }
+        }
+    }
+    return 0;
+}
+int CODOL_319ForEachArchiveAssetBlocks(unsigned type,
+                                       int (*cb)(const codol_zone_t *zone, const codol_asset_t *asset,
+                                                 const void *blocks, void *ctx),
+                                       void *ctx)
+{
+    archive_t *archive;
+    if(!cb) return 0;
+    for(archive=archives;archive;archive=archive->next) {
+        unsigned i;
+        const void *blk;
+        if(!CODOL_319_LAYOUT(archive->zone.version)) continue;
+        blk = archive->blocks.data[3] ? (const void *)&archive->blocks : NULL;
+        for(i=0;i<archive->zone.asset_count;++i) {
+            codol_asset_t asset;
+            if(!CODOL_ZoneAsset(&archive->zone,i,&asset)) continue;
+            if(asset.type==type) {
+                int r=cb(&archive->zone,&asset,blk,ctx);
+                if(r) return r;
+            }
+        }
+    }
+    return 0;
+}
 int CODOL_319ZoneHasAsset(unsigned type,const char *name)
 {
     archive_t *archive;
@@ -2877,15 +2920,16 @@ int CODOL_LoadEngineRawFileFromVersion(const char *name, uint32_t version, const
 
 /* codoMP_319: the tables listed in codol_319Tables come from the 3.19 client's own dump (codol_319TablesPath), so
  * perks resolve to 3.19's ability ids and values (QA's ids diverge from 42 on; Sleight of Hand is 0.5 in 3.19). */
+static int load_engine_string_table(const char *name, uint32_t version, const codol_engine_table_t **out);
+
 static int load_319_table(const char *name, const codol_engine_table_t **out)
 {
     char dir[260], list[512], file[128];
     const char *p;
     size_t n = strlen(name), i;
     int status;
-    Cvar_VariableStringBuffer("codol_319TablesPath", dir, sizeof(dir));
     Cvar_VariableStringBuffer("codol_319Tables", list, sizeof(list));
-    if (!dir[0] || !list[0] || n + 1 > sizeof(file)) return 0;
+    if (!list[0] || n + 1 > sizeof(file)) return 0;
     for (p = list; *p;) {
         size_t len;
         while (*p == ' ') ++p;
@@ -2894,6 +2938,19 @@ static int load_319_table(const char *name, const codol_engine_table_t **out)
         p += len;
     }
     if (!*p) return 0;
+    /* Prefer mounted 3.19 (version 461) zone StringTables directly before any disk CSV dump */
+    if (load_engine_string_table(name, 461, out) == 1) {
+        static char z_reported[16][64]; static unsigned z_count; unsigned k;
+        for (k = 0; k < z_count && strcmp(z_reported[k], name); ++k) {}
+        if (k == z_count && z_count < 16) {
+            snprintf(z_reported[z_count++], sizeof(z_reported[0]), "%s", name);
+            Com_Printf(CON_CHANNEL_SYSTEM, "3.19 table %s from mounted v461 zone (%d rows)\n",
+                       name, (int)(*out)->rowCount);
+        }
+        return 1;
+    }
+    Cvar_VariableStringBuffer("codol_319TablesPath", dir, sizeof(dir));
+    if (!dir[0]) return 0;
     for (i = 0; i <= n; ++i) file[i] = name[i] == '/' ? '_' : name[i];
     status = CODOL_LoadReferenceStringTable(dir, file, out);
     if (status == 1) CODOL_Provenance("table", CODOL_ASSET_STRINGTABLE, name, 461, dir, "319-client-table-dump");

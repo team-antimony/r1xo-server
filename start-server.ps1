@@ -40,7 +40,8 @@ param(
     [switch] $OldKeys,      # read the archive keys from 1.1.1.13's c1_keys.bin instead of the 3.19 client
     [switch] $QaModels,     # read streamed models from QA's folder before the 3.19 set, as before Phase 3
     [switch] $QaAnimTrees,  # multiplayer: QA's animated-prop and vehicle animation trees instead of 3.19's
-    [switch] $First319,     # for a client check: 11 asset types come from the 3.19 zones first (not yet the default)
+    [switch] $First319,     # kept for compatibility (3.19-first is now the default)
+    [switch] $LegacyAssetOrder, # revert to pre-3.19 asset search order instead of codol_319FirstTypes
     [switch] $DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -76,8 +77,6 @@ if (-not $GameDir -and $launcher -and (Test-Path "$launcher\r1-mod.ini")) {
 if (-not $GameDir) { $GameDir = Resolve-From (Get-Content "$data\local.json" -Raw | ConvertFrom-Json).GameDir $root }
 $GameDir = $GameDir.TrimEnd('\')
 if (-not (Test-Path "$GameDir\client_shipRetail\chinese")) { throw "not a 3.19 client folder: $GameDir" }
-# where r1-mod's client writes its dumps (r1-mod_*319*, r1-mod_tables319\): beside the launcher, else in the game
-$dumps = if ($launcher -and (Test-Path "$launcher\r1-mod_cstypes319.bin")) { $launcher } else { $GameDir }
 $securityKey = "$data\state\securitykey.bin"
 if ($launcher -and (Test-Path "$launcher\backend\state\securitykey.bin")) {
     $securityKey = "$launcher\backend\state\securitykey.bin"
@@ -101,10 +100,12 @@ if ($Mode -eq 'mp' -and $Cheats) { $Master = '' }
 if (-not $Exe -and $private) { $Exe = $env:R1_PRIVATE_EXE }
 if (-not $Exe -and $private) {
     # only a program of this folder: another folder's may be an older build that this launcher's settings do not fit
-    $Exe = Get-CimInstance Win32_Process |
-        Where-Object { $_.Name -like 'codoMP_319*' -and $_.CommandLine -match 'net_port 28962' -and
-                       $_.ExecutablePath -like "$root\bin\*" } |
-        Select-Object -First 1 -ExpandProperty ExecutablePath
+    if (Get-Process -Name 'codoMP_319*' -ErrorAction SilentlyContinue) {
+        $Exe = Get-CimInstance Win32_Process -Filter "Name LIKE 'codoMP_319%'" |
+            Where-Object { $_.CommandLine -match 'net_port 28962' -and
+                           $_.ExecutablePath -like "$root\bin\*" } |
+            Select-Object -First 1 -ExpandProperty ExecutablePath
+    }
 }
 if (-not $Exe) { $Exe = 'codoMP_319.exe' }
 if (-not [IO.Path]::IsPathRooted($Exe)) { $Exe = "$root\bin\$Exe" }
@@ -118,21 +119,12 @@ $serverHome = "$data\home\$name"
 function Q([string] $value) { '"' + $value + '"' }
 $rData = Rel $data
 $rRoot = '..'   # bin\ is directly inside this folder
-$tables = "$rData\tables"
 $base = "$rData\base-1.1.1.13"
 
 $a = @(
     '+set codol_qaGamestateProbe 1', '+set codol_qaSnapshotProbe 1', '+set codol_qaUsermoveProbe 1',
-    "+set codol_qaTypesPath $(Q "$rData\state\qa_cs_types.bin")", '+set codol_qaConstChecksum 4290080126',
-    "+set codol_qaWeaponKeysPath $(Q "$tables\319\qa_client_weapon_keys.tsv")", '+set codol_pushSecureProfile 0',
-    "+set codol_qaNcsPath $(Q "$tables\qa_ncs.tsv")", "+set codol_qaAnimsPath $(Q "$tables\qa_player_anims.tsv")",
-    "+set codol_qaGunBasesPath $(Q "$tables\319\qa_gun_bases.tsv")",
-    "+set codol_qaPartsPath $(Q "$tables\319\qa_parts.tsv")",
-    "+set codol_qaReplicatedPath $(Q "$tables\qa_replicated_dvars.tsv")", '+set codol_qaEntityTypes 1',
-    "+set codol_qaWeaponTimesPath $(Q "$tables\qa_weapon_times.tsv")",
-    "+set codol_qaWeaponPartsPath $(Q "$tables\319\qa_weapon_parts.tsv")",
-    "+set codol_qaWeaponCamosPath $(Q "$tables\319\qa_weapon_camos.tsv")",
-    "+set codol_qaWeaponDefaultsPath $(Q "$tables\319\qa_weapon_defaults.tsv")", '+set codol_qaHud 1',
+    '+set codol_qaConstChecksum 4290080126', '+set codol_pushSecureProfile 0',
+    '+set codol_qaEntityTypes 1', '+set codol_qaHud 1',
     '+set codol_scriptErrorsFatal 0', '+set codol_dtlsQa 1', "+set rcon_password $(Q $Rcon)", '+set dedicated 1',
     # these two must be full paths: with a relative one the server exits at once (code 3) before opening its log.
     # They are worked out here from this folder, so no config file holds them
@@ -140,7 +132,7 @@ $a = @(
     "+set codol_zonePath $(Q "$base\client_shipRetail\chinese")",
     "+set codol_qaZonePath $(Q "$rData\zones-qa-3.3.3.3")",
     '+set net_enabled 1', "+set net_ip $BindIp",
-    "+set net_port $Port", "+set logfile $(if ($private) { 1 } else { 2 })", '+set developer 0',
+    "+set net_port $Port", '+set logfile 1', '+set developer 0',
     "+set sv_fps $(if ($zm) { 20 } else { 30 })",
     "+set codol_scriptPath $(Q "$rData\scripts-1.1.1.13")", "+set codol_scriptOverlay $(Q "$rData\overlays\r1dbg")",
     "+set codol_scriptNativeOverlay $(Q "$rRoot\scripts\overlay319")",
@@ -149,9 +141,12 @@ $a = @(
     "+set codol_admissionPath $(Q "$rData\state\game_admissions.txt")", '+set codol_admissionRequired 0',
     "+set codol_profilePath $(Q "$rData\state\profiles")", "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
 )
-# the archive keys come from the 3.19 client's own program, which every install has
+# the archive keys come from the 3.19 client's own program when it is unpacked (~10.6 MB); the packed retail exe
+# (~7.5 MB, runtime_unpack_319=1) hides the keys until runtime, so fall back to data\base-1.1.1.13\c1_keys.bin
 $keyExe = "$GameDir\codoMP_client_shipRetail.exe"
-if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe)) { $a += "+set codol_clientExe $(Q (Rel $keyExe))" }
+if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe) -and (Get-Item -LiteralPath $keyExe).Length -gt 9MB) {
+    $a += "+set codol_clientExe $(Q (Rel $keyExe))"
+}
 # streamed models: 3.19's own decoded set (every mode; the folder began as the zombies one). The server still asks
 # 1.1.1.13's archives first. Without codol_qaModelPath it looks two levels above codol_qaZonePath, where data\ has none
 $a += "+set codol_319ModelPath $(Q "$rData\zm\models-319")"
@@ -172,7 +167,6 @@ if ($private) {
 }
 if ($zm) {
     $a += @(
-        "+set codol_319CategoryTables $(Q "$rData\zm\category-tables")",
         "+set sv_mapRotation `"map $Map`"", "+set sv_mapRotationCurrent `"map $Map`"", '+set scr_codol_bots 0'
     )
 }
@@ -181,20 +175,24 @@ if ($Master -and $Master -ne '-') { $a += "+set sv_master1 $Master" }
 if ($JoinPassword -and $JoinPassword -ne '-') { $a += "+set r1_joinPassword $(Q $JoinPassword)" }
 $a += if ($Cheats) { "+devmap $Map" } else { "+map $Map" }
 
-if ($First319) {
+if (-not $LegacyAssetOrder) {
     # each tried on its own and together on all 84 maps. Left on the old order: effects and weapons (new warnings)
     # and model surfaces (a UAV model then fails to load)
     $a = @('+set codol_319FirstTypes "physpreset collmap tracer vehicle attachment soundcurve loadedsound sound material xmodel xanim"') + $a
 }
 if ($DryRun) { $Exe; $a; return }
-if (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue) {
+if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners() | Where-Object { $_.Port -eq $Port }) {
     throw "UDP port $Port is already in use (another server?). Pick another with -Port."
 }
 
 # the home: scripts archive, bot names, anim trees and raw files from the template, config written fresh
 New-Item -ItemType Directory -Force "$serverHome\main" | Out-Null
 foreach ($file in 'sh1x_svr_scripts.iwd', 'botnames.txt') {
-    Copy-Item "$template\main\$file" "$serverHome\main\" -Force
+    $src = Get-Item "$template\main\$file"
+    $dstPath = "$serverHome\main\$file"
+    if (-not (Test-Path $dstPath) -or (Get-Item $dstPath).Length -ne $src.Length -or (Get-Item $dstPath).LastWriteTimeUtc -ne $src.LastWriteTimeUtc) {
+        Copy-Item $src.FullName $dstPath -Force
+    }
 }
 foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
     if ((Test-Path "$template\$sub") -and -not (Test-Path "$serverHome\$sub")) {
@@ -202,12 +200,7 @@ foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
     }
 }
 $cfg = Get-Content "$root\config\codomp319.$(if ($zm) { 'zm' } else { 'mp' }).cfg.in" -Raw
-$cfg = $cfg.Replace('{DATA}', (Rel $data)).Replace('{GAME}', (Rel $dumps))
-# a map table the backend generated lands in the game folder; the server looks for it beside the other dumps
-$mapTable = "r1-mod_ncs319_$Map.tsv"
-if ($dumps -ne $GameDir -and -not (Test-Path "$dumps\$mapTable") -and (Test-Path "$GameDir\$mapTable")) {
-    Copy-Item "$GameDir\$mapTable" "$dumps\"
-}
+$cfg = $cfg.Replace('{DATA}', (Rel $data)).Replace('{GAME}', (Rel $GameDir))
 # g_gametype is latched and the config runs last: the chosen mode goes into the config itself
 $cfg = $cfg -replace '(?m)^set g_gametype .*$', "set g_gametype $Gametype"
 # multiplayer reads 3.19's animated-prop and vehicle animation trees (the config template; checked with a client on

@@ -307,7 +307,7 @@ static void CrashReport_Header(HANDLE fh, const char *what)
 
     CrashReport_Line(fh, "");
     CrashReport_Line(fh, "============================================================");
-    CrashReport_Line(fh, "sh1x server fatal: %s", what);
+    CrashReport_Line(fh, "R1 server fatal: %s", what);
     CrashReport_Line(fh, "time    %04d-%02d-%02d %02d:%02d:%02d",
                      st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CrashReport_Line(fh, "module  %s (base 0x%08x)", exepath,

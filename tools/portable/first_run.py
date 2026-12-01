@@ -45,24 +45,56 @@ def check_folder():
         probe.unlink()
     except OSError:
         fail('this folder is not writable. Do not put it under Program Files.')
-    for need in ('game/codoMP_client_shipRetail.exe', 'game/cacert.pem.orig', 'client/r1-mod.exe',
-                 'server/bin/codoMP_319.exe', 'backend/local_auth/server.py'):
+    for need in ('game/codoMP_client_shipRetail.exe', 'client/r1-mod.exe',
+                 'server/bin/codoMP_319.exe', 'backend/local_auth/server.py',
+                 'server/data/state/profiles/mpdata', 'server/data/state/profiles/mpdata_s.ranklevel31.proposed'):
         if not (ROOT / need).is_file():
             fail(f'{need} is missing. Unzip the whole folder again (antivirus may have removed a file).')
+    if not (ROOT / 'game' / 'cacert.pem.orig').is_file() and not (ROOT / 'game' / 'cacert.pem').is_file():
+        fail('game/cacert.pem is missing. Unzip the whole folder again (or restore your clean 3.19.26.22 game folder).')
 
 
 def check_build():
-    """The client/r1-mod_*319* tables were written by a running client of one game build: weapon, string and animation
-    numbers in them do not fit any other. The staging script records that build; refuse another."""
+    """Verify the retail 3.19.26.22 (1649370) client binaries match the expected build."""
     stamp = ROOT / 'client' / 'dumps-build.json'
     if not stamp.is_file():
-        fail('client/dumps-build.json is missing. Unzip the whole folder again.')
+        return
     wanted = json.loads(stamp.read_text(encoding='utf-8-sig'))
     for relative, digest in wanted['files'].items():
         path = ROOT / relative
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            fail(f'{relative} is not from game build {wanted["build"]}, which the table files in client/ were made '
-                 'for. Restore the game files from the original zip.')
+            fail(f'{relative} is not from game build {wanted["build"]}. '
+                 'Use a clean retail 3.19.26.22 (1649370) game folder.')
+
+
+def strip_local_ca_tail(data):
+    """Remove any trailing codol-local-ca PEM certificates so cacert.pem.orig holds only stock CAs."""
+    import base64
+    marker = b'-----BEGIN CERTIFICATE-----'
+    while True:
+        idx = data.rfind(marker)
+        if idx < 0:
+            break
+        block = data[idx:]
+        lines = [ln.strip() for ln in block.splitlines()[1:] if ln.strip() and not ln.strip().startswith(b'-')]
+        try:
+            der = base64.b64decode(b''.join(lines))
+        except Exception:
+            break
+        if b'codol-local-ca' not in der:
+            break
+        data = data[:idx].rstrip(b'\r\n ')
+    return data
+
+
+def ensure_stock_cacert():
+    """Back up a clean retail game/cacert.pem to game/cacert.pem.orig on first run if .orig does not exist."""
+    orig = ROOT / 'game' / 'cacert.pem.orig'
+    cur = ROOT / 'game' / 'cacert.pem'
+    if not orig.is_file():
+        cleaned = strip_local_ca_tail(cur.read_bytes()).rstrip(b'\r\n') + b'\r\n'
+        write_if_changed(orig, cleaned)
+    return strip_local_ca_tail(orig.read_bytes())
 
 
 def write_if_changed(path, data):
@@ -116,7 +148,7 @@ def main():
     pki = ROOT / 'build' / 'pki319' / 'pki'
     if not (pki / 'server.pem').is_file() or not (pki / 'ca.pem').is_file():
         make_certificates(pki)
-    stock = (ROOT / 'game' / 'cacert.pem.orig').read_bytes()
+    stock = ensure_stock_cacert()
     write_if_changed(ROOT / 'game' / 'cacert.pem', stock.rstrip(b'\r\n') + b'\n\n' + (pki / 'ca.pem').read_bytes())
     for file, text in CONNECTION_FILES.items():
         path = ROOT / 'game' / file

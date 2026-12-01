@@ -1,0 +1,528 @@
+/* CoD Online 3.19.26.22 native type-44 (NetConstStrings) loader & configstring builder.
+ * SPDX-License-Identifier: AGPL-3.0-or-later */
+#include "v461_ncs.h"
+#include "codol_assets.h"
+#include "codol_load_blocks.h"
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#ifdef CODOL_SERVER
+#include "cvar.h"
+#include "qcommon_io.h"
+#include "codol_client_crypto.h"
+#endif
+
+/* 3.19 EA319_NCS_LAYOUT (0xDA9808): {base, capacity, offset, name} for categories 0..22 */
+static const v461_ncs_layout_t g_ncs_layout[V461_NCS_CAT_COUNT] = {
+    { 2568u,  1024u, 1u, "mdl" },               /*  0 */
+    { 4872u,  1024u, 1u, "mat" },               /*  1 */
+    { 3592u,    32u, 1u, "veh" },               /*  2 */
+    { 4136u,   512u, 1u, "vfx" },               /*  3 */
+    {  952u,  1500u, 1u, "loc" },               /*  4 */
+    { 12761u,    0u, 0u, "snd" },               /*  5 */
+    { 3624u,   512u, 1u, "snl" },               /*  6 */
+    { 4792u,    16u, 1u, "shk" },               /*  7 */
+    { 4808u,    64u, 0u, "mnu" },               /*  8 */
+    { 5896u,    64u, 1u, "tag" },               /*  9 */
+    { 11797u,   16u, 1u, "hic" },               /* 10 */
+    { 11813u,   48u, 1u, "mic" },               /* 11 */
+    { 2564u,     4u, 1u, "sel" },               /* 12 */
+    { 5960u,  1700u, 1u, "wep" },               /* 13 */
+    {  856u,    96u, 0u, "hnt" },               /* 14 */
+    { 12761u,    0u, 0u, "fxt" },               /* 15 */
+    { 11862u,  384u, 1u, "ntk" },               /* 16 */
+    { 7660u,     9u, 1u, "sts" },               /* 17 */
+    { 7670u,  4096u, 0u, "ani" },               /* 18 */
+    { 11765u,   32u, 0u, "atr" },               /* 19 */
+    {   24u,   320u, 0u, "codinfo_dvar" },      /* 20 */
+    {  344u,   320u, 0u, "codinfovalue_dvar" }, /* 21 */
+    { 12761u,    0u, 0u, "network_dvar" }       /* 22 */
+};
+
+typedef struct {
+    char **items;
+    unsigned count;
+    unsigned cap;
+} cat_list_t;
+
+typedef struct {
+    cat_list_t cats[V461_NCS_CAT_COUNT];
+    uint8_t    cstypes[V461_CS_COUNT];
+    int        loaded;
+    char       zone_dir[260];
+    char       cat_name[32];
+    char       map_name[64];
+} v461_ncs_state_t;
+
+static v461_ncs_state_t g_base_state;  /* cached base common zones */
+static v461_ncs_state_t g_live_state;  /* base + gametype + map */
+static unsigned         g_live_gen;
+
+static uint32_t rd_u32(const uint8_t *p)
+{
+    uint32_t v;
+    memcpy(&v, p, 4);
+    return v;
+}
+
+static int ci_strcmp(const char *a, const char *b)
+{
+    unsigned char ca, cb;
+    for (;;) {
+        ca = (unsigned char)tolower((unsigned char)*a++);
+        cb = (unsigned char)tolower((unsigned char)*b++);
+        if (ca != cb) return (int)ca - (int)cb;
+        if (!ca) return 0;
+    }
+}
+
+static void free_state(v461_ncs_state_t *st)
+{
+    unsigned c, i;
+    for (c = 0; c < V461_NCS_CAT_COUNT; ++c) {
+        for (i = 0; i < st->cats[c].count; ++i)
+            free(st->cats[c].items[i]);
+        free(st->cats[c].items);
+        st->cats[c].items = NULL;
+        st->cats[c].count = 0;
+        st->cats[c].cap = 0;
+    }
+    memset(st->cstypes, 255, sizeof(st->cstypes));
+    st->loaded = 0;
+}
+
+static int copy_state(v461_ncs_state_t *dst, const v461_ncs_state_t *src)
+{
+    unsigned c, i;
+    free_state(dst);
+    memcpy(dst->cstypes, src->cstypes, sizeof(dst->cstypes));
+    snprintf(dst->zone_dir, sizeof(dst->zone_dir), "%s", src->zone_dir);
+    snprintf(dst->cat_name, sizeof(dst->cat_name), "%s", src->cat_name);
+    snprintf(dst->map_name, sizeof(dst->map_name), "%s", src->map_name);
+    for (c = 0; c < V461_NCS_CAT_COUNT; ++c) {
+        unsigned n = src->cats[c].count;
+        if (!n) continue;
+        dst->cats[c].items = (char **)calloc(n, sizeof(char *));
+        if (!dst->cats[c].items) { free_state(dst); return 0; }
+        dst->cats[c].cap = n;
+        for (i = 0; i < n; ++i) {
+            size_t len = strlen(src->cats[c].items[i]) + 1u;
+            dst->cats[c].items[i] = (char *)malloc(len);
+            if (!dst->cats[c].items[i]) { free_state(dst); return 0; }
+            memcpy(dst->cats[c].items[i], src->cats[c].items[i], len);
+            dst->cats[c].count++;
+        }
+    }
+    dst->loaded = src->loaded;
+    return 1;
+}
+
+static int cat_append_unique(v461_ncs_state_t *st, unsigned cat, const char *str)
+{
+    cat_list_t *list;
+    unsigned i;
+    if (cat >= V461_NCS_CAT_COUNT || !str)
+        return 0;
+    list = &st->cats[cat];
+    for (i = 0; i < list->count; ++i) {
+        if (ci_strcmp(list->items[i], str) == 0)
+            return 1;
+    }
+    if (list->count == list->cap) {
+        unsigned ncap = list->cap ? list->cap * 2u : 64u;
+        char **nitems = (char **)realloc(list->items, ncap * sizeof(char *));
+        if (!nitems) return 0;
+        list->items = nitems;
+        list->cap = ncap;
+    }
+    {
+        size_t len = strlen(str) + 1u;
+        char *copy = (char *)malloc(len);
+        if (!copy) return 0;
+        memcpy(copy, str, len);
+        list->items[list->count++] = copy;
+    }
+    return 1;
+}
+
+static void rebuild_cstypes(v461_ncs_state_t *st)
+{
+    unsigned c, i;
+    memset(st->cstypes, 255, sizeof(st->cstypes));
+    /* 3.19 sub_662A50 registers 165 constant CVAR_CODINFO dvars at 24..188 (cat 20)
+     * and their values at 344..508 (cat 21) before walking zone type-44 assets. */
+    for (i = 0; i < 165u; ++i) {
+        st->cstypes[24u + i]  = (uint8_t)V461_CAT_CODINFO_DVAR;
+        st->cstypes[344u + i] = (uint8_t)V461_CAT_CODINFOVALUE_DVAR;
+    }
+    for (c = 0; c < V461_NCS_CAT_COUNT; ++c) {
+        const v461_ncs_layout_t *lay = &g_ncs_layout[c];
+        if (lay->base >= V461_CS_COUNT) continue;
+        for (i = 0; i < st->cats[c].count; ++i) {
+            uint32_t slot = lay->base + lay->offset + i;
+            if (slot < V461_CS_COUNT)
+                st->cstypes[slot] = (uint8_t)c;
+        }
+    }
+}
+
+static const char *v461_resolve_str_ptr(const codol_load_blocks_t *blocks, uint32_t ptr)
+{
+    uint32_t blk, off;
+    const char *s;
+    if (!blocks || ptr == 0 || ptr == V461_PTR_INLINE)
+        return NULL;
+    blk = ptr >> 28;
+    off = ptr & 0x0FFFFFFFu;
+    if (blk >= 8u || off == 0u || !blocks->data[blk])
+        return NULL;
+    off -= 1u;
+    if (off >= blocks->written[blk])
+        return NULL;
+    s = (const char *)(blocks->data[blk] + off);
+    if (!memchr(s, 0, blocks->written[blk] - off))
+        return NULL;
+    return s;
+}
+
+static int parse_ncs_asset_into(v461_ncs_state_t *st, const codol_asset_t *asset,
+                                const codol_load_blocks_t *blocks)
+{
+    v461_ncs_header_t hdr;
+    size_t pos;
+    uint32_t i;
+    const uint8_t *ptrs;
+
+    if (!asset || !asset->data || asset->size < sizeof(hdr))
+        return 0;
+    memcpy(&hdr, asset->data, sizeof(hdr));
+    if (hdr.category >= V461_NCS_CAT_COUNT)
+        return 0;
+    pos = sizeof(hdr);
+    if (hdr.name_ptr == V461_PTR_INLINE) {
+        const void *nul = memchr(asset->data + pos, 0, asset->size - pos);
+        if (!nul) return 0;
+        pos = (size_t)((const uint8_t *)nul - asset->data) + 1u;
+    }
+    if (hdr.strings_ptr != V461_PTR_INLINE || hdr.count == 0)
+        return 1;
+    if ((size_t)hdr.count > (asset->size - pos) / 4u)
+        return 0;
+    ptrs = asset->data + pos;
+    pos += (size_t)hdr.count * 4u;
+    for (i = 0; i < hdr.count; ++i) {
+        uint32_t p = rd_u32(ptrs + 4u * i);
+        if (p == V461_PTR_INLINE) {
+            const char *s = (const char *)(asset->data + pos);
+            const void *nul = memchr(s, 0, asset->size - pos);
+            if (!nul) return 0;
+            cat_append_unique(st, hdr.category, s);
+            pos = (size_t)((const uint8_t *)nul - asset->data) + 1u;
+        } else if (p != 0u) {
+            const char *s = v461_resolve_str_ptr(blocks, p);
+            if (s)
+                cat_append_unique(st, hdr.category, s);
+        }
+    }
+    return 1;
+}
+
+static int file_exists(const char *path)
+{
+    struct stat st;
+    return path && path[0] && stat(path, &st) == 0;
+}
+
+static int resolve_in_semicolon_list(const char *list, const char *sub_fmt,
+                                     const char *name, char *out, size_t out_sz)
+{
+    const char *s = list;
+    while (s && *s) {
+        const char *end = strchr(s, ';');
+        size_t len = end ? (size_t)(end - s) : strlen(s);
+        if (len > 0) {
+            int n;
+            if (sub_fmt)
+                n = snprintf(out, out_sz, "%.*s/%s/%s.ff", (int)len, s, name, name);
+            else
+                n = snprintf(out, out_sz, "%.*s/%s.ff", (int)len, s, name);
+            if (n > 0 && (size_t)n < out_sz && file_exists(out))
+                return 1;
+        }
+        s = end ? end + 1 : NULL;
+    }
+    return 0;
+}
+
+int V461_ResolveZonePath(const v461_ncs_paths_t *paths, const char *zone_name,
+                         int is_map_zone, char *out, size_t out_sz)
+{
+    if (!paths || !zone_name || !zone_name[0]) return 0;
+    if (is_map_zone && paths->usermap_dirs && paths->usermap_dirs[0]) {
+        if (resolve_in_semicolon_list(paths->usermap_dirs, "user", zone_name, out, out_sz))
+            return 1;
+    }
+    if (paths->zone_dir && paths->zone_dir[0]) {
+        int n = snprintf(out, out_sz, "%s/%s.ff", paths->zone_dir, zone_name);
+        if (n > 0 && (size_t)n < out_sz && file_exists(out))
+            return 1;
+    }
+    if (is_map_zone && paths->map_zone_dirs && paths->map_zone_dirs[0]) {
+        if (resolve_in_semicolon_list(paths->map_zone_dirs, NULL, zone_name, out, out_sz))
+            return 1;
+    }
+    return 0;
+}
+
+static int apply_zone_ncs(v461_ncs_state_t *st, const char *ff_path, const char *client_exe)
+{
+    codol_zone_t z;
+    codol_load_blocks_t blocks;
+    unsigned i, failed_asset = 0;
+    int have_blocks = 0;
+    int has_ncs = 0;
+
+    memset(&z, 0, sizeof(z));
+    memset(&blocks, 0, sizeof(blocks));
+    if (!CODOL_OpenFastFile(&z, ff_path, client_exe))
+        return 0;
+
+    for (i = 0; i < z.asset_count; ++i) {
+        codol_asset_t a;
+        if (!CODOL_ZoneAsset(&z, i, &a)) break;
+        if (a.type == V461_ASSET_NETCONSTSTR) {
+            has_ncs = 1;
+            break;
+        }
+    }
+
+    if (has_ncs) {
+        if (CODOL_ReplayZone(&z, &blocks, &failed_asset)) {
+            have_blocks = 1;
+        } else if (CODOL_BeginZoneReplay(&z, &blocks)) {
+            have_blocks = 1;
+            for (i = 0; i < z.asset_count; ++i) {
+                if (CODOL_ReplayZoneAsset(&z, i, &blocks) != 1)
+                    break;
+            }
+        }
+        for (i = 0; i < z.asset_count; ++i) {
+            codol_asset_t a;
+            if (!CODOL_ZoneAsset(&z, i, &a)) break;
+            if (a.type == V461_ASSET_NETCONSTSTR)
+                parse_ncs_asset_into(st, &a, have_blocks ? &blocks : NULL);
+        }
+    }
+    if (have_blocks)
+        CODOL_FreeLoadBlocks(&blocks);
+    CODOL_CloseZone(&z);
+    return 1; /* opening zone succeeded even if usermap omitted type 44 */
+}
+
+static int build_base_common(const v461_ncs_paths_t *paths)
+{
+    static const char *const base_zones[] = {
+        "code_post_gfx_default_mp",
+        "code_post_gfx_mp",
+        "localized_code_post_gfx_mp",
+        "common_marketplace_lite",
+        "common_marketplace_lite1",
+        "localized_common_marketplace_lite",
+        "common_mp",
+        "localized_common_mp"
+    };
+    unsigned i;
+    int any = 0;
+    char zpath[512];
+
+    if (g_base_state.loaded && paths->zone_dir &&
+        strcmp(g_base_state.zone_dir, paths->zone_dir) == 0) {
+        return 1;
+    }
+
+    free_state(&g_base_state);
+    snprintf(g_base_state.zone_dir, sizeof(g_base_state.zone_dir), "%s",
+             paths->zone_dir ? paths->zone_dir : "");
+
+    for (i = 0; i < (unsigned)(sizeof(base_zones) / sizeof(base_zones[0])); ++i) {
+        if (V461_ResolveZonePath(paths, base_zones[i], 0, zpath, sizeof(zpath))) {
+            if (apply_zone_ncs(&g_base_state, zpath, paths->client_exe))
+                any = 1;
+        }
+    }
+    if (any) {
+        rebuild_cstypes(&g_base_state);
+        g_base_state.loaded = 1;
+    }
+    return any;
+}
+
+int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type, const char *mapname)
+{
+    const char *cat = (zone_type && zone_type[0]) ? zone_type : "mp";
+    const char *map = (mapname && mapname[0]) ? mapname : "";
+    char zname[128], zpath[512];
+
+    if (!paths || !paths->zone_dir || !paths->zone_dir[0])
+        return 0;
+
+    if (g_live_state.loaded &&
+        strcmp(g_live_state.zone_dir, paths->zone_dir) == 0 &&
+        strcmp(g_live_state.cat_name, cat) == 0 &&
+        strcmp(g_live_state.map_name, map) == 0) {
+        return 1;
+    }
+
+    if (!build_base_common(paths))
+        return 0;
+
+    if (!copy_state(&g_live_state, &g_base_state))
+        return 0;
+    snprintf(g_live_state.cat_name, sizeof(g_live_state.cat_name), "%s", cat);
+    snprintf(g_live_state.map_name, sizeof(g_live_state.map_name), "%s", map);
+
+    snprintf(zname, sizeof(zname), "localized_common_gametype_%s", cat);
+    if (V461_ResolveZonePath(paths, zname, 1, zpath, sizeof(zpath)))
+        apply_zone_ncs(&g_live_state, zpath, paths->client_exe);
+
+    snprintf(zname, sizeof(zname), "common_gametype_%s", cat);
+    if (V461_ResolveZonePath(paths, zname, 1, zpath, sizeof(zpath)))
+        apply_zone_ncs(&g_live_state, zpath, paths->client_exe);
+
+    if (map[0]) {
+        snprintf(zname, sizeof(zname), "localized_%s", map);
+        if (V461_ResolveZonePath(paths, zname, 1, zpath, sizeof(zpath)))
+            apply_zone_ncs(&g_live_state, zpath, paths->client_exe);
+
+        if (V461_ResolveZonePath(paths, map, 1, zpath, sizeof(zpath)))
+            apply_zone_ncs(&g_live_state, zpath, paths->client_exe);
+    }
+
+    rebuild_cstypes(&g_live_state);
+    g_live_state.loaded = 1;
+    ++g_live_gen;
+    return 1;
+}
+
+int V461_FillPathsFromCvars(v461_ncs_paths_t *out, char *exe_buf, size_t exe_buf_sz)
+{
+#ifdef CODOL_SERVER
+    const cvar_t *zdir = Cvar_FindVar("codol_319ZonePath");
+    const cvar_t *mdir = Cvar_FindVar("codol_319MapZonePath");
+    const cvar_t *udir = Cvar_FindVar("codol_usermapsPath");
+    const cvar_t *cexe = Cvar_FindVar("codol_clientExe");
+    const cvar_t *base = Cvar_FindVar("fs_basepath");
+
+    if (!out || !zdir || !zdir->string[0])
+        return 0;
+    memset(out, 0, sizeof(*out));
+    out->zone_dir = zdir->string;
+    out->map_zone_dirs = mdir ? mdir->string : "";
+    out->usermap_dirs = udir ? udir->string : "";
+    if (cexe && cexe->string[0]) {
+        out->client_exe = cexe->string;
+    } else if (base && base->string[0] && exe_buf && exe_buf_sz &&
+               CODOL_DefaultClientKeyPath(base->string, exe_buf, exe_buf_sz)) {
+        out->client_exe = exe_buf;
+    } else {
+        out->client_exe = "";
+    }
+    return 1;
+#else
+    (void)out;
+    (void)exe_buf;
+    (void)exe_buf_sz;
+    return 0;
+#endif
+}
+
+int V461_NcsBuildFromCvars(const char *zone_type, const char *mapname)
+{
+    char exe_buf[512];
+    v461_ncs_paths_t p;
+    if (!V461_FillPathsFromCvars(&p, exe_buf, sizeof(exe_buf)))
+        return 0;
+    return V461_NcsBuild(&p, zone_type, mapname);
+}
+
+int V461_NcsIsLoaded(void) { return g_live_state.loaded; }
+unsigned V461_NcsGeneration(void) { return g_live_gen; }
+const uint8_t *V461_NcsTypes(void) { return g_live_state.loaded ? g_live_state.cstypes : NULL; }
+
+int V461_NcsCategoryCount(unsigned cat)
+{
+    if (!g_live_state.loaded || cat >= V461_NCS_CAT_COUNT)
+        return 0;
+    return (int)g_live_state.cats[cat].count;
+}
+
+const char *V461_NcsCategoryString(unsigned cat, unsigned pos, int *out_cs_index)
+{
+    const v461_ncs_layout_t *lay;
+    if (!g_live_state.loaded || cat >= V461_NCS_CAT_COUNT || pos >= g_live_state.cats[cat].count)
+        return NULL;
+    lay = &g_ncs_layout[cat];
+    if (out_cs_index)
+        *out_cs_index = (lay->base >= V461_CS_COUNT) ? -1 : (int)(lay->base + lay->offset + pos);
+    return g_live_state.cats[cat].items[pos];
+}
+
+int V461_NcsFindInCategory(unsigned cat, const char *str)
+{
+    const v461_ncs_layout_t *lay;
+    unsigned i;
+    if (!g_live_state.loaded || cat >= V461_NCS_CAT_COUNT || !str || !str[0])
+        return -1;
+    lay = &g_ncs_layout[cat];
+    for (i = 0; i < g_live_state.cats[cat].count; ++i) {
+        if (strcmp(g_live_state.cats[cat].items[i], str) == 0)
+            return (int)(lay->offset + i);
+    }
+    return -1;
+}
+
+int V461_NcsWeaponTop(void)
+{
+    if (!g_live_state.loaded)
+        return 0;
+    return (int)g_live_state.cats[V461_CAT_WEP].count;
+}
+
+const char *V461_NcsWeaponName(unsigned id)
+{
+    unsigned idx;
+    if (!g_live_state.loaded || id == 0)
+        return NULL;
+    idx = id - g_ncs_layout[V461_CAT_WEP].offset;
+    if (idx >= g_live_state.cats[V461_CAT_WEP].count)
+        return NULL;
+    return g_live_state.cats[V461_CAT_WEP].items[idx];
+}
+
+int V461_NcsWeaponId(const char *name)
+{
+    int slot = V461_NcsFindInCategory(V461_CAT_WEP, name);
+    return slot > 0 ? slot : 0;
+}
+
+uint32_t V461_NcsWeaponChecksum(void)
+{
+    uint32_t h = 2166136261u;
+    unsigned i;
+    if (!g_live_state.loaded || g_live_state.cats[V461_CAT_WEP].count == 0)
+        return 0;
+    for (i = 0; i < g_live_state.cats[V461_CAT_WEP].count; ++i) {
+        const unsigned char *s = (const unsigned char *)g_live_state.cats[V461_CAT_WEP].items[i];
+        if (i > 0) h = (h ^ '\n') * 16777619u;
+        for (; *s; ++s) h = (h ^ *s) * 16777619u;
+    }
+    return h ? h : 1u;
+}
+
+const v461_ncs_layout_t *V461_NcsLayout(unsigned cat)
+{
+    return cat < V461_NCS_CAT_COUNT ? &g_ncs_layout[cat] : NULL;
+}

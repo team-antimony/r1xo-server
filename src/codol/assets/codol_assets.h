@@ -485,6 +485,15 @@ int CODOL_MapZoneIsQA(const char *name);
 /* Bounded zlib stream helper shared with the fastfile reader. */
 int CODOL_Inflate(const uint8_t *in, size_t input_size, uint8_t **out,
                   size_t *output_size, size_t exact_size, int padded);
+/* Iterate every asset of `type` across mounted 3.19 (v461) archives, newest mount first.
+ * Callback returning non-zero stops iteration early and returns that value. */
+int CODOL_319ForEachArchiveAsset(unsigned type,
+                                 int (*cb)(const codol_zone_t *zone, const codol_asset_t *asset, void *ctx),
+                                 void *ctx);
+int CODOL_319ForEachArchiveAssetBlocks(unsigned type,
+                                       int (*cb)(const codol_zone_t *zone, const codol_asset_t *asset,
+                                                 const void *blocks, void *ctx),
+                                       void *ctx);
 #ifdef __cplusplus
 }
 #endif

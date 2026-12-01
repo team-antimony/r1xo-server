@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_qa_gamestate.h"
+#include "codol_319_csmap.h"
+#include "v461_ncs.h"
 #include "codol_player_arrays.h"
 #include <ctype.h>
 #include <errno.h>
@@ -816,16 +818,25 @@ int CODOL_WriteQAGamestateProbe(codol_msg_t *msg, const char *types_path,
     FILE *file;
     size_t n;
     uint32_t crc;
-    if (!msg || msg->failed || !state || !types_path || !*types_path ||
+    if (!msg || msg->failed || !state ||
         !state->serverinfo || !*state->serverinfo || !state->server_id ||
         !*state->server_id) goto fail;
-    file = fopen(types_path, "rb");
-    if (!file) goto fail;
-    n = fread(types, 1, sizeof(types), file);
-    {
-        int exact = n == sizeof(types) && fgetc(file) == EOF && !ferror(file);
-        if (fclose(file)) exact = 0;
-        if (!exact) goto fail;
+    if (types_path && *types_path && (file = fopen(types_path, "rb")) != NULL) {
+        n = fread(types, 1, sizeof(types), file);
+        {
+            int exact = n == sizeof(types) && fgetc(file) == EOF && !ferror(file);
+            if (fclose(file)) exact = 0;
+            if (!exact) goto fail;
+        }
+    } else {
+#ifdef CODOL_SERVER
+        if (!V461_NcsIsLoaded() && !V461_NcsBuildFromCvars(state->zone_type, state->map))
+            goto fail;
+        memset(types, 255, sizeof(types));
+        types[0] = 19; types[2] = 19; types[3] = 19; types[16] = 19;
+#else
+        goto fail;
+#endif
     }
     crc = 0;
     if (!checksum || !*checksum) goto fail;
@@ -844,7 +855,8 @@ int CODOL_WriteQAGamestateProbe(codol_msg_t *msg, const char *types_path,
          * configstrings. Core slots stay authoritative over the file. */
         const char *bank_path = CODOL_QAConfigstringsPath();
         const cvar_t *ncs = Cvar_FindVar("codol_qaNcsPath");
-        if (bank_path || (ncs && ncs->string[0])) {
+        int native_ncs = V461_NcsIsLoaded();
+        if (bank_path || (ncs && ncs->string[0]) || native_ncs) {
             CODOL_QAReleaseConfigstringBank(bank_values, CODOL_QA_MAX_CONFIGSTRINGS);
             if (bank_path &&
                 CODOL_QALoadConfigstringBank(bank_path, bank_values, CODOL_QA_MAX_CONFIGSTRINGS,
@@ -857,10 +869,9 @@ int CODOL_WriteQAGamestateProbe(codol_msg_t *msg, const char *types_path,
                 /* C1's own slow motion, if any, replaces this in the overlay below */
                 !bank_set(&bank_values[CODOL_QA_CS_SLOWMOTION], CODOL_QA_SLOWMOTION_NONE))
                 goto fail;
-            /* the server's own configstrings in QA numbering (vision sets, models, menus...);
-             * with codol_qaNcsPath set this replaces the fixed bank */
-            if (ncs && ncs->string[0])
-                Com_Printf(CON_CHANNEL_SERVER, "QA gamestate: %u live configstring(s) translated\n",
+            /* the server's own configstrings in 3.19/QA numbering (vision sets, models, menus...) */
+            if ((ncs && ncs->string[0]) || native_ncs)
+                Com_Printf(CON_CHANNEL_SERVER, "3.19 gamestate: %u live configstring(s) translated\n",
                     (unsigned)CODOL_QAOverlayServerConfigstrings(bank_values, types,
                         CODOL_QA_MAX_CONFIGSTRINGS));
             return CODOL_WriteQAGamestate(msg, (const char *const *)bank_values, types,

@@ -9,11 +9,25 @@
 #include <string.h>
 #include <stdarg.h>
 #include "iw4_weapon_times.h"
+#include "v461_ncs.h"
+#include "v461_weapon.h"
+
+int CODOL_319ZoneWeaponRecord(const char *name, uint8_t *out, const char **strings)
+{
+    (void)name; (void)out; (void)strings;
+    return 0;
+}
+typedef struct cvar_s cvar_t;
+cvar_t *Cvar_FindVar(const char *name) { (void)name; return NULL; }
 
 #define N 2048
 #define SIZE 4124
 #define FIRST 1224
 int r319_dword_1988B50[N];
+unsigned char *CODOL_319PmWeaponDefMut(int id)
+{
+    return id >= 0 && id < N ? (unsigned char *)(size_t)r319_dword_1988B50[id] : NULL;
+}
 static char names[N][64];
 static unsigned char *orig[N];
 static int mode;
@@ -21,6 +35,7 @@ static const char *composed[4] = {"*a 0 0 0 9321", ""};   /* base filled in main
 static char composed0[64];
 
 const char *CODOL_319WeaponName(unsigned id) { return id < N && names[id][0] ? names[id] : NULL; }
+unsigned CODOL_319ComposedFirst(void) { return FIRST; }
 unsigned CODOL_319ComposedCount(void) { return 2; }
 const char *CODOL_319ComposedText(unsigned i) { return i < 2 ? composed[i] : NULL; }
 int CODOL_LegacyTimingsMode(void) { return mode; }
@@ -46,23 +61,46 @@ static int field(int id, int f)
 
 int main(int argc, char **argv)
 {
-    FILE *fp = fopen(argc > 1 ? argv[1] : "r1-mod_weapdefs319_raw.bin", "rb");
+    FILE *fp = (argc > 1 && argv[1][0]) ? fopen(argv[1], "rb") : NULL;
     unsigned char head[8], name[64];
     unsigned count, i, bad = 0, mw2 = 0, other = 0;
     int cheytac = 0, f, id;
-    if (!fp) return 2;
-    fread(head, 1, 8, fp);
-    memcpy(&count, head + 4, 4);
     r319_dword_1988B50[0] = (int)(size_t)calloc(1, SIZE);
-    for (i = 0; i < count && i + 1 < FIRST; ++i) {
-        unsigned char *rec = malloc(SIZE);
-        fread(name, 1, 64, fp);
-        fread(rec, 1, SIZE, fp);
-        strncpy(names[i + 1], (char *)name, 63);
-        r319_dword_1988B50[i + 1] = (int)(size_t)rec;
-        if (!strcmp((char *)name, "cheytac_mp")) cheytac = (int)i + 1;
+    if (fp) {
+        fread(head, 1, 8, fp);
+        memcpy(&count, head + 4, 4);
+        for (i = 0; i < count && i + 1 < FIRST; ++i) {
+            unsigned char *rec = malloc(SIZE);
+            fread(name, 1, 64, fp);
+            fread(rec, 1, SIZE, fp);
+            strncpy(names[i + 1], (char *)name, 63);
+            r319_dword_1988B50[i + 1] = (int)(size_t)rec;
+            if (!strcmp((char *)name, "cheytac_mp")) cheytac = (int)i + 1;
+        }
+        fclose(fp);
+    } else {
+        v461_ncs_paths_t p = {
+            "D:/CODOL_v3.19.26.22/client_shipRetail/chinese",
+            "d:/r1-server-319/data/zones-319-maps;D:/r1-mod/private/zones319_ifs",
+            "D:/CODOL_v3.19.26.22/usermaps",
+            "D:/CODOL_v3.19.26.22/codoMP_client_shipRetail.exe"
+        };
+        int top;
+        if (!V461_NcsBuild(&p, "mp", "mp_nuked") || !V461_WeaponBuildFromPaths(&p, "mp", "mp_nuked"))
+            return 2;
+        top = V461_NcsWeaponTop();
+        for (id = 1; id <= top && id < FIRST; ++id) {
+            const char *wn = V461_NcsWeaponName((unsigned)id);
+            const uint8_t *raw = V461_WeaponRawHeader((unsigned)id);
+            if (!wn || !wn[0] || !raw) continue;
+            unsigned char *rec = malloc(SIZE);
+            memcpy(rec, raw, SIZE);
+            strncpy(names[id], wn, 63);
+            r319_dword_1988B50[id] = (int)(size_t)rec;
+            if (!strcmp(wn, "cheytac_mp")) cheytac = id;
+        }
     }
-    fclose(fp);
+    if (!cheytac) return 2;
     /* an attachment build of the CheyTac, its record copied from the base (as the glue does) */
     snprintf(composed0, sizeof(composed0), "*a %d 0 0 9321", cheytac);
     composed[0] = composed0;
