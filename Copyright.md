@@ -27,3 +27,19 @@ zlib is Copyright (C) 1995-1998 Jean-loup Gailly and Mark Adler
   2. Altered source versions must be plainly marked as such, and must not be
      misrepresented as being the original software.
   3. This notice may not be removed or altered from any source distribution.
+
+## Game-derived scripts
+
+`scripts/overlay319` holds the 1.1.1.13 server GSC the 3.19 server needs, with this project's changes applied. The
+text is game content, not a clean-room reimplementation; rights remain with the game's owners and no license is
+asserted over it here. The baseline is imported from the user's own installation
+(`tools/import-data.ps1 -Scripts1113 <codol_rawfiles>`) into `data\`, which is git-ignored; the committed overlay is
+that text plus our edits. The subject of commit `34c848e` records the earlier local-only policy; this section is the
+provenance statement that supersedes it.
+
+A public copy of the 1.1.1.13 scripts exists at https://github.com/nucleur16/cod-offline-1.1.1.13 (`scripts/gsc`,
+commit `cea5b76`). It declares no license, and it is a different revision from the baseline this tree was built
+against: on the same paths the two agree on 11 files and differ on 27, and the public tree has no `zm/` or `coop/`
+scripts. It is a reference, not a drop-in replacement.
+
+`scripts/r1`, `src/` and the rest of the tree remain under the GNU AGPL v3 as described in [License.md](License.md).

@@ -24,8 +24,10 @@ Split from `codol-qa-server` (tag `split-baseline`) on 2026-11-29. It builds `co
 separate tree, `r1-server-qa`; nothing is shared between them. It still reads QA and 1.1.1.13 data: the list is in
 `codol-qa-server\docs\DEPENDENCIES_319.md`, and the `codol_qa_*` files are the conversion layers still to be replaced.
 
-**Local only for now:** the history of this tree holds commit `34c848e` (scripts derived from the game's own GSC).
-Do not push or publish this history.
+**Game-derived scripts:** `scripts/overlay319` holds the 1.1.1.13 server GSC the server needs for compatibility,
+with this project's changes applied. The baseline is imported from your own installation with
+`tools/import-data.ps1 -Scripts1113`; the committed overlay is that text plus our edits. See
+[Copyright.md](Copyright.md#game-derived-scripts) for the public counterpart and the licensing note.
 
 ## How it fits with r1-mod
 

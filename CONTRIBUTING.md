@@ -14,4 +14,5 @@ Follow the shared workspace guide at [`../../CONTRIBUTING.md`](../../CONTRIBUTIN
 (player, server host, modder, developer). Engineering rules — 32-bit ABI, NASM parity, debug builds, live-server
 safety — are in [../../AGENTS.md](../../AGENTS.md).
 
-Reminder: this history contains locally derived GSC (`34c848e`). Do not push or publish it.
+The history includes game-derived GSC (`34c848e`; see [Copyright.md](Copyright.md#game-derived-scripts)). A change
+to `scripts/overlay319` edits that baseline, not this project's own code; `scripts/r1` and `src/` are AGPL-3.0.
