@@ -1,178 +1,142 @@
-# r1-server
+# r1xo-server
 
-A native dedicated server for the **3.3.3.3 QA client** (used with r1-mod). A fork of CoD4x, it runs the 1.1.1.13
-(C1) game logic and translates its network state to what the QA client expects. Changes are compiled into the
-server source: no client hooks, injection, or Python game-server proxy.
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](#license)
+[![Game: Call of Duty: Online 3.19.26.22](https://img.shields.io/badge/game-3.19.26.22-555)](#requirements)
+[![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange)](#status)
 
-**Status: work in progress, release 2026.11.03.** QA clients connect, spawn and play matches with bots on the maps
-the QA build ships; gameplay is still being checked against the live game. See
-[docs/CODOL_PORT.md](docs/CODOL_PORT.md) for the underlying C1 port.
+Native dedicated server for **Call of Duty: Online 3.19.26.22** (build `1649370`) — the server half of the
+[r1xo](https://github.com/team-antimony/r1xo) preservation project.
 
-> [!IMPORTANT]
-> The server serves **only** the **3.3.3.3 QA client** (with r1-mod). No other client build is
-> supported. The game files it needs, the QA 3.3.3.3 build and a 1.1.1.13 install, are not distributed
-> here, and this guide does not cover where to get them.
->
-> The QA build must be **unpacked**: the server reads its zones as loose `.ff` files from
-> `client_shipRetail\chinese\`, not from Tencent's packed archives. The 1.1.1.13 client files and dedicated-server
-> scripts are read from their install folders.
+`r1xo-server` is a fork of [CoD4x](https://github.com/callofduty4x/CoD4x_Server) that ports the game's own server
+logic into the IW4OL engine and speaks the 3.19 wire protocol directly. A 3.19 client connects to it as it would to a
+retail dedicated server: no client hooks, no injection, no proxy.
 
-## This tree: the 3.19 server only
+## Status
 
-Split from `codol-qa-server` (tag `split-baseline`) on 2026-11-29. It builds `codoMP_319`
-(`tools\BUILD-CODOL.ps1 -MakeArgs 'GAME=codol319'`) and starts it with `start-server.ps1`. The QA 3.3.3.3 server is a
-separate tree, `r1-server-qa`; nothing is shared between them. It still reads QA and 1.1.1.13 data: the list is in
-`codol-qa-server\docs\DEPENDENCIES_319.md`, and the `codol_qa_*` files are the conversion layers still to be replaced.
+Work in progress. Bots and real 3.19 clients join, spawn and play full matches (MP, plus work-in-progress ZM/coop);
+weapon prediction, snapshots, scoreboard, killcam and profiles have been checked against the retail client. The
+remaining port and parity items are tracked in [docs/CODOL_PORT.md](docs/CODOL_PORT.md); user-visible changes are in
+[CHANGELOG.md](CHANGELOG.md).
 
-**Game-derived scripts:** `scripts/overlay319` holds the 1.1.1.13 server GSC the server needs for compatibility,
-with this project's changes applied. The baseline is imported from your own installation with
-`tools/import-data.ps1 -Scripts1113`; the committed overlay is that text plus our edits. See
-[Copyright.md](Copyright.md#game-derived-scripts) for the public counterpart and the licensing note.
+## Features
 
-## How it fits with r1-mod
-
-This repository is the server half of a pair:
-
-| Repository | What it is |
-|---|---|
-| **r1-mod** | the QA 3.3.3.3 client mod and launcher (`r1-mod.dll`, `r1-mod.exe`), the data tables read from the QA client (`data\`), and the dev scripts that start this server (`tools\dev\run_native.ps1`) |
-| **r1-server** (this one) | the dedicated server (`bin\codol_dedrun.exe`) |
-
-The two are released separately but meet in a few places: r1-mod's `run_native.ps1` builds and launches this
-server and passes it r1-mod's `data\` tables (weapon parts, camos, operators, ...) as `codol_qa*Path` cvars;
-`cx_rcon` and `cx_mod` in the client talk to it over rcon; the movement dvars (`codol_movement_dvars.c`) mirror
-r1-mod's `src/client/component/movement.c`.
+- **3.19 gameplay code.** 3.19's own `PM_Weapon` is the default authority (`bg_weaponDispatch 0`), with the
+  engine's weapon machine kept only as a debug fallback. Player state, entity state and the 185 entity events are
+  translated to the engine; movement, spread, mantling, diving and the offhand/akimbo paths follow retail.
+- **3.19 assets, read in place.** `ff_*.ifs` zone members and `lf_*.ifs` streamed models are decoded in memory — no
+  extraction, no cache writes. NCS, weapon, attachment and table readers open 3.19 zones natively.
+- **Match features.** Bots, all multiplayer gametypes in the shipped script set, killstreaks (UAV, counter-UAV,
+  airstrike, helicopter family, sentry, airdrop, AC-130, nuke), killcam, live scoreboard, FastDL, MOTD and private
+  matches with cheats.
+- **Profiles and progression.** Rank/XP, challenges, loadouts and the secure-profile push used by r1xo clients.
+- **Scripts on the native server.** GSC with the project's preprocessor (`#define`, `#if`, ternary and helpers), a
+  reloadable overlay chain and mods that replace only the files they carry.
+- **Debug build.** Separate `codoMP_319_debug.exe` with zone canaries, stack protection, crash minidumps, spec
+  tracking and per-subsystem traces; unit tests plus independent QA decoders under `tests/`.
 
 ## Requirements
 
-- Windows with [msys2](https://www.msys2.org/) at `C:\msys64` and its mingw32 toolchain (gcc, NASM, make), or a
-  32-bit Linux toolchain (see below).
-- To run it, game files this repository does not contain:
-  - a CoD Online **1.1.1.13** install (client files for `fs_basepath` and zones, `c1_keys.bin`) and its dedicated
-    server's runtime scripts (`CODOL_Server\dedicated\bin\home\codol_rawfiles`);
-  - the **QA 3.3.3.3** client's `client_shipRetail\chinese` zones (`codol_qaZonePath`) for maps 1.1.1.13 lacks;
-  - r1-mod's `data\` folder (made from the QA client, see r1-mod's `data\README.md`).
+### Build
+
+- Windows with [msys2](https://www.msys2.org/) at `C:\msys64` and the mingw32 toolchain (gcc, NASM, make), or
+- a 32-bit Linux toolchain (gcc-multilib, NASM, make).
+
+### Run
+
+Game files are **not** distributed here. To run the server you supply:
+
+| What | Used for |
+|---|---|
+| Call of Duty: Online **3.19.26.22** client install | zones, usermaps and the `r1-mod_*319*` table dumps, read in place |
+| **1.1.1.13** client + its `codol_rawfiles` server scripts | the script baseline imported into `data\scripts` |
+| **QA 3.3.3.3** `client_shipRetail\chinese` zones | maps the 1.1.1.13 install lacks |
+| an **r1xo** (r1-mod) checkout | `tools\import-data.ps1 -R1Mod` data tables and the optional debug launcher |
+
+`tools\import-data.ps1` copies everything into `data\`, which is git-ignored and never committed.
+
+## Quick start
+
+```powershell
+# 1. build the release server (bin\codoMP_319.exe)
+powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -Jobs 8
+
+# 2. stage game data and scripts into data\ (run again after changing sources)
+powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 `
+    -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles> `
+    -QaZones <QA client_shipRetail\chinese> -R1Mod <r1xo checkout> -StateDir <old server state>
+
+# 3. start it
+.\start-server.ps1                     # multiplayer, UDP 28962, war on mp_nuked, listed on the default master
+.\start-server.ps1 -Mode zm            # zombies, UDP 28966
+.\start-server.ps1 -Mode private       # private match with cheats, UDP 28970
+.\start-server.ps1 -DryRun             # print the command line, start nothing
+```
+
+The switches are documented in the script's header: `-Map`, `-Gametype`, `-Port`,
+`-BindIp`, `-Master` / `-NoMaster`, `-JoinPassword`, `-Mod`, `-FastDl`, `-Motd`, `-Cheats`, `-Hidden`, `-Exe`.
+A 3.19 client connects with `+connect <host>:<port>` or through the r1xo launcher.
 
 ## Build
 
-```
-powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -Jobs 8          bin\codol_dedrun.exe
-powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -ObjectsOnly     compile only, never links
-make test-codol                                                                 native unit tests (msys2 shell)
-```
+| Command | Result |
+|---|---|
+| `tools\BUILD-CODOL.ps1 -Jobs 8` | release `bin\codoMP_319.exe` |
+| `tools\BUILD-CODOL.ps1 -ObjectsOnly` | compile only, never link |
+| `tools\BUILD-CODOL-DEBUG.ps1` | debug `bin\codoMP_319_debug.exe` + `.map` (red icon) |
+| `make test-codol` (msys2) | native unit tests |
+| `python tests\...` | QA decoder/oracle tests; some need `R1MOD_DATA` |
 
-The Python QA tests check the server's output with the independent decoders in `tests/qa_oracle/`. Some of them
-also read client tables from an r1-mod checkout's `data\` (`R1MOD_DATA`, default `..\r1-mod\data`) and skip or
-fail without them.
-
-`BUILD-CODOL.ps1` sets up the msys2 PATH and a writable temp folder. The build also makes the bundled mbedtls and
-libtomcrypt into `lib\`. A failed link deletes `bin\codol_dedrun.exe`, so keep a copy of a working server
-(r1-mod's `run_native.ps1 -Build` keeps one in `bin\rollback\` and restores it when the link fails).
-
-`make GAME=iw4ol` builds the upstream wire profile. `bin\codol_dedrun.exe --codol-info` inspects a CoDOL
-executable without loading game assets or opening sockets.
-
-### Linux
-
-Prerequisites: NASM, gcc and make (32-bit toolchain).
-
-```
-sudo yum install -y glibc-devel glibc-devel.i686 libgcc.i686 libstdc++-devel.i686 nasm           # RHEL/Rocky
-sudo dpkg --add-architecture i386 && sudo apt-get update
-sudo apt-get install nasm:i386 make gcc-multilib g++-multilib git                                  # Debian/Ubuntu
-sudo pacman -S nasm gcc lib32-gcc-libs make                                                        # Arch
-```
-
-Then run `make`; the binary is placed in `bin/`.
-
-## Run
-
-The usual way is from an r1-mod checkout next to this one:
-
-```
-tools\dev\run_native.ps1 -Map mp_nuked -GameType conf -Bots 6 [-Build]
-```
-
-It starts `bin\codol_dedrun.exe` on `127.0.0.1:28960` with the game paths, r1-mod's data tables and an rcon
-password, and logs to r1-mod's `build\native.log`. It finds this checkout next to r1-mod (`-Native` overrides it),
-and your QA game folder, 1.1.1.13 install and backend in r1-mod's `r1-mod.ini` (`game_dir`, `c1_install`,
-`backend_dir`); see its header.
-
-- QA maps: a map zone the 1.1.1.13 install lacks (e.g. `mp_terminal_cls`) is mounted from `codol_qaZonePath`.
-  QA clipMap, world, glass and model layouts are read natively; a map without a waypoint CSV routes bots over its
-  own path nodes. Each map still needs a level script in the runtime scripts (`maps/mp/<map>.gsc`).
-- GSC mods: the server reads `codol_scriptNativeOverlay` / `codol_scriptOverlay` / `codol_scriptPath` on every
-  script load, so r1-mod's `cx_mod <name>` (rcon `set codol_scriptNativeOverlay ...` + `map_restart`) loads a mod.
-- `tools\build_codol_collision_probe.ps1` builds an offline probe that mounts zones and reports every collision,
-  model and dynamic-entity stage for a map.
-
-## codoMP_319 (CoD Online 3.19 clients)
-
-`make GAME=codol319` (`tools\BUILD-CODOL.ps1 -MakeArgs 'GAME=codol319'`) builds `bin\codoMP_319.exe`. The sections
-above and below describe the QA build.
-
-It runs from this directory and a 3.19 client folder. Everything else it reads is first copied into `data\`:
-
-```
-powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> `
-    -Scripts1113 <1.1.1.13 codol_rawfiles> -QaZones <QA client_shipRetail\chinese> -R1Mod <r1-mod folder> `
-    -StateDir <old server state folder>
-.\start-server.ps1                  # multiplayer, UDP 28962
-.\start-server.ps1 -Mode zm         # zombies, UDP 28966
-.\start-server.ps1 -Mode private    # private match with cheats, UDP 28970
-.\start-server.ps1 -DryRun          # show the command line only
-```
-
-The source folders are only needed while importing, and `-GameDir` stays in use afterwards. Run the import again
-after changing r1-mod's tables, the `r1dbg` scripts or the decoded zones.
-
-- **`data\` is git-ignored and must never be committed or published.** It holds game files, key files and private
-  extracts. The import still needs the 1.1.1.13 and QA 3.3.3.3 installs, the 1.1.1.13 server scripts and files made
-  by r1-mod; the server does not yet run on 3.19 data alone.
-- Read from the 3.19 client folder while running: its zones, `usermaps\`, and r1-mod's dumps there
-  (`r1-mod_cstypes319.bin`, the other `r1-mod_*319*` files, `r1-mod_tables319\`). r1-mod in the client writes them.
-- Settings: command line in `start-server.ps1`, the rest in `config\codomp319.mp.cfg.in` / `.zm.cfg.in`. The copy in
-  a server home is rewritten on every start. Homes and logs are under `data\home\`.
-- `data\state\securitykey.bin` must match the login backend's `state\securitykey.bin`. If the backend makes a new
-  key, import again.
-- r1-mod's `private_server=` can name `bin\START-PRIVATE.cmd` or `start-server.ps1`.
+Linux: `make GAME=codol319` with a 32-bit toolchain (`tools/build_codol_linux.sh` wraps the setup). The build script
+sets the msys2 PATH and a writable temp folder; a failed link removes the output binary, so keep a known-good copy.
 
 ## Layout
 
 ```
-config/               codoMP_319 config templates
-src/                  retained CoD4x / IW4OL engine (C and src/asmsource/ assembly)
-src/codol/<area>/     CoD Online code: net, snapshot, player, weapon, vehicle, script, assets, collision, stats
-                      (docs/CODOL_SOURCE_LAYOUT.md)
-src/mbedtls, tomcrypt, zlib   bundled libraries
-plugins/              upstream CoD4x plugins
-tests/                native and Python tests, small fixtures, the QA decoder oracles (tests/qa_oracle/)
-tools/                build scripts, probes, fastfile and snapshot decoders
-docs/                 the C1 port's status and the source layout
+config/                 server config templates (mp / zm)
+scripts/overlay319/     1.1.1.13 script baseline + our edits (see Copyright.md)
+scripts/r1/             the project's own GSC
+src/                    retained CoD4x / IW4OL engine (C and src/asmsource/ assembly)
+src/codol/<area>/       CoD Online code: net, snapshot, player, weapon, vehicle, script, assets, collision, stats
+tests/                  native tests, QA decoder oracles, small fixtures
+tools/                  build, import, probe and analysis scripts
+docs/                   port status and source layout
 ```
 
-Comments name the references a measurement came from: the game executables (C1.exe, the QA client, iw4x.exe, the
-T5 server), alpha0022 (the Python reference server inside the 1.1.1.13 build), and OpenBLOPS and the IW4/IW5/T5
-GSC dumps for behaviour ported from those games.
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/CODOL_PORT.md](docs/CODOL_PORT.md) | the 3.19 port: measurements, wire formats, parity status |
+| [docs/CODOL_SOURCE_LAYOUT.md](docs/CODOL_SOURCE_LAYOUT.md) | where each CoD Online subsystem lives |
+| [CHANGELOG.md](CHANGELOG.md) | user-visible changes by release |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | commit, changelog and documentation rules |
+| [Copyright.md](Copyright.md#game-derived-scripts) | third-party code and the script-baseline provenance |
+
+## Relationship to r1xo
+
+`r1xo-server` and [r1xo](https://github.com/team-antimony/r1xo) are released separately. The client's launcher can
+start this server for a private match, `cx_rcon` / `cx_mod` talk to it over rcon, and the client's table dumps
+(`r1-mod_*319*`) are read from the 3.19 install. In-game features that need a matching pair — playercards (`r1card`),
+secure-profile push — are noted as such in the client documentation.
 
 ## Credits
 
-- [CoD4x](https://github.com/callofduty4x/CoD4x_Server) - codebase (Ninja, TheKelm and the CoD4x / IceOps team)
-- IW4OL - the CoD4x fork this server is forked from
-- [Quake III Arena](https://github.com/id-Software/Quake-III-Arena) by id Software - engine base and botlib
-- [iw4x](https://github.com/iw4x/iw4x-client) - IW4 research, and the movement dvars
-- [iw3x-port](https://github.com/iw4x/iw3x-port) - XModel conversion research
-- [OpenAssetTools](https://git.alterware.dev/zone/OpenAssetTools) - IW4 asset layouts
-- [gsc-tool](https://github.com/xensik/gsc-tool) by xensik - GSC decompilation
-- [plutoniummod/iw5-scripts](https://github.com/plutoniummod/iw5-scripts) and
-  [t5-scripts](https://github.com/plutoniummod/t5-scripts) - IW5 and T5 GSC reference
-- [Black-Ops-1-GSC-Raw-Dump](https://github.com/AtomicLizard99/Black-Ops-1-GSC-Raw-Dump) by AtomicLizard99 -
-  Black Ops GSC reference
-- alpha0022 - CoD Online 1.1.1.13 server research
+- [CoD4x](https://github.com/callofduty4x/CoD4x_Server) — the engine and server base (Ninja, TheKelm, IceOps)
+- IW4OL — the CoD4x fork this server descends from
+- [Quake III Arena](https://github.com/id-Software/Quake-III-Arena) — engine base and botlib
+- [iw4x](https://github.com/iw4x/iw4x-client), [iw3x-port](https://github.com/iw4x/iw3x-port),
+  [OpenAssetTools](https://git.alterware.dev/zone/OpenAssetTools), [gsc-tool](https://github.com/xensik/gsc-tool) —
+  research and tooling
+- [plutoniummod/iw5-scripts](https://github.com/plutoniummod/iw5-scripts),
+  [t5-scripts](https://github.com/plutoniummod/t5-scripts) and
+  [Black-Ops-1-GSC-Raw-Dump](https://github.com/AtomicLizard99/Black-Ops-1-GSC-Raw-Dump) — GSC references
+- alpha0022 — CoD Online 1.1.1.13 server research
 
 ## License
 
-This server is a fork of CoD4x and is licensed under the GNU AGPL v3; see [License.md](License.md),
-[copying.md](copying.md) and [Copyright.md](Copyright.md) for the bundled libraries. As the AGPL requires for
-network servers, anyone running a modified server for others must offer them its source. Call of Duty
-Online belongs to Activision and Tencent; this repository contains none of its files.
+GNU AGPL v3 or later; see [License.md](License.md), [copying.md](copying.md) and [Copyright.md](Copyright.md).
+As the AGPL requires for network servers, anyone running a modified server for others must offer them its source.
+
+Call of Duty: Online belongs to Activision and Tencent. This repository contains none of its executables, zones or
+keys, and the game-derived scripts under `scripts/overlay319` are documented in
+[Copyright.md](Copyright.md#game-derived-scripts).

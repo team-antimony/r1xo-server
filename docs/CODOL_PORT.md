@@ -1,6 +1,7 @@
-# CoDOL 1.1.1.13 native source port
+# CoD Online 3.19 native port
 
-Status: **incomplete, not playable**. This is a source fork of CoD4x, based on commit
+Status: **playable**. Matches run with bots and retail 3.19.26.22 clients; the remaining port and parity items are
+tracked in this document. This is a source fork of CoD4x, based on commit
 `def475a7c3681171698a6bf365bc2a3ae9747fe7`. No upstream commit was replaced.
 No client process, binary patch, trampoline, or Python proxy is required by the
 new code. Existing upstream assembly remains statically assembled into the server.

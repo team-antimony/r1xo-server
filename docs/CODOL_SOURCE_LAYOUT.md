@@ -1,4 +1,4 @@
-# CoDOL server source layout
+# r1xo-server source layout
 
 Restructured 2026-09-09. Every CoDOL-specific source file now lives under
 `src/codol/<area>/`; the retained IW4OL engine stays flat in `src/` and its
