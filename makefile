@@ -652,6 +652,14 @@ test-codol: test-external test-codol-weapon-state-map test-codol-missile test-co
 	python3 tests/test_codol_iwd_crypto.py
 endif
 
+# Differential/golden test for the 3.19 PM_Weapon modules, including one
+# scenario per weapon state 23..34. Standalone (no gen.c oracle); works on the
+# Windows tree too, unlike the Linux-only block above.
+.PHONY: test-codol-pmweapon-diff
+test-codol-pmweapon-diff: | $(OBJ_DIR)
+	$(CC) -m32 -msse2 -mfpmath=sse -O1 -g -DCODOL_SERVER $(CODOL_INC) tests/test_codol_319_pmweapon_diff.c $(wildcard src/codol/r319/pmweapon/*.c) src/codol/r319/codol_319_iw4_timings.c -lm -o $(OBJ_DIR)/test_codol_319_pmweapon_diff$(BIN_EXT)
+	./$(OBJ_DIR)/test_codol_319_pmweapon_diff$(BIN_EXT)
+
 PM319_OBJS=$(OBJ_DIR)/pm319_defs.o $(OBJ_DIR)/pm319_util.o $(OBJ_DIR)/pm319_ads.o $(OBJ_DIR)/pm319_sprint_move.o $(OBJ_DIR)/pm319_switch.o $(OBJ_DIR)/pm319_reload.o $(OBJ_DIR)/pm319_fire.o $(OBJ_DIR)/pm319_weapon.o
 V461_OBJS=$(OBJ_DIR)/v461_ncs.o $(OBJ_DIR)/v461_weapon.o $(OBJ_DIR)/v461_attach.o $(OBJ_DIR)/v461_tables.o $(OBJ_DIR)/v461_ifs_cache.o
 $(PM319_OBJS) $(V461_OBJS): DCFLAGS += -Wall -Wextra
