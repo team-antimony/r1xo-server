@@ -2658,24 +2658,50 @@ static void SV_CodolCsDump_f( void ) {
 
 void R1_ScriptModCheck_f(void); /* scr_vm_main.c */
 
-void SV_AddOperatorCommands()
-{
-	Cmd_AddCommand ("codol_scriptmodcheck", R1_ScriptModCheck_f);
-	Cmd_AddCommand ("codol_csdump", SV_CodolCsDump_f);
-	//static qboolean	initialized; // Not used?
-	//initialized = qtrue;
+#ifdef CODOL_DEBUG_BUILD
+/* codol_testcmd <all|clientnum> <text...> -- debug-only raw server command
+ * pusher. Used to A/B the client's text server-command vocabulary (C/D/E/b) on
+ * a live client without a retail server. Never registered in release builds. */
+static void SV_CodolTestCmd_f(void) {
+  char text[1024];
+  const char *who;
+  client_t *cl = NULL;
+  int num;
 
-	//Former safe commands
-	Cmd_AddPCommand ("systeminfo", SV_Systeminfo_f, 1);
-	Cmd_AddPCommand ("serverinfo", SV_Serverinfo_f, 1);
-	Cmd_AddPCommand ("map", SV_Map_f, 60);
-	Cmd_AddCommand ("map_rotate", SV_MapRotate_f);
-	Cmd_AddCommand ("writenvcfg", NV_WriteConfig);
-	Cmd_AddCommand ("status", SV_Status_f);
-	Cmd_AddCommand ("addCommand", Cmd_AddTranslatedCommand_f);
-	Cmd_AddCommand ("downloadmap", SV_DownloadMap_f);
-	Cmd_AddPCommand ("gametype", SV_ChangeGametype_f, 80);
+  if (Cmd_Argc() < 3) {
+    Com_Printf(CON_CHANNEL_SERVER,
+               "usage: codol_testcmd <all|clientnum> <text...>\n");
+    return;
+  }
+  who = Cmd_Argv(1);
+  Cmd_Argsv(2, text, sizeof(text));
+  if (Q_stricmp(who, "all")) {
+    num = atoi(who);
+    if (num < 0 || num >= sv_maxclients->integer) {
+      Com_Printf(CON_CHANNEL_SERVER, "codol_testcmd: bad client %s\n", who);
+      return;
+    }
+    cl = &svs.clients[num];
+    if (cl->state < CS_PRIMED) {
+      Com_Printf(CON_CHANNEL_SERVER, "codol_testcmd: client %d not connected\n",
+                 num);
+      return;
+    }
+  }
+  SV_SendServerCommandNoLoss(cl, "%s", text);
+  Com_Printf(CON_CHANNEL_SERVER, "codol_testcmd: sent \"%s\" to %s\n", text,
+             cl ? va("%d", num) : "all");
+}
+#endif
 
+void SV_AddOperatorCommands() {
+  Cmd_AddCommand("codol_scriptmodcheck", R1_ScriptModCheck_f);
+  Cmd_AddCommand("codol_csdump", SV_CodolCsDump_f);
+#ifdef CODOL_DEBUG_BUILD
+  Cmd_AddCommand("codol_testcmd", SV_CodolTestCmd_f);
+#endif
+  // static qboolean	initialized; // Not used?
+  // initialized = qtrue;
 
 //	Cmd_AddCommand ("loadmap", SV_LoadMapFromBsp);
 

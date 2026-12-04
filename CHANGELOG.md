@@ -13,6 +13,10 @@ fork started from follows the releases.
   with a 3.19.26.22 client, board held open: kills, deaths and ping moved without reopening it
   (`src/codol/snapshot/codol_qa_csmap.c`, `src/codol/assets/codol_sv_assets.c`,
   `src/codol/stats/codol_scoreboard_sender.c`, `src/sv_main.c`).
+- Debug builds can push any raw server command with `codol_testcmd <all|clientnum> <text...>`, through the
+  same reliable/QA-rewrite path as a game command; it is compiled out of release builds. Used to A/B the
+  3.19 text server-command vocabulary (`C`/`D`/`E`/`b`) on a live client without a retail server
+  (`src/sv_cmds.c`).
 
 - 3.19 composed guns after a map change (found 2026-11-21: a CheyTac turned into a full-auto UMP45 on Skidrow after the same
   server process had run Mogadishu): a composed gun's number is the first composed slot (one past the client's last
