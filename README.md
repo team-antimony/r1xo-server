@@ -47,10 +47,11 @@ Game files are **not** distributed here. To run the server you supply:
 
 | What | Used for |
 |---|---|
-| Call of Duty: Online **3.19.26.22** client install | zones, usermaps and the `r1-mod_*319*` table dumps, read in place |
-| **1.1.1.13** client + its `codol_rawfiles` server scripts | the script baseline imported into `data\scripts` |
-| **QA 3.3.3.3** `client_shipRetail\chinese` zones | maps the 1.1.1.13 install lacks |
-| an **r1xo** (r1-mod) checkout | `tools\import-data.ps1 -R1Mod` data tables and the optional debug launcher |
+| Call of Duty: Online **3.19.26.22** client install | maps, startup zones and streamed models, read from its IIPS set in place; `usermaps\`; the `r1-mod_*319*` table dumps |
+| **1.1.1.13** client | `c1_keys.bin` and the base zones the import keeps as a fallback (`code_post_gfx_mp`, `common_mp`, `common_gametype_mp` and their localized/patch variants) |
+| **1.1.1.13** `codol_rawfiles` server scripts | the GSC baseline imported into `data\scripts` |
+| **QA 3.3.3.3** client (`-QaZones`, optional) | only the legacy `-QaModels` / `-QaAnimTrees` fallbacks; a normal 3.19 run reads its zones from IIPS |
+| an **r1xo** (r1-mod) checkout | `tools\import-data.ps1 -R1Mod`: r1dbg overlay, 3.19 rawfiles and models, backend key |
 
 `tools\import-data.ps1` copies everything into `data\`, which is git-ignored and never committed.
 
@@ -63,7 +64,8 @@ powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -Jobs 8
 # 2. stage game data and scripts into data\ (run again after changing sources)
 powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 `
     -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles> `
-    -QaZones <QA client_shipRetail\chinese> -R1Mod <r1xo checkout> -StateDir <old server state>
+    -R1Mod <r1xo checkout> -StateDir <old server state>
+# -QaZones <QA client_shipRetail\chinese> is optional: legacy QA zone fallbacks only
 
 # 3. start it
 .\start-server.ps1                     # multiplayer, UDP 28962, war on mp_nuked, listed on the default master

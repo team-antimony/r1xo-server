@@ -1,13 +1,15 @@
 <#
-    Fills r1-server's data\ folder (git-ignored) with everything codoMP_319 needs from outside this directory,
-    apart from the 3.19 client itself, which the server keeps reading in place (zones, usermaps, r1-mod's dumps).
+    Fills r1xo-server's data\ folder (git-ignored) with everything codoMP_319 needs from outside this directory,
+    apart from the 3.19 client itself, which the server keeps reading in place (IIPS zones, usermaps, r1-mod's dumps).
 
     data\ holds game files, key material and private extracts. It must never be committed or published.
 
       tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles>
-                            -QaZones <QA 3.3.3.3 client_shipRetail\chinese> -R1Mod <r1-mod folder>
+                            [-QaZones <QA 3.3.3.3 client_shipRetail\chinese>] -R1Mod <r1-mod folder>
                             -StateDir <old server state folder>
 
+    -QaZones is optional: 3.19 zones are read from the client's IIPS set in place, so only the legacy QA
+    fallbacks (-QaModels / -QaAnimTrees at run time) ever look at zones-compat\.
     -StateDir is the old codol-dw\state folder: qa_cs_types.bin and the old server homes (sh1x_home_codomp319,
     _zm, _private). Run again to refresh. Player state in data\ (profiles, progress) is only replaced by a newer file.
 #>
@@ -15,7 +17,7 @@ param(
     [Parameter(Mandatory)] [string] $GameDir,
     [Parameter(Mandatory)] [string] $Client1113,
     [Parameter(Mandatory)] [string] $Scripts1113,
-    [Parameter(Mandatory)] [string] $QaZones,
+    [string] $QaZones = '',
     [Parameter(Mandatory)] [string] $R1Mod,
     [Parameter(Mandatory)] [string] $StateDir
 )
@@ -39,7 +41,10 @@ function Copy-One([string] $from, [string] $to) {
     Copy-Item -LiteralPath $from -Destination $to -Force
 }
 
-Need (Join-Path $GameDir 'client_shipRetail\chinese') | Out-Null
+if (-not (Test-Path (Join-Path $GameDir 'client_shipRetail\chinese')) -and
+    -not (Test-Path (Join-Path $GameDir 'IIPS\IIPSDownload'))) {
+    throw "not a 3.19 client folder (missing client_shipRetail\chinese and IIPS\IIPSDownload): $GameDir"
+}
 New-Item -ItemType Directory -Force $data | Out-Null
 
 Write-Host 'base zones, model/config archives, keys, and server scripts'
@@ -66,10 +71,15 @@ if (Test-Path -LiteralPath $missions) {
     }
 }
 
-Write-Host 'fallback compat zones (pruned to portable\server-zones.txt)'
-Copy-Tree $QaZones "$data\zones-compat" @('*.ff')
+if ($QaZones) {
+    Write-Host 'legacy QA fallback zones (filtered to portable\server-zones.txt)'
+    Copy-Tree $QaZones "$data\zones-compat" @('*.ff')
+} else {
+    Write-Host 'legacy QA fallback zones: skipped (3.19 IIPS zones are read in place)'
+}
 $zones = @(Get-Content "$root\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
 foreach ($dir in 'base', 'zones-compat') {
+    if (-not (Test-Path "$data\$dir")) { continue }
     Get-ChildItem "$data\$dir" -Recurse -File -Filter *.ff |
         Where-Object { ($_.FullName.Substring("$data\".Length).Replace('\', '/')) -notin $zones } |
         ForEach-Object { Remove-Item -LiteralPath $_.FullName }
