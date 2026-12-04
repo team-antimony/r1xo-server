@@ -19,7 +19,11 @@ GAME ?= codol319
 ifneq ($(GAME),codol319)
 $(error this tree builds codoMP_319 only: GAME must be codol319; the QA server is a separate tree)
 endif
+ifeq ($(DEBUG), true)
+TARGETNAME=codoMP_319_debug
+else
 TARGETNAME=codoMP_319
+endif
 
 ###################################################################
 # Build system specific information.
@@ -56,14 +60,24 @@ CFLAGS=$(COMMON_FLAGS) -std=gnu11
 CXXFLAGS=$(COMMON_FLAGS) -std=gnu++11
 
 ifeq ($(DEBUG), true)
-DCFLAGS=-fno-pie -O0 -g
+DCFLAGS=-fno-pie -O0 -ggdb3 -fno-strict-aliasing -fstack-protector-strong -DCODOL_DEBUG_BUILD=1
+WIN_DEBUG_LFLAGS=-Wl,-Map,$(BIN_DIR)/$(TARGETNAME).map
+WIN_DEBUG_LLIBS=ssp
+LINUX_DEBUG_LFLAGS=-Wl,-Map,$(BIN_DIR)/$(TARGETNAME).map
+WINDRES_FLAGS=-DCODOL_DEBUG_BUILD=1
+SERVER_ICON=src/win32/r1xo-server-dev.ico
 else
 DCFLAGS=-fno-pie -O2 -fno-strict-aliasing -DNDEBUG
+WIN_DEBUG_LFLAGS=
+WIN_DEBUG_LLIBS=
+LINUX_DEBUG_LFLAGS=
+WINDRES_FLAGS=
+SERVER_ICON=src/win32/r1xo-server.ico
 endif
 
-WIN_LFLAGS=-m32 -g -Wl,--nxcompat,--large-address-aware,--stack,0x800000 -mwindows -static-libgcc -static -lm
-WIN_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 ws2_32 wsock32 iphlpapi gdi32 winmm crypt32 stdc++
-LINUX_LFLAGS=-m32 -g -static-libgcc -rdynamic -Wl,-rpath=./
+WIN_LFLAGS=-m32 -g -Wl,--nxcompat,--large-address-aware,--stack,0x800000 $(WIN_DEBUG_LFLAGS) -mwindows -static-libgcc -static -lm
+WIN_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 ws2_32 wsock32 iphlpapi gdi32 winmm crypt32 stdc++ $(WIN_DEBUG_LLIBS)
+LINUX_LFLAGS=-m32 -g $(LINUX_DEBUG_LFLAGS) -static-libgcc -rdynamic -Wl,-rpath=./
 LINUX_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 dl pthread m stdc++
 BSD_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 pthread m execinfo stdc++
 IW4OL_DEFINES=IW4OL_UPDATE BUILD_NUMBER=$(BUILD_NUMBER) BUILD_BRANCH=$(BUILD_BRANCH) BUILD_REVISION=$(BUILD_REVISION)
@@ -75,7 +89,11 @@ SRC_DIR=src
 PLUGIN_DIR=plugins
 BIN_DIR=bin
 LIB_DIR=lib
+ifeq ($(DEBUG), true)
+OBJ_DIR=obj/$(GAME)-debug
+else
 OBJ_DIR=obj/$(GAME)
+endif
 PLUGINS_DIR=plugins
 ZLIB_DIR=$(SRC_DIR)/zlib
 WIN_DIR=$(SRC_DIR)/win32
@@ -87,7 +105,7 @@ ASSETS_DIR=$(SRC_DIR)/xassets
 # working from anywhere; object files stay flat in $(OBJ_DIR).
 CODOL_DIR=$(SRC_DIR)/codol
 CODOL_AREAS=net snapshot player weapon vehicle script assets assets/v461 collision stats r319 r319/pmweapon
-CODOL_DIRS=$(addprefix $(CODOL_DIR)/,$(CODOL_AREAS))
+CODOL_DIRS=$(CODOL_DIR) $(addprefix $(CODOL_DIR)/,$(CODOL_AREAS))
 CODOL_INC=-I$(SRC_DIR) $(addprefix -I,$(CODOL_DIRS))
 EXTERNAL=mbedtls tomcrypt
 
@@ -254,8 +272,8 @@ $(TARGET): $(OS_OBJ) $(C_OBJ) $(CPP_OBJ) $(ZLIB_OBJ) $(ASSETS_OBJ) $(ASM_OBJ) $(
 	@$(CC) $(LFLAGS) -o $@ $^ $(LLIBS)
 
 ifeq ($(OS),Windows_NT)
-$(RESOURCE_FILE): src/win32/win_cod4.rc src/win32/codol.ico
-	$(WINDRES) -I src/win32 -i $< -O coff -o $@
+$(RESOURCE_FILE): src/win32/win_cod4.rc $(SERVER_ICON)
+	$(WINDRES) $(WINDRES_FLAGS) -I src/win32 -i $< -O coff -o $@
 endif
 
 ################################
@@ -445,12 +463,17 @@ test-codol-session-reservation: | $(OBJ_DIR)
 	$(CC) -m32 -msse2 -O1 -g -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) -ffunction-sections -fdata-sections tests/test_codol_session_reservation.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_session_reservation$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_session_reservation$(BIN_EXT)
 
+.PHONY: test-codol-weapon-state-map
+test-codol-weapon-state-map: | $(OBJ_DIR)
+	$(CC) -m32 -O1 -g $(CODOL_INC) tests/test_codol_319_weapon_state_map.c src/codol/r319/codol_319_weapon_state_map.c -o $(OBJ_DIR)/test_codol_319_weapon_state_map$(BIN_EXT)
+	./$(OBJ_DIR)/test_codol_319_weapon_state_map$(BIN_EXT)
+
 .PHONY: test-codol-atomic-file
 test-codol-atomic-file: | $(OBJ_DIR)
 	$(CC) -m32 -O1 -g -D_GNU_SOURCE -Isrc/codol/net tests/test_codol_atomic_file.c src/codol/net/codol_atomic_file.c -o $(OBJ_DIR)/test_codol_atomic_file$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_atomic_file$(BIN_EXT)
 
-test-codol: test-external test-codol-missile test-codol-match-status test-codol-radius-distance test-codol-peer-pool test-codol-session-reservation test-codol-atomic-file | $(OBJ_DIR)
+test-codol: test-external test-codol-weapon-state-map test-codol-missile test-codol-match-status test-codol-radius-distance test-codol-peer-pool test-codol-session-reservation test-codol-atomic-file | $(OBJ_DIR)
 	$(CC) -m32 -msse2 -O1 -g -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) -ffunction-sections -fdata-sections tests/test_codol_pure.c src/codol/net/codol_pure.c src/sv_client.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_pure
 	./$(OBJ_DIR)/test_codol_pure
 	$(CC) -m32 -O1 -g $(CODOL_INC) tests/test_codol_stats.c src/codol/stats/codol_stats.c src/codol/stats/codol_profile_updates.c -o $(OBJ_DIR)/test_codol_stats
@@ -507,7 +530,7 @@ test-codol: test-external test-codol-missile test-codol-match-status test-codol-
 	./$(OBJ_DIR)/test_codol_native$(BIN_EXT)
 	$(CC) -m32 -O1 -g -ffunction-sections -fdata-sections -D_GNU_SOURCE $(CODOL_INC) tests/test_codol_assets.c src/codol/assets/codol_effects_native.c src/codol/assets/codol_effects.c src/codol/collision/codol_dynents.c src/codol/collision/codol_physics_native.c src/codol/collision/codol_physics.c src/codol/assets/codol_material_native.c src/codol/assets/codol_stream_model.c src/codol/assets/codol_xsurface_native.c src/codol/assets/codol_xsurface.c src/codol/assets/codol_xmodel_native.c src/codol/assets/codol_load_blocks.c src/codol/assets/codol_xmodel_bounds.c src/codol/assets/codol_asset_stream.c src/codol/assets/codol_xmodel_collision.c src/codol/assets/codol_xmodel_skeleton.c src/codol/collision/codol_collision_static_models.c src/codol/collision/codol_zone_collision.c src/codol/collision/codol_collision_map.c src/codol/collision/codol_collision_brush_tree.c src/codol/collision/codol_collision_leaves.c src/codol/collision/codol_collision_materials.c src/codol/collision/codol_world_planes.c src/codol/collision/codol_collision_brushes.c src/codol/collision/codol_collision_terrain.c src/codol/collision/codol_collision_stream.c src/codol/collision/codol_map_entities.c src/codol/assets/codol_stringtable.c src/codol/assets/codol_assets.c src/codol/assets/codol_fastfile.c src/codol/assets/codol_client_crypto.c src/codol/assets/codol_asset_registry.c src/codol/assets/codol_sound_native.c src/codol/assets/codol_sound_source.c src/codol/script/codol_script_source.c src/codol/assets/codol_caseless.c src/codol/stats/codol_structured_schema.c src/codol/weapon/codol_weapon_native.c src/codol/weapon/codol_weapon_attachment.c src/codol/weapon/codol_weapon_compose.c src/codol/weapon/codol_missile_stickiness.c src/codol/collision/codol_glass_groups.c src/codol/assets/codol_glass_map.c src/codol/assets/codol_glass_load.c src/codol/script/codol_script_profile_vm.c src/codol/assets/codol_xanim_native.cpp $(CODOL_INFLATE_SOURCES) -L$(TEST_LIB_DIR) -lmbedcrypto -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_assets$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_assets$(BIN_EXT)
-	$(CC) -m32 -msse2 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) tests/test_codol_send.c src/sv_snapshot.c src/sv_net_chan.c src/codol/net/codol_wire.c src/msg.c src/codol/snapshot/codol_sv_frame.c src/codol/snapshot/codol_sv_snapshot.c src/codol/stats/codol_matchdata.c src/codol/stats/codol_matchdata_wire.c src/codol/stats/codol_structured_schema.c src/codol/snapshot/codol_frame_builder.c src/codol/snapshot/codol_engine_state.c src/codol/player/codol_sway_phase.c src/codol/weapon/codol_variable_zoom.c src/codol/snapshot/codol_player_links_wire.c src/codol/script/codol_script_events.c src/codol/player/codol_usercmd.c src/codol/snapshot/codol_events.c src/codol/snapshot/codol_sv_state.c src/codol/snapshot/codol_entitystate_ext.c src/codol/snapshot/codol_configstrings.c src/codol/snapshot/codol_history.c src/codol/snapshot/codol_snapshot.c src/codol/net/codol_msg.c src/codol/snapshot/codol_delta.c src/codol/snapshot/codol_playerstate.c src/codol/snapshot/codol_player_arrays.c src/codol/snapshot/codol_entities.c src/codol/snapshot/codol_clients.c src/codol/snapshot/codol_actors.c src/codol/snapshot/codol_animcmd.c src/codol/snapshot/codol_playerstate_ext.c src/codol/weapon/codol_weapon_bits.c src/codol/player/codol_sprint_state.c src/codol/player/codol_recoil_state.c src/codol/snapshot/codol_glass_snapshot.c src/codol/script/codol_script_player_builtins.c -lm -Wl,--gc-sections src/codol/snapshot/codol_radar_state.c -o $(OBJ_DIR)/test_codol_send$(BIN_EXT)
+	$(CC) -m32 -msse2 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) tests/test_codol_send.c src/sv_snapshot.c src/sv_net_chan.c src/codol/net/codol_wire.c src/msg.c src/codol/snapshot/codol_sv_frame.c src/codol/snapshot/codol_sv_snapshot.c src/codol/stats/codol_matchdata.c src/codol/stats/codol_matchdata_wire.c src/codol/stats/codol_structured_schema.c src/codol/snapshot/codol_frame_builder.c src/codol/snapshot/codol_engine_state.c src/codol/player/codol_sway_phase.c src/codol/weapon/codol_variable_zoom.c src/codol/snapshot/codol_player_links_wire.c src/codol/script/codol_script_events.c src/codol/player/codol_usercmd.c src/codol/snapshot/codol_events.c src/codol/snapshot/codol_sv_state.c src/codol/snapshot/codol_entitystate_ext.c src/codol/snapshot/codol_configstrings.c src/codol/snapshot/codol_history.c src/codol/snapshot/codol_snapshot.c src/codol/net/codol_msg.c src/codol/snapshot/codol_delta.c src/codol/snapshot/codol_playerstate.c src/codol/snapshot/codol_player_arrays.c src/codol/snapshot/codol_entities.c src/codol/snapshot/codol_clients.c src/codol/snapshot/codol_actors.c src/codol/snapshot/codol_animcmd.c src/codol/snapshot/codol_playerstate_ext.c src/codol/weapon/codol_weapon_bits.c src/codol/player/codol_sprint_state.c src/codol/player/codol_recoil_state.c src/codol/snapshot/codol_glass_snapshot.c src/codol/script/codol_script_player_builtins.c -lm -Wl,--gc-sections src/codol/snapshot/codol_radar_state.c src/codol/snapshot/codol_killcam_state.c -o $(OBJ_DIR)/test_codol_send$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_send$(BIN_EXT)
 	$(CC) -m32 -msse2 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) tests/test_codol_asset_names.c src/codol/snapshot/codol_snapshot.c src/codol/snapshot/codol_delta.c src/codol/net/codol_msg.c src/codol/snapshot/codol_actors.c src/codol/snapshot/codol_animcmd.c src/codol/snapshot/codol_sv_gameframe.c src/codol/snapshot/codol_frame_builder.c src/codol/snapshot/codol_sv_entities.c src/codol/player/codol_usercmd.c src/codol/snapshot/codol_playerstate.c src/codol/snapshot/codol_events.c src/codol/snapshot/codol_sv_frame.c src/codol/script/codol_script_hud_fontscale.c src/codol/assets/codol_sv_assets.c src/codol/snapshot/codol_sv_state.c src/codol/snapshot/codol_configstrings.c src/codol/snapshot/codol_engine_state.c src/codol/player/codol_sway_phase.c src/codol/weapon/codol_variable_zoom.c src/codol/snapshot/codol_player_links_wire.c src/codol/script/codol_script_events.c src/codol/snapshot/codol_entities.c src/codol/snapshot/codol_clients.c src/codol/snapshot/codol_player_arrays.c src/codol/weapon/codol_weapon_lock.c src/codol/weapon/codol_weapon_lock_clients.c src/codol/snapshot/codol_playerstate_ext.c src/codol/snapshot/codol_entitystate_ext.c src/codol/weapon/codol_missile_positions.c src/codol/weapon/codol_weapon_bits.c src/codol/snapshot/codol_glass_snapshot.c src/codol/player/codol_perks.c src/codol/player/codol_loop_sound.c src/codol/snapshot/codol_usehint_wire.c src/codol/script/codol_equipment_support.c src/codol/player/codol_action_slots.c src/codol/player/codol_killstreak_hud.c src/codol/snapshot/codol_radar_types.c src/codol/weapon/codol_weapon_state.c src/codol/snapshot/codol_clientstate_ext.c src/codol/script/codol_script_hud_notifications.c src/codol/player/codol_recoil_state.c src/codol/player/codol_sprint_state.c src/codol/script/codol_script_model_scale.c src/codol/script/codol_obituary.c src/codol/snapshot/codol_radar_input.c src/codol/script/codol_script_objectives.c src/codol/script/codol_script_player_builtins.c src/codol/script/codol_script_client_material.c -Wl,--gc-sections -lm src/codol/snapshot/codol_radar_state.c -o $(OBJ_DIR)/test_codol_asset_names$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_asset_names$(BIN_EXT)
@@ -630,7 +653,7 @@ test-codol: test-external test-codol-missile test-codol-match-status test-codol-
 endif
 
 PM319_OBJS=$(OBJ_DIR)/pm319_defs.o $(OBJ_DIR)/pm319_util.o $(OBJ_DIR)/pm319_ads.o $(OBJ_DIR)/pm319_sprint_move.o $(OBJ_DIR)/pm319_switch.o $(OBJ_DIR)/pm319_reload.o $(OBJ_DIR)/pm319_fire.o $(OBJ_DIR)/pm319_weapon.o
-V461_OBJS=$(OBJ_DIR)/v461_ncs.o $(OBJ_DIR)/v461_weapon.o $(OBJ_DIR)/v461_attach.o $(OBJ_DIR)/v461_tables.o
+V461_OBJS=$(OBJ_DIR)/v461_ncs.o $(OBJ_DIR)/v461_weapon.o $(OBJ_DIR)/v461_attach.o $(OBJ_DIR)/v461_tables.o $(OBJ_DIR)/v461_ifs_cache.o
 $(PM319_OBJS) $(V461_OBJS): DCFLAGS += -Wall -Wextra
 
 # Stack-canary build of the ported 3.19 weapon code (make ... CODOL_SSP=1): finds a local buffer overrun;

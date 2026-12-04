@@ -53,11 +53,13 @@ int pm319_check_for_rechamber(const pm319_env_t *env, pm319_ps_t *ps, int hand, 
     pm319_weaprec_t *rec = pm319_get_weap_record(env, ps->weapon, ps);
     if (!rec || rec->flags[3 + hand] == 0)
         return 0;
-    /* MW2 rebolt-by-reload hook: 3.19 restricts rebolt to state 12; bg_legacyAnims=1 allows it from any state */
-    if (CODOL_LegacyAnimsMode() != 1 &&
-        (pm319_def_u8(def, DEF319_OFF_SEGMENTED_RELOAD) != 0 || pm319_def_i32(def, DEF319_OFF_RECHAMBER_TIME) > 0)) {
+    /* MW2 rebolt-by-reload hook: 3.19 restricts rebolt to state 12; bg_legacyAnims=1 allows it from any state
+     * only when iRechamberBoltTime (+2116) > 0 (otherwise update_reload_delay clamps weaponDelay to 1 ms,
+     * causing a frame-1 instant swap on the 76 3.19 bolt-action weapons whose iRechamberBoltTime is 0). */
+    if (BG_LegacyAnimsEnabled() == 1)
+        return pm319_def_i32(def, 2116) > 0;
+    if (pm319_def_u8(def, DEF319_OFF_SEGMENTED_RELOAD) != 0 || pm319_def_i32(def, DEF319_OFF_RECHAMBER_TIME) > 0)
         return ps->weapState[hand].weaponState == 12;
-    }
     return 1;
 }
 
@@ -309,7 +311,15 @@ void pm319_reload_add_ammo_step(const pm319_env_t *env, pm319_pmove_t *pm, int h
             pm319_start_weap_anim(19, ps, hand);
             ws->weaponTime = pm319_def_i32(def, 2184);
             pm319_add_event(ps, 28, 0);
-            update_reload_delay(env, hand, ps);
+            if (BG_LegacyAnimsEnabled() == 1) {
+                /* Match IW4 PM_Weapon_FinishReloadStart (0x578460): clear pending rechamber and leave
+                 * weaponDelay = 0 so WEAPON_RELOAD_END runs its full duration with no mid-end fast-swap tick. */
+                pm319_weaprec_t *r2 = pm319_get_weap_record2(env, ps->weapon, ps);
+                if (r2)
+                    r2->flags[3 + hand] = 0;
+            } else {
+                update_reload_delay(env, hand, ps);
+            }
         } else {
             pm319_weaprec_t *r2 = pm319_get_weap_record2(env, ps->weapon, ps);
             if (r2)
@@ -345,7 +355,14 @@ void pm319_reload_end_step(const pm319_env_t *env, pm319_pmove_t *pm, int hand, 
                 pm319_start_weap_anim(19, ps, hand);
                 ws->weaponTime = pm319_def_i32(def, 2184);
                 pm319_add_event(ps, 28, 0);
-                update_reload_delay(env, hand, ps);
+                if (BG_LegacyAnimsEnabled() == 1) {
+                    /* Match IW4 PM_Weapon_FinishReload (0x578592): clear pending rechamber, no state-12 delay. */
+                    pm319_weaprec_t *r2 = pm319_get_weap_record2(env, ps->weapon, ps);
+                    if (r2)
+                        r2->flags[3 + hand] = 0;
+                } else {
+                    update_reload_delay(env, hand, ps);
+                }
                 return;
             }
         }
@@ -363,6 +380,8 @@ void pm319_reload_finish_clear(const pm319_env_t *env, pm319_ps_t *ps, int hand,
 {
     if (do_transfer != 0)
         reload_ammo_transfer(env, hand, ps);
+    if (BG_LegacyAnimsEnabled() == 1 && ps->weapState[hand].weaponTime != 0)
+        return;
     ps->weapState[hand].weaponState = 0;
     if (ps->pm_type < 8) {
         uint32_t seq = (uint32_t)((((ps->weapState[hand].weapAnim >> 10) & 3) + 1) & 3);
@@ -439,7 +458,7 @@ void pm319_check_for_reload(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml
             if ((pm319_is_clip_empty_hand(env, h, ps) &&
                  pm319_get_ammo_count(env, ps->weapon, ps) != 0 &&
                  ws->weaponState != 6 &&
-                 (ws->weaponState < 23 || ws->weaponState > 25 || (ps->weapFlags & 0x800u) != 0)) ||
+                 (ws->weaponState < 23 || ws->weaponState > 25 || (pm319_rd_u32(ps->raw, 1432) & 0x800u) != 0)) ||
                 do_reload) {
                 if (pm319_def_i32(def, DEF319_OFF_INVENTORY_TYPE) != 3 ||
                     pm319_get_ammo_count(env, ps->weapon, ps) + pm319_get_clip_total_def(def, ps) >= pm319_ammo_per_shot(env, ps)) {

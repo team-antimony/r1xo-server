@@ -129,5 +129,6 @@ native_server_rcon.txt
 # stray outputs of the tomcrypt makefile, local scratch, backups
 /src/tomcrypt/codoMP_319*
 /build/
+/hints_dump/
 *.bak_*
 /qa_stats_upload.bin

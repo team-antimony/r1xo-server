@@ -41,6 +41,7 @@ void Scr_IncTime(void);
 void Scr_RunCurrentThreads(void);
 #include "codol_dog_combat.h"
 #include "codol_player_appearance.h"
+#include "codol_killcam_state.h"
 }
 
 struct codol_actor_lifetime_s {
@@ -262,6 +263,9 @@ extern "C" void CODOL_ActorRegisterFields(void)
     Scr_AddClassField(0, "aiweapon", 0x800b);
     Scr_AddClassField(0, "stopanimdistsq", 0x800c);
     Scr_AddClassField(0, "lookaheaddir", 0x800d);
+    /* Killcam entity start time (IW4/CoDOL _damage.gsc reads killcamentity.birthtime;
+     * _molotov/_tabun also write .birthtime on script_origin/script_model). */
+    Scr_AddClassField(0, "birthtime", 0x800e);
 }
 static const char *ActorTeamNames[CODOL_SENTIENT_TEAM_COUNT] = {
     "none", "axis", "allies", "team3", "team4", "team5", "team6"
@@ -269,6 +273,11 @@ static const char *ActorTeamNames[CODOL_SENTIENT_TEAM_COUNT] = {
 extern "C" int CODOL_ActorSetField(unsigned classnum, int entnum, int offset)
 {
     if (classnum || (unsigned)entnum >= ENTITYNUM_WORLD) return 0;
+    if (offset == 0x800e) {
+        if (Scr_GetType(0) == VAR_UNDEFINED) CODOL_ClearEntityBirthTime((unsigned)entnum);
+        else CODOL_SetEntityBirthTime((unsigned)entnum, Scr_GetInt(0));
+        return 1;
+    }
     codol_actor_lifetime_t *a = CODOL_ActorForEntity(&g_entities[entnum]);
     if (!a) return 0;
     if(offset==0x800d){Scr_Error("lookaheaddir is owned by native path following");return 1;}
@@ -345,6 +354,20 @@ extern "C" int CODOL_ActorSetField(unsigned classnum, int entnum, int offset)
 extern "C" void CODOL_ActorGetField(unsigned classnum, int entnum, int offset)
 {
     if (classnum || (unsigned)entnum >= ENTITYNUM_WORLD) return;
+    if (offset == 0x800e) {
+        int birth = 0;
+        if (CODOL_GetEntityBirthTime((unsigned)entnum, &birth)) {
+            Scr_AddInt(birth);
+            return;
+        }
+        if (g_entities[entnum].s.eType == ET_MISSILE) {
+            birth = g_entities[entnum].missile.timeOfBirth;
+            if (birth <= 0) birth = g_entities[entnum].s.lerp.pos.trTime;
+            if (birth <= 0) birth = g_entities[entnum].s.lerp.u.missile.launchTime;
+            if (birth > 0) Scr_AddInt(birth);
+        }
+        return;
+    }
     codol_actor_lifetime_t *a = CODOL_ActorForEntity(&g_entities[entnum]);
     if (!a) return;
     if(offset==0x800d){Scr_AddVector(a->lookAheadDir);return;}

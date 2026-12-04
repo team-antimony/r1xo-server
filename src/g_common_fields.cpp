@@ -77,7 +77,17 @@ void __cdecl Scr_GetGenericField(const void *data, fieldtype_t type, int ofs)
       }
       break;
     case F_MODEL:
-      Scr_AddConstString(G_ModelName(*(uint16_t *)&b[ofs]));
+      {
+        unsigned int modelName = G_ModelName(*(uint16_t *)&b[ofs]);
+        if ( modelName )
+        {
+          Scr_AddConstString(modelName);
+        }
+        else
+        {
+          Scr_AddString("");
+        }
+      }
       break;
     default:
       Scr_GetGenericField2(b, type, ofs);

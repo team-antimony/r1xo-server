@@ -186,7 +186,7 @@ codol_giveEquipment( items )
 		weapons[slot] = "none";
 		if ( item == "none" || item == "" || item == "specialty_null" )
 			continue;
-		if ( item == "specialty_blastshield" )
+		if ( item == "specialty_blastshield" || item == "specialty_protectionglasses" )
 		{
 			self maps\mp\perks\_perks::givePerk( item );
 			continue;
@@ -757,16 +757,7 @@ giveLoadout( team, class, allowCopycat )
 		if ( deathVal <= 0 )
 		{
 			// 3.19 has no deathstreaks: its coPerkStatsTable carries no death
-			// counts and its class tables name none (the QA bot classes still
-			// do). Reported once per perk per map, not on every spawn: one line
-			// per bot per life filled 28962's log to 109 MB (2026-11-19).
-			if ( !isDefined( level.codolDeathstreakWarned ) )
-				level.codolDeathstreakWarned = [];
-			if ( !isDefined( level.codolDeathstreakWarned[ loadoutDeathStreak ] ) )
-			{
-				level.codolDeathstreakWarned[ loadoutDeathStreak ] = true;
-				codolPrintLn( "CoDOL deathstreak: " + loadoutDeathStreak + " has no death count in mp/coPerkStatsTable.csv; not granted (said once per map)" );
-			}
+			// counts and its class tables name none. Skip silently.
 		}
 		else if ( self.pers["cur_death_streak"] == deathVal )
 		{
@@ -801,7 +792,7 @@ giveLoadout( team, class, allowCopycat )
 		codolPrintLn( "CoDOL perks: " + self.name + " objectiveScaler " + objectiveScale );
 	}
 
-	if ( self hasPerk( "specialty_extraammo", true ) && getWeaponClass( secondaryName ) != "weapon_projectile" )
+	if ( secondaryName != "none" && self hasPerk( "specialty_extraammo", true ) && getWeaponClass( secondaryName ) != "weapon_projectile" )
 		self giveMaxAmmo( secondaryName );
 
 	// Primary Weapon
@@ -816,47 +807,59 @@ giveLoadout( team, class, allowCopycat )
 	if ( primaryName == "riotshield_mp" && level.inGracePeriod )
 		self notify ( "weapon_change", "riotshield_mp" );
 
-	if ( self hasPerk( "specialty_extraammo", true ) )
+	if ( primaryName != "none" && self hasPerk( "specialty_extraammo", true ) )
 		self giveMaxAmmo( primaryName );
+
+	// 3.19: the class's melee weapon (profile classes only; pick10Perks is set for them alone)
+	// Given before setSpawnWeapon so a Pick 10 melee-only class (no primary/secondary) spawns holding it.
+	swordName = undefined;
+	if ( isDefined( pick10Perks ) )
+	{
+		// key 1 (weapnext) reaches it: the server puts it in the second weapon slot (codol_319_pmweapon_bridge.c
+		// melee_slot_early); a server-side weapnext hook never fires, the 3.19 client cycles weapons itself
+		swordName = self codol_giveSword( self.class_num );
+	}
 
 	if ( primaryName != "none" )
 		self setSpawnWeapon( primaryName );
 	else if ( secondaryName != "none" )
 		self setSpawnWeapon( secondaryName );
+	else if ( isDefined( swordName ) && swordName != "none" )
+		self setSpawnWeapon( swordName );
 	
-	self.pers["primaryWeapon"] = getBaseWeaponName( primaryName );
-
-	// 3.19: the class's melee weapon (profile classes only; pick10Perks is set for them alone)
-	if ( isDefined( pick10Perks ) )
-	{
-		// key 1 (weapnext) reaches it: the server puts it in the second weapon slot (codol_319_pmweapon_bridge.c
-		// melee_slot_early); a server-side weapnext hook never fires, the 3.19 client cycles weapons itself
-		self codol_giveSword( self.class_num );
-	}
+	if ( primaryName != "none" )
+		self.pers["primaryWeapon"] = getBaseWeaponName( primaryName );
+	else
+		self.pers["primaryWeapon"] = "none";
 	
 	// Primary Offhand was given by givePerk (it's your perk1)
 	
 	// Secondary Offhand
 	if ( isDefined( profileEquipment ) )
 		codol_giveEquipment( profileEquipment );
-	else
+	else if ( isDefined( loadoutOffhand ) && loadoutOffhand != "none" && loadoutOffhand != "" && loadoutOffhand != "specialty_null" )
 	{
-	offhandSecondaryWeapon = loadoutOffhand + "_mp";
-	if ( loadoutOffhand == "flash_grenade" )
-		self SetOffhandSecondaryClass( "flash" );
-	else
-		self SetOffhandSecondaryClass( "smoke" );
-	
-	self giveWeapon( offhandSecondaryWeapon );
-	if( loadOutOffhand == "smoke_grenade" )
-		self setWeaponAmmoClip( offhandSecondaryWeapon, 1 );
-	else if( loadOutOffhand == "flash_grenade" )
-		self setWeaponAmmoClip( offhandSecondaryWeapon, 2 );
-	else if( loadOutOffhand == "concussion_grenade" )
-		self setWeaponAmmoClip( offhandSecondaryWeapon, 2 );
-	else
-		self setWeaponAmmoClip( offhandSecondaryWeapon, 1 );
-	
+		if ( isSubStr( loadoutOffhand, "_mp" ) )
+			offhandSecondaryWeapon = loadoutOffhand;
+		else
+			offhandSecondaryWeapon = loadoutOffhand + "_mp";
+		if ( codol_isWeaponMounted( offhandSecondaryWeapon ) )
+		{
+			if ( loadoutOffhand == "flash_grenade" || loadoutOffhand == "flash_grenade_mp" )
+				self SetOffhandSecondaryClass( "flash" );
+			else
+				self SetOffhandSecondaryClass( "smoke" );
+			
+			self giveWeapon( offhandSecondaryWeapon );
+			if ( loadOutOffhand == "smoke_grenade" || loadOutOffhand == "smoke_grenade_mp" )
+				self setWeaponAmmoClip( offhandSecondaryWeapon, 1 );
+			else if ( loadOutOffhand == "flash_grenade" || loadOutOffhand == "flash_grenade_mp" )
+				self setWeaponAmmoClip( offhandSecondaryWeapon, 2 );
+			else if ( loadOutOffhand == "concussion_grenade" || loadOutOffhand == "concussion_grenade_mp" )
+				self setWeaponAmmoClip( offhandSecondaryWeapon, 2 );
+			else
+				self setWeaponAmmoClip( offhandSecondaryWeapon, 1 );
+		}
 	}
 	// Scavenger Pro (modExtraExplosive): one extra starting frag / semtex.
 	self maps\mp\perks\_codol_equipperks::giveExtraExplosive();
@@ -1308,7 +1311,47 @@ codol_validKillstreak( streak, slot )
 		codolPrintLn( "CoDOL loadout: " + self.name + " killstreak " + streak + " has no mp/coKillstreakStatsTable.csv row; using none" );
 		return "none";
 	}
+	// A catalogue row without a server handler is dead weight in a bot's
+	// action slot. Humans keep their pick and see the explicit refusal when
+	// they press it; bots get a mounted replacement.
+	if ( isDefined( level.killStreakFuncs ) && !isDefined( level.killStreakFuncs[ streak ] ) )
+	{
+		isBot = isDefined( self.pers ) && isDefined( self.pers["codolCombatBot"] ) && self.pers["codolCombatBot"];
+		if ( !isBot && isDefined( self.isbot ) && self.isbot )
+			isBot = true;
+		if ( isBot )
+		{
+			fallback = self codol_botFallbackStreak( slot );
+			codolPrintLn( "CoDOL loadout: " + self.name + " killstreak " + streak + " has no handler; using " + fallback );
+			return fallback;
+		}
+	}
 	return streak;
+}
+
+// Deterministic mounted fallback for a bot's dead streak slot.
+codol_botFallbackStreak( slot )
+{
+	pool = [];
+	if ( isDefined( level.killStreakFuncs ) )
+	{
+		candidates = [];
+		candidates[0] = "uav";
+		candidates[1] = "counter_uav";
+		candidates[2] = "precision_airstrike";
+		candidates[3] = "sentry";
+		candidates[4] = "helicopter";
+		candidates[5] = "airdrop";
+		foreach ( candidate in candidates )
+			if ( isDefined( level.killStreakFuncs[ candidate ] ) )
+				pool[pool.size] = candidate;
+	}
+	if ( !pool.size )
+		return "none";
+	index = slot;
+	if ( isDefined( self.class_num ) )
+		index = index + int( self.class_num );
+	return pool[ index % pool.size ];
 }
 
 setKillstreaks( streak1, streak2, streak3 )

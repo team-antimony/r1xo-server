@@ -18,11 +18,11 @@ static int g_legacy_timings = 0;
 static int g_legacy_doubletap = 0;
 static int g_turret_ads = 1;
 
-int CODOL_LegacyAnimsMode(void)     { return g_legacy_anims; }
-int CODOL_LegacyTimingsMode(void)   { return g_legacy_timings; }
-int CODOL_LegacyDoubleTapMode(void) { return g_legacy_doubletap; }
+int BG_LegacyAnimsEnabled(void)     { return g_legacy_anims; }
+int BG_LegacyTimingsEnabled(void)   { return g_legacy_timings; }
+int BG_LegacyDoubleTapEnabled(void) { return g_legacy_doubletap; }
 int CODOL_TurretAdsAllowed(void)    { return g_turret_ads; }
-int CODOL_319SwitchQuickClass(int weapon, int pistol319);
+int BG_WeaponSwitchQuickClass(int weapon, int pistol319);
 int CODOL_319TraceAdsOn(void)       { return 0; }
 void CODOL_319TraceAdsLine(const char *fmt, ...) { (void)fmt; }
 void Com_Printf(int channel, const char *fmt, ...) { (void)channel; (void)fmt; }
@@ -85,7 +85,7 @@ const char *CODOL_319ComposedText(unsigned idx) { (void)idx; return ""; }
 #ifdef PM319_DIFF_ORACLE
 extern int r319_dword_1988B50[PM319_MAX_WEAPONS];
 extern int r319_dword_827F738;
-extern unsigned char *CODOL_319PmWeaponDefMut(int id);
+extern unsigned char *BG_WeaponDefMut(int id);
 #endif
 
 static pm319_env_t g_env;
@@ -129,9 +129,12 @@ static void setup_synth_def(int id, const char *name, int weap_type, int weap_cl
     pm319_wr_i32(d->raw, DEF319_OFF_FIRE_TYPE, fire_type);
     pm319_wr_i32(d->raw, DEF319_OFF_AMMO_INDEX, slot + 1);
     pm319_wr_i32(d->raw, DEF319_OFF_CLIP_INDEX, slot + 1);
+    pm319_wr_i32(d->raw, 0x7EC, slot + 1);     /* 3.19 ammo key */
+    pm319_wr_i32(d->raw, 0x7F4, slot + 1);     /* 3.19 clip key */
     pm319_wr_i32(d->raw, 2040, max_ammo);     /* iMaxAmmo */
     pm319_wr_i32(d->raw, 2044, max_ammo / 2); /* iStartAmmo */
     pm319_wr_i32(d->raw, 2048, clip_sz);      /* iClipSize */
+    pm319_wr_i32(d->raw, 3688, clip_sz);      /* 3.19 clip size (+0xE68) */
     pm319_wr_i32(d->raw, 2056, 1);            /* iShotCount / ammoPerShot */
     pm319_wr_i32(d->raw, 2076, fire_t);       /* iFireDelay / melee */
     pm319_wr_i32(d->raw, 3696, fire_t);       /* iFireTime */
@@ -139,7 +142,8 @@ static void setup_synth_def(int id, const char *name, int weap_type, int weap_cl
     pm319_wr_i32(d->raw, 2092, 100);          /* iMeleeDelay */
     pm319_wr_i32(d->raw, 2140, reload_t);     /* iReloadTime */
     pm319_wr_i32(d->raw, 2144, reload_t);     /* iReloadEmptyTime */
-    pm319_wr_i32(d->raw, 2180, raise_t);      /* iRaiseTime */
+    pm319_wr_i32(d->raw, 2192, raise_t);      /* iRaiseTime (+0x890) */
+    pm319_wr_i32(d->raw, 3764, raise_t);      /* iFirstRaiseTime (+0xEB4) */
     pm319_wr_i32(d->raw, 2188, drop_t);       /* iDropTime */
     pm319_wr_i32(d->raw, DEF319_OFF_ADS_TRANS_IN_TIME, 200);
     pm319_wr_i32(d->raw, DEF319_OFF_ADS_TRANS_OUT_TIME, 200);
@@ -162,10 +166,10 @@ static void init_all_defs(void)
     pm319_env_init(&g_env);
     pm319_env_load_defs(&g_env, "D:/CODOL_v3.19.26.22");
 #ifdef PM319_DIFF_ORACLE
-    CODOL_319PmWeaponLoadDefs("D:/CODOL_v3.19.26.22");
+    BG_WeaponDefLoad("D:/CODOL_v3.19.26.22");
     r319_dword_827F738 = 2047;
 #else
-    CODOL_319PmWeaponLoadDefs("D:/CODOL_v3.19.26.22");
+    BG_WeaponDefLoad("D:/CODOL_v3.19.26.22");
 #endif
     for (i = 1; i < W_RIFLE; ++i) {
         const pm319_weapdef_t *d = pm319_env_def(&g_env, i);
@@ -267,10 +271,10 @@ static int step_and_compare(const char *scen, int tick, sim_state_t *a, sim_stat
     a->ps.pm_flags = pm_flags;
     b->ps.pm_flags = pm_flags;
 
-    CODOL_319PmWeaponSetTime(tick * 16);
+    BG_WeaponSetTime(tick * 16);
     g_env.now_ms = tick * 16;
 
-    CODOL_319PmWeaponRun(&a->pm, &a->pml);
+    BG_WeaponExecute(&a->pm, &a->pml);
     pm319_run_with_env(&g_env, &b->pm, &b->pml);
 
     /* Zero legacy protected-value fn ptrs at ps+16..39 (gen.c uses E60B78/E60B74 fn ptrs) */
@@ -332,7 +336,7 @@ static int run_scenario(const char *name, int weapon, int alt_w, int legacy_mode
     init_sim(&a, weapon, alt_w);
     if (setup_fn) setup_fn(&a);
 #ifdef PM319_DIFF_ORACLE
-    CODOL_319PmWeaponEncodeValue(a.ps.raw);
+    BG_WeaponEncodeValue(a.ps.raw);
 #endif
     b = a;
     b.pm.ps = &b.ps;
@@ -350,6 +354,8 @@ static int run_scenario(const char *name, int weapon, int alt_w, int legacy_mode
 
 static uint32_t btn_fire_burst(int t)   { return (t >= 2 && t <= 6) ? 1u : 0u; }
 static uint32_t btn_reload_then_sprint(int t) { return (t == 2) ? 0x10u : (t == 10 ? 2u : 0u); }
+static uint32_t btn_shot_then_reload(int t) { return (t == 2) ? 1u : (t >= 8 ? 0x10u : 0u); }
+static uint16_t w_reload_switch(int t)  { return (t >= 10) ? W_TMP : W_RIFLE; }
 static uint32_t btn_ads_hold(int t)     { return (t >= 2) ? 0x800u : 0u; }
 static uint32_t btn_melee(int t)        { return (t == 3) ? 4u : 0u; }
 static uint32_t btn_offhand(int t)      { return (t >= 2 && t <= 12) ? 0x8000u : 0u; }
@@ -377,7 +383,50 @@ int main(void)
         if (fin.ps.fWeaponPosFrac <= 0.0f) { printf("FAIL: 04_ads_lerp (%s) fWeaponPosFrac=0 pmf=0x%x of=0x%x st=%d\n", tag, fin.ps.pm_flags, fin.ps.other_flags, fin.ps.weapState[0].weaponState); ++errs; }
 
         errs += run_scenario("05_rebolt_reload",   W_CHEYTAC, W_TMP, mode, 35, btn_fire_burst, NULL, NULL, NULL, NULL);
-        errs += run_scenario("06_doubletap_sw",    W_CHEYTAC, W_TMP, mode, 30, NULL, w_doubletap, NULL, NULL, NULL);
+        /* 06 (retail): requesting the gun being put away again raises it (state 1, raise time,
+         * raise time; retail's own sub_425EE0 then restarts the idle anim on every hand). (legacy):
+         * it is the MW2 double-tap cancel - every hand ready at once, idle anim 1. Verified against retail sub_425EE0 (raises via sub_424470) and the MW2
+         * cancel path. */
+        errs += run_scenario("06_doubletap_sw",    W_CHEYTAC, W_TMP, mode, 5, NULL, w_doubletap, NULL, NULL, &fin);
+        if (!mode) {
+            if (fin.ps.weapState[0].weaponState != 1 || fin.ps.weapState[0].weaponTime <= 0) {
+                printf("FAIL: 06_doubletap_sw (retail) st=%d time=%d anim=%d\n",
+                       fin.ps.weapState[0].weaponState, fin.ps.weapState[0].weaponTime,
+                       fin.ps.weapState[0].weapAnim);
+                ++errs;
+            }
+        } else if (fin.ps.weapState[0].weaponState != 0 || fin.ps.weapState[0].weaponTime != 0 ||
+                   (fin.ps.weapState[0].weapAnim & 0x3FF) != 1) {
+            printf("FAIL: 06_doubletap_sw (legacy) st=%d time=%d anim=%d\n",
+                   fin.ps.weapState[0].weaponState, fin.ps.weapState[0].weaponTime,
+                   fin.ps.weapState[0].weapAnim);
+            ++errs;
+        }
+
+        /* 16: a weapon request during a reload cancels the reload in retail 3.19 (states 8..12
+         * pass sub_425EE0's guard) and starts the drop; the legacy switches do not change this. */
+        {
+            sim_state_t reload_fin, reload_leg, reload_mid;
+            errs += run_scenario("16a_reload_begins", W_RIFLE, W_TMP, 0, 9, btn_shot_then_reload, NULL,
+                                 NULL, NULL, &reload_mid);
+            if (reload_mid.ps.weapState[0].weaponState < 8 || reload_mid.ps.weapState[0].weaponState > 12) {
+                printf("FAIL: 16a_reload_begins st=%d time=%d\n", reload_mid.ps.weapState[0].weaponState,
+                       reload_mid.ps.weapState[0].weaponTime);
+                ++errs;
+            }
+            errs += run_scenario("16_reload_cancel", W_RIFLE, W_TMP, 0, 10, btn_shot_then_reload, w_reload_switch,
+                                 NULL, NULL, &reload_fin);
+            errs += run_scenario("16_reload_cancel", W_RIFLE, W_TMP, 1, 10, btn_shot_then_reload, w_reload_switch,
+                                 NULL, NULL, &reload_leg);
+            if (reload_fin.ps.weapState[0].weaponState < 3 || reload_fin.ps.weapState[0].weaponState > 5 ||
+                memcmp(&reload_fin.ps.weapState[0], &reload_leg.ps.weapState[0], sizeof(reload_fin.ps.weapState[0])) != 0) {
+                printf("FAIL: 16_reload_cancel retail st=%d time=%d anim=%d / legacy st=%d time=%d anim=%d\n",
+                       reload_fin.ps.weapState[0].weaponState, reload_fin.ps.weapState[0].weaponTime,
+                       reload_fin.ps.weapState[0].weapAnim, reload_leg.ps.weapState[0].weaponState,
+                       reload_leg.ps.weapState[0].weaponTime, reload_leg.ps.weapState[0].weapAnim);
+                ++errs;
+            }
+        }
         errs += run_scenario("07_akimbo_hand2",    W_AKIMBO,  W_TMP, mode, 25, btn_akimbo_both, NULL, NULL, setup_akimbo, NULL);
         errs += run_scenario("08_alt_fire_gl",     W_ALT_GL,  W_TMP, mode, 25, btn_fire_burst, NULL, NULL, NULL, NULL);
         errs += run_scenario("09_melee",           W_RIFLE,   W_TMP, mode, 25, btn_melee, NULL, NULL, NULL, NULL);
@@ -387,21 +436,21 @@ int main(void)
         errs += run_scenario("13_melee_only",      W_MELEE,   W_TMP, mode, 25, btn_melee, NULL, NULL, NULL, NULL);
     }
 
-    /* 14: CODOL_319SwitchQuickClass golden checks */
+    /* 14: BG_WeaponSwitchQuickClass golden checks */
     g_legacy_anims = 1;
     g_legacy_timings = 1;
-    if (CODOL_319SwitchQuickClass(W_TMP,    1) != 0 ||
-        CODOL_319SwitchQuickClass(W_G18,    1) != 0 ||
-        CODOL_319SwitchQuickClass(W_PP2000, 1) != 0 ||
-        CODOL_319SwitchQuickClass(W_AKIMBO, 1) != 1) {
+    if (BG_WeaponSwitchQuickClass(W_TMP,    1) != 0 ||
+        BG_WeaponSwitchQuickClass(W_G18,    1) != 0 ||
+        BG_WeaponSwitchQuickClass(W_PP2000, 1) != 0 ||
+        BG_WeaponSwitchQuickClass(W_AKIMBO, 1) != 1) {
         printf("FAIL: 14_switch_quick_class (legacy=1) tmp=%d g18=%d pp=%d ak=%d\n",
-               CODOL_319SwitchQuickClass(W_TMP, 1), CODOL_319SwitchQuickClass(W_G18, 1),
-               CODOL_319SwitchQuickClass(W_PP2000, 1), CODOL_319SwitchQuickClass(W_AKIMBO, 1));
+               BG_WeaponSwitchQuickClass(W_TMP, 1), BG_WeaponSwitchQuickClass(W_G18, 1),
+               BG_WeaponSwitchQuickClass(W_PP2000, 1), BG_WeaponSwitchQuickClass(W_AKIMBO, 1));
         ++errs;
     }
     g_legacy_anims = 0;
     g_legacy_timings = 0;
-    if (CODOL_319SwitchQuickClass(W_TMP, 1) != 1) {
+    if (BG_WeaponSwitchQuickClass(W_TMP, 1) != 1) {
         printf("FAIL: 14_switch_quick_class (legacy=0) golden check failed\n");
         ++errs;
     }
@@ -419,7 +468,7 @@ int main(void)
 
         init_sim(&a, real_ids[0], W_TMP);
 #ifdef PM319_DIFF_ORACLE
-        CODOL_319PmWeaponEncodeValue(a.ps.raw);
+        BG_WeaponEncodeValue(a.ps.raw);
 #endif
         b = a;
         b.pm.ps = &b.ps;
@@ -444,7 +493,7 @@ int main(void)
     }
 
     if (errs == 0) {
-        printf("PASS: test_codol_319_pmweapon_diff (all 15 scenarios + 10000 fuzz ticks, 0 diffs)\n");
+        printf("PASS: test_codol_319_pmweapon_diff (all scenarios + 10000 fuzz ticks, 0 diffs)\n");
         return 0;
     }
     printf("FAIL: test_codol_319_pmweapon_diff (%d errors)\n", errs);

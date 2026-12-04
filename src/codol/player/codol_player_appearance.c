@@ -417,7 +417,8 @@ int CODOL_PublishCharacterComposition(unsigned client,const codol_character_comp
     g_entities[client].model=(uint16_t)resolved[0];
     for(i=0;i<19;++i) {
         g_entities[client].attachModelNames[i]=(uint16_t)(i+1<count ? resolved[i+1] : 0);
-        Scr_SetString(&g_entities[client].attachTagNames[i],0);
+        Scr_SetString(&g_entities[client].attachTagNames[i],
+                      i+1<count ? scr_const.emptystring : 0);
     }
     level_bgs.clientinfo[client].dobjDirty=1;
     if(CODOL_TRACE_ON()) {

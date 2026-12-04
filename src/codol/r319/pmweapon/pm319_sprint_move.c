@@ -242,7 +242,7 @@ void pm319_check_sprint_weapon(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_p
     }
 }
 
-int pm319_is_weapon_frozen(const pm319_env_t *env, pm319_ps_t *ps)
+int BG_WeaponAllowed(const pm319_env_t *env, pm319_ps_t *ps)
 {
     (void)env;
     if (ps->pm_type >= 8) {
@@ -329,7 +329,7 @@ static int should_auto_continue_fire(const pm319_env_t *env, const pm319_pmove_t
            pm319_get_clip_ammo(env, weapon, ps, hand) != 0;
 }
 
-int pm319_update_hand_timers(const pm319_env_t *env, pm319_pmove_t *pm, int hand, pm319_pml_t *pml)
+int BG_WeaponUpdateTimers(const pm319_env_t *env, pm319_pmove_t *pm, int hand, pm319_pml_t *pml)
 {
     pm319_ps_t *ps = pm->ps;
     pm319_weapstate_t *ws = &ps->weapState[hand];
@@ -412,7 +412,7 @@ void pm319_end_sprint_states(const pm319_env_t *env, pm319_ps_t *ps, int hand)
     }
 }
 
-void pm319_begin_idle(const pm319_env_t *env, pm319_ps_t *ps, int hand)
+void BG_WeaponBeginSprintLoop(const pm319_env_t *env, pm319_ps_t *ps, int hand)
 {
     (void)env;
     ps->weapState[hand].weaponState = 24;
@@ -424,16 +424,16 @@ void pm319_begin_idle(const pm319_env_t *env, pm319_ps_t *ps, int hand)
     }
 }
 
-void pm319_begin_sprint_in(const pm319_env_t *env, pm319_ps_t *ps, int hand)
+void BG_WeaponEndShieldDeploy(const pm319_env_t *env, pm319_ps_t *ps, int delayed)
 {
-    if (hand == 0 || ps->weapon == 0) {
+    if (delayed == 0 || ps->weapon == 0) {
         pm319_end_sprint_states(env, ps, 0);
         return;
     }
     pm319_add_event(ps, 138, 0);
 }
 
-void pm319_begin_sprint_out(const pm319_env_t *env, pm319_ps_t *ps, int hand)
+void BG_WeaponProcessReservedState(const pm319_env_t *env, pm319_ps_t *ps, int hand)
 {
     (void)env;
     if (ps->weapState[hand].weaponTime == 0) {
@@ -445,7 +445,7 @@ void pm319_begin_sprint_out(const pm319_env_t *env, pm319_ps_t *ps, int hand)
     }
 }
 
-void pm319_begin_sprint_raise(const pm319_env_t *env, pm319_ps_t *ps)
+void BG_WeaponBeginSprintRaise(const pm319_env_t *env, pm319_ps_t *ps)
 {
     const pm319_weapdef_t *def = pm319_env_def(env, ps->weapon);
     int max_h = pm319_max_hand_held(env, ps);
@@ -461,7 +461,7 @@ void pm319_begin_sprint_raise(const pm319_env_t *env, pm319_ps_t *ps)
     }
 }
 
-void pm319_begin_stun_start(const pm319_env_t *env, pm319_ps_t *ps)
+void BG_WeaponBeginSprintOut(const pm319_env_t *env, pm319_ps_t *ps)
 {
     const pm319_weapdef_t *def = pm319_env_def(env, ps->weapon);
     int max_h = pm319_max_hand_held(env, ps);
@@ -485,7 +485,7 @@ void pm319_begin_stun_start(const pm319_env_t *env, pm319_ps_t *ps)
     }
 }
 
-void pm319_begin_dive_in(const pm319_env_t *env, pm319_ps_t *ps)
+void BG_WeaponDtpIn(const pm319_env_t *env, pm319_ps_t *ps)
 {
     const pm319_weapdef_t *def = pm319_env_def(env, ps->weapon);
     int max_h = pm319_max_hand_held(env, ps);
@@ -502,7 +502,7 @@ void pm319_begin_dive_in(const pm319_env_t *env, pm319_ps_t *ps)
     }
 }
 
-void pm319_begin_nvg_wear(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml)
+void BG_WeaponBeginNightVisionWear(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml)
 {
     pm319_ps_t *ps = pm->ps;
     const pm319_weapdef_t *def = pm319_env_def(env, ps->weapon);
@@ -523,7 +523,7 @@ void pm319_begin_nvg_wear(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t
     }
 }
 
-void pm319_begin_sprint_loop(const pm319_env_t *env, pm319_ps_t *ps, int hand)
+void BG_WeaponBeginNightVisionLoop(const pm319_env_t *env, pm319_ps_t *ps, int hand)
 {
     (void)env;
     ps->weapState[hand].weaponState = 27;
@@ -535,7 +535,7 @@ void pm319_begin_sprint_loop(const pm319_env_t *env, pm319_ps_t *ps, int hand)
     }
 }
 
-void pm319_begin_nvg_remove(const pm319_env_t *env, pm319_ps_t *ps)
+void BG_WeaponBeginNightVisionRemove(const pm319_env_t *env, pm319_ps_t *ps)
 {
     const pm319_weapdef_t *def = pm319_env_def(env, ps->weapon);
     int max_h = pm319_max_hand_held(env, ps);
@@ -551,7 +551,7 @@ void pm319_begin_nvg_remove(const pm319_env_t *env, pm319_ps_t *ps)
     }
 }
 
-static void begin_inspect(const pm319_env_t *env, pm319_ps_t *ps)
+static void BG_WeaponBeginInspect(const pm319_env_t *env, pm319_ps_t *ps)
 {
     const pm319_weapdef_t *def = pm319_env_def(env, ps->weapon);
     int max_h = pm319_max_hand_held(env, ps);
@@ -657,7 +657,7 @@ void pm319_update_riot_or_special(const pm319_env_t *env, pm319_pmove_t *pm)
         pm319_continue_melee(env, pm, 0);
 }
 
-void pm319_update_dive_state(const pm319_env_t *env, pm319_pmove_t *pm)
+void BG_WeaponCheckForInspect(const pm319_env_t *env, pm319_pmove_t *pm)
 {
     pm319_ps_t *ps = pm->ps;
     int32_t st;
@@ -698,12 +698,12 @@ void pm319_update_dive_state(const pm319_env_t *env, pm319_pmove_t *pm)
                     return;
             }
             if ((pm->cmd.buttons & 0x4000000u) != 0 && (pm->oldcmd.buttons & 0x4000000u) == 0)
-                begin_inspect(env, ps);
+                BG_WeaponBeginInspect(env, ps);
         }
     }
 }
 
-void pm319_update_nvg(const pm319_env_t *env, pm319_pmove_t *pm)
+void BG_WeaponUpdateNightVision(const pm319_env_t *env, pm319_pmove_t *pm)
 {
     pm319_ps_t *ps = pm->ps;
     int32_t st;
@@ -716,9 +716,9 @@ void pm319_update_nvg(const pm319_env_t *env, pm319_pmove_t *pm)
         int32_t nvg_t = pm319_rd_i32(ps->raw, 14112);
         if (nvg_t < pm->cmd.serverTime) {
             if (st == 26 || st == 27)
-                pm319_begin_nvg_remove(env, ps);
+                BG_WeaponBeginNightVisionRemove(env, ps);
         } else if (st != 26 && st != 27) {
-            pm319_begin_nvg_wear(env, pm, NULL);
+            BG_WeaponBeginNightVisionWear(env, pm, NULL);
         }
     }
 }

@@ -1,0 +1,267 @@
+/* Standalone 32-bit C harness that invokes the real CODOL_Write319Snapshot
+ * encoder across baseline, full, 155-actor-anim, and delta scenarios and
+ * writes raw wire payloads to disk for verification by oracle_319.py.
+ * SPDX-License-Identifier: AGPL-3.0-or-later */
+#include "codol_319_snapshot.h"
+#include "codol_319_entities.h"
+#include "codol_qa_playerstate.h"
+#include "codol_player_arrays.h"
+#include "codol_glass_world.h"
+#include "codol_319_csmap.h"
+#include "cvar.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Minimal stubs for standalone link */
+static cvar_t stub_actor_anims_cvar;
+
+cvar_t *Cvar_FindVar(const char *var_name)
+{
+    if (var_name && strcmp(var_name, "codol_319ActorAnims") == 0) {
+        stub_actor_anims_cvar.name = "codol_319ActorAnims";
+        stub_actor_anims_cvar.integer = 1;
+        return &stub_actor_anims_cvar;
+    }
+    return NULL;
+}
+
+int CODOL_GlassWorldEnsureMap(void) { return 0; }
+int CODOL_GlassWorldCapture(codol_glass_wire_piece_t *out, unsigned max, unsigned *count) { (void)out; (void)max; if (count) *count = 0; return 0; }
+int CODOL_WriteGlass(codol_msg_t *m, const codol_glass_wire_piece_t *p, unsigned n, const codol_glass_wire_piece_t *o, unsigned on) { (void)p; (void)n; (void)o; (void)on; CODOL_WriteBits(m, 0, 1); return 1; }
+int CODOL_319SendWeaponAnims(void) { return 1; }
+int CODOL_319TraceWeaponAnims(void) { return 0; }
+void CODOL_319Trace(const char *fmt, ...) { (void)fmt; }
+const char *CODOL_319ArmsName(void) { return "none"; }
+int CODOL_319ArmsModel(void) { return 0; }
+const char *CODOL_319WeaponName(unsigned w) { (void)w; return NULL; }
+int CODOL_319AnimSlot(const char *w, const char *c) { (void)w; (void)c; return -1; }
+unsigned CODOL_QAEventParamBits(unsigned ev) { return CODOL_319EventParamBits(ev); }
+
+void CODOL_319CharacterLook(int slot, unsigned *op, uint32_t mask[12], int *gender)
+{
+    (void)slot;
+    if (op) *op = 1001u;
+    if (mask) { memset(mask, 0, 12 * sizeof(uint32_t)); mask[0] = 0x5u; }
+    if (gender) *gender = 0;
+}
+
+unsigned CODOL_ClientActionSlotHelp(unsigned slot)
+{
+    return (slot == 0) ? 4u : 0u;
+}
+
+int CODOL_319ClientCard(int slot, unsigned v[CODOL_319_CARD_VALUES])
+{
+    if (slot != 0) return 0;
+    v[0] = 55; v[1] = 3; v[2] = 12; v[3] = 24; v[4] = 8; v[5] = 4; v[6] = 2;
+    return 1;
+}
+
+unsigned CODOL_PlayerWorldWeaponEntity(unsigned slot, unsigned hand)
+{
+    if (slot == 0 && hand == 0) return 100u;
+    return 0u;
+}
+
+static uint32_t f2u(float f)
+{
+    uint32_t u;
+    memcpy(&u, &f, 4);
+    return u;
+}
+
+static void write_file(const char *dir, const char *name, const void *buf, size_t len)
+{
+    char path[512];
+    FILE *f;
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    f = fopen(path, "wb");
+    if (!f) { fprintf(stderr, "cannot open %s\n", path); exit(1); }
+    fwrite(buf, 1, len, f);
+    fclose(f);
+}
+
+static void set_ent_field(codol_319_entity_t *e, unsigned offset, uint32_t val)
+{
+    int idx = CODOL_319EntityFieldAt(e->etype, offset);
+    if (idx < 0) {
+        fprintf(stderr, "missing field offset %u for etype %u\n", offset, e->etype);
+        exit(1);
+    }
+    e->field[idx] = val;
+}
+
+int main(int argc, char **argv)
+{
+    const char *out_dir = argc > 1 ? argv[1] : ".";
+    static uint8_t buf[65536];
+    msg_t msg;
+    codol_319_snapshot_t snap;
+    float center[3] = { 12.6501f, 460.6f, -14.0f }; /* mp_nuked center */
+    codol_qa_playerstate_t ps;
+    codol_player_array_updates_t arrays;
+    codol_hud_state_t hud;
+    codol_qa_client_t clients[2];
+    codol_319_actor_t actors[4];
+    codol_319_entity_t ents1[4], ents2[4];
+    codol_319_animcmd_t anims[155];
+    codol_qa_bincmd_t cmds[1];
+    unsigned i;
+
+    /* 1. Baseline empty snapshot (snap_flags = 8) */
+    memset(&msg, 0, sizeof(msg));
+    msg.data = buf; msg.maxsize = sizeof(buf);
+    memset(&snap, 0, sizeof(snap));
+    snap.reliable_ack = 1;
+    snap.server_time = 10000;
+    snap.snap_flags = 8;
+    if (!CODOL_Write319Snapshot(&msg, &snap)) {
+        fprintf(stderr, "baseline failed: %s\n", CODOL_319SnapshotFailure());
+        return 1;
+    }
+    write_file(out_dir, "baseline.bin", msg.data, (size_t)msg.cursize);
+
+    /* Common PS + arrays + HUD */
+    memset(&ps, 0, sizeof(ps));
+    ps.command_time = 10050;
+    ps.client_num = 0;
+    ps.origin[0] = 100.5f; ps.origin[1] = 500.25f; ps.origin[2] = 16.0f;
+    ps.velocity[0] = 190.0f; ps.velocity[1] = -20.0f; ps.velocity[2] = 0.0f;
+    ps.yaw = 90.0f; ps.pitch = -5.0f;
+    ps.stats_mask = 0x7u;
+    ps.stats[0] = 100; ps.stats[1] = 0; ps.stats[2] = 100;
+    memset(&arrays, 0, sizeof(arrays));
+    arrays.clip_mask = 1u;
+    arrays.clip_index[0] = 42;
+    arrays.clip_presence[0] = 1u;
+    arrays.clip_ammo[0][0] = 30;
+    arrays.weapons_mask = 1u;
+    arrays.weapon_index_mask = 1u;
+    arrays.weapon_index[0] = 42;
+    arrays.weapon_flags[0] = 0x1u;
+    arrays.reserve_mask = 1u;
+    arrays.reserve_type[0] = 42;
+    arrays.reserve_ammo[0] = 120;
+    ps.arrays = &arrays;
+    memset(&hud, 0, sizeof(hud));
+    hud.count[1] = 1;
+    hud.elements[1][0].field[3] = 4; /* image -> +1 = 5 in 3.19 */
+    hud.elements[1][0].field[1] = f2u(240.0f);
+    hud.elements[1][0].field[2] = f2u(320.0f);
+    ps.hud = &hud;
+
+    /* Clients */
+    memset(clients, 0, sizeof(clients));
+    clients[0].slot = 0; clients[0].team = 1; clients[0].char_type = 1;
+    clients[1].slot = 3; clients[1].team = 2; clients[1].char_type = 1;
+
+    /* Actors */
+    for (i = 0; i < 4; ++i) {
+        actors[i].number = i;
+        memcpy(actors[i].field, CODOL_319ActorDefault(), sizeof(actors[i].field));
+        actors[i].field[8] = 0x200u + i;
+        actors[i].field[20] = 10u + i;
+    }
+
+    /* Entities */
+    memset(ents1, 0, sizeof(ents1));
+    ents1[0].number = 0; ents1[0].etype = 1; ents1[0].server_time = 10100;
+    set_ent_field(&ents1[0], 24, f2u(100.0f));
+    set_ent_field(&ents1[0], 28, f2u(500.0f));
+    set_ent_field(&ents1[0], 32, f2u(16.0f));
+    set_ent_field(&ents1[0], CODOL_319_ES_WEAPON, 42u);
+
+    ents1[1].number = 10; ents1[1].etype = 16; ents1[1].server_time = 10100; /* actor entity */
+    set_ent_field(&ents1[1], 24, f2u(200.0f));
+    set_ent_field(&ents1[1], 28, f2u(520.0f));
+    set_ent_field(&ents1[1], 32, f2u(0.0f));
+
+    ents1[2].number = 100; ents1[2].etype = 6; ents1[2].server_time = 10100; /* script_mover world gun */
+    set_ent_field(&ents1[2], 24, f2u(102.0f));
+    set_ent_field(&ents1[2], 28, f2u(500.0f));
+    set_ent_field(&ents1[2], 32, f2u(56.0f));
+    set_ent_field(&ents1[2], 104, 42u);
+    set_ent_field(&ents1[2], 236, 1u | (253u << 16));
+
+    ents1[3].number = 200; ents1[3].etype = CODOL_319_ET_EVENTS + 2; ents1[3].server_time = 10100;
+    set_ent_field(&ents1[3], 24, f2u(110.0f));
+    set_ent_field(&ents1[3], 28, f2u(510.0f));
+    set_ent_field(&ents1[3], 32, f2u(16.0f));
+    set_ent_field(&ents1[3], CODOL_319_ES_EVENT_PARM, 5u);
+
+    memset(cmds, 0, sizeof(cmds));
+    cmds[0].seq = 1;
+    cmds[0].text = "c \"hello 319\"";
+
+    /* 2. Full basic snapshot */
+    memset(&msg, 0, sizeof(msg));
+    msg.data = buf; msg.maxsize = sizeof(buf);
+    memset(&snap, 0, sizeof(snap));
+    snap.reliable_ack = 2;
+    snap.server_time = 10100;
+    snap.snap_flags = 0;
+    snap.cmds = cmds; snap.ncmds = 1;
+    snap.ps = &ps;
+    snap.clients = clients; snap.nclients = 2;
+    snap.center = center;
+    snap.entities = ents1; snap.nentities = 4;
+    snap.actors = actors; snap.nactors = 4;
+    if (!CODOL_Write319Snapshot(&msg, &snap)) {
+        fprintf(stderr, "full_basic failed: %s\n", CODOL_319SnapshotFailure());
+        return 1;
+    }
+    write_file(out_dir, "full_basic.bin", msg.data, (size_t)msg.cursize);
+
+    /* 3. Full snapshot with 155 actor animation commands (all 6 types!) */
+    for (i = 0; i < 155; ++i) {
+        memset(&anims[i], 0, sizeof(anims[i]));
+        anims[i].type = (uint8_t)((i % 6u) + 1u);
+        anims[i].entity = (uint16_t)(10u + (i % 4u));
+        anims[i].time = (i % 5u == 0) ? (10150u - 400u) : (10150u - (i % 200u));
+        anims[i].id = (uint16_t)(1u + (i % 80u));
+        anims[i].id2 = (uint16_t)(1u + ((i + 7u) % 80u));
+        anims[i].arg2 = (anims[i].type >= 3 && anims[i].type <= 5) ? (uint8_t)(i % 4u) : 0u;
+        anims[i].goal_weight = (i % 3u == 0) ? 1.0f : ((i % 3u == 1) ? 0.5f : 2.25f);
+        anims[i].playback_rate = (i % 4u == 0) ? 1.0f : ((i % 4u == 1) ? 1.5f : 3.0f);
+        anims[i].blend = (i % 5u == 0) ? 0.2f : ((i % 5u == 1) ? 0.1f : ((i % 5u == 2) ? 0.4f : 0.9f));
+        anims[i].fraction = (float)(i % 31u) / 31.0f;
+    }
+    memset(&msg, 0, sizeof(msg));
+    msg.data = buf; msg.maxsize = sizeof(buf);
+    snap.reliable_ack = 3;
+    snap.server_time = 10150;
+    snap.cmds = NULL; snap.ncmds = 0;
+    snap.anims = anims; snap.nanims = 155;
+    if (!CODOL_Write319Snapshot(&msg, &snap)) {
+        fprintf(stderr, "full_anims_155 failed: %s\n", CODOL_319SnapshotFailure());
+        return 1;
+    }
+    write_file(out_dir, "full_anims_155.bin", msg.data, (size_t)msg.cursize);
+
+    /* 4. Delta snapshot (delta_num = 1 against full_anims_155) */
+    memcpy(ents2, ents1, sizeof(ents1));
+    ents2[0].server_time = 10200;
+    set_ent_field(&ents2[0], 24, f2u(115.0f));
+    set_ent_field(&ents2[0], 28, f2u(505.0f));
+    /* remove entity 200 (ents1[3]) by sending only 3 entities */
+    memset(&msg, 0, sizeof(msg));
+    msg.data = buf; msg.maxsize = sizeof(buf);
+    memset(&snap, 0, sizeof(snap));
+    snap.reliable_ack = 4;
+    snap.server_time = 10200;
+    snap.delta_num = 1;
+    snap.ps = &ps;
+    snap.center = center;
+    snap.entities = ents2; snap.nentities = 3;
+    snap.old = ents1; snap.old_n = 4;
+    snap.actors = actors; snap.nactors = 4;
+    if (!CODOL_Write319Snapshot(&msg, &snap)) {
+        fprintf(stderr, "delta_1 failed: %s\n", CODOL_319SnapshotFailure());
+        return 1;
+    }
+    write_file(out_dir, "delta_1.bin", msg.data, (size_t)msg.cursize);
+
+    printf("emit_319_test: emitted 4 snapshots cleanly\n");
+    return 0;
+}

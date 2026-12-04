@@ -3139,12 +3139,22 @@ G_FireRocket_200:
 	call Scr_SetString
 	mov dword [esi+0x4], 0x4
 	or dword [esi+0x8], 0x400
+%ifdef CODOL_SERVER
+	; In-flight missiles must carry ENTITYNUM_NONE (2047) in s.groundEntityNum
+	; from spawn frame 0: 3.19 CG_UpdateKillcamEntity (0x541337) checks
+	; cent+384 != 2047 to detect stuck/grounded projectiles. Also record
+	; missile.timeOfBirth (+0x1b8) to match G_FireGrenade for .birthtime.
+	mov dword [esi+0x7c], 0x7ff
+%endif
 	movzx eax, bl
 	mov [esi+0xc4], eax
 	mov dword [esi+0xc8], 0x0
 	mov eax, level
 	mov ecx, [eax+0x1ec]
 	mov [esi+0x54], ecx
+%ifdef CODOL_SERVER
+	mov [esi+0x1b8], ecx
+%endif
 	mov ebx, [ebp+0x8]
 	mov eax, [ebx+0x15c]
 	test eax, eax
@@ -5744,6 +5754,11 @@ G_InitGrenadeEntity:
 	mov [ebp-0x34], eax
 	mov dword [ebx+0x4], 0x4
 	mov dword [ebx+0x8], 0x1000000
+%ifdef CODOL_SERVER
+	; Start in-flight with ENTITYNUM_NONE (2047) so frame-0 archived snapshots
+	; do not publish groundEntityNum == 0 (3.19 killcam stuck check 0x541337).
+	mov dword [ebx+0x7c], 0x7ff
+%endif
 	mov eax, level
 	mov eax, [eax+0x1ec]
 	mov [ebx+0x54], eax

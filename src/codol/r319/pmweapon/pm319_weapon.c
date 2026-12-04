@@ -125,7 +125,7 @@ static int is_riot_shield_fire_blocked(const pm319_env_t *env, const pm319_pmove
     return (pm->cmd.buttons & fire_btn) != 0;
 }
 
-void pm319_weapon_intermission(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml,
+void BG_WeaponIntermission(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml,
                                int delayed, uint32_t *seed)
 {
     pm319_ps_t *ps = pm->ps;
@@ -323,7 +323,7 @@ do_melee:
     }
 }
 
-void pm319_run_hand_state(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm,
+void BG_WeaponProcessState(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm,
                           pm319_pml_t *pml, int delayed, int hand)
 {
     (void)ctx;
@@ -334,7 +334,9 @@ void pm319_run_hand_state(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_
         if (hand == 0) {
             ps->weapFlags &= ~0x10000u;
             ps->weapState[0].weaponState = 0;
-            ps->weapState[0].weaponShotCount = 0;
+            /* 3.19 sub_42AF70: v4[186] = 0 (ps+744 = weapState[1].weaponState), not weapState[0].weaponShotCount;
+             * leaving hand 1 in WEAPON_RAISING/RAISING_ALTSWITCH locked out akimbo left-gun fire after every raise. */
+            ps->weapState[1].weaponState = 0;
             pm319_start_weap_anim_both(ps, 0);
         }
         break;
@@ -404,27 +406,27 @@ void pm319_run_hand_state(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_
         }
         break;
     case 22:
-        pm319_begin_sprint_in(env, ps, hand);
+        BG_WeaponEndShieldDeploy(env, ps, delayed);
         break;
     case 23:
-        pm319_begin_idle(env, ps, hand);
+        BG_WeaponBeginSprintLoop(env, ps, hand);
         break;
     case 24:
     case 27:
         break;
     case 26:
-        pm319_begin_sprint_loop(env, ps, hand);
+        BG_WeaponBeginNightVisionLoop(env, ps, hand);
         break;
     case 29:
     case 30:
-        pm319_begin_sprint_out(env, ps, hand);
+        BG_WeaponProcessReservedState(env, ps, hand);
         break;
     case 31:
-        pm319_continue_detonate(env, pm, hand);
+        BG_WeaponDtpLoop(env, pm, hand);
         break;
     case 32:
         if (pm319_is_mantle_up(env, ps) || (ps->eFlags & 0x40000000u) == 0)
-            pm319_continue_offhand(env, pm, hand);
+            BG_WeaponDtpOut(env, pm, hand);
         break;
     default:
         break;
@@ -479,7 +481,7 @@ static void run_hand_weapon(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmov
     }
 
     if (hand_state_handled(st)) {
-        pm319_run_hand_state(env, ctx, pm, pml, delayed, hand);
+        BG_WeaponProcessState(env, ctx, pm, pml, delayed, hand);
         return;
     }
 
@@ -509,13 +511,13 @@ static void run_hand_weapon(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmov
     }
 }
 
-void pm319_weapon(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm, pm319_pml_t *pml)
+void BG_Weapon(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm, pm319_pml_t *pml)
 {
     pm319_ps_t *ps = pm->ps;
     int hand_delayed[2] = { 0, 0 };
     int h, max_h;
 
-    if (pm319_is_weapon_frozen(env, ps)) {
+    if (BG_WeaponAllowed(env, ps)) {
         pm319_clear_dive_flag(env, ps);
         pm319_update_ads_lerp(env, pm, pml);
         pm319_update_ads_spread_init(env, pml, pm);
@@ -527,20 +529,20 @@ void pm319_weapon(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm, pm319_p
             pm319_reset_reload_finish_time(env, pm);
             max_h = pm319_max_hand_active(env, ps);
             for (h = 0; h <= max_h && h < 2; ++h)
-                hand_delayed[h] = pm319_update_hand_timers(env, pm, h, pml);
+                hand_delayed[h] = BG_WeaponUpdateTimers(env, pm, h, pml);
 
             if (!pm319_can_fire_burst_continue(env, ps, 0) && !pm319_can_fire_burst_continue(env, ps, 1)) {
                 int max_delay;
-                pm319_update_dive_state(env, pm);
-                pm319_update_nvg(env, pm);
+                BG_WeaponCheckForInspect(env, pm);
+                BG_WeaponUpdateNightVision(env, pm);
                 pm319_check_for_melee(env, pm, pml);
-                pm319_check_for_detonate(env, pm, pml);
-                pm319_check_for_throwback(env, pm, pml);
+                BG_WeaponCheckForSprint(env, pm, pml);
+                BG_WeaponCheckForDtp(env, pm, pml);
                 pm319_check_for_offhand(env, ctx, pm, pml);
                 pm319_check_for_change_weapon(env, pm, pml);
                 pm319_check_for_reload(env, pm, pml);
                 max_delay = (hand_delayed[0] >= hand_delayed[1]) ? hand_delayed[0] : hand_delayed[1];
-                pm319_weapon_intermission(env, pm, pml, max_delay, &pml->weaponUpdateFlags);
+                BG_WeaponIntermission(env, pm, pml, max_delay, &pml->weaponUpdateFlags);
                 pm319_update_inspect(env, pm);
                 pm319_update_shield_deploy(env, pm);
                 pm319_update_riot_or_special(env, pm);
@@ -566,7 +568,7 @@ void pm319_weapon(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm, pm319_p
         if ((ps->other_flags & 0x40000000u) != 0) {
             max_h = pm319_max_hand_held(env, ps);
             for (h = 0; h <= max_h; ++h)
-                pm319_begin_idle(env, ps, h);
+                BG_WeaponBeginSprintLoop(env, ps, h);
         }
     }
 }
@@ -584,7 +586,7 @@ int pm319_run_with_env(pm319_env_t *env, void *pm_raw, void *pml_raw)
 
     env->dvars.turretAds = CODOL_TurretAdsAllowed();
     pm319_update_ads_flag(env, pm);
-    pm319_weapon(env, &ctx, pm, pml);
+    BG_Weapon(env, &ctx, pm, pml);
 
     if (ctx.error) {
         snprintf(env->last_error, sizeof(env->last_error), "%s", ctx.error_msg);
@@ -596,7 +598,7 @@ int pm319_run_with_env(pm319_env_t *env, void *pm_raw, void *pml_raw)
 int  CODOL_319TraceAdsOn(void);
 void CODOL_319TraceAdsLine(const char *fmt, ...);
 
-int CODOL_319PmWeaponRun(void *pm_raw, void *pml_raw)
+int BG_WeaponExecute(void *pm_raw, void *pml_raw)
 {
     pm319_env_t *env = pm319_default_env();
     pm319_pmove_t *pm = (pm319_pmove_t *)pm_raw;
@@ -619,7 +621,7 @@ int CODOL_319PmWeaponRun(void *pm_raw, void *pml_raw)
         memset(&ctx, 0, sizeof(ctx));
         pm319_update_ads_flag(env, pm);
         flags = ps->pm_flags;
-        pm319_weapon(env, &ctx, pm, pml);
+        BG_Weapon(env, &ctx, pm, pml);
         if (ctx.error) {
             snprintf(env->last_error, sizeof(env->last_error), "%s", ctx.error_msg);
             ok = 0;

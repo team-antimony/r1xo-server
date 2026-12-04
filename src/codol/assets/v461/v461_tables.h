@@ -57,6 +57,9 @@ int V461_TablesSplashRow(const char *name);
 unsigned V461_TablesClassLeafCount(void);
 const v461_class_leaf_t *V461_TablesClassLeafAt(unsigned idx);
 
+/* ---- Native 3.19 rawfiles cached from common_mp.ff (mp/playeranim*, animtrees/multiplayer.atr) ---- */
+const char *V461_TablesRawFile(const char *name, size_t *out_len);
+
 #ifdef __cplusplus
 }
 #endif

@@ -26,6 +26,7 @@
 #include <sys/time.h>
 #include "q_shared.h"
 #include "sys_main.h"
+#include "codol_debug_spec.h"
 #include "q_platform.h"
 #include "qcommon_io.h"
 #include "qcommon_logprint.h"
@@ -224,6 +225,7 @@ Sys_Quit
 */
 void Sys_Quit( void )
 {
+	CODOL_SpecReport( "Sys_Quit" );
 	Sys_Exit( 0 );
 }
 
@@ -508,7 +510,7 @@ int Sys_Main(char* commandLine){
     /* Inspect this development build without opening sockets or loading assets. */
     if (!strncmp(commandLine, "--codol-info", 12) &&
         (commandLine[12] == '\0' || commandLine[12] == ' ')) {
-        puts("R1 server - Call of Duty Online 3.19.26.22\n"
+        puts("r1xo server - Call of Duty Online 3.19.26.22\n"
              "Protocol: 187; default port: 17733\n"
              "Native netchan: integrated; bdDTLS DATA codec: tested\n"
              "Usercmd wire decoder and engine bridge: integrated\n"

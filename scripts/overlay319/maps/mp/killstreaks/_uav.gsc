@@ -64,9 +64,12 @@ init()
 		level.uavModels = [];
 		
 		level thread onPlayerConnect();		
+		level thread onSpawnedPlayersFFA();
+		level thread onPlayerDisconnect();
 	}
 
 	level thread UAVTracker();
+	level thread finishUAVsAtGameEnd();
 }
 
 
@@ -83,8 +86,26 @@ onPlayerConnect()
 	}
 }
 
+
+// Free-for-all only. A respawn's ClientSpawn clears the gclient the script
+// owns its per-player radar state in (hasRadar / hasSpyplane / radarMode /
+// isRadarBlocked), and updatePlayersUAVStatus() only runs when a "uav_update"
+// fires, so a player's own UAV sweep and the counter-UAV jam both vanished on
+// death and stayed gone until the next streak started or expired. IW4's
+// scripts reapply setEMPJammed on "spawned_player" for the same reason; this
+// re-evaluates the whole FFA set, which is idempotent.
+onSpawnedPlayersFFA()
+{
+	for(;;)
+	{
+		level waittill( "spawned_player", player );
+		updatePlayersUAVStatus();
+	}
+}
+
 rotateUAVRig()
 {
+	self endon( "codol_uav_rig_removed" );
 	for (;;)
 	{
 		self rotateyaw( -360, 60 );
@@ -95,6 +116,8 @@ rotateUAVRig()
 
 launchUAV( owner, team, duration, isCounter )
 {
+	level endon( "game_ended" );
+
 	UAVModel = spawn( "script_model", level.UAVRig getTagOrigin( "tag_origin" ) );
 
 	if ( isCounter )
@@ -306,6 +329,81 @@ UAVTracker()
 	}
 }
 
+
+// FFA radar state is keyed by guid. Without this the entries of a departed
+// player stayed in level.activeUAVs/activeCounterUAVs/radarMode for the rest
+// of the match (164 native refreshAfterDisconnect recomputes the roster).
+onPlayerDisconnect()
+{
+	for ( ;; )
+	{
+		level waittill( "disconnected", player );
+		if ( !isDefined( player ) || !isDefined( player.guid ) )
+			continue;
+		level.activeUAVs[ player.guid ] = 0;
+		level.activeCounterUAVs[ player.guid ] = 0;
+		level.radarMode[ player.guid ] = "normal_radar";
+		waitframe();
+		level notify( "uav_update" );
+	}
+}
+
+// 164 native finishAtGameEnd: retire every aircraft and the shared rig with
+// the level instead of leaving launch threads to wait on freed entities.
+finishUAVsAtGameEnd()
+{
+	level waittill( "game_ended" );
+
+	if ( isDefined( level.UAVModels ) )
+	{
+		if ( level.teamBased )
+		{
+			// Per-team arrays, not a flat list: iterating level.UAVModels itself
+			// yields arrays ("array is not an entity", qconsole 2026-12-03).
+			if ( isDefined( level.UAVModels["allies"] ) )
+			{
+				foreach ( model in level.UAVModels["allies"] )
+					if ( isDefined( model ) )
+						model delete();
+				level.UAVModels["allies"] = [];
+			}
+			if ( isDefined( level.UAVModels["axis"] ) )
+			{
+				foreach ( model in level.UAVModels["axis"] )
+					if ( isDefined( model ) )
+						model delete();
+				level.UAVModels["axis"] = [];
+			}
+		}
+		else
+		{
+			foreach ( model in level.UAVModels )
+				if ( isDefined( model ) )
+					model delete();
+			level.UAVModels = [];
+		}
+	}
+
+	if ( level.teamBased )
+	{
+		level.activeUAVs["allies"] = 0;
+		level.activeUAVs["axis"] = 0;
+		level.activeCounterUAVs["allies"] = 0;
+		level.activeCounterUAVs["axis"] = 0;
+	}
+	else
+	{
+		level.activeUAVs = [];
+		level.activeCounterUAVs = [];
+	}
+
+	if ( isDefined( level.UAVRig ) )
+	{
+		level.UAVRig notify( "codol_uav_rig_removed" );
+		level.UAVRig delete();
+		level.UAVRig = undefined;
+	}
+}
 
 updateTeamUAVStatus( team )
 {

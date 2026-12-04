@@ -17,7 +17,7 @@
 #include "codol_weapon_state.h"
 #include "codol_weapon_compose.h"
 #include "codol_usercmd.h"
-int CODOL_319AttachSlotSetting(unsigned weapon, unsigned offset);   /* codol_319_pmweapon_glue.c */
+#include "codol_319_pmweapon.h"
 #include "xassets/weapondef.h"
 #include "q_shared.h"
 #include "qcommon_io.h"
@@ -253,23 +253,64 @@ int CODOL_QAWeaponIsGun(unsigned qa_id)
     }
 }
 
-/* A published variant is usable once every connected client has acknowledged the reliable
- * commands that announced it: the announcement is queued while a snapshot is being built,
- * after that snapshot's commands were collected, and a weapon id the client has not
- * registered faults its weapon model builder (0x44547E reads def+0x34 of a null def). */
+/* A published variant is usable once every human client that already received an earlier
+ * gamestate has acknowledged the reliable command that announced it and processed a
+ * subsequent snapshot: a weapon id the client has not registered faults its weapon model
+ * builder (0x44547E / 0x4287EB read a null weapon def). Clients that have not received a
+ * gamestate yet will receive the composed configstring directly in SV_SendClientGameState
+ * and need no delay. */
 #define QA_PUBLISHED_MAX 256
-static struct { int id; int ready; int acked_at; int seq[MAX_CLIENTS]; } published[QA_PUBLISHED_MAX];
+static struct {
+    int id;
+    int ready;
+    int acked_at;
+    int seq[MAX_CLIENTS];
+    int snap_after_ack[MAX_CLIENTS];
+} published[QA_PUBLISHED_MAX];
 static unsigned published_count;
 
 void CODOL_QAMarkAnnounced(int id)
 {
-    unsigned c;
-    if (published_count >= QA_PUBLISHED_MAX) return;
-    published[published_count].id = id;
-    published[published_count].ready = 0;
-    published[published_count].acked_at = 0;
-    for (c = 0; c < MAX_CLIENTS; ++c) published[published_count].seq[c] = svs.clients[c].reliableSequence;
-    ++published_count;
+    unsigned c, p, pending = 0;
+    int seq[MAX_CLIENTS];
+    for (c = 0; c < MAX_CLIENTS; ++c) {
+        const client_t *cl = &svs.clients[c];
+        if (c < (unsigned)sv_maxclients->integer &&
+            cl->state >= CS_PRIMED && cl->gamestateSent &&
+            cl->netchan.remoteAddress.type != NA_BOT) {
+            seq[c] = cl->reliableSequence;
+            ++pending;
+        } else {
+            seq[c] = -1;
+        }
+    }
+    /* No human client has an earlier gamestate: every future gamestate carries this slot,
+     * so it is usable immediately with no mid-match race. */
+    if (!pending) return;
+    for (p = 0; p < published_count && published[p].id != id; ++p) {}
+    if (p == published_count) {
+        if (published_count >= QA_PUBLISHED_MAX) return;
+        ++published_count;
+    }
+    published[p].id = id;
+    published[p].ready = 0;
+    published[p].acked_at = 0;
+    for (c = 0; c < MAX_CLIENTS; ++c) {
+        published[p].seq[c] = seq[c];
+        published[p].snap_after_ack[c] = -1;
+    }
+}
+
+void CODOL_QAClientSentGamestate(int client)
+{
+    unsigned p;
+    if (client < 0 || client >= MAX_CLIENTS) return;
+    /* A freshly sent gamestate carries every currently registered composed configstring,
+     * so this client no longer waits on an earlier reliable 'd' command. */
+    for (p = 0; p < published_count; ++p) {
+        published[p].seq[client] = -1;
+        published[p].snap_after_ack[client] = -1;
+    }
 }
 
 /* Drop the announcement marks of composed 3.19 weapons (keys 300000 + slot): the numbering they were made under is gone. */
@@ -284,34 +325,89 @@ static void forget_composed_announcements(void)
     published_count = keep;
 }
 
-int CODOL_QAAnnouncedUsable(int id)
+static void drop_announcement(unsigned p)
 {
-    unsigned p, c;
-    for (p = 0; p < published_count && published[p].id != id; ++p) {}
-    if (p >= published_count) return 1;     /* in every gamestate since: not announced mid-match */
-    if (published[p].ready == 1) return 1;
-    if (published[p].ready == 2) {
-        /* every client has acknowledged the command, but a client runs it only when it processes its next
-         * snapshot, and its engine reads the playerstate weapon of that snapshot first: a 3.19 client handed a
-         * fresh composed id in that window crashed at 0x4287EB (null weapon def, live 2026-11-17). One second. */
-        if (svs.time - published[p].acked_at < 1000 && svs.time >= published[p].acked_at) return 0;
-        /* Usable from here on, which is also the answer for an id the table does not hold: drop the entry. Kept,
-         * the entries of a long-running server (the composed 3.19 table lives across maps) filled the table, and
-         * CODOL_QAMarkAnnounced then recorded nothing: every later id counted as usable at once. */
-        published[p] = published[published_count - 1];
-        --published_count;
+    published[p] = published[published_count - 1];
+    --published_count;
+}
+
+static int advance_announcement(unsigned p)
+{
+    unsigned c, active_waiters = 0;
+    if (published[p].ready == 1) {
+        drop_announcement(p);
         return 1;
+    }
+    if (published[p].ready == 2) {
+        int elapsed = svs.time - published[p].acked_at;
+        int all_snapped = 1;
+        if (elapsed >= 1000 || svs.time < published[p].acked_at) {
+            drop_announcement(p);
+            return 1;
+        }
+        for (c = 0; c < MAX_CLIENTS && c < (unsigned)sv_maxclients->integer; ++c) {
+            const client_t *cl = &svs.clients[c];
+            if (published[p].seq[c] < 0 || published[p].snap_after_ack[c] < 0) continue;
+            if (cl->state < CS_ACTIVE || cl->netchan.remoteAddress.type == NA_BOT) continue;
+            if (cl->reliableSequence < published[p].seq[c]) continue;
+            /* Client has acknowledged a snapshot sent after it acked the reliable 'd',
+             * proving its cgame executed the configstring command. */
+            if (cl->deltaMessage < published[p].snap_after_ack[c]) {
+                all_snapped = 0;
+                break;
+            }
+        }
+        if (all_snapped && elapsed >= 100) {
+            drop_announcement(p);
+            return 1;
+        }
+        return 0;
     }
     for (c = 0; c < MAX_CLIENTS && c < (unsigned)sv_maxclients->integer; ++c) {
         const client_t *cl = &svs.clients[c];
+        if (published[p].seq[c] < 0) continue;
         if (cl->state < CS_CONNECTED || cl->netchan.remoteAddress.type == NA_BOT) continue;
         /* a sequence below the announcement's is a reconnected slot: its gamestate has it */
         if (cl->reliableSequence < published[p].seq[c]) continue;
         if (cl->reliableAcknowledge < published[p].seq[c]) return 0;
+        if (cl->state >= CS_ACTIVE) ++active_waiters;
+    }
+    /* Every client that needed the reliable command either disconnected or received a fresh
+     * gamestate since: usable immediately without waiting on a post-ack snapshot. */
+    if (!active_waiters) {
+        drop_announcement(p);
+        return 1;
     }
     published[p].ready = 2;
     published[p].acked_at = svs.time;
+    for (c = 0; c < MAX_CLIENTS && c < (unsigned)sv_maxclients->integer; ++c) {
+        const client_t *cl = &svs.clients[c];
+        if (published[p].seq[c] >= 0 && cl->state >= CS_ACTIVE &&
+            cl->netchan.remoteAddress.type != NA_BOT &&
+            cl->reliableSequence >= published[p].seq[c]) {
+            published[p].snap_after_ack[c] = cl->netchan.outgoingSequence;
+        } else {
+            published[p].snap_after_ack[c] = -1;
+        }
+    }
     return 0;
+}
+
+void CODOL_QATickAnnouncements(void)
+{
+    unsigned p = published_count;
+    while (p > 0) {
+        --p;
+        (void)advance_announcement(p);
+    }
+}
+
+int CODOL_QAAnnouncedUsable(int id)
+{
+    unsigned p;
+    for (p = 0; p < published_count && published[p].id != id; ++p) {}
+    if (p >= published_count) return 1;     /* in every gamestate since: not announced mid-match */
+    return advance_announcement(p);
 }
 
 /* The client's weapon part tables (codol_qaWeaponPartsPath, see CODOL_QAWeaponHeldId): one row
@@ -914,7 +1010,6 @@ static int compose_default319(int plain, int akimbo319)
     return slot > 0 ? slot : 0;
 }
 
-void CODOL_319PmWeaponEnsureLoaded(void);
 /* Name a gun's composition to the clients ahead of its first use (a joining player's class guns, when the profile
  * upload completes: CODOL_319PrecomposeClientClasses). Composed only when first held, a gun went out under its plain
  * number, which has no model, until every client had acknowledged the "d" and a second more
@@ -925,7 +1020,7 @@ int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
 {
     int plain, akimbo319 = 0;
     if (!gun || !gun[0]) return 0;
-    CODOL_319PmWeaponEnsureLoaded();
+    BG_WeaponDefEnsureLoaded();
     plain = CODOL_319WeaponId(gun);
     if (plain <= 0) return 0;
     if (akimbo_part && akimbo_part[0]) {
@@ -937,7 +1032,7 @@ int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
 }
 int CODOL_319WeaponForClient(int client, unsigned engine)
 {
-    CODOL_319PmWeaponEnsureLoaded();   /* the definitions before the first snapshot names a gun (else: plain id, empty hands) */
+    BG_WeaponDefEnsureLoaded();   /* the definitions before the first snapshot names a gun (else: plain id, empty hands) */
     int plain = CODOL_319WeaponFromEngine(engine), held, created = 0, slot;
     const struct WeaponDef *edef = engine && (int)engine < BG_GetNumWeapons() ? BG_GetWeaponDef((int)engine) : NULL;
     const char *name;
@@ -946,6 +1041,34 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
     unsigned field = 0, parts = 0;
     int akimbo319 = 0;
     if (plain <= 0 || client < 0) return plain;
+    /* An alternate-fire weapon (e.g. altfirecsg12ssstar_mp) belongs to its parent gun's composed
+     * pair: the 3.19 client registers the composed alt in the reserved slot directly after the
+     * composed parent (sub_42EF60 -> sub_431490) and copies the parent's clipIndex when raw[3866]
+     * is set. Returning the plain alt id (144) instead of the composed alt slot (1234) split the
+     * alt onto the plain gun's clipIndex (311), which was empty and forced a full reload on alt-fire. */
+    if (edef && edef->inventoryType == WEAPINVENTORY_ALTMODE) {
+        const playerState_t *cps = (client >= 0 && client < MAX_CLIENTS && svs.clients[client].state >= CS_ACTIVE)
+                                   ? SV_GameClientNum(client) : NULL;
+        unsigned p, parent = 0, fallback = 0;
+        int count = BG_GetNumWeapons();
+        for (p = 1; (int)p < count; ++p) {
+            const struct WeaponDef *pd = BG_GetWeaponDef((int)p);
+            if (p == engine || !pd || pd->altWeaponIndex != engine ||
+                pd->inventoryType == WEAPINVENTORY_ALTMODE)
+                continue;
+            if (cps && CODOL_WeaponBitsOwned(cps, p)) { parent = p; break; }
+            if (!fallback) fallback = p;
+        }
+        if (!parent) parent = fallback;
+        if (parent) {
+            int parent_slot = CODOL_319WeaponForClient(client, parent);
+            if (parent_slot >= (int)CODOL_319_COMPOSED_FIRST) {
+                const char *next = CODOL_319ComposedText((unsigned)(parent_slot + 1 - (int)CODOL_319_COMPOSED_FIRST));
+                if (next && !next[0]) return parent_slot + 1;
+            }
+        }
+        return plain;
+    }
     {
         /* The class's akimbo part (cqc_akimbo<gun>) goes into the 3.19 name by 3.19's own part number: the QA path
          * adds it only when QA's part table has it, and QA has no cqc_akimbomagnumgold, so an akimbo .44 Magnum gold
@@ -1237,14 +1360,36 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
                 u.weapon_flags[slot] |= 8;
             ++slot;
             {
+                /* Key clips and reserves by the 3.19 WeaponDef's own +0x7EC (ammoIndex) and
+                 * +0x7F4 (clipIndex), matching pm319 filter_arrays / def_keys and the 3.19
+                 * client (sub_42EC80 / sub_42EE90 / sub_42EF60). Previously CODOL_319WeaponKeys
+                 * returned 0 for composed ids (>= 1224), leaving reserve_type on the composed id
+                 * (e.g. 1232) instead of the base ammoIndex (399), so filter_arrays stripped
+                 * every secondary's reserve until first swap completed. */
                 int ak = id, ck = id;
-                if (CODOL_319WeaponKeys((unsigned)id, &ak, &ck)) {
-                    if (ak <= 0) ak = id;
-                    if (ck <= 0) ck = id;
+                const unsigned char *wdef319 = NULL;
+                BG_WeaponDefEnsure(id);
+                wdef319 = BG_WeaponDef(id);
+                if (wdef319) {
+                    int32_t d_ak = 0, d_ck = 0;
+                    memcpy(&d_ak, wdef319 + 0x7EC, 4);
+                    memcpy(&d_ck, wdef319 + 0x7F4, 4);
+                    ak = d_ak > 0 ? d_ak : id;
+                    ck = d_ck;
+                } else {
+                    int base319 = CODOL_319WeaponFromEngine(weapon);
+                    if (base319 <= 0) base319 = id;
+                    if (CODOL_319WeaponKeys((unsigned)base319, &ak, &ck)) {
+                        if (ak <= 0) ak = base319;
+                        if (ck <= 0 || ck == base319) ck = id;
+                    } else {
+                        ak = base319;
+                        ck = id;
+                    }
                 }
                 akey319 = ak; ckey319 = ck;
             }
-            if (def->iAmmoIndex >= 0 && def->iAmmoIndex < 128 && reserves < 16) {
+            if (akey319 > 0 && def->iAmmoIndex >= 0 && def->iAmmoIndex < 128 && reserves < 16) {
                 for (i = 0; i < reserves; ++i) if (u.reserve_type[i] == (uint16_t)akey319) break;
                 if (i < reserves) goto clip319;
                 u.reserve_type[reserves] = (uint16_t)akey319;
@@ -1253,7 +1398,7 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
                 ++reserves;
             }
 clip319:
-            if (def->iClipIndex >= 0 && def->iClipIndex < 128 && clips < 16) {
+            if (ckey319 > 0 && def->iClipIndex >= 0 && def->iClipIndex < 128 && clips < 16) {
                 int count = ps->ammoclip[def->iClipIndex];
                 for (i = 0; i < clips; ++i) if (u.clip_index[i] == (int16_t)ckey319) break;
                 if (i < clips) continue;

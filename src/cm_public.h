@@ -134,6 +134,7 @@ int CM_BoxLeafnums( const vec3_t mins, const vec3_t maxs, uint16_t *list, int li
 byte *CM_ClusterPVS( int cluster );
 int CM_PointLeafnum( const vec3_t p );
 int CM_LeafCluster( int leafnum );
+qboolean CM_HasMap( void );
 char *CM_EntityString( void );
 void CM_ModelBounds( clipHandle_t model, vec3_t mins, vec3_t maxs );
 clipHandle_t CM_InlineModel( int index );

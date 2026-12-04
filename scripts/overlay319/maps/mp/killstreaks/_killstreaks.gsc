@@ -65,6 +65,9 @@ init()
 	thread maps\mp\killstreaks\_armor_locker::init();
 	thread maps\mp\killstreaks\_umbrella::init();
 	thread maps\mp\killstreaks\_sparrow::init();
+	thread maps\mp\killstreaks\_super_katana::init();
+	thread maps\mp\killstreaks\_consumable::init();
+	thread maps\mp\killstreaks\_disposal_robot::init();
 
 	// Registrations happen before the handlers enter their event waiters.
 	// Reward metadata is also used when earning a streak, before activation.
@@ -200,7 +203,7 @@ initKillstreakData()
 		if ( getKillstreakBaseRef( streakRef ) == streakRef )
 		{
 			streakWeapon = getKillstreakWeapon( streakRef );
-			if ( streakWeapon != "" && streakWeapon != "none" )
+			if ( streakWeapon != "" && streakWeapon != "none" && codol_isWeaponMounted( streakWeapon ) )
 				precacheItem( streakWeapon );
 		}
 
@@ -215,15 +218,12 @@ initKillstreakData()
 		if ( streakShader != "" )
 			precacheShader( streakShader );
 
-		// r1: the nuke's action-slot override (giveOwnedKillstreakItem) names this
-		// material; an override of an unprecached material is a script error and
-		// aborted the nuke's grant.
-		if ( streakRef == "nuke" )
-		{
-			streakShader = getKillstreakDpadIcon( streakRef );
-			if ( streakShader != "" )
-				precacheShader( streakShader );
-		}
+		// Every row's action-slot icon: giveOwnedKillstreakItem publishes the
+		// catalogue d-pad column on slots 1-5 (retail 1649370 does the same),
+		// and an override of an unprecached material is a script error.
+		streakShader = getKillstreakDpadIcon( streakRef );
+		if ( streakShader != "" && streakShader != "none" )
+			precacheShader( streakShader );
 	}
 }
 
@@ -271,6 +271,14 @@ onPlayerSpawned()
 		self thread killstreakUseWaiter();
 		self thread killstreakUseWaiterMarkerRestart();
 		self thread waitForChangeTeam();
+		// "C"-skinned weapons carry a four-digit hologram kill counter
+		// (snapshot field 192). It counts kills with the held weapon this
+		// life, so it starts empty on every spawn and follows the weapon.
+		// (_playerlogic clears the game's own killsThisLife kill-record
+		// array; this map is ours.)
+		self.weaponKillsThisLife = [];
+		self setWeaponKills( 0 );
+		self thread codolWeaponKillCounterWatch();
 
 		self giveOwnedKillstreakItem( true );
 	}
@@ -410,6 +418,25 @@ deadlyKillstreak( streakName )
 }
 
 
+// One structured line per killstreak decision (award, press, use, refusal,
+// active tick). The C builtin fills client/team/life/weapon/stance/position;
+// this tail carries the reward fields. Silent unless codol_debugTrace is on.
+codolStreakTrace( event, detail )
+{
+	self codol_kstreak_trace( event, detail );
+}
+
+// String form of a value that may be undefined. GSC has no ternary, and
+// "string" + undefined is a fatal script error, so every optional reward
+// field goes through here.
+codolStreakValue( value )
+{
+	if ( !isDefined( value ) )
+		return "undefined";
+	return "" + value;
+}
+
+
 // Every refusal below used to be a bare "return false": the reward stayed
 // owned, nothing happened on screen, and the server log said nothing at all,
 // so "I pressed it and nothing happened" was unattributable. This states the
@@ -417,6 +444,8 @@ deadlyKillstreak( streakName )
 // already expect, so no control flow changes.
 killstreakRefused( streakName, reason )
 {
+	self codolStreakTrace( "refused", "streak=" + self codolStreakValue( streakName ) +
+		" reason=" + self codolStreakValue( reason ) );
 	codolPrintLn( "CoDOL killstreak: " + streakName + " refused: " + reason );
 	return false;
 }
@@ -434,12 +463,20 @@ killstreakUsePressed( selectedID )
     isEarned = reward.earned;
     awardXp = reward.awardXp;
     kID = reward.kID;
+	self codolStreakTrace( "pressed", "streak=" + streakName +
+		" selected=" + self codolStreakValue( selectedID ) +
+		" kid=" + self codolStreakValue( kID ) +
+		" earned=" + self codolStreakValue( isEarned ) +
+		" xp=" + self codolStreakValue( awardXp ) +
+		" life=" + self codolStreakValue( lifeId ) );
 
 	assert( isDefined( streakName ) );
 	// A catalogue reward may be earned before its native controller exists.
 	// Keep it owned; never call an undefined function or consume the reward.
 	if ( !isDefined( level.killstreakFuncs[ streakName ] ) )
 	{
+		self codolStreakTrace( "refused", "streak=" + streakName +
+			" selected=" + self codolStreakValue( selectedID ) + " reason=no-handler" );
 		self iPrintLnBold( "Killstreak not implemented: " + streakName );
 		return false;
 	}
@@ -497,10 +534,13 @@ killstreakUsePressed( selectedID )
 	}
 	self.codolRideActivation = activation;
 
+	// The third argument names the catalogue row that was pressed. Base
+	// handlers ignore it; variant rows (sentry_graffiti, sentry_wargod) use
+	// it to pick their own skinned model instead of the base reward's.
 	if ( killstreakTakesKID( streakName ) )
-		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId, kID );
+		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId, kID, streakName );
 	else
-		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId );
+		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId, undefined, streakName );
 
 	self.codolRideActivation = undefined;
 	if ( !isDefined( used ) || !used )
@@ -596,6 +636,15 @@ awardRideKillstreakActivation()
 
 usedKillstreak( streakName, awardXp )
 {
+	self codolStreakTrace( "used", "streak=" + streakName +
+		" xp=" + self codolStreakValue( awardXp ) );
+	// Rewards that hold a KID or are carried/ridden have observable state for
+	// a while; report it once a second. Instant rewards (UAV, EMP, nuke) have
+	// no handle and are covered by the pressed/use_result events instead.
+	if ( killstreakTakesKID( streakName ) || isCarryKillstreak( streakName ) ||
+	     isRideKillstreak( streakName ) )
+		self thread codolKillstreakActiveTrace( streakName );
+
 	self playLocalSound( "weap_c4detpack_trigger_plr" );
 
 	if ( awardXp )
@@ -629,8 +678,33 @@ usedKillstreak( streakName, awardXp )
 }
 
 
+// While a rewarded controller is active, report its observable state once a
+// second. Bounded at 60 s: the scripted rewards end sooner (SR-71 45 s,
+// helicopter and AC-130 about 40 s), so the cap only bounds a reward whose
+// own end event never arrives.
+codolKillstreakActiveTrace( streakName )
+{
+	self endon( "disconnect" );
+	self endon( "death" );
+	level endon( "game_ended" );
+	start = getTime();
+	for ( ;; )
+	{
+		wait 1.0;
+		elapsed = getTime() - start;
+		if ( elapsed >= 60000 )
+			return;
+		self codolStreakTrace( "active", "streak=" + streakName +
+			" elapsed=" + self codolStreakValue( elapsed ) +
+			" holding=" + self codolStreakValue( self getCurrentWeapon() ) );
+	}
+}
+
+
 clearKillstreaks()
 {
+	self codolStreakTrace( "cleared", "owned=" +
+		self codolStreakValue( self.pers["killstreaks"].size ) );
 	// Revoke deferred marker permissions before weapon removal can notify.
 	foreach ( index, streakStruct in self.pers["killstreaks"] )
 	{
@@ -838,6 +912,11 @@ codolRunRewardUse( selectedID, life, use )
         self.codolRewardUseWeapon = self.codolRewardSuppressWeapon;
         self.codolRewardLastUseWeapon = self.codolRewardSuppressWeapon;
         result = self killstreakUsePressed( selectedID );
+        self codolStreakTrace( "use_result", "streak=" + streakName +
+            " selected=" + self codolStreakValue( selectedID ) +
+            " result=" + self codolStreakValue( isDefined( result ) && result ) +
+            " life=" + self codolStreakValue( isDefined( life ) && self codolIsRewardLife( life ) ) +
+            " holding=" + self codolStreakValue( self getCurrentWeapon() ) );
         // The press that ended this use (another slot's key cancels a carried
         // turret) records itself in codolRewardActionWaiter; the threads one
         // notify wakes do not run in a fixed order, so let it land.
@@ -926,6 +1005,8 @@ finishDeathWaiter()
 
 checkKillstreakReward( streakCount )
 {
+	self codolStreakTrace( "streakcount", "count=" + self codolStreakValue( streakCount ) +
+		" mod=" + self codolStreakValue( level.killStreakMod ) );
 	self codolPublishStreakHudCount( streakCount );
 	self notify( "got_killstreak", streakCount );
 
@@ -1136,8 +1217,15 @@ giveKillstreak( streakName, isEarned, awardXp, owner )
                 actionSlot = selected + 2;
         }
     }
-    self.pers["killstreaks"][0].actionSlot = actionSlot;
+	self.pers["killstreaks"][0].actionSlot = actionSlot;
 	self.pers["kID"]++;
+	self codolStreakTrace( "awarded", "streak=" + streakName +
+		" kid=" + self codolStreakValue( self.pers["killstreaks"][0].kID ) +
+		" earned=" + self codolStreakValue( self.pers["killstreaks"][0].earned ) +
+		" xp=" + self codolStreakValue( self.pers["killstreaks"][0].awardxp ) +
+		" slot=" + self codolStreakValue( actionSlot ) +
+		" life=" + self codolStreakValue( self.pers["killstreaks"][0].lifeId ) +
+		" owned=" + self codolStreakValue( self.pers["killstreaks"].size ) );
 
 	if ( !self.pers["killstreaks"][0].earned )
 		self.pers["killstreaks"][0].lifeId = -1;
@@ -1223,7 +1311,10 @@ getKillstreakWeapon( streakName )
 	baseRef = getKillstreakBaseRef( streakName );
 	if ( isDefined( baseRef ) && baseRef != streakName )
 		streakName = baseRef;
-	return tableLookup( KILLSTREAK_STRING_TABLE, 1, streakName, 13 );
+	weap = tableLookup( KILLSTREAK_STRING_TABLE, 1, streakName, 13 );
+	if ( weap == "" || weap == "none" || !codol_isWeaponMounted( weap ) )
+		return "killstreak_uav_mp";
+	return weap;
 }
 
 getKillstreakIcon( streakName )
@@ -1310,10 +1401,19 @@ codolRewardByID( id )
     return undefined;
 }
 
+// Retail (Ember 1649370) filters consumed/queued records here; a consumed
+// record must never keep an action slot, or the next earned reward cannot be
+// selected in the Scaleform drawer.
+codolRewardAvailable( reward )
+{
+    return isDefined( reward ) && !isDefined( reward.codolConsumed ) &&
+        !isDefined( reward.codolHelicopterQueued );
+}
+
 codolRewardForSlot( slot )
 {
     foreach ( reward in self.pers["killstreaks"] )
-        if ( isDefined( reward.actionSlot ) && reward.actionSlot == slot )
+        if ( codolRewardAvailable( reward ) && isDefined( reward.actionSlot ) && reward.actionSlot == slot )
             return reward;
     return undefined;
 }
@@ -1328,6 +1428,33 @@ codolPublishStreakHudCount( streakCount, rewardConsumed )
 	if ( isDefined( self.codolStreakSpan ) && self.codolStreakSpan > 0 && hudCount > self.codolStreakSpan )
 		hudCount = self.codolStreakSpan;
 	self setKillstreak( hudCount );
+}
+
+// Four-digit hologram kill counter on "C"-skinned weapons (snapshot field
+// 192, ps+0x564). Per life and per held weapon: _damage.gsc increments
+// self.weaponKillsThisLife[sWeapon] (a separate map — the game's own
+// _missions.gsc keeps kill structs in killsThisLife), cleared on spawn.
+codolPublishWeaponKillCounter()
+{
+	weapon = self getCurrentWeapon();
+	count = 0;
+	if ( isDefined( weapon ) && isDefined( self.weaponKillsThisLife ) &&
+	     isDefined( self.weaponKillsThisLife[ weapon ] ) )
+		count = self.weaponKillsThisLife[ weapon ];
+	self setWeaponKills( count );
+}
+
+codolWeaponKillCounterWatch()
+{
+	self endon( "disconnect" );
+	self endon( "finish_death" );
+	level endon( "game_ended" );
+
+	for ( ;; )
+	{
+		self waittill( "weapon_change", newWeapon );
+		self codolPublishWeaponKillCounter();
+	}
 }
 
 codolRewardActionWaiter( slot )
@@ -1357,13 +1484,13 @@ codolRewardActionWaiter( slot )
         if ( isDefined( reward ) )
         {
             self.codolPendingRewardID = reward.kID;
-            // r1: on the old client the engine raises the slot's weapon when its key is pressed. A 3.19 client
-            // gets no action slot from this server (the key reaches the script as +actionslot N and nothing
-            // else), so raise the reward's weapon here; killstreakUseWaiter then sees the weapon_change.
-            if ( getDvar( "codol_319TablesPath" ) != "" && self getCurrentWeapon() != getKillstreakWeapon( reward.streakName ) && self hasWeapon( getKillstreakWeapon( reward.streakName ) ) )
-                self switchToWeapon( getKillstreakWeapon( reward.streakName ) );
+            rewardWeapon = getKillstreakWeapon( reward.streakName );
+            // r1: on 3.19 the key reaches script as +actionslot N; raise the reward's weapon here
+            // so killstreakUseWaiter sees the weapon_change even when the client does not auto-switch.
+            if ( self getCurrentWeapon() != rewardWeapon && self hasWeapon( rewardWeapon ) )
+                self switchToWeapon( rewardWeapon );
             // Selecting the same weapon has no native weapon_change edge.
-            if ( self getCurrentWeapon() == getKillstreakWeapon( reward.streakName ) )
+            if ( self getCurrentWeapon() == rewardWeapon )
             {
                 self.codolPendingRewardID = undefined;
                 self codolActivateReward( reward.kID );
@@ -1393,14 +1520,9 @@ giveOwnedKillstreakItem( skipDialog )
         if ( !isDefined( reward ) )
         {
             self _setActionSlot( slot, "" );
+            self codolSetSlotIconOverride( slot, "" );
             if ( slot == 1 )
             {
-                // Slot 1 is the extra-reward slot (care-package pickups and
-                // the nuke). The nuke's WeaponDef ships with no HUD material
-                // (killstreak_nuke_mp +0xB94 is NULL in common_gametype_mp,
-                // measured in the zone), so its script-owned actionslot1
-                // override is dropped whenever the slot empties.
-                self codolSetSlotIconOverride( slot, "" );
                 self setKillstreakID( 0, 0 );
                 self setKillstreakTarget( 0, 0 );
             }
@@ -1434,17 +1556,13 @@ giveOwnedKillstreakItem( skipDialog )
             continue;
         }
         self _setActionSlot( slot, "weapon", weapon );
+        // The C1 drawer (42b3f0) checks the actionslotN material override
+        // before the weapon's own WeaponDef icon, for slots 2-5 as well as 1.
+        // Ember 1649370 publishes the catalogue d-pad column on every slot;
+        // leaving 2-5 empty is what makes them draw without a selectable icon.
+        self codolSetSlotIconOverride( slot, getKillstreakDpadIcon( reward.streakName ) );
         if ( slot == 1 )
         {
-            // The C1 drawer (42b3f0) checks the actionslotN material override
-            // before the weapon's own WeaponDef icon. killstreak_nuke_mp's def
-            // has none (+0xB94 NULL in common_gametype_mp, measured in the
-            // zone), so publish the catalogue's d-pad column for the nuke
-            // only; ordinary extra rewards keep their weapon-def icon.
-            if ( reward.streakName == "nuke" )
-                self codolSetSlotIconOverride( slot, getKillstreakDpadIcon( "nuke" ) );
-            else
-                self codolSetSlotIconOverride( slot, "" );
             id = int( tableLookup( KILLSTREAK_STRING_TABLE, 1, reward.streakName, 0 ) );
             self setKillstreakID( id, 0 );
             self setKillstreakTarget( 0, 0 );
@@ -1453,7 +1571,11 @@ giveOwnedKillstreakItem( skipDialog )
     self codolCleanupRewardWeapons();
     if ( !isDefined( skipDialog ) && !level.inGracePeriod &&
          isDefined( self.pers["killstreaks"][0] ) )
-        self leaderDialogOnPlayer( self.pers["killstreaks"][0].streakName, "killstreak_earned" );
+    {
+        dlgName = self.pers["killstreaks"][0].streakName;
+        if ( isDefined( game["dialog"][dlgName] ) && game["dialog"][dlgName] != "null" )
+            self leaderDialogOnPlayer( dlgName, "killstreak_earned" );
+    }
 }
 
 

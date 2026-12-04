@@ -264,7 +264,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     for (k = 0; k < 5; ++k)
         if (ps->killstreak_target[k]) ADD(131 + k, 5, ps->killstreak_target[k] & 31u);
     ADD(136, 11, ps->delta_time ? entity_ref(ps->killcam_entity) : CODOL_QA_ENTITY_NONE);  /* killCamEntity */
-    ADD(137, 11, CODOL_QA_ENTITY_NONE);                  /* killCamLookAtEntity */
+    ADD(137, 11, ps->delta_time ? entity_ref(ps->killcam_lookat_entity) : CODOL_QA_ENTITY_NONE); /* killCamLookAtEntity */
     if (ps->dual_wield) ADD(140, 3, ps->hand1_shot_count & 7u);
     if (ps->delta_time) ADD(142, 32, (uint32_t)ps->delta_time);                     /* deltaTime: in a killcam */
     if (ps->melee_charge_time) ADD(148, QA_TIME, (uint32_t)ps->melee_charge_time);  /* meleeChargeTime (ps+1200) */
@@ -427,6 +427,19 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
                 }
             }
         }
+        /* 3.19 kill counter hologram on "C" weapons: field 192 (ps+1380 = 0x564, 17 bits). */
+        if (ps->kill_counter && n < sizeof(f) / sizeof(f[0])) {
+            unsigned j;
+            uint32_t kc = ps->kill_counter & 0x1FFFFu;
+            for (j = 0; j < n && f[j].index < 192; ++j) {}
+            if (j < n && f[j].index == 192) {
+                f[j].value = kc; f[j].code = 17; f[j].param = 0;
+            } else {
+                memmove(f + j + 1, f + j, (n - j) * sizeof(f[0]));
+                f[j].index = 192; f[j].code = 17; f[j].value = kc; f[j].param = 0;
+                ++n;
+            }
+        }
         if (ps->weap319) {
             /* Every field 3.19's weapon code maintains goes out from the 3.19 block the server's PM_Weapon runs on,
              * encoded as the client's own field table says (index, block offset, code: r1-mod
@@ -440,7 +453,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
                  * word. Written here in the whole-word form, as every time field is. */
                 {4, 1384, QA_TIME}, {6, 1032, -88}, {9, 700, 12}, {17, 716, 6}, {30, 664, -88}, {39, 1016, 11},
                 {40, 1020, 11}, {41, 1028, -88}, {44, 708, -16}, {51, 728, 12}, {53, 996, 11}, {62, 744, 6},
-                {77, 1024, 24}, {87, 724, 3}, {107, 736, -16}, {121, 720, 3}, {140, 752, 3}, {148, 1396, -97},
+                {77, 1024, 24}, {79, 72, -16}, {87, 724, 3}, {107, 736, -16}, {121, 720, 3}, {140, 752, 3}, {148, 1396, -97},
                 {149, 1388, -100}, {150, 1392, 8}, {151, 1400, 14}, {152, 1404, 2}, {158, 1720, 0}, {162, 732, -16},
                 {163, 748, 3}, {172, 668, 16}, {189, 712, -16}, {190, 740, -16}, {208, 1724, 2}, {209, 1732, -57}, {220, 1036, 32},
                 {221, 672, 16}, {222, 676, 3}, {241, 1352, 5}, {245, 1356, 11}};

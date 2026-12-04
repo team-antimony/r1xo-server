@@ -41,7 +41,7 @@
 #define ADS_TRIGGER 0x100000u
 #define MELEE 4u
 typedef struct {
-    int enabled,generation,lastTime,alive,deathTime,enemy,enemyGeneration,scriptEnemy;
+    int enabled,generation,lastTime,alive,deathTime,enemy,enemyGeneration,scriptEnemy,scriptAir;
     int acquired,lastSeen,reactionEnd,aimEnd,fireNext,adsEnd,useEnd,pathNext,stuckSince;
     int scriptGoal,pathLength,pathIndex,goalNode,pendingNotify,lastJump;
     /* Stuck escalation (nudge -> repath -> regoal), crowd and diagnostics. */
@@ -202,10 +202,14 @@ static int random_range(bot_t *b,int low,int high)
 {unsigned n;b->random=b->random*1664525u+1013904223u;n=b->random;if(high<low)high=low;return low+(int)(n%(unsigned)(high-low+1));}
 static float angle180(float v){v=fmodf(v+180.0f,360.0f);if(v<0)v+=360;return v-180;}
 static void eye(const gentity_t *ent,float *out)
-{memcpy(out,ent->client->ps.origin,12);out[2]+=ent->client->ps.viewHeightCurrent;}
+{
+    if(ent->client){memcpy(out,ent->client->ps.origin,12);out[2]+=ent->client->ps.viewHeightCurrent;}
+    else{memcpy(out,ent->r.currentOrigin,12);out[2]+=ent->r.maxs[2]*0.5f;}
+}
 static int visible(const gentity_t *bot,const gentity_t *target,float *point)
 {
-    trace_t tr;float start[3];eye(bot,start);eye(target,point);point[2]-=target->client->ps.viewHeightCurrent*0.25f;
+    trace_t tr;float start[3];eye(bot,start);eye(target,point);
+    if(target->client)point[2]-=target->client->ps.viewHeightCurrent*0.25f;
     G_LocationalTrace(&tr,start,point,bot->s.number,0x2806831,NULL);
     return !tr.startsolid && (tr.fraction>=1.0f || (tr.hitType==TRACE_HITTYPE_ENTITY && tr.hitId==target->s.number));
 }
@@ -231,8 +235,13 @@ static int enemy_valid(const gentity_t *self,const gentity_t *target)
         target->client->sess.sessionState==SESS_STATE_PLAYING && target->client->sess.cs.team!=TEAM_SPECTATOR &&
         (!team || target->client->sess.cs.team!=team);
 }
+/* Scripted air/equipment target: no client, but a live entity with health. */
+static int air_valid(const gentity_t *target)
+{
+    return target && target->r.inuse && target->health>0;
+}
 static void clear_enemy(bot_t *b)
-{b->enemy=-1;b->enemyGeneration=0;b->scriptEnemy=0;b->lastSeen=0;b->acquired=0;b->reactionEnd=0;b->aimEnd=0;}
+{b->enemy=-1;b->enemyGeneration=0;b->scriptEnemy=0;b->scriptAir=0;b->lastSeen=0;b->acquired=0;b->reactionEnd=0;b->aimEnd=0;}
 /* Who fired, sampled once per server time for every player: a drop of the held
  * weapon's clip on the same weapon is a shot (works for humans and bots alike,
  * no button or event layout needed). */
@@ -353,7 +362,7 @@ static int acquire(bot_t *b,gentity_t *self,int now,const bot_difficulty_t *prof
     gentity_t *target;
     if(b->enemy>=0){
         target=&g_entities[b->enemy];
-        if(target->useCount!=b->enemyGeneration || !enemy_valid(self,target))clear_enemy(b);
+        if(target->useCount!=b->enemyGeneration || (!enemy_valid(self,target) && !(b->scriptAir && air_valid(target))))clear_enemy(b);
         else {
             checkedEnemy=b->enemy;
             if(visible(self,target,point)){
@@ -543,7 +552,7 @@ static float random_unit(bot_t *b){return random_range(b,0,65535)/65535.0f;}
  * are the worst ones. A target moving faster than a walk widens the error. */
 static void update_aim_error(bot_t *b,const gentity_t *target,int now,float dt,const bot_difficulty_t *profile)
 {
-    float speed,magnitude,direction,follow;const float *v=target->client->ps.velocity;
+    float speed,magnitude,direction,follow;static const float zeroVel[3]={0,0,0};const float *v=target->client?target->client->ps.velocity:zeroVel;
     if(b->errScale<1)b->errScale=1;
     b->errScale=1+(b->errScale-1)*expf(-dt/0.6f);
     if(now>=b->errNext){
@@ -1057,7 +1066,9 @@ static int exposed(const gentity_t *enemy,const float *eyeFrom,const float *poin
 /* Cosine of the angle between where the enemy looks and the line to this bot. */
 static float facing_dot(const gentity_t *enemy,const gentity_t *self)
 {
-    const playerState_t *e=&enemy->client->ps;float from[3],to[3],d[3],len,yaw=e->viewangles[1]*PI/180,pitch=e->viewangles[0]*PI/180;
+    const playerState_t *e;float from[3],to[3],d[3],len,yaw,pitch;
+    if(!enemy->client)return 1.0f;   /* vehicles have no viewcone: never sprint at them */
+    e=&enemy->client->ps;yaw=e->viewangles[1]*PI/180;pitch=e->viewangles[0]*PI/180;
     eye(enemy,from);eye(self,to);
     d[0]=to[0]-from[0];d[1]=to[1]-from[1];d[2]=to[2]-from[2];
     len=sqrtf(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]);if(len<1)return 1;
@@ -1209,6 +1220,8 @@ static void choose_weapon(bot_t *b,int slot,const playerState_t *ps,float range,
 {
     unsigned cur=(unsigned)ps->weapon,i,best=0,pending=g_botai[slot].weapon;
     const struct WeaponDef *w;float bestReach=0,reach;int clip,scoped;
+    /* A scripted air/vehicle target keeps the launcher the script selected. */
+    if(b->scriptAir)return;
     if(now<b->switchNext||!bot_gun(cur)||CODOL_WeaponStateIsSwitching(ps)||CODOL_WeaponStateIsReloading(ps))return;
     if(pending && pending!=cur && pending<(unsigned)BG_GetNumWeapons() && CODOL_WeaponBitsOwned(ps,pending))return;
     if(range<=0){
@@ -1469,7 +1482,7 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
             /* A spring trails a moving target by its speed x the smooth time;
              * a player leads instead. Aim that far ahead of a target in sight,
              * by the tier's share (0.3 / 0.6 / 0.8 / 1.0). */
-            float lead[3];const float *v=g_entities[b->enemy].client->ps.velocity;int tier=difficulty->integer;
+            static const float zeroVel[3]={0,0,0};float lead[3];const float *v=g_entities[b->enemy].client?g_entities[b->enemy].client->ps.velocity:zeroVel;int tier=difficulty->integer;
             float k=seen&&viewModel->integer?bot_smooth_time()*(tier>=0&&tier<4?botLead[tier]:0.6f):0;
             lead[0]=b->lastKnown[0]+v[0]*k;lead[1]=b->lastKnown[1]+v[1]*k;lead[2]=b->lastKnown[2];
             angles_to(ps,lead,&yaw,&pitch);
@@ -1698,8 +1711,12 @@ static void has_goal(scr_entref_t ref){bot_t *b=receiver(ref);if(b)Scr_AddBool(b
 static void set_enemy(scr_entref_t ref)
 {
     bot_t *b=receiver(ref);gentity_t *enemy;const bot_difficulty_t *profile;if(!b)return;enemy=Scr_GetEntity(0);
-    if(!enemy||!enemy->client||!enemy->r.inuse){Scr_ParamError(0,"enemy must be a live player entity");return;}
+    /* Players keep the normal validation; vehicles and other live entities
+     * (counter-air, sentries) are script-owned targets. */
+    if(!enemy||!enemy->r.inuse||enemy->health<=0){Scr_ParamError(0,"enemy must be a live entity");return;}
+    if(enemy->client && !enemy_valid(&g_entities[ref.entnum],enemy)){Scr_ParamError(0,"enemy must be a live player entity");return;}
     profile=bot_difficulty();if(!profile)return;
+    b->scriptAir=enemy->client?0:1;
     b->enemy=enemy->s.number;b->enemyGeneration=enemy->useCount;b->scriptEnemy=1;b->acquired=b->lastSeen=svs.time;
     b->reactionEnd=svs.time+profile->reactionTime;
     b->aimEnd=svs.time+random_range(b,profile->minAimResponse,profile->maxAimResponse);
@@ -1725,6 +1742,50 @@ static void press_use(scr_entref_t ref)
 {
     bot_t *b=receiver(ref);float seconds;if(!b)return;seconds=Scr_GetFloat(0);
     if(!isfinite(seconds)||seconds<0||seconds>3600){Scr_ParamError(0,"use duration must be 0..3600 seconds");return;}b->useEnd=svs.time+(int)(seconds*1000);
+}
+/* <bot> codol_botSelectWeapon( <weapon name> ): make the next usercmd request
+ * this owned weapon. switchToWeapon() writes playerState only, and the bot's
+ * own command builder overwrites cmd.weapon every frame from g_botai[].weapon,
+ * so a scripted reward weapon (airdrop marker, sentry carrier) was holstered
+ * again before the use ran. Retail 1649370 exposes the same idea as the
+ * native codol_botRewardThrow() helper. */
+static void bot_select_weapon(scr_entref_t ref)
+{
+    bot_t *b=receiver(ref);const char *name;int idx;
+    if(!b)return;
+    if(Scr_GetNumParam()!=1){Scr_Error("codol_botSelectWeapon requires a weapon name");return;}
+    name=Scr_GetString(0);
+    if(!name||!*name){Scr_AddBool(0);return;}
+    idx=G_GetWeaponIndexForName(name);
+    if(idx<=0||idx>=BG_GetNumWeapons()){Scr_AddBool(0);return;}
+    if(!CODOL_WeaponBitsOwned(&g_entities[ref.entnum].client->ps,idx)){Scr_AddBool(0);return;}
+    b->heldWeapon=(unsigned)idx;
+    g_botai[ref.entnum].weapon=idx;
+    Scr_AddBool(1);
+}
+/* <bot> codol_botRewardThrow( <weapon name>, <seconds> ): equip an owned
+ * reward weapon and hold FIRE. Retail 1649370 exposes this exact helper for
+ * bot airdrops (the marker check by name is skipped for bots there, because
+ * a composed/streak weapon index does not resolve to a name). */
+static void bot_reward_throw(scr_entref_t ref)
+{
+    bot_t *b=receiver(ref);const char *name;int idx;float seconds=0.4f;
+    if(!b)return;
+    if(Scr_GetNumParam()<1||Scr_GetNumParam()>2){Scr_Error("usage: <bot> codol_botRewardThrow( <weapon>, [seconds] )");return;}
+    name=Scr_GetString(0);
+    if(Scr_GetNumParam()==2)seconds=Scr_GetFloat(1);
+    if(!name||!*name||!isfinite(seconds)||seconds<0||seconds>10){Scr_AddBool(0);return;}
+    idx=G_GetWeaponIndexForName(name);
+    if(idx<=0||idx>=BG_GetNumWeapons()){Scr_AddBool(0);return;}
+    if(!CODOL_WeaponBitsOwned(&g_entities[ref.entnum].client->ps,idx)){Scr_AddBool(0);return;}
+    b->heldWeapon=(unsigned)idx;
+    g_botai[ref.entnum].weapon=idx;
+    /* A held marker/throwable weapon fires through its grenade button in this
+     * engine; FIRE alone leaves it holstered. Hold both edges for the window. */
+    scripted_press[ref.entnum].mask=FIRE|0x4000u;
+    scripted_press[ref.entnum].until=svs.time+(int)(seconds*1000);
+    scripted_press[ref.entnum].generation=g_entities[ref.entnum].useCount;
+    Scr_AddBool(1);
 }
 /* <bot> codol_botPressButtons( <C1 usercmd button mask>, <seconds> ): hold the
  * given buttons in this bot's usercmds for the duration (0 releases). A test
@@ -1840,6 +1901,8 @@ void CODOL_RegisterBotMethods(void)
     Scr_AddMethod("setscriptgoal",set_goal,0);Scr_AddMethod("clearscriptgoal",clear_goal,0);Scr_AddMethod("hasscriptgoal",has_goal,0);
     Scr_AddMethod("setscriptenemy",set_enemy,0);Scr_AddMethod("clearscriptenemy",clear_script_enemy,0);Scr_AddMethod("pressusebutton",press_use,0);
     Scr_AddMethod("codol_botpressbuttons",press_buttons,0);
+    Scr_AddMethod("codol_botselectweapon",bot_select_weapon,0);
+    Scr_AddMethod("codol_botrewardthrow",bot_reward_throw,0);
     Scr_AddMethod("codol_botknownenemy",known_enemy,0);
     Scr_AddMethod("codol_deathgates",death_gates,0);
     Scr_AddMethod("codol_dumpownedammo",dump_owned_ammo,0);

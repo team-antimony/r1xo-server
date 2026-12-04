@@ -21,9 +21,11 @@
 #include "codol_player_worldweapon.h"
 #include "codol_knife_attachment.h"
 #include "codol_rc_spawn_influence.h"
+#include "codol_killcam_state.h"
 
 void CODOL_ResetEntityEventGeneration(unsigned number)
 {
+    CODOL_ResetEntityBirthTime(number);
     CODOL_ResetRCSpawnInfluencer(number);
     CODOL_ResetKnifeAttachment(number);
     CODOL_ResetPlayerWorldWeaponEntity(number);
@@ -41,6 +43,8 @@ void CODOL_ResetEntityEventGeneration(unsigned number)
 
 void CODOL_ResetEntityEventGenerations(void)
 {
+    CODOL_ResetAllEntityBirthTimes();
+    CODOL_ResetAllClientKillCamLookAt();
     CODOL_ResetRCSpawnInfluencers();
     CODOL_ResetKnifeAttachments();
     CODOL_ResetPlayerWorldWeapons();

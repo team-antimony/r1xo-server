@@ -244,9 +244,14 @@ int pm319_check_fire_or_continue(const pm319_env_t *env, pm319_pmove_t *pm, int 
     if ((st >= 16 && st <= 21) || st == 29 || st == 30)
         return 0;
 
-    if ((pm319_def_u8(def, 3840) != 0 && ps->groundEntityNum == 2047) ||
-        (pressed && pm319_check_for_rechamber(env, ps, hand, def))) {
-        pressed = 0;
+    {
+        /* 3.19 sub_4261A0: directly test the hand's pending-rechamber byte (rec->flags[3 + hand]), not the
+         * rebolt-during-reload predicate sub_4237C0 (which returns 0 outside state 12 or when iRechamberBoltTime==0). */
+        pm319_weaprec_t *rec = pressed ? pm319_get_weap_record(env, w, ps) : NULL;
+        if ((pm319_def_u8(def, 3840) != 0 && ps->groundEntityNum == 2047) ||
+            (rec && rec->flags[3 + hand] != 0)) {
+            pressed = 0;
+        }
     }
 
     cont = force != 0 || pm319_can_fire_burst_continue(env, ps, hand);
@@ -807,7 +812,7 @@ void pm319_check_for_offhand(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *
 
     cmd_off = pm->cmd.offHandIndex;
     /* MW2 offhand-out-of-melee hook */
-    if (CODOL_LegacyAnimsMode() != 1 &&
+    if (BG_LegacyAnimsEnabled() != 1 &&
         pm319_def_u8(pm319_env_def(env, cmd_off), DEF319_OFF_OFFHAND_CANCEL) != 0 &&
         (st == 13 || st == 14 || st == 15)) {
         return;
@@ -892,7 +897,7 @@ void pm319_check_for_offhand(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *
     }
 }
 
-void pm319_check_for_detonate(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml)
+void BG_WeaponCheckForSprint(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml)
 {
     (void)pml;
     pm319_ps_t *ps = pm->ps;
@@ -914,9 +919,9 @@ void pm319_check_for_detonate(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *
         return;
     }
     if ((ps->pm_flags & 0x4000u) != 0 && (st < 23 || st > 25)) {
-        pm319_begin_sprint_raise(env, ps);
+        BG_WeaponBeginSprintRaise(env, ps);
     } else if ((ps->pm_flags & 0x4000u) == 0 && (st == 23 || st == 24)) {
-        pm319_begin_stun_start(env, ps);
+        BG_WeaponBeginSprintOut(env, ps);
     }
     (void)def; (void)h; (void)max_h;
     goto done;
@@ -924,7 +929,7 @@ done:
     return;
 }
 
-void pm319_check_for_throwback(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml)
+void BG_WeaponCheckForDtp(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml)
 {
     pm319_ps_t *ps = pm->ps;
     int32_t st;
@@ -935,21 +940,41 @@ void pm319_check_for_throwback(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t 
     if (st != 6 && st != 7 && st != 13 && st != 14 && st != 15 &&
         (st < 1 || st > 5) && (st < 16 || st > 21) && (st < 31 || st > 33) &&
         (ps->pm_flags & 0x40000000u) != 0 && !pm319_is_mantle_up(env, ps)) {
-        pm319_begin_dive_in(env, ps);
+        BG_WeaponDtpIn(env, ps);
     }
 }
 
-void pm319_continue_offhand(const pm319_env_t *env, pm319_pmove_t *pm, int hand)
+void BG_WeaponDtpOut(const pm319_env_t *env, pm319_pmove_t *pm, int hand)
 {
-    (void)env; (void)pm; (void)hand;
+    /* 3.19 sub_42A6C0 (case 32 -> 33 dive/slide exit): transitions all held hands. */
+    pm319_ps_t *ps = pm->ps;
+    const pm319_weapdef_t *def = pm319_env_def(env, ps->weapon);
+    int max_h = pm319_max_hand_held(env, ps);
+    int h;
+    (void)hand;
+    for (h = 0; h <= max_h; ++h) {
+        int anim = !pm319_is_clip_empty_hand(env, h, ps) ? 0x28 : 0x2B;
+        ps->weapState[h].weaponState = 33;
+        ps->weapState[h].weaponTime = pm319_def_i32(def, 2252);
+        ps->weapState[h].weaponDelay = 0;
+        pm319_set_weap_anim_if_diff(h, anim, ps);
+    }
 }
 
-void pm319_continue_detonate(const pm319_env_t *env, pm319_pmove_t *pm, int hand)
+void BG_WeaponDtpLoop(const pm319_env_t *env, pm319_pmove_t *pm, int hand)
 {
+    /* 3.19 sub_42A7A0 (case 31 -> 32 dive/slide loop): transitions all held hands. */
     pm319_ps_t *ps = pm->ps;
-    (void)env; (void)hand;
-    if (ps->weapState[0].weaponState == 17)
-        ps->weapState[0].weaponState = 18;
+    int max_h = pm319_max_hand_held(env, ps);
+    int h;
+    (void)hand;
+    for (h = 0; h <= max_h; ++h) {
+        int anim = !pm319_is_clip_empty_hand(env, h, ps) ? 0x27 : 0x2A;
+        ps->weapState[h].weaponState = 32;
+        ps->weapState[h].weaponTime = 0;
+        ps->weapState[h].weaponDelay = 0;
+        pm319_set_weap_anim_if_diff(h, anim, ps);
+    }
 }
 
 void pm319_update_offhand_cook(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml)

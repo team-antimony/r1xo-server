@@ -371,7 +371,7 @@ extern "C" int CODOL_AttachT5GroundVehicle(gentity_t *e,const codol_vehicle_t5_s
 extern "C" int CODOL_AttachSpawnedRCVehicle(gentity_t *e) {
     int index=slot(e);if(index<0)return 0;
     const codol_vehicle_raw_t *d=CODOL_NativeGroundVehicleDefinition(e->scr_vehicle->infoIdx);
-    if(!d||std::strcmp(d->common.name,"rc_car_medium_mp"))return 0;
+    if(!d||(std::strcmp(d->common.name,"rc_car_medium_mp")&&std::strcmp(d->common.name,"disposal_robot_mp")))return 0;
     codol_vehicle_sh1x_tuning_t tuning;codol_vehicle_frame_settings_t settings;
     if(!CODOL_ReadSh1xVehiclePolicy(&tuning,&settings))return -1;
     return attach(e,NULL,NULL,&tuning,-settings.solver.gravity[2],&settings)?1:-1;

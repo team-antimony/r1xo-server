@@ -20,7 +20,8 @@ LOCK = threading.Lock()
 
 
 def maps_319(game):
-    folders = [Path(game) / 'client_shipRetail' / 'chinese', ROOT / 'data' / 'zones-319-maps']
+    folders = [Path(game) / 'client_shipRetail' / 'chinese', ROOT / 'data' / 'cache' / 'zones',
+               ROOT / 'data' / 'zones-319-maps']
     found = {p.stem for f in folders if f.is_dir() for p in f.glob('mp_*.ff')
              if not p.stem.endswith(('_load', '_const'))}
     return sorted(found)

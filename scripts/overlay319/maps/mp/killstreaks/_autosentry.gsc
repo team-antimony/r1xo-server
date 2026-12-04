@@ -55,6 +55,19 @@ init()
 	level.sentrySettings[ "sentry_minigun" ].modelBombSquad = "sentry_minigun_bombsquad";
 	level.sentrySettings[ "sam_turret" ].modelBombSquad = "t5_weapon_sam_turret_bombsquad";
 
+	// CoDOL killstreak skins. The catalogue's sentry_graffiti and
+	// sentry_wargod rows name the same reward with a reskinned model; both
+	// models are shipped in common_gametype_mp (ncs_mdl_*: sentry_minigun_
+	// bluered / _wargod_yb and their _destroyed_ variants). The old base
+	// handler dropped the row name and always placed the plain minigun.
+	level.sentrySettings[ "sentry_minigun" ].variantModels = [];
+	level.sentrySettings[ "sentry_minigun" ].variantModels[ "sentry_graffiti" ] = spawnStruct();
+	level.sentrySettings[ "sentry_minigun" ].variantModels[ "sentry_graffiti" ].modelBase = "sentry_minigun_bluered";
+	level.sentrySettings[ "sentry_minigun" ].variantModels[ "sentry_graffiti" ].modelDestroyed = "sentry_minigun_destroyed_bluered";
+	level.sentrySettings[ "sentry_minigun" ].variantModels[ "sentry_wargod" ] = spawnStruct();
+	level.sentrySettings[ "sentry_minigun" ].variantModels[ "sentry_wargod" ].modelBase = "sentry_minigun_wargod_yb";
+	level.sentrySettings[ "sentry_minigun" ].variantModels[ "sentry_wargod" ].modelDestroyed = "sentry_minigun_destroyed_wargod_yb";
+
 	foreach ( sentryInfo in level.sentrySettings )
 	{
 		precacheItem( sentryInfo.weaponInfo );
@@ -63,6 +76,14 @@ init()
 		precacheModel( sentryInfo.modelPlacementFailed );
 		precacheModel( sentryInfo.modelDestroyed );
 		precacheModel( sentryInfo.modelBombSquad );
+		if ( isDefined( sentryInfo.variantModels ) )
+		{
+			foreach ( variantName, variantInfo in sentryInfo.variantModels )
+			{
+				precacheModel( variantInfo.modelBase );
+				precacheModel( variantInfo.modelDestroyed );
+			}
+		}
 	}
 
 	level._effect[ "sentry_overheat_mp" ]	= loadfx( "smoke/sentry_turret_overheat_smoke" );
@@ -74,9 +95,9 @@ init()
 	Killstreak Functions
    ============================ */
 
-tryUseAutoSentry( lifeId )
+tryUseAutoSentry( lifeId, kID, streakName )
 {
-	result = self giveSentry( "sentry_minigun" );
+	result = self giveSentry( "sentry_minigun", streakName );
 	if ( result )
 		self maps\mp\_matchdata::logKillstreakEvent( "sentry", self.origin );
 	
@@ -104,11 +125,11 @@ tryUseAutoGlSentry( lifeId )
 }
 
 
-giveSentry( sentryType )
+giveSentry( sentryType, streakName )
 {
 	self.last_sentry = sentryType;
 
-	sentryGun = createSentryForPlayer( sentryType, self );
+	sentryGun = createSentryForPlayer( sentryType, self, streakName );
 	
 	self setCarryingSentry( sentryGun, true );
 	
@@ -230,24 +251,37 @@ sentry_canRestore( origin )
 	Sentry Functions
    ============================ */
 
-createSentryForPlayer( sentryType, owner )
+createSentryForPlayer( sentryType, owner, streakName )
 {
 	assertEx( isDefined( owner ), "createSentryForPlayer() called without owner specified" );
 
 	sentryGun = spawnTurret( "misc_turret", owner.origin, level.sentrySettings[ sentryType ].weaponInfo );
 	sentryGun.angles = owner.angles;
 	
-	sentryGun sentry_initSentry( sentryType, owner );
+	sentryGun sentry_initSentry( sentryType, owner, streakName );
 	
 	return ( sentryGun );	
 }
 
 
-sentry_initSentry( sentryType, owner )
+sentry_initSentry( sentryType, owner, streakName )
 {
 	self.sentryType = sentryType;
+	self.sentryStreakName = streakName;
+	self.sentryModelBase = level.sentrySettings[ self.sentryType ].modelBase;
+	self.sentryModelDestroyed = level.sentrySettings[ self.sentryType ].modelDestroyed;
 
-	self setModel( level.sentrySettings[ self.sentryType ].modelBase );
+	// A skinned catalogue row (sentry_graffiti / sentry_wargod) places its
+	// own model; anything else keeps the base turret.
+	if ( isDefined( streakName ) && isDefined( level.sentrySettings[ self.sentryType ].variantModels ) &&
+	     isDefined( level.sentrySettings[ self.sentryType ].variantModels[ streakName ] ) )
+	{
+		variantInfo = level.sentrySettings[ self.sentryType ].variantModels[ streakName ];
+		self.sentryModelBase = variantInfo.modelBase;
+		self.sentryModelDestroyed = variantInfo.modelDestroyed;
+	}
+
+	self setModel( self.sentryModelBase );
 	self.health = 1000;
 	
 	self setCanDamage( true );
@@ -370,7 +404,7 @@ sentry_handleDeath()
 	if ( !isDefined( self ) )
 		return;
 		
-	self setModel( level.sentrySettings[ self.sentryType ].modelDestroyed );
+	self setModel( self.sentryModelDestroyed );
 
 	self sentry_setInactive();
 	self setDefaultDropPitch( 40 );
@@ -473,7 +507,7 @@ sentry_setOwner( owner )
 
 sentry_setPlaced()
 {
-	self setModel( level.sentrySettings[ self.sentryType ].modelBase );
+	self setModel( self.sentryModelBase );
 
 	self setSentryCarried( false );
 	self setCanDamage( true );

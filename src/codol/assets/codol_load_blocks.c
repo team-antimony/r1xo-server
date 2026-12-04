@@ -1181,17 +1181,44 @@ static int replay_game_world_mp(codol_load_blocks_t *s,int apply,uint32_t *refer
 }
 /* C1 MapEnts 0x4be8c0, triggers 0x4be6f0 and stages 0x4be820.
  * AddonMapEnts 0x4beae0 shares the prefix but has no stages. */
+/* The measured addon header forms: the inline name follows a 36-byte header
+ * in the nine 2026-09-20 zones, and a 52-byte header in the 3.19 records
+ * measured 2026-12-02 (see addon_map_ents_name in codol_asset_registry.c).
+ * The directory extent is authoritative, so an addon record that still has
+ * bytes after its arrays (the 3.19 records carry a measured trailer) consumes
+ * them as one opaque span instead of failing the whole zone mount. */
+static int mapents_inline_name_ok(const uint8_t *p, size_t available)
+{
+    const uint8_t *nul; size_t length, i;
+    if (!p || !available) return 0;
+    nul = memchr(p, 0, available);
+    if (!nul) return 0;
+    length = (size_t)(nul - p);
+    if (length < 9 || length > 260) return 0;
+    for (i = 0; i < length; ++i) if (p[i] < 0x20 || p[i] > 0x7e) return 0;
+    return memcmp(nul - 8, ".mapents", 8) == 0;
+}
 static int replay_map_entities_body(codol_load_blocks_t *s,int apply,uint32_t *reference,int addon)
 {
     const uint8_t *h=s->source+s->source_position,*stages;
     static const unsigned strides[3]={8,32,20};
-    unsigned i;
-    if (!reserve(s,0,addon ? 36 : 44,4,1,apply,reference) || !CODOL_PushLoadBlock(s,3)) return 0;
+    size_t available=s->source_size>s->source_position?s->source_size-s->source_position:0;
+    unsigned i,header;
+    if (addon) {
+        /* Only an inline name (reference word -1) sits at the header's end; a
+         * de-duplicated reference leaves the header at the 36-byte form the
+         * nine measured zones use, so keep that when the name is not inline. */
+        if (read32(h)!=UINT32_MAX) header=36;
+        else if (available>=36 && mapents_inline_name_ok(h+36,available-36)) header=36;
+        else if (available>=52 && mapents_inline_name_ok(h+52,available-52)) header=52;
+        else header=36;   /* keep the pre-2026-12-02 acceptance for unknown forms */
+    } else header=44;
+    if (!reserve(s,0,header,4,1,apply,reference) || !CODOL_PushLoadBlock(s,3)) return 0;
     if (read32(h)==UINT32_MAX && !replay_string(s,apply)) return 0;
     if (read32(h+4) && !replay_bytes(s,read32(h+8),1,1,apply)) return 0;
     for (i=0;i<3;++i)
         if (read32(h+16+8*i) && !replay_bytes(s,read32(h+12+8*i),strides[i],4,apply)) return 0;
-    if (!addon && read32(h+36)) {
+    if (!addon && header>=44 && read32(h+36)) {
         if (!(stages=replay_bytes(s,h[40],20,4,apply))) return 0;
         for (i=0;i<h[40];++i)
             if (read32(stages+20*i)==UINT32_MAX && !replay_string(s,apply)) return 0;
@@ -2143,7 +2170,17 @@ int CODOL_ReplayZoneAsset(const codol_zone_t *zone,unsigned index,codol_load_blo
         /* Restrict reads to this asset even when later asset bytes exist. */
         plan.source_size=stream->source_position+extent;
         if (!replay_asset_reference(&plan,ref,pass,loader) ||
-            plan.source_position!=stream->source_position+extent) return -1;
+            plan.source_position>stream->source_position+extent) return -1;
+        /* Measured 2026-12-02: the 3.19 type-42 records end after their
+         * arrays with a trailer the 36-byte form does not model. The zone
+         * directory extent is authoritative for a TOP-LEVEL record; nested
+         * references are never padded (their extent belongs to the outer
+         * asset), which is why this lives here and not in the loader. */
+        if (type==42 && plan.source_position<stream->source_position+extent) {
+            size_t trailer=(size_t)(stream->source_position+extent-plan.source_position);
+            if (!replay_bytes(&plan,(uint32_t)trailer,1,1,pass)) return -1;
+        }
+        if (plan.source_position!=stream->source_position+extent) return -1;
         if ((type<=2 || type==3 || type==4 || type==5 || type==11 || type==12 || type==13 || type==16 || type==18 || type==20 || type==28 || type==30 || type==39 || type==40 || type==41 || type==43) && !record_asset(&plan,type,stream->directory_reference+16*index+8,
             stream->source_position,pass)) return -1;
         if (!pass && plan.asset_alias_count>stream->asset_alias_capacity) {

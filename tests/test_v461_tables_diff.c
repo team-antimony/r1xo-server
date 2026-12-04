@@ -187,8 +187,8 @@ static int test_market(const char *path)
 int main(void)
 {
     v461_ncs_paths_t paths = {
-        "D:/CODOL_v3.19.26.22/client_shipRetail/chinese",
-        "d:/r1-server-319/data/zones-319-maps;D:/r1-mod/private/zones319_ifs",
+        "D:/r1xo-dev/r1xo-server/server/data/cache/zones",
+        "D:/r1xo-dev/r1xo-server/server/data/cache/zones;d:/r1-server-319/data/cache/zones;D:/r1-mod/private/zones319_ifs",
         "D:/CODOL_v3.19.26.22/usermaps",
         "D:/CODOL_v3.19.26.22/codoMP_client_shipRetail.exe"
     };

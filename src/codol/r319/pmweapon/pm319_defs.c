@@ -405,26 +405,60 @@ static void zone_fill_indices(pm319_env_t *env)
         int found[3] = {-1, -1, -1}, alt = 0;
         if (!d || env->def_from_dump[id])
             continue;
-        for (k = 0; k < 3; ++k) {
-            const char *want = zone_effective_name(id, k);
-            if (!want)
-                continue;
-            for (j = 1; j <= id; ++j) {
-                const char *have = zone_effective_name(j, k);
-                if (have && !strcmp(have, want)) {
-                    found[k] = (int)j;
-                    break;
+        /* Match 3.19 client sub_42EC80 (ammoIndex), sub_42EE90 (clipIndex), sub_42ED80 (sharedCap):
+         * ammoIndex only shares by szAmmoName when raw[3793] || raw[3792];
+         * clipIndex only shares by szClipName when raw[3794] || raw[3792]. */
+        if (d->raw[3793] || d->raw[3792]) {
+            const char *want = zone_effective_name(id, 0);
+            if (want) {
+                for (j = 1; j <= id; ++j) {
+                    const pm319_weapdef_t *o = env->defs[j];
+                    const char *have = zone_effective_name(j, 0);
+                    if (o && (o->raw[3793] || o->raw[3792]) && have && !strcmp(have, want)) {
+                        found[0] = (int)j;
+                        break;
+                    }
+                }
+            }
+        }
+        if (found[0] <= 0)
+            found[0] = (int)id;
+        if (!d->raw[3866]) {
+            if (d->raw[3794] || d->raw[3792]) {
+                const char *want = zone_effective_name(id, 1);
+                if (want) {
+                    for (j = 1; j <= id; ++j) {
+                        const pm319_weapdef_t *o = env->defs[j];
+                        const char *have = zone_effective_name(j, 1);
+                        if (o && (o->raw[3794] || o->raw[3792]) && have && !strcmp(have, want)) {
+                            found[1] = (int)j;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (found[1] <= 0)
+                found[1] = (int)id;
+        }
+        {
+            const char *want = zone_effective_name(id, 2);
+            if (want) {
+                for (j = 1; j <= id; ++j) {
+                    const char *have = zone_effective_name(j, 2);
+                    if (have && !strcmp(have, want)) {
+                        found[2] = (int)j;
+                        break;
+                    }
                 }
             }
         }
         if (g_zone_names[id][3] && *g_zone_names[id][3])
             alt = CODOL_319WeaponId(g_zone_names[id][3]);
-        pm319_wr_u16(d->raw, DEF319_OFF_AMMO_INDEX, (uint16_t)(found[0] > 0 ? found[0] : 0));
-        pm319_wr_i32(d->raw, DEF319_OFF_CLIP_INDEX, found[1] > 0 ? found[1] : 0);
+        pm319_wr_i32(d->raw, DEF319_OFF_AMMO_INDEX, found[0] > 0 ? found[0] : (int)id);
+        if (!d->raw[3866])
+            pm319_wr_i32(d->raw, DEF319_OFF_CLIP_INDEX, found[1] > 0 ? found[1] : (int)id);
         pm319_wr_i32(d->raw, 2052, found[2]);
         pm319_wr_i32(d->raw, DEF319_OFF_ALT_WEAPON_INDEX, alt > 0 ? alt : 0);
-        if (!d->raw[3866] && !d->raw[3794] && !d->raw[3792])
-            pm319_wr_i32(d->raw, DEF319_OFF_CLIP_INDEX, (int32_t)id);
         for (k = 0; k < 3; ++k) {
             const char *p = (const char *)pm319_rd_ptr(d->raw, 3880 + 4u * k);
             int w = (p && p != g_empty_name && *p) ? CODOL_319WeaponId(p) : 0;
@@ -446,8 +480,11 @@ static void zone_fill_indices(pm319_env_t *env)
         if (!alt_id || alt_id == id || alt_id >= comp_first ||
             !env->defs[alt_id] || env->def_from_dump[alt_id])
             continue;
-        clip = pm319_def_i32(d, DEF319_OFF_CLIP_INDEX);
-        pm319_wr_i32(env->defs[alt_id]->raw, DEF319_OFF_CLIP_INDEX, clip);
+        /* Match 3.19 sub_42EF60: only share parent's clipIndex when alt's raw[3866] != 0. */
+        if (env->defs[alt_id]->raw[3866]) {
+            clip = pm319_def_i32(d, DEF319_OFF_CLIP_INDEX);
+            pm319_wr_i32(env->defs[alt_id]->raw, DEF319_OFF_CLIP_INDEX, clip);
+        }
     }
     for (id = 1; id < comp_first && id < PM319_MAX_WEAPONS; ++id) {
         pm319_weapdef_t *d = env->defs[id];
@@ -1080,26 +1117,26 @@ static pm319_handler_fn g_handler_table[16] = {
 };
 int         CODOL_319AbilitySlot(int id, int *slot) { return pm319_ability_slot(id, slot); }
 void        CODOL_319AbilityLookupFailed(int id, int reason) { pm319_ability_lookup_failed(id, reason); }
-void        CODOL_319PmWeaponLoadDefs(const char *dir) { pm319_env_load_defs(&g_default_env, dir); }
-unsigned    CODOL_319PmWeaponDefsLoaded(void) { return g_default_env.defs_loaded; }
-unsigned    CODOL_319PmWeaponDefsNative(void) { return g_default_env.defs_raw; }
-const unsigned char *CODOL_319PmWeaponDef(int id)
+void        BG_WeaponDefLoad(const char *dir) { pm319_env_load_defs(&g_default_env, dir); }
+unsigned    BG_WeaponDefsLoaded(void) { return g_default_env.defs_loaded; }
+unsigned    BG_WeaponDefsNative(void) { return g_default_env.defs_raw; }
+const unsigned char *BG_WeaponDef(int id)
 {
     return (id > 0 && id < PM319_MAX_WEAPONS && g_default_env.defs[id]) ? g_default_env.defs[id]->raw : NULL;
 }
-unsigned char *CODOL_319PmWeaponDefMut(int id)
+unsigned char *BG_WeaponDefMut(int id)
 {
     if (id == 0)
         return g_default_env.empty_def.raw;
     return (id > 0 && id < PM319_MAX_WEAPONS && g_default_env.defs[id]) ? g_default_env.defs[id]->raw : NULL;
 }
-int         CODOL_319PmWeaponEnsureDef(int id) { return pm319_env_ensure_def(&g_default_env, id); }
+int         BG_WeaponDefEnsure(int id) { return pm319_env_ensure_def(&g_default_env, id); }
 int         CODOL_319AttachSlotSetting(unsigned weapon, unsigned offset) { return pm319_env_attach_slot_setting(&g_default_env, weapon, offset); }
-void        CODOL_319PmWeaponSetAltLink(int id, int link) { pm319_env_set_alt_link(&g_default_env, id, link); }
-void       *CODOL_319PmWeaponHandlerTable(void) { return g_handler_table; }
-unsigned char *CODOL_319PmWeaponAnimTable(void) { return g_default_env.anim_table; }
-void        CODOL_319PmWeaponSetGameMode(const char *gametype, const char *mapname) { pm319_env_set_game_mode(&g_default_env, gametype, mapname); }
-void        CODOL_319PmWeaponSetTime(int ms) { g_default_env.now_ms = ms; }
-int         CODOL_319PmWeaponTime(void) { return g_default_env.now_ms; }
-void        CODOL_319PmWeaponEncodeValue(unsigned char *ps) { (void)ps; }
-const char *CODOL_319PmWeaponError(void) { return g_default_env.last_error; }
+void        BG_WeaponDefSetAltLink(int id, int link) { pm319_env_set_alt_link(&g_default_env, id, link); }
+void       *BG_WeaponHandlerTable(void) { return g_handler_table; }
+unsigned char *BG_WeaponAnimTable(void) { return g_default_env.anim_table; }
+void        BG_WeaponSetGameMode(const char *gametype, const char *mapname) { pm319_env_set_game_mode(&g_default_env, gametype, mapname); }
+void        BG_WeaponSetTime(int ms) { g_default_env.now_ms = ms; }
+int         BG_WeaponTime(void) { return g_default_env.now_ms; }
+void        BG_WeaponEncodeValue(unsigned char *ps) { (void)ps; }
+const char *BG_WeaponError(void) { return g_default_env.last_error; }

@@ -13,6 +13,10 @@ cmodel_t g_box_model[NUMTHREADS];
 clipMap_t cm;
 
 #ifndef BSPC
+qboolean CM_HasMap( void ) {
+	return (cm.nodes != NULL && cm.leafs != NULL && cm.numNodes > 0 && cm.numLeafs > 0) ? qtrue : qfalse;
+}
+
 int CM_LeafCluster( int leafnum ) {
 	if ( leafnum < 0 || leafnum >= cm.numLeafs ) {
 		Com_PrintError(CON_CHANNEL_ERROR, "CM_LeafCluster: bad number" );

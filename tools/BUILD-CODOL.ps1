@@ -29,9 +29,13 @@
 param(
     # Compile every object but do not link. Safe to run at any time.
     [switch] $ObjectsOnly,
+    # Build the dedicated debug binary (bin\codoMP_319_debug.exe + .map, red dev icon, -O0 -ggdb3, stack protector).
+    [switch] $DebugBuild,
+    # Remove the selected profile's object directory before building.
+    [switch] $Clean,
     # Parallel jobs. Lower it if a parallel build races on the shared obj dir.
     [int] $Jobs = 4,
-    # Extra make arguments, e.g. -MakeArgs 'DEBUG=true'
+    # Extra make arguments, e.g. -MakeArgs 'V=1'
     [string[]] $MakeArgs = @()
 )
 
@@ -54,8 +58,25 @@ $env:TEMP = $tmp
 # mingw32 one targets i686. usr/bin still supplies make, sh and coreutils.
 $env:PATH = 'C:\msys64\mingw32\bin;C:\msys64\usr\bin;' + $env:PATH
 
-$target = if ($ObjectsOnly) { 'objects-only' } else { 'default (links bin\codol_dedrun.exe)' }
+$isDebug = $DebugBuild -or ($MakeArgs -contains 'DEBUG=true')
+if ($DebugBuild -and ($MakeArgs -notcontains 'DEBUG=true')) {
+    $MakeArgs = @('DEBUG=true') + $MakeArgs
+}
+
+$exeName = if ($isDebug) { 'codoMP_319_debug.exe' } else { 'codoMP_319.exe' }
+$objSub  = if ($isDebug) { 'obj\codol319-debug' } else { 'obj\codol319' }
+
+if ($Clean) {
+    $objPath = Join-Path $repo $objSub
+    if (Test-Path $objPath) {
+        Write-Host "Cleaning $objPath..."
+        Remove-Item -Recurse -Force $objPath
+    }
+}
+
+$target = if ($ObjectsOnly) { 'objects-only' } else { "default (links bin\$exeName)" }
 Write-Host "repo    $repo"
+Write-Host "profile $(if ($isDebug) { 'DEBUG (red dev icon, -O0 -ggdb3, asserts, stack-protector, .map)' } else { 'RELEASE (amber server icon, -O2)' })"
 Write-Host "target  $target"
 Write-Host "jobs    $Jobs"
 Write-Host ''
@@ -65,7 +86,7 @@ if ($ObjectsOnly) {
     # links, so a failure here can never remove or replace a deployed binary.
     & $make -C $repo -j $Jobs @MakeArgs objects
 } else {
-    Write-Host "NOTE: this links, and a FAILED link deletes bin\codol_dedrun.exe." -ForegroundColor Yellow
+    Write-Host "NOTE: this links, and a FAILED link deletes bin\$exeName." -ForegroundColor Yellow
     Write-Host ''
     & $make -C $repo -j $Jobs @MakeArgs
 }
@@ -74,15 +95,20 @@ $code = $LASTEXITCODE
 Write-Host ''
 if ($code -eq 0) {
     Write-Host "build OK (exit 0)" -ForegroundColor Green
-    $exe = Join-Path $repo 'bin\codol_dedrun.exe'
+    $exe = Join-Path $repo "bin\$exeName"
     if (Test-Path $exe) {
         $f = Get-Item $exe
         Write-Host ("  {0}  {1:N0} bytes  {2}" -f $f.Name, $f.Length, $f.LastWriteTime)
-        Write-Host "  not promoted to codol_dedrun_next.exe -- do that yourself when you want it live."
+    }
+    if ($isDebug) {
+        $map = Join-Path $repo 'bin\codoMP_319_debug.map'
+        if (Test-Path $map) {
+            $mf = Get-Item $map
+            Write-Host ("  {0}  {1:N0} bytes  {2}" -f $mf.Name, $mf.Length, $mf.LastWriteTime)
+        }
     }
 } else {
     Write-Host "build FAILED (exit $code)" -ForegroundColor Red
-    Write-Host "  If it failed at the LINK stage, bin\codol_dedrun.exe has been removed by ld."
-    Write-Host "  bin\rollback\ holds previous builds; codol_dedrun_next.exe is untouched."
+    Write-Host "  If it failed at the LINK stage, bin\$exeName has been removed by ld."
 }
 exit $code

@@ -3,9 +3,9 @@
 #include "codol_319_pmweapon.h"
 #include <stdio.h>
 #include <string.h>
-int CODOL_LegacyAnimsMode(void) { return 0; }
-int CODOL_LegacyDoubleTapMode(void) { return 0; }
-int CODOL_319SwitchQuickClass(int weapon, int pistol319) { (void)weapon; return pistol319; }
+int BG_LegacyAnimsEnabled(void) { return 0; }
+int BG_LegacyDoubleTapEnabled(void) { return 0; }
+int BG_WeaponSwitchQuickClass(int weapon, int pistol319) { (void)weapon; return pistol319; }
 int CODOL_TurretAdsAllowed(void) { return 1; }
 int CODOL_319TraceAdsOn(void) { return 0; }
 void CODOL_319TraceAdsLine(const char *fmt, ...) { (void)fmt; }
@@ -24,14 +24,14 @@ static unsigned char ps[CODOL_319_PS_SIZE], pm[CODOL_319_PM_SIZE], pml[0x200];
 int main(void)
 {
     int i, ok, frames = 0;
-    CODOL_319PmWeaponLoadDefs(".");
+    BG_WeaponDefLoad(".");
     *(void **)(pm + CODOL_319_PM_PS) = ps;
-    CODOL_319PmWeaponEncodeValue(ps);
+    BG_WeaponEncodeValue(ps);
     for (i = 0; i < 50; ++i) {
-        CODOL_319PmWeaponSetTime(i * 16);
+        BG_WeaponSetTime(i * 16);
         *(int *)(pm + CODOL_319_PM_CMD) = i * 16;
-        ok = CODOL_319PmWeaponRun(pm, pml);
-        if (!ok) { printf("frame %d: %s\n", i, CODOL_319PmWeaponError()); break; }
+        ok = BG_WeaponExecute(pm, pml);
+        if (!ok) { printf("frame %d: %s\n", i, BG_WeaponError()); break; }
         ++frames;
     }
     printf("ran %d frames, weaponstate %d\n", frames, *(int *)(ps + 716));

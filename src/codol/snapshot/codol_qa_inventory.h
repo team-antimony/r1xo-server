@@ -37,6 +37,8 @@ void CODOL_QAApplyWeaponTimes(void);
  * announced is usable). Keys: weapon ids, and 100000 + a QA configstring index. */
 void CODOL_QAMarkAnnounced(int key);
 int CODOL_QAAnnouncedUsable(int key);
+void CODOL_QATickAnnouncements(void);
+void CODOL_QAClientSentGamestate(int client);
 /* Engine weapon -> C1 wire id, via the QA id and back; -1 when either side is unknown. */
 int CODOL_QAWeaponToC1Wire(unsigned qa_id);
 /* As above, preferring the weapon `ps` owns with that QA id (composed server variants). */

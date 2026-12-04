@@ -14,9 +14,9 @@ extern "C" {
 #endif
 
 /* External hooks preserved across the refactor */
-int  CODOL_LegacyAnimsMode(void);
-int  CODOL_LegacyDoubleTapMode(void);
-int  CODOL_319SwitchQuickClass(int weapon, int pistol319);
+int  BG_LegacyAnimsEnabled(void);
+int  BG_LegacyDoubleTapEnabled(void);
+int  BG_WeaponSwitchQuickClass(int weapon, int pistol319);
 int  CODOL_TurretAdsAllowed(void);
 
 static inline void pm319_set_error(pm319_ctx_t *ctx, int code, const char *fmt)
@@ -135,24 +135,24 @@ void    pm319_update_hold_breath(const pm319_env_t *env, pm319_pmove_t *pm, cons
 
 /* ---- pm319_sprint_move.c ---- */
 void    pm319_check_sprint_weapon(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm, pm319_pml_t *pml); /* 0x422670 */
-int     pm319_is_weapon_frozen(const pm319_env_t *env, pm319_ps_t *ps);                         /* 0x42AED0 */
+int     BG_WeaponAllowed(const pm319_env_t *env, pm319_ps_t *ps);                         /* 0x42AED0 */
 void    pm319_clear_dive_flag(const pm319_env_t *env, pm319_ps_t *ps);                          /* 0x42B490 */
 void    pm319_reset_reload_finish_time(const pm319_env_t *env, pm319_pmove_t *pm);              /* 0x425440 */
-int     pm319_update_hand_timers(const pm319_env_t *env, pm319_pmove_t *pm, int hand, pm319_pml_t *pml); /* 0x4258E0 */
+int     BG_WeaponUpdateTimers(const pm319_env_t *env, pm319_pmove_t *pm, int hand, pm319_pml_t *pml); /* 0x4258E0 */
 int     pm319_is_clash_hand_locked(const pm319_env_t *env, const pm319_pmove_t *pm);            /* 0x425740 */
 int     pm319_update_ladder_or_mantle(const pm319_env_t *env, pm319_pmove_t *pm, const pm319_pml_t *pml); /* 0x42A0C0 */
-void    pm319_update_dive_state(const pm319_env_t *env, pm319_pmove_t *pm);                     /* 0x42AA10 */
-void    pm319_update_nvg(const pm319_env_t *env, pm319_pmove_t *pm);                            /* 0x42AE40 */
+void    BG_WeaponCheckForInspect(const pm319_env_t *env, pm319_pmove_t *pm);                     /* 0x42AA10 */
+void    BG_WeaponUpdateNightVision(const pm319_env_t *env, pm319_pmove_t *pm);                            /* 0x42AE40 */
 void    pm319_update_inspect(const pm319_env_t *env, pm319_pmove_t *pm);                        /* 0x428810 */
-void    pm319_begin_idle(const pm319_env_t *env, pm319_ps_t *ps, int hand);                     /* 0x42A4A0 */
-void    pm319_begin_sprint_in(const pm319_env_t *env, pm319_ps_t *ps, int hand);                /* 0x42A360 */
-void    pm319_begin_sprint_out(const pm319_env_t *env, pm319_ps_t *ps, int hand);               /* 0x42A3B0 */
-void    pm319_begin_sprint_loop(const pm319_env_t *env, pm319_ps_t *ps, int hand);              /* 0x42AD40 */
-void    pm319_begin_sprint_raise(const pm319_env_t *env, pm319_ps_t *ps);                       /* 0x42A410 */
-void    pm319_begin_dive_in(const pm319_env_t *env, pm319_ps_t *ps);                            /* 0x42A5E0 */
-void    pm319_begin_nvg_wear(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml);      /* 0x42AC20 */
-void    pm319_begin_nvg_remove(const pm319_env_t *env, pm319_ps_t *ps);                         /* 0x42ADB0 */
-void    pm319_begin_stun_start(const pm319_env_t *env, pm319_ps_t *ps);                         /* 0x42A510 */
+void    BG_WeaponBeginSprintLoop(const pm319_env_t *env, pm319_ps_t *ps, int hand);                     /* 0x42A4A0 */
+void    BG_WeaponEndShieldDeploy(const pm319_env_t *env, pm319_ps_t *ps, int delayed);             /* 0x42A360 */
+void    BG_WeaponProcessReservedState(const pm319_env_t *env, pm319_ps_t *ps, int hand);               /* 0x42A3B0 */
+void    BG_WeaponBeginNightVisionLoop(const pm319_env_t *env, pm319_ps_t *ps, int hand);              /* 0x42AD40 */
+void    BG_WeaponBeginSprintRaise(const pm319_env_t *env, pm319_ps_t *ps);                       /* 0x42A410 */
+void    BG_WeaponDtpIn(const pm319_env_t *env, pm319_ps_t *ps);                            /* 0x42A5E0 */
+void    BG_WeaponBeginNightVisionWear(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml);      /* 0x42AC20 */
+void    BG_WeaponBeginNightVisionRemove(const pm319_env_t *env, pm319_ps_t *ps);                         /* 0x42ADB0 */
+void    BG_WeaponBeginSprintOut(const pm319_env_t *env, pm319_ps_t *ps);                         /* 0x42A510 */
 void    pm319_update_shield_deploy(const pm319_env_t *env, pm319_pmove_t *pm);                  /* 0x42A1A0 */
 void    pm319_update_riot_or_special(const pm319_env_t *env, pm319_pmove_t *pm);                /* 0x42A2A0 */
 void    pm319_end_sprint_states(const pm319_env_t *env, pm319_ps_t *ps, int hand);              /* 0x4293E0 */
@@ -219,16 +219,16 @@ void    pm319_check_for_melee(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *
 void    pm319_continue_melee(const pm319_env_t *env, pm319_pmove_t *pm, int hand);              /* 0x429B90 */
 void    pm319_begin_melee(const pm319_env_t *env, pm319_pmove_t *pm, int hand);                 /* 0x429960 */
 void    pm319_check_for_offhand(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm, pm319_pml_t *pml); /* 0x429E10 */
-void    pm319_check_for_detonate(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml);        /* 0x42A8F0 */
-void    pm319_check_for_throwback(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml);       /* 0x42ABA0 */
-void    pm319_continue_offhand(const pm319_env_t *env, pm319_pmove_t *pm, int hand);            /* 0x42A6C0 */
-void    pm319_continue_detonate(const pm319_env_t *env, pm319_pmove_t *pm, int hand);           /* 0x42A7A0 */
+void    BG_WeaponCheckForSprint(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml);        /* 0x42A8F0 */
+void    BG_WeaponCheckForDtp(pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml);       /* 0x42ABA0 */
+void    BG_WeaponDtpOut(const pm319_env_t *env, pm319_pmove_t *pm, int hand);            /* 0x42A6C0 */
+void    BG_WeaponDtpLoop(const pm319_env_t *env, pm319_pmove_t *pm, int hand);           /* 0x42A7A0 */
 void    pm319_update_offhand_cook(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml); /* 0x41DF50 */
 
 /* ---- pm319_weapon.c ---- */
-void    pm319_run_hand_state(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm,
+void    BG_WeaponProcessState(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm,
                              pm319_pml_t *pml, int delayed, int hand);                          /* 0x42AF70 */
-void    pm319_weapon_intermission(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml,
+void    BG_WeaponIntermission(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml_t *pml,
                                   int delayed, uint32_t *seed);                                 /* 0x428D40 */
 
 #ifdef __cplusplus

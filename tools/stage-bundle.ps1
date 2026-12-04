@@ -63,8 +63,8 @@ foreach ($server in @(
     foreach ($file in 'start-server.ps1', 'License.md', 'copying.md', 'Copyright.md') {
         Copy-Item "$($server.Tree)\$file" "$to\"
     }
-    # data without anything a run left behind: server homes, measurements, player profiles, admissions
-    Copy-Tree "$($server.Tree)\data" "$to\data" @('home', 'provenance', 'state\profiles') @('game_admissions.txt', '*.log')
+    # data without anything a run left behind: server homes, runtime zone cache, measurements, player profiles, admissions
+    Copy-Tree "$($server.Tree)\data" "$to\data" @('home', 'cache', 'provenance', 'state\profiles') @('game_admissions.txt', '*.log')
     New-Item -ItemType Directory -Force "$to\data\state\profiles" | Out-Null
     @{ GameDir = $server.Game } | ConvertTo-Json | Set-Content "$to\data\local.json"
     $commit = (git -C $server.Tree rev-parse --short HEAD) 2>$null

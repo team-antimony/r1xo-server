@@ -23,7 +23,7 @@ from your 1.1.1.13 dedicated server's `codol_rawfiles` (see the main README).
 
 ## Script mods
 
-`codol_scriptMods` is a `|`-separated list of mod folders (`D:\r1-mod\mods\azza|D:\r1-mod\mods\r1dbg`), searched **before**
+`codol_scriptMods` is a `|`-separated list of mod folders (`<client>\mods\azza|<client>\mods\r1dbg`), searched **before**
 every other root, first one first. The native overlay (`overlay319`), the user overlay, the base scripts and `scripts/r1`
 stay beneath, so a mod replaces only the files it holds (`codol_script_source.c`). r1-mod's `cx_mod` drives it; nothing
 in the server needs it set at start-up.

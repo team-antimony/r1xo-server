@@ -11,8 +11,6 @@ vip
 ctf
 gtnw
 coop
-combat
-clanwars
 zm
 conf
 infect

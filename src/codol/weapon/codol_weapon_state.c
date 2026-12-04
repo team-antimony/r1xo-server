@@ -1044,7 +1044,7 @@ void CODOL_WeaponStateOffhandCancelCheck(struct pmove_t *pm)
 #define C1_DIVE_SLIDE_ENDS_LOOP 1
 static int dive_phase(int state)
 {
-    return state >= CODOL_WEAPONSTATE_DIVE_IN && state <= CODOL_WEAPONSTATE_DIVE_OUT;
+    return state >= CODOL_WEAPONSTATE_DTP_IN && state <= CODOL_WEAPONSTATE_DTP_OUT;
 }
 static int dive_sliding(const playerState_t *ps)
 {
@@ -1088,18 +1088,18 @@ void CODOL_WeaponStateDiveCheck(struct pmove_t *pm)
     if((state >= 1 && state <= 6) || (state >= 12 && state <= 20) ||
        state == CODOL_WEAPONSTATE_OFFHAND_DETONATE || dive_phase(state)) return;
     if(!((unsigned)ps->pm_flags & C1_PMF_DIVETOPRONE) || dive_sliding(ps)) return;
-    set_dive_phase(ps, CODOL_WEAPONSTATE_DIVE_IN,
+    set_dive_phase(ps, CODOL_WEAPONSTATE_DTP_IN,
                    dive_time(weapon_def((unsigned)ps->weapon), 0));
 }
 void CODOL_WeaponStateDiveInDone(playerState_t *ps)
 {
-    if(ps) set_dive_phase(ps, CODOL_WEAPONSTATE_DIVE_LOOP, 0);
+    if(ps) set_dive_phase(ps, CODOL_WEAPONSTATE_DTP_LOOP, 0);
 }
 void CODOL_WeaponStateDiveLoop(playerState_t *ps)
 {
     if(!ps) return;
     if(!dive_sliding(ps) && ((unsigned)ps->pm_flags & C1_PMF_DIVETOPRONE)) return;
-    set_dive_phase(ps, CODOL_WEAPONSTATE_DIVE_OUT,
+    set_dive_phase(ps, CODOL_WEAPONSTATE_DTP_OUT,
                    dive_time(weapon_def((unsigned)ps->weapon), 1));
 }
 

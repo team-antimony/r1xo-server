@@ -64,7 +64,7 @@ FIXUPS = {
                # not a lost register: switching to a weaponClass "pistol" gun is a quick drop. 3.19 files the machine
                # pistols (tmp, g18, pp2000) there, MW2 calls them SMGs; with bg_legacyTimings / bg_legacyAnims at 1 an
                # MW2 gun takes MW2's class (codol_319_iw4_timings.c). r1-mod legacy_anims.c does the same at 0x423DDD.
-               ('if ( a2 != 0 && *(_DWORD *)(v32 + 1420) == 5 )', 'if ( a2 != 0 && CODOL_319SwitchQuickClass(a2, *(_DWORD *)(v32 + 1420) == 5) )')],
+               ('if ( a2 != 0 && *(_DWORD *)(v32 + 1420) == 5 )', 'if ( a2 != 0 && BG_WeaponSwitchQuickClass(a2, *(_DWORD *)(v32 + 1420) == 5) )')],
     # weapon select by buttons: edx = cmd buttons (mov edx,[esi+8] at 0x429EFC; the callees keep edx)
     '429E10': [('r319_sub_429880(v1, v5)', 'r319_sub_429880(v1, *(_DWORD *)(a1 + 8))'),
                ('r319_sub_4298B0(v1, v7)', 'r319_sub_4298B0(v1, *(_DWORD *)(a1 + 8))'),
@@ -72,7 +72,7 @@ FIXUPS = {
                # whose definition has +3847 (throwing knives, semtex, C4, claymores ...) may cut a melee (13-15) short.
                # r1-mod legacy_anims.c skips the same test in the client at 0x429EB3.
                ('if ( *(_BYTE *)(r319_dword_1988B50[v4] + 3847) == 0 || v3 != 13 && v3 != 14 && v3 != 15 )',
-                'if ( CODOL_LegacyAnimsMode() == 1 || *(_BYTE *)(r319_dword_1988B50[v4] + 3847) == 0 || v3 != 13 && v3 != 14 && v3 != 15 )')],
+                'if ( BG_LegacyAnimsEnabled() == 1 || *(_BYTE *)(r319_dword_1988B50[v4] + 3847) == 0 || v3 != 13 && v3 != 14 && v3 != 15 )')],
     # ecx = 0 passed to sub_422370, which only reads it: the event parameter is 0
     '422670': [('v2[2 * v7 + 68] = v8;', 'v2[2 * v7 + 68] = 0;')],
     # ecx = weaponstate (+716, 0x425EFA), edx = weapon (+1016, 0x425F4C); sub_4287E0 / sub_40DF80 keep both
@@ -82,7 +82,7 @@ FIXUPS = {
                # put away is ready at once instead of raised again; v16 = 2 lets 3.19's own loop start the idle clip.
                # r1-mod legacy_anims.c does the same at the client's 0x4260DB.
                ('    r319_sub_424470((int *)a2, *(_DWORD *)(v3 + 716), v20);',
-                '    if ( CODOL_LegacyDoubleTapMode() == 1 ) { *(_DWORD *)(v3 + 1024) &= ~2u; *(_DWORD *)(v3 + 12) &= ~0x200u; '
+                '    if ( BG_LegacyDoubleTapEnabled() == 1 ) { *(_DWORD *)(v3 + 1024) &= ~2u; *(_DWORD *)(v3 + 12) &= ~0x200u; '
                 'for ( i = 0; i <= r319_sub_433030(v3); ++i ) { *(_DWORD *)(v3 + 28 * i + 704) = 0; *(_DWORD *)(v3 + 28 * i + 708) = 0; '
                 '*(_DWORD *)(v3 + 28 * i + 716) = 0; } v16 = 2; } else\n    r319_sub_424470((int *)a2, *(_DWORD *)(v3 + 716), v20);')],
     # not a lost register: the composed-gun table r319_unk_19E30F0 is never filled here, so the base-def lookup of a
@@ -95,7 +95,7 @@ FIXUPS = {
     # byte); 3.19 rebolts a gun with segmentedReload or a rechamberTime only in weaponstate 12. r1-mod legacy_anims.c
     # skips the same rule in the client at 0x4237E8.
     '4237C0': [('if ( *(_BYTE *)(a3 + 3824) != 0 || *(int *)(a3 + 2108) > 0 )',
-                'if ( CODOL_LegacyAnimsMode() != 1 && (*(_BYTE *)(a3 + 3824) != 0 || *(int *)(a3 + 2108) > 0) )')],
+                'if ( BG_LegacyAnimsEnabled() != 1 && (*(_BYTE *)(a3 + 3824) != 0 || *(int *)(a3 + 2108) > 0) )')],
     # not a lost register: Hex-Rays types the weapon time and the reload-to-ADS time as unsigned (_DWORD), but the
     # client compares their difference signed (jg). Unsigned, "time left - iPositionReloadTransTime > 0" held for the
     # whole reload, so the server never let ADS start in the reload's last iPositionReloadTransTime ms while the

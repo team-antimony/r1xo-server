@@ -581,10 +581,10 @@ static void update_predicted_weapon_eflags(codol_pmove_c1_t *move)
  * weapAnim) failed for every 3.19 drop: the 3.19 animation (toggle bits 0x400 / 0x800) is not an engine pair, the
  * rules took the state as unknown and held PMF_ADS, so the server kept ADS through weapon swaps while the client
  * lerped out (prediction log 2026-11-17). */
-const unsigned char *CODOL_319PmWeaponState(int client);   /* codol_319_pmweapon_bridge.c */
+const unsigned char *BG_WeaponState(int client);   /* codol_319_pmweapon_bridge.c */
 static int resolve_weapon_state(const playerState_t *ps,unsigned *state)
 {
-    const unsigned char *block=CODOL_319PmWeaponState(ps->clientNum);
+    const unsigned char *block=BG_WeaponState(ps->clientNum);
     if(block) {
         int st;
         memcpy(&st,block+716,4);
@@ -1439,8 +1439,8 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
            move.ps->pm_type!=C1_PM_SPECTATOR &&
            move.ps->pm_type!=C1_PM_INTERMISSION
            /* codoMP_319: 3.19's own PM_Weapon (its ADS, zoom and hold breath included) runs instead when
-            * codol_319NativeWeapons is 1 (codol_319_pmweapon_bridge.c) */
-           && !CODOL_319PmWeaponFrame(pm,&move.local)
+            * bg_weaponDispatch is not 1, i.e. 3.19 retail (codol_319_pmweapon_bridge.c) */
+           && !BG_WeaponFrame(pm,&move.local)
            ) {
             codol_hold_breath_save_t breath;
             update_ads_lerp_c1(&move);

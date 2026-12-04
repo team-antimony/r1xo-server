@@ -140,10 +140,22 @@ int main(void)
 {
     v461_ncs_paths_t p;
     int errs = 0;
-    p.zone_dir      = "D:/CODOL_v3.19.26.22/client_shipRetail/chinese";
-    p.map_zone_dirs = "d:/r1-server-319/data/zones-319-maps;D:/r1-mod/private/zones319_ifs";
+    p.zone_dir      = "D:/r1xo-dev/r1xo-server/server/data/cache/zones";
+    p.map_zone_dirs = "D:/r1xo-dev/r1xo-server/server/data/cache/zones;d:/r1-server-319/data/cache/zones;D:/r1-mod/private/zones319_ifs";
     p.usermap_dirs  = "D:/CODOL_v3.19.26.22/usermaps";
     p.client_exe    = "D:/CODOL_v3.19.26.22/codoMP_client_shipRetail.exe";
+
+    /* Native v461 smoke checks for MP + ZM even when optional client TSV dumps are absent */
+    if (!V461_NcsBuild(&p, "mp", "mp_nuked") || V461_NcsWeaponTop() < 10) {
+        printf("FAIL native V461_NcsBuild(mp, mp_nuked) weapons=%u\n", V461_NcsWeaponTop());
+        return 1;
+    }
+    printf("PASS native V461_NcsBuild(mp, mp_nuked): %u weapons\n", V461_NcsWeaponTop());
+    if (!V461_NcsBuild(&p, "zm", "zm_asylum_sh") || V461_NcsWeaponTop() < 10) {
+        printf("FAIL native V461_NcsBuild(zm, zm_asylum_sh) weapons=%u\n", V461_NcsWeaponTop());
+        return 1;
+    }
+    printf("PASS native V461_NcsBuild(zm, zm_asylum_sh): %u weapons\n", V461_NcsWeaponTop());
 
     errs += compare_map(&p, "mp", "mp_nuked",        "D:/CODOL_v3.19.26.22/r1-mod_ncs319_mp_nuked.tsv", NULL);
     errs += compare_map(&p, "mp", "mp_nightshift_sh","D:/CODOL_v3.19.26.22/r1-mod_ncs319_mp_nightshift_sh.tsv", NULL);

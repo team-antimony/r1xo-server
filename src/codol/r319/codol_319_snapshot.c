@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_script_hud_notifications.h"
 #include "codol_319_snapshot.h"
+#include "codol_319_csmap.h"
 #include "codol_player_arrays.h"
 #include "codol_delta.h"
 #include <math.h>
@@ -11,6 +12,7 @@
 #include "codol_glass_world.h"
 #include "codol_glass_snapshot.h"
 #include "codol_player_worldweapon.h"
+#include "codol_debug_spec.h"
 #include "qcommon_io.h"
 #include "cvar.h"
 #endif
@@ -137,7 +139,8 @@ static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, u
 /* One client state against the all-zero baseline (the baseline frame carries no clients): struct-changed bit,
  * lastChanged (87 fields -> 7 bits), mode-1 gaps (zeros, then a one), each value: nonzero bit, then the low
  * (n & 7) bits and whole bytes; a float (width 0) as bit 1 + the whole word. */
-static int write_client(codol_msg_t *w, const codol_qa_client_t *e)
+static int write_client(codol_msg_t *w, const codol_qa_client_t *e,
+                        const codol_319_entity_t *ents, size_t nents, int archived)
 {
     uint8_t fi[CODOL_319_CLIENT_FIELDS], fb[CODOL_319_CLIENT_FIELDS];
     uint32_t fv[CODOL_319_CLIENT_FIELDS];
@@ -197,9 +200,30 @@ static int write_client(codol_msg_t *w, const codol_qa_client_t *e)
          * client info +916 / +920. A shot (sub_595DF0) looks up tag_flash on that entity's DObj (word_7855720[n]);
          * with 0 it uses the shooter's own body, which holds no gun on codoMP_319 (the gun is the linked mover of
          * codol_player_worldweapon.c): no muzzle flash, tracer from the head (2026-11-26). Fields 86 / 0 (+316 /
-         * +320) were one word early: the right gun went into the last ability slot and the left one into hand 0. */
-        unsigned right = CODOL_PlayerWorldWeaponEntity((unsigned)e->slot, 0);
-        unsigned left = CODOL_PlayerWorldWeaponEntity((unsigned)e->slot, 1);
+         * +320) were one word early: the right gun went into the last ability slot and the left one into hand 0.
+         * During archived (killcam) snapshots, derive the world-gun entity numbers from the snapshot's own entity
+         * list rather than live g_entities (dead or weapon-switched players already freed their live mover). */
+        unsigned right = 0, left = 0;
+        if (archived && ents && nents) {
+            int f_weap = CODOL_319EntityFieldAt(6, 104);
+            int f_link = CODOL_319EntityFieldAt(6, 236);
+            size_t ei;
+            if (f_weap >= 0 && f_link >= 0) {
+                for (ei = 0; ei < nents; ++ei) {
+                    uint32_t link;
+                    if (ents[ei].etype != 6 || !ents[ei].field[f_weap]) continue;
+                    link = ents[ei].field[f_link];
+                    if ((link & 0xFFFFu) != (unsigned)(e->slot + 1)) continue;
+                    if (((link >> 16) & 0xFFu) == CODOL_319_LINK_TAG_FIRST + 1u)
+                        left = ents[ei].number;
+                    else
+                        right = ents[ei].number;
+                }
+            }
+        } else {
+            right = CODOL_PlayerWorldWeaponEntity((unsigned)e->slot, 0);
+            left = CODOL_PlayerWorldWeaponEntity((unsigned)e->slot, 1);
+        }
         if (right && right < 2048) { fi[nf] = 0; fb[nf] = 11; fv[nf++] = right; }
         if (left && left < 2048) { fi[nf] = 41; fb[nf] = 11; fv[nf++] = left; }
     }
@@ -424,6 +448,19 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
      * (SV_QASnapFlags); the others are read against it. */
     CODOL_WriteByte(&wire, s->snap_flags);
     if (s->ps) {
+#if defined(CODOL_DEBUG_BUILD) && defined(CODOL_SERVER)
+        CODOL_SPEC_CHECK(SPEC_WIRE,
+            isfinite(s->ps->origin[0]) && isfinite(s->ps->origin[1]) && isfinite(s->ps->origin[2]) &&
+            isfinite(s->ps->velocity[0]) && isfinite(s->ps->velocity[1]) && isfinite(s->ps->velocity[2]) &&
+            isfinite(s->ps->yaw) && isfinite(s->ps->pitch),
+            "3.19 snapshot ps client=%u has non-finite origin/velocity/angles",
+            (unsigned)s->ps->client_num);
+        if (s->ps->viewmodel_index == 1023u) {
+            CODOL_SPEC_VIOLATION(SPEC_WIRE,
+                "3.19 snapshot ps client=%u fell back to unmapped arms sentinel slot 1023",
+                (unsigned)s->ps->client_num);
+        }
+#endif
         if (!CODOL_WriteQAPlayerStateFields(&wire, s->ps)) FAIL("player state fields could not be encoded");
     } else {
         CODOL_WriteBits(&wire, 0, 1);                       /* deltaPlayerState */
@@ -508,7 +545,8 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
             else { CODOL_WriteBits(&wire, 0, 1); CODOL_WriteBits(&wire, (uint32_t)slot, 5); }
             prev = slot;
             CODOL_WriteBits(&wire, 0, 1);                   /* not removed */
-            if (!write_client(&wire, &s->clients[k])) FAIL("client %d entry", slot);
+            if (!write_client(&wire, &s->clients[k], s->entities, s->nentities,
+                              s->ps && s->ps->delta_time != 0)) FAIL("client %d entry", slot);
         }
     }
     CODOL_WriteBits(&wire, 0, 1);                           /* clients: end */
@@ -526,6 +564,18 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
 #endif
     CODOL_WriteByte(&wire, 5);                              /* 3.19 svc_EOF */
     if (wire.failed) FAIL("message buffer overflow or bad value after %u bytes", (unsigned)wire.size);
+#if defined(CODOL_DEBUG_BUILD) && defined(CODOL_SERVER)
+    if (msg->maxsize > 0 && wire.size * 100u >= (size_t)msg->maxsize * 85u) {
+        CODOL_SPEC_VIOLATION(SPEC_WIRE,
+            "3.19 snapshot size near limit: %u / %d bytes (%u%%), entities=%u",
+            (unsigned)wire.size, msg->maxsize,
+            (unsigned)((wire.size * 100u) / (size_t)msg->maxsize), (unsigned)s->nentities);
+    }
+    if (s->nentities >= 870u) {
+        CODOL_SPEC_VIOLATION(SPEC_WIRE,
+            "3.19 snapshot entity count near 1024 limit: %u entities", (unsigned)s->nentities);
+    }
+#endif
     msg->cursize = (int)wire.size;
     msg->bit = (int)wire.bit;
     return 1;

@@ -53,6 +53,60 @@ static volatile LONG crashReportEntered;
 static LPTOP_LEVEL_EXCEPTION_FILTER previousFilter;
 static qboolean quitExpected;
 
+#ifdef CODOL_DEBUG_BUILD
+/*
+==============
+CODOL_WriteDebugMinidump
+
+Debug-build-only Windows minidump writer. Pre-resolves dbghelp!MiniDumpWriteDump
+during Sys_InstallCrashHandler so no loader lock / heap work is required during
+an active crash. Uses raw Win32 file I/O and guards against re-entrancy.
+==============
+*/
+#pragma pack(push, 4)
+typedef struct {
+    DWORD ThreadId;
+    PEXCEPTION_POINTERS ExceptionPointers;
+    BOOL ClientPointers;
+} CODOL_MINIDUMP_EXCEPTION_INFORMATION;
+#pragma pack(pop)
+
+typedef BOOL (WINAPI *codolMiniDumpWriteDump_t)(
+    HANDLE hProcess,
+    DWORD ProcessId,
+    HANDLE hFile,
+    DWORD DumpType,
+    const CODOL_MINIDUMP_EXCEPTION_INFORMATION *ExceptionParam,
+    const void *UserStreamParam,
+    const void *CallbackParam);
+
+#define CODOL_MINIDUMP_NORMAL               0x00000000u
+#define CODOL_MINIDUMP_WITH_DATA_SEGS       0x00000001u
+#define CODOL_MINIDUMP_WITH_HANDLE_DATA     0x00000004u
+#define CODOL_MINIDUMP_WITH_UNLOADED_MODS   0x00000020u
+#define CODOL_MINIDUMP_WITH_THREAD_INFO     0x00001000u
+
+static codolMiniDumpWriteDump_t codolMiniDumpWriteDump;
+static volatile LONG codolMinidumpEntered;
+
+static void CODOL_PreloadDbgHelp(void)
+{
+    HMODULE dbghelp;
+
+    if (codolMiniDumpWriteDump != NULL)
+        return;
+
+    dbghelp = GetModuleHandleA("dbghelp.dll");
+    if (dbghelp == NULL)
+        dbghelp = LoadLibraryA("dbghelp.dll");
+    if (dbghelp != NULL)
+    {
+        codolMiniDumpWriteDump = (codolMiniDumpWriteDump_t)(void *)GetProcAddress(
+            dbghelp, "MiniDumpWriteDump");
+    }
+}
+#endif
+
 /*
 ==============
 CrashSafe_IsReadable / CrashSafe_IsCode
@@ -259,10 +313,82 @@ static void CrashReport_Line(HANDLE fh, const char *fmt, ...)
     if (fh != INVALID_HANDLE_VALUE)
         WriteFile(fh, line, (DWORD)len, &written, NULL);
 
-    /* Best effort echo.  Sys_Print only touches the console window buffer
-     * and stdout, both safe enough after a fault. */
-    Sys_Print(line);
+    /* Lock-free echo: avoid Sys_Print(), which takes CRITSECT_CONSOLE and faults
+     * if a crash happens before critical sections initialize or while held. */
+    OutputDebugStringA(line);
 }
+
+#ifdef CODOL_DEBUG_BUILD
+static void CODOL_WriteDebugMinidump(HANDLE reportFh, EXCEPTION_POINTERS *info)
+{
+    SYSTEMTIME st;
+    char dumpPath[MAX_OSPATH];
+    HANDLE dfh;
+    CODOL_MINIDUMP_EXCEPTION_INFORMATION mei;
+    DWORD richFlags = CODOL_MINIDUMP_WITH_DATA_SEGS |
+                      CODOL_MINIDUMP_WITH_HANDLE_DATA |
+                      CODOL_MINIDUMP_WITH_THREAD_INFO |
+                      CODOL_MINIDUMP_WITH_UNLOADED_MODS;
+    BOOL ok = FALSE;
+    LARGE_INTEGER fileSize;
+
+    if (InterlockedExchange(&codolMinidumpEntered, 1) != 0)
+        return;
+
+    if (codolMiniDumpWriteDump == NULL)
+    {
+        CrashReport_Line(reportFh, "dump    unavailable (dbghelp.dll MiniDumpWriteDump not loaded)");
+        return;
+    }
+
+    GetLocalTime(&st);
+    Com_sprintf(dumpPath, sizeof(dumpPath),
+                "codol_crash_%04u%02u%02u_%02u%02u%02u_pid%lu.dmp",
+                (unsigned int)st.wYear, (unsigned int)st.wMonth, (unsigned int)st.wDay,
+                (unsigned int)st.wHour, (unsigned int)st.wMinute, (unsigned int)st.wSecond,
+                (unsigned long)GetCurrentProcessId());
+
+    dfh = CreateFileA(dumpPath, GENERIC_WRITE, FILE_SHARE_READ, NULL,
+                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (dfh == INVALID_HANDLE_VALUE)
+    {
+        CrashReport_Line(reportFh, "dump    failed to create %s (err=%lu)",
+                         dumpPath, (unsigned long)GetLastError());
+        return;
+    }
+
+    mei.ThreadId = GetCurrentThreadId();
+    mei.ExceptionPointers = info;
+    mei.ClientPointers = FALSE;
+
+    ok = codolMiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), dfh,
+                                richFlags, info ? &mei : NULL, NULL, NULL);
+    if (!ok)
+    {
+        SetFilePointer(dfh, 0, NULL, FILE_BEGIN);
+        SetEndOfFile(dfh);
+        ok = codolMiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), dfh,
+                                    CODOL_MINIDUMP_NORMAL, info ? &mei : NULL, NULL, NULL);
+    }
+
+    if (ok)
+    {
+        FlushFileBuffers(dfh);
+        fileSize.QuadPart = 0;
+        GetFileSizeEx(dfh, &fileSize);
+        CloseHandle(dfh);
+        CrashReport_Line(reportFh, "dump    %s (%llu bytes)",
+                         dumpPath, (unsigned long long)fileSize.QuadPart);
+    }
+    else
+    {
+        DWORD err = GetLastError();
+        CloseHandle(dfh);
+        DeleteFileA(dumpPath);
+        CrashReport_Line(reportFh, "dump    MiniDumpWriteDump failed (err=%lu)", (unsigned long)err);
+    }
+}
+#endif
 
 static const char *CrashReport_ExceptionName(DWORD code)
 {
@@ -307,7 +433,7 @@ static void CrashReport_Header(HANDLE fh, const char *what)
 
     CrashReport_Line(fh, "");
     CrashReport_Line(fh, "============================================================");
-    CrashReport_Line(fh, "R1 server fatal: %s", what);
+    CrashReport_Line(fh, "r1xo server fatal: %s", what);
     CrashReport_Line(fh, "time    %04d-%02d-%02d %02d:%02d:%02d",
                      st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     CrashReport_Line(fh, "module  %s (base 0x%08x)", exepath,
@@ -430,6 +556,10 @@ static LONG WINAPI CODOL_UnhandledExceptionFilter(EXCEPTION_POINTERS *info)
 
         CrashReport_StackScan(fh, (const byte *)(size_t)ctx->Esp);
     }
+#endif
+
+#ifdef CODOL_DEBUG_BUILD
+    CODOL_WriteDebugMinidump(fh, info);
 #endif
 
     CrashReport_Line(fh, "============================================================");
@@ -557,6 +687,10 @@ static void CODOL_CrashSignalHandler(int sig)
     if (count == 0)
         CrashReport_Line(fh, "  (unavailable)");
 
+#ifdef CODOL_DEBUG_BUILD
+    CODOL_WriteDebugMinidump(fh, NULL);
+#endif
+
     CrashReport_Line(fh, "============================================================");
 
     if (fh != INVALID_HANDLE_VALUE)
@@ -603,6 +737,10 @@ static void CODOL_CrashAtExit(void)
     if (count == 0)
         CrashReport_Line(fh, "  (unavailable)");
 
+#ifdef CODOL_DEBUG_BUILD
+    CODOL_WriteDebugMinidump(fh, NULL);
+#endif
+
     CrashReport_Line(fh, "============================================================");
 
     if (fh != INVALID_HANDLE_VALUE)
@@ -646,4 +784,15 @@ void Sys_InstallCrashHandler(void)
     signal(SIGFPE, CODOL_CrashSignalHandler);
 
     atexit(CODOL_CrashAtExit);
+
+#ifdef CODOL_DEBUG_BUILD
+    CODOL_PreloadDbgHelp();
+    {
+        const char *selftest = getenv("CODOL_DEBUG_SELFTEST_CRASH");
+        if (selftest != NULL && selftest[0] == '1' && selftest[1] == '\0')
+        {
+            RaiseException(0xE0C0D011u, EXCEPTION_NONCONTINUABLE, 0, NULL);
+        }
+    }
+#endif
 }

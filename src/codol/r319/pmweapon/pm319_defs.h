@@ -79,9 +79,9 @@ int     pm319_is_coop_gametype(const char *g);
 int     pm319_ability_slot(int id, int *slot);
 void    pm319_ability_lookup_failed(int id, int reason);
 
-/* Entry points implemented in pm319_weapon.c / pm319_ads.c */
+/* Entry points implemented in BG_Weapon.c / pm319_ads.c */
 void pm319_update_ads_flag(pm319_env_t *env, pm319_pmove_t *pm);
-void pm319_weapon(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm, pm319_pml_t *pml);
+void BG_Weapon(pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove_t *pm, pm319_pml_t *pml);
 int  pm319_run_with_env(pm319_env_t *env, void *pm, void *pml);
 
 #ifdef __cplusplus

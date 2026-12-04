@@ -24,6 +24,8 @@ extern "C" {
 #endif
 
 #define CODOL_319_MAX_CONFIGSTRINGS 12761
+/* bg_weaponDefPath (codol_319TypesPath alias) cvar, resolved once. */
+struct cvar_s *CODOL_319TypesPathCvar(void);
 /* The 3.19 index of QA configstring qa, or -1 when it has none or is a 3.19 net-const (not to be sent). */
 int CODOL_319ConfigstringIndex(unsigned qa);
 /* The 3.19 index without the net-const check (for diagnostics). */

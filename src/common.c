@@ -20,86 +20,83 @@
 ===========================================================================
 */
 
-
-
-#include "q_shared.h"
-#include "qcommon_io.h"
-#include "qcommon_parsecmdline.h"
-#include "qcommon_logprint.h"
-#include "sys_cod4defs.h"
-#include "cvar.h"
-#include "filesystem.h"
-#include "qcommon_mem.h"
-#include "q_platform.h"
-#include "sys_main.h"
-#include "sys_thread.h"
-#include "qcommon.h"
+#include "bg_public.h"
 #include "cmd.h"
-#include "sys_net.h"
-#include "xassets.h"
-#include "plugin_handler.h"
-#include "misc.h"
-#include "scr_vm.h"
-#include "netchan.h"
-#include "server.h"
-#include "nvconfig.h"
+#include "cscr_stringlist.h"
+#include "cvar.h"
+#include "db_load.h"
+#include "dobj.h"
+#include "filesystem.h"
 #include "hl2rcon.h"
-#include "sv_auth.h"
-#include "punkbuster.h"
-#include "sec_common.h"
 #include "httpftp.h"
 #include "huffman.h"
-#include "sapi.h"
-#include "dobj.h"
-#include "xassets/extractor.h"
-#include "sec_update.h"
-#include "bg_public.h"
-#include "cscr_stringlist.h"
-#include "physicalmemory.h"
-#include "win_localize.h"
-#include "tests.h"
+#include "misc.h"
+#include "netchan.h"
 #include "null_client.h"
-#include "db_load.h"
+#include "nvconfig.h"
+#include "physicalmemory.h"
+#include "plugin_handler.h"
+#include "punkbuster.h"
+#include "q_platform.h"
+#include "q_shared.h"
+#include "qcommon.h"
+#include "qcommon_io.h"
+#include "qcommon_logprint.h"
+#include "qcommon_mem.h"
+#include "qcommon_parsecmdline.h"
+#include "sapi.h"
+#include "scr_vm.h"
+#include "sec_common.h"
+#include "sec_update.h"
+#include "server.h"
+#include "sv_auth.h"
+#include "sys_cod4defs.h"
+#include "sys_main.h"
+#include "sys_net.h"
+#include "sys_thread.h"
+#include "tests.h"
+#include "win_localize.h"
+#include "xassets.h"
+#include "xassets/extractor.h"
 #ifdef CODOL_SERVER
 #include "codol_assets.h"
 #include "codol_matchdata.h"
 #include "codol_matchdata_server.h"
-#include "codol_sv_state.h"
-#include "codol_sv_entities.h"
 #include "codol_script_slowmotion.h"
+#include "codol_sv_entities.h"
+#include "codol_sv_state.h"
 #endif
 
-#include <string.h>
+#include <ctype.h>
 #include <setjmp.h>
 #include <stdarg.h>
+#include <string.h>
 #include <time.h>
-#include <ctype.h>
 int Com_ScriptErrorsAbort(void);
-
 
 unsigned long long com_uFrameTime = 0;
 unsigned long long com_frameTime = 0;
 
-cvar_t* com_version;
-cvar_t* com_shortversion;
-cvar_t* com_dedicated;
-cvar_t* com_timescale;
-cvar_t* com_fixedtime;
-cvar_t* com_maxFrameTime;
-cvar_t* com_animCheck;
-cvar_t* com_developer;
-cvar_t* useFastFile;
-cvar_t* com_developer_script;
-cvar_t* com_logfile;
+cvar_t *com_version;
+cvar_t *com_shortversion;
+cvar_t *com_dedicated;
+cvar_t *com_timescale;
+cvar_t *com_fixedtime;
+cvar_t *com_maxFrameTime;
+cvar_t *com_animCheck;
+cvar_t *com_developer;
+cvar_t *useFastFile;
+cvar_t *com_developer_script;
+cvar_t *com_logfile;
 #ifdef CODOL_SERVER
-cvar_t* codol_movementDebug;
-cvar_t* codol_debugTrace;
-cvar_t* codol_meleeDebug;
+cvar_t *codol_movementDebug;
+cvar_t *codol_debugTrace;
+cvar_t *codol_meleeDebug;
 #endif
-cvar_t* com_sv_running;
-cvar_t* com_securemodevar;
-cvar_t* sv_webadmin;
-unsigned int com_expectedHunkUsage; //for map loading progress
+cvar_t *com_sv_running;
+cvar_t *com_securemodevar;
+cvar_t *sv_webadmin;
+unsigned int com_expectedHunkUsage; // for map loading progress
 qboolean com_fixedConsolePosition;
 qboolean com_securemode;
 
@@ -109,9 +106,9 @@ qboolean com_fullyInitialized = qfalse;
 qboolean com_missingAssetOpenFailed;
 
 static int watchdog_timer;
-void Com_WriteConfig_f( void );
-void Com_WriteConfiguration( void );
-void* Debug_HitchWatchdog(void*);
+void Com_WriteConfig_f(void);
+void Com_WriteConfiguration(void);
+void *Debug_HitchWatchdog(void *);
 void Com_DownloadAndExecGlobalConfig();
 /*
 ========================================================================
@@ -121,30 +118,29 @@ EVENT LOOP
 ========================================================================
 */
 
-typedef union{
-    float f;
-    char c;
-    int i;
-    qboolean b;
-    byte by;
-    void* p;
-}universalArg_t;
+typedef union {
+  float f;
+  char c;
+  int i;
+  qboolean b;
+  byte by;
+  void *p;
+} universalArg_t;
 
 typedef struct {
-	int evTime;
-	sysEventType_t evType;
-	int evValue, evValue2;
-	int evPtrLength;                // bytes of data pointed to by evPtr, for journaling
-	void            *evPtr;         // this must be manually freed if not NULL
+  int evTime;
+  sysEventType_t evType;
+  int evValue, evValue2;
+  int evPtrLength; // bytes of data pointed to by evPtr, for journaling
+  void *evPtr;     // this must be manually freed if not NULL
 } sysEvent_t;
 
+#define MAX_QUEUED_EVENTS 256
+#define MASK_QUEUED_EVENTS (MAX_QUEUED_EVENTS - 1)
 
-#define MAX_QUEUED_EVENTS  256
-#define MASK_QUEUED_EVENTS ( MAX_QUEUED_EVENTS - 1 )
-
-static sysEvent_t  eventQueue[ MAX_QUEUED_EVENTS ];
-static int         eventHead = 0;
-static int         eventTail = 0;
+static sysEvent_t eventQueue[MAX_QUEUED_EVENTS];
+static int eventHead = 0;
+static int eventTail = 0;
 
 void CCS_InitConstantConfigStrings();
 void Com_ShutdownDObj();
@@ -154,8 +150,7 @@ void Com_ShutdownWorld();
 void CM_Shutdown();
 void Init_Watchdog();
 
-struct hunkUsed_t
-{
+struct hunkUsed_t {
   int permanent;
   int temp;
 };
@@ -163,15 +158,15 @@ extern struct hunkUsed_t hunk_high;
 extern struct hunkUsed_t hunk_low;
 extern int s_hunkTotal;
 
-void HunkAvailMemDebug()
-{
-    Com_Printf(CON_CHANNEL_CLIENT, "Hunk available: %d, Hunk total: %d\n", (s_hunkTotal - hunk_high.temp + hunk_low.temp) / (1024*1024), s_hunkTotal / (1024*1024));
+void HunkAvailMemDebug() {
+  Com_Printf(CON_CHANNEL_CLIENT, "Hunk available: %d, Hunk total: %d\n",
+             (s_hunkTotal - hunk_high.temp + hunk_low.temp) / (1024 * 1024),
+             s_hunkTotal / (1024 * 1024));
 }
 
-void Com_InitEventQueue()
-{
-    // bk000306 - clear eventqueue
-    memset( eventQueue, 0, MAX_QUEUED_EVENTS * sizeof( sysEvent_t ) );
+void Com_InitEventQueue() {
+  // bk000306 - clear eventqueue
+  memset(eventQueue, 0, MAX_QUEUED_EVENTS * sizeof(sysEvent_t));
 }
 
 /*
@@ -183,38 +178,34 @@ Ptr should either be null, or point to a block of data that can
 be freed by the game later.
 ================
 */
-void Com_QueueEvent( int time, sysEventType_t type, int value, int value2, int ptrLength, void *ptr )
-{
-	sysEvent_t  *ev;
+void Com_QueueEvent(int time, sysEventType_t type, int value, int value2,
+                    int ptrLength, void *ptr) {
+  sysEvent_t *ev;
 
-	ev = &eventQueue[ eventHead & MASK_QUEUED_EVENTS ];
+  ev = &eventQueue[eventHead & MASK_QUEUED_EVENTS];
 
-	if ( eventHead - eventTail >= MAX_QUEUED_EVENTS )
-	{
-		Com_PrintWarning(CON_CHANNEL_SYSTEM,"Com_QueueEvent: overflow\n");
-		// we are discarding an event, but don't leak memory
-		if ( ev->evPtr )
-		{
-			Z_Free( ev->evPtr );
-		}
-		eventTail++;
-	}
+  if (eventHead - eventTail >= MAX_QUEUED_EVENTS) {
+    Com_PrintWarning(CON_CHANNEL_SYSTEM, "Com_QueueEvent: overflow\n");
+    // we are discarding an event, but don't leak memory
+    if (ev->evPtr) {
+      Z_Free(ev->evPtr);
+    }
+    eventTail++;
+  }
 
-	eventHead++;
+  eventHead++;
 
-	if ( time == 0 )
-	{
-		time = Sys_Milliseconds();
-	}
+  if (time == 0) {
+    time = Sys_Milliseconds();
+  }
 
-	ev->evTime = time;
-	ev->evType = type;
-	ev->evValue = value;
-	ev->evValue2 = value2;
-	ev->evPtrLength = ptrLength;
-	ev->evPtr = ptr;
+  ev->evTime = time;
+  ev->evType = type;
+  ev->evValue = value;
+  ev->evValue2 = value2;
+  ev->evPtrLength = ptrLength;
+  ev->evPtr = ptr;
 }
-
 
 /*
 ================
@@ -222,43 +213,38 @@ Com_GetSystemEvent
 
 ================
 */
-sysEvent_t* Com_GetSystemEvent( void )
-{
-	char        *s;
-	// return if we have data
+sysEvent_t *Com_GetSystemEvent(void) {
+  char *s;
+  // return if we have data
 
-	if ( eventHead > eventTail )
-	{
-		eventTail++;
-		return &eventQueue[ ( eventTail - 1 ) & MASK_QUEUED_EVENTS ];
-	}
+  if (eventHead > eventTail) {
+    eventTail++;
+    return &eventQueue[(eventTail - 1) & MASK_QUEUED_EVENTS];
+  }
 
-	Sys_EventLoop();
+  Sys_EventLoop();
 
-	// check for console commands
-	s = Sys_ConsoleInput();
-	if ( s )
-	{
-		char  *b;
-		int   len;
+  // check for console commands
+  s = Sys_ConsoleInput();
+  if (s) {
+    char *b;
+    int len;
 
-		len = strlen( s ) + 1;
-		b = S_Malloc( len );
-		strcpy( b, s );
-		Com_QueueEvent( 0, SE_CONSOLE, 0, 0, len, b );
-	}
+    len = strlen(s) + 1;
+    b = S_Malloc(len);
+    strcpy(b, s);
+    Com_QueueEvent(0, SE_CONSOLE, 0, 0, len, b);
+  }
 
-	// return if we have data
-	if ( eventHead > eventTail )
-	{
-		eventTail++;
-		return &eventQueue[ ( eventTail - 1 ) & MASK_QUEUED_EVENTS ];
-	}
+  // return if we have data
+  if (eventHead > eventTail) {
+    eventTail++;
+    return &eventQueue[(eventTail - 1) & MASK_QUEUED_EVENTS];
+  }
 
-	// create an empty event to return
-	return NULL;
+  // create an empty event to return
+  return NULL;
 }
-
 
 /*
 =================
@@ -267,53 +253,50 @@ Com_EventLoop
 Returns last event time
 =================
 */
-void Com_EventLoop( void ) {
-	sysEvent_t	*ev;
+void Com_EventLoop(void) {
+  sysEvent_t *ev;
 #ifdef _WIN32
-	char consoleline[1024];
+  char consoleline[1024];
 #endif
 
-	while ( 1 ) {
-		ev = Com_GetSystemEvent();
+  while (1) {
+    ev = Com_GetSystemEvent();
 
-		// if no more events are available
-		if ( !ev ) {
-			break;
-		}
-			switch(ev->evType)
-			{
-				case SE_CONSOLE:
+    // if no more events are available
+    if (!ev) {
+      break;
+    }
+    switch (ev->evType) {
+    case SE_CONSOLE:
 #ifdef _WIN32
-          Com_sprintf(consoleline, sizeof(consoleline), "]%s", (char *)ev->evPtr);
-          /* sh1x: this echo used to go through Sys_Print, which only feeds the
-           * Win32 console window - it never reached qconsole.log.  A command
-           * typed at the server console (`quit` being the expensive one) then
-           * left no trace at all in the log, so a deliberate shutdown was
-           * indistinguishable from a crash.  MSG_NORDPRINT keeps it out of an
-           * rcon reply while guaranteeing the console and the logfile. */
-          Com_PrintMessage(CON_CHANNEL_SYSTEM, consoleline, MSG_NORDPRINT);
+      Com_sprintf(consoleline, sizeof(consoleline), "]%s", (char *)ev->evPtr);
+      /* sh1x: this echo used to go through Sys_Print, which only feeds the
+       * Win32 console window - it never reached qconsole.log.  A command
+       * typed at the server console (`quit` being the expensive one) then
+       * left no trace at all in the log, so a deliberate shutdown was
+       * indistinguishable from a crash.  MSG_NORDPRINT keeps it out of an
+       * rcon reply while guaranteeing the console and the logfile. */
+      Com_PrintMessage(CON_CHANNEL_SYSTEM, consoleline, MSG_NORDPRINT);
 #endif
-        	Cbuf_AddText( (char *)ev->evPtr );
-					Cbuf_AddText("\n");
-				break;
-				default:
-					Com_Error( ERR_FATAL, "Com_EventLoop: bad event type %i", ev->evType );
-				break;
-			}
-			// free any block data
-			if ( ev->evPtr ) {
-				Z_Free( ev->evPtr );
-			}
-	}
+      Cbuf_AddText((char *)ev->evPtr);
+      Cbuf_AddText("\n");
+      break;
+    default:
+      Com_Error(ERR_FATAL, "Com_EventLoop: bad event type %i", ev->evType);
+      break;
+    }
+    // free any block data
+    if (ev->evPtr) {
+      Z_Free(ev->evPtr);
+    }
+  }
 }
 
-int Com_IsDeveloper()
-{
-    if(com_developer && com_developer->integer)
-        return com_developer->integer;
+int Com_IsDeveloper() {
+  if (com_developer && com_developer->integer)
+    return com_developer->integer;
 
-    return 0;
-
+  return 0;
 }
 
 /*
@@ -324,14 +307,13 @@ Just throw a fatal error to
 test error shutdown procedures
 =============
 */
-static void Com_Error_f (void) {
-	if ( Cmd_Argc() > 1 ) {
-		Com_Error( ERR_DROP, "Testing drop error" );
-	} else {
-		Com_Error( ERR_FATAL, "Testing fatal error" );
-	}
+static void Com_Error_f(void) {
+  if (Cmd_Argc() > 1) {
+    Com_Error(ERR_DROP, "Testing drop error");
+  } else {
+    Com_Error(ERR_FATAL, "Testing fatal error");
+  }
 }
-
 
 /*
 =============
@@ -341,24 +323,24 @@ Just freeze in place for a given number of seconds to test
 error recovery
 =============
 */
-static void Com_Freeze_f (void) {
-	float	s;
-	int		start, now;
+static void Com_Freeze_f(void) {
+  float s;
+  int start, now;
 
-	if ( Cmd_Argc() != 2 ) {
-		Com_Printf(CON_CHANNEL_SYSTEM, "freeze <seconds>\n" );
-		return;
-	}
-	s = atof( Cmd_Argv(1) );
+  if (Cmd_Argc() != 2) {
+    Com_Printf(CON_CHANNEL_SYSTEM, "freeze <seconds>\n");
+    return;
+  }
+  s = atof(Cmd_Argv(1));
 
-	start = Sys_Milliseconds();
+  start = Sys_Milliseconds();
 
-	while ( 1 ) {
-		now = Sys_Milliseconds();
-		if ( ( now - start ) * 0.001 > s ) {
-			break;
-		}
-	}
+  while (1) {
+    now = Sys_Milliseconds();
+    if ((now - start) * 0.001 > s) {
+      break;
+    }
+  }
 }
 
 /*
@@ -368,10 +350,7 @@ Com_Crash_f
 A way to force a bus error for development reasons
 =================
 */
-static void Com_Crash_f( void ) {
-	* ( int * ) 0 = 0x12345678;
-}
-
+static void Com_Crash_f(void) { *(int *)0 = 0x12345678; }
 
 /*
 ==================
@@ -380,16 +359,15 @@ Com_RandomBytes
 fills string array with len radom bytes, peferably from the OS randomizer
 ==================
 */
-void Com_RandomBytes( byte *string, int len )
-{
-	int i;
+void Com_RandomBytes(byte *string, int len) {
+  int i;
 
-	if( Sys_RandomBytes( string, len ) )
-		return;
+  if (Sys_RandomBytes(string, len))
+    return;
 
-	Com_Printf(CON_CHANNEL_SYSTEM, "Com_RandomBytes: using weak randomization\n" );
-	for( i = 0; i < len; i++ )
-		string[i] = (unsigned char)( rand() % 255 );
+  Com_Printf(CON_CHANNEL_SYSTEM, "Com_RandomBytes: using weak randomization\n");
+  for (i = 0; i < len; i++)
+    string[i] = (unsigned char)(rand() % 255);
 }
 
 /*
@@ -399,30 +377,27 @@ Com_Random
 Works as 'Com_RandomBytes' but returns integer.
 ==================
 */
-int Com_RandomInt()
-{
-    int res;
-	Com_RandomBytes((byte*)&res, sizeof(int));
-    return res;
+int Com_RandomInt() {
+  int res;
+  Com_RandomBytes((byte *)&res, sizeof(int));
+  return res;
 }
-
 
 /*
 ============
 Com_HashKey
 ============
 */
-int Com_HashKey( char *string, int maxlen ) {
-	int register hash, i;
+int Com_HashKey(char *string, int maxlen) {
+  int register hash, i;
 
-	hash = 0;
-	for ( i = 0; i < maxlen && string[i] != '\0'; i++ ) {
-		hash += string[i] * ( 119 + i );
-	}
-	hash = ( hash ^ ( hash >> 10 ) ^ ( hash >> 20 ) );
-	return hash;
+  hash = 0;
+  for (i = 0; i < maxlen && string[i] != '\0'; i++) {
+    hash += string[i] * (119 + i);
+  }
+  hash = (hash ^ (hash >> 10) ^ (hash >> 20));
+  return hash;
 }
-
 
 /*
 =============
@@ -451,143 +426,198 @@ and the logfile.  Caller addresses print as <module>+0xRVA and translate
 against the build's map file.
 =============
 */
-void Com_LogLifecycleEvent( const char *what, const char *detail )
-{
-	char line[2048];
-	char invoker[64];
+void Com_LogLifecycleEvent(const char *what, const char *detail) {
+  char line[2048];
+  char invoker[64];
 #ifdef _WIN32
-	void *frames[10];
-	char sym[320];
-	int count, i;
+  void *frames[10];
+  char sym[320];
+  int count, i;
 #endif
 
-	invoker[0] = 0;
-	Cmd_GetInvokerName(invoker, sizeof(invoker));
+  invoker[0] = 0;
+  Cmd_GetInvokerName(invoker, sizeof(invoker));
 
-	Com_sprintf(line, sizeof(line),
-		"CoDOL lifecycle: %s%s%s | invoker '%s' power %d client %d",
-		what,
-		(detail && *detail) ? " " : "",
-		(detail && *detail) ? detail : "",
-		invoker,
-		Cmd_GetInvokerPower(),
-		Cmd_GetInvokerClnum());
+  Com_sprintf(line, sizeof(line),
+              "CoDOL lifecycle: %s%s%s | invoker '%s' power %d client %d", what,
+              (detail && *detail) ? " " : "", (detail && *detail) ? detail : "",
+              invoker, Cmd_GetInvokerPower(), Cmd_GetInvokerClnum());
 
 #ifdef _WIN32
-	count = Sys_CaptureBacktrace(frames, 10);
-	for( i = 0; i < count; i++ )
-	{
-		Q_strncat(line, sizeof(line), i == 0 ? " | from " : " <- ");
-		Q_strncat(line, sizeof(line), Sys_SymbolizeAddress(frames[i], sym, sizeof(sym)));
-	}
+  count = Sys_CaptureBacktrace(frames, 10);
+  for (i = 0; i < count; i++) {
+    Q_strncat(line, sizeof(line), i == 0 ? " | from " : " <- ");
+    Q_strncat(line, sizeof(line),
+              Sys_SymbolizeAddress(frames[i], sym, sizeof(sym)));
+  }
 #endif
-	Q_strncat(line, sizeof(line), "\n");
+  Q_strncat(line, sizeof(line), "\n");
 
-	Com_PrintMessage(CON_CHANNEL_SYSTEM, line, MSG_NORDPRINT);
+  Com_PrintMessage(CON_CHANNEL_SYSTEM, line, MSG_NORDPRINT);
 }
 
-
-void Com_Quit_f( void ) {
+void Com_Quit_f(void) {
 
   Com_LogLifecycleEvent("quit", NULL);
-  Com_Printf(CON_CHANNEL_SYSTEM,"quitting...\n");
+  Com_Printf(CON_CHANNEL_SYSTEM, "quitting...\n");
 
-	// don't try to shutdown if we are in a recursive error
-  PHandler_Event(PLUGINS_ONTERMINATE, NULL); //Notify all plugins to hold and stop threads now
+  // don't try to shutdown if we are in a recursive error
+  PHandler_Event(PLUGINS_ONTERMINATE,
+                 NULL); // Notify all plugins to hold and stop threads now
 
-  Com_Printf(CON_CHANNEL_SYSTEM,"All plugins have terminated\n");
+  Com_Printf(CON_CHANNEL_SYSTEM, "All plugins have terminated\n");
 
-//	Sys_EnterCriticalSection( CRITSECT_COM_ERROR );
+  //	Sys_EnterCriticalSection( CRITSECT_COM_ERROR );
 
-	Scr_Cleanup();
-	GScr_Shutdown();
+  Scr_Cleanup();
+  GScr_Shutdown();
 #ifdef CODOL_SERVER
-    CM_Shutdown();
-    CODOL_ResetClientMatchData();
-    CODOL_ResetServerMatchData();
-    CODOL_ResetSnapshotHistories();
-    CODOL_ResetEntityEventGenerations();
+  CM_Shutdown();
+  CODOL_ResetClientMatchData();
+  CODOL_ResetServerMatchData();
+  CODOL_ResetSnapshotHistories();
+  CODOL_ResetEntityEventGenerations();
 #endif
 
-	SV_SApiShutdown();
+  SV_SApiShutdown();
 
-	if ( !com_errorEntered ) {
-		// Some VMs might execute "quit" command directly,
-		// which would trigger an unload of active VM error.
-		// Sys_Quit will kill this process anyways, so
-		// a corrupt call stack makes no difference
-		Hunk_ClearTempMemory();
-		Hunk_ClearTempMemoryHigh();
-		SV_Shutdown("EXE_SERVERQUIT");
-		Com_Close();
+  if (!com_errorEntered) {
+    // Some VMs might execute "quit" command directly,
+    // which would trigger an unload of active VM error.
+    // Sys_Quit will kill this process anyways, so
+    // a corrupt call stack makes no difference
+    Hunk_ClearTempMemory();
+    Hunk_ClearTempMemoryHigh();
+    SV_Shutdown("EXE_SERVERQUIT");
+    Com_Close();
 
-		Com_CloseLogFiles( );
+    Com_CloseLogFiles();
 
-		FS_Shutdown(qtrue);
+    FS_Shutdown(qtrue);
 
-		FS_ShutdownIwdPureCheckReferences();
-		FS_ShutdownServerIwdNames();
-		FS_ShutdownServerReferencedIwds();
-		FS_ShutdownServerReferencedFFs();
+    FS_ShutdownIwdPureCheckReferences();
+    FS_ShutdownServerIwdNames();
+    FS_ShutdownServerReferencedIwds();
+    FS_ShutdownServerReferencedFFs();
 
-		NET_Shutdown();
-	}
+    NET_Shutdown();
+  }
 
-//	Sys_LeaveCriticalSection( CRITSECT_COM_ERROR );
+  //	Sys_LeaveCriticalSection( CRITSECT_COM_ERROR );
 
-	Sys_Quit ();
+  Sys_Quit();
 }
 
-static void Com_InitCvars( void ){
-    static const char* dedicatedEnum[] = {"listen server", "dedicated LAN server", "dedicated internet server", NULL};
-    static const char* logfileEnum[] = {"disabled", "async file write", "sync file write", NULL};
-	mvabuf;
+static void Com_InitCvars(void) {
+  static const char *dedicatedEnum[] = {"listen server", "dedicated LAN server",
+                                        "dedicated internet server", NULL};
+  static const char *logfileEnum[] = {"disabled", "async file write",
+                                      "sync file write", NULL};
+  mvabuf;
 
-    char* s;
+  char *s;
 
-    com_dedicated = Cvar_RegisterEnum("dedicated", dedicatedEnum, 2, CVAR_INIT, "True if this is a dedicated server");
-    com_timescale = Cvar_RegisterFloat("timescale", 1.0, 0.0, 1000.0, CVAR_CHEAT | CVAR_SYSTEMINFO, "Scale time of each frame");
-    com_fixedtime = Cvar_RegisterInt("fixedtime", 0, 0, 1000, 0x80, "Use a fixed time rate for each frame");
-    com_maxFrameTime = Cvar_RegisterInt("com_maxFrameTime", 100, 50, 1000, 0, "Time slows down if a frame takes longer than this many milliseconds");
-    com_animCheck = Cvar_RegisterBool("com_animCheck", qfalse, 0, "Check anim tree");
-    s = va("%s %s %s build %i %s", GAME_STRING,Q3_VERSION,PLATFORM_STRING, Sys_GetBuild(), __DATE__);
+  com_dedicated = Cvar_RegisterEnum("dedicated", dedicatedEnum, 2, CVAR_INIT,
+                                    "True if this is a dedicated server");
+  com_timescale = Cvar_RegisterFloat("timescale", 1.0, 0.0, 1000.0,
+                                     CVAR_CHEAT | CVAR_SYSTEMINFO,
+                                     "Scale time of each frame");
+  com_fixedtime = Cvar_RegisterInt("fixedtime", 0, 0, 1000, 0x80,
+                                   "Use a fixed time rate for each frame");
+  com_maxFrameTime = Cvar_RegisterInt(
+      "com_maxFrameTime", 100, 50, 1000, 0,
+      "Time slows down if a frame takes longer than this many milliseconds");
+  com_animCheck =
+      Cvar_RegisterBool("com_animCheck", qfalse, 0, "Check anim tree");
+  s = va("%s %s %s build %i %s", GAME_STRING, Q3_VERSION, PLATFORM_STRING,
+         Sys_GetBuild(), __DATE__);
 
-    com_version = Cvar_RegisterString ("version", s, CVAR_ROM | CVAR_SERVERINFO , "Game version");
-    com_shortversion = Cvar_RegisterString ("shortversion", Q3_VERSION, CVAR_ROM | CVAR_SERVERINFO , "Short game version");
+  com_version = Cvar_RegisterString("version", s, CVAR_ROM | CVAR_SERVERINFO,
+                                    "Game version");
+  com_shortversion =
+      Cvar_RegisterString("shortversion", Q3_VERSION,
+                          CVAR_ROM | CVAR_SERVERINFO, "Short game version");
 
-    Cvar_RegisterInt ("build", Sys_GetBuild(), Sys_GetBuild(), Sys_GetBuild(), CVAR_ROM | CVAR_SERVERINFO, "Count of SCM commits since project has been started");
-    Cvar_RegisterString("branch", Sys_GetBranch(), CVAR_ROM | CVAR_SERVERINFO, "Name of SCM branch");
-    Cvar_RegisterString("revision", Sys_GetRevision(), CVAR_ROM | CVAR_SERVERINFO, "Hash of SCM revision");
-    useFastFile = Cvar_RegisterBool ("useFastFiles", qtrue, 16, "Enables loading data from fast files");
-    //MasterServer
-    //AuthServer
-    //MasterServerPort
-    //AuthServerPort
-    sv_webadmin = Cvar_RegisterBool ("sv_webadmin", qtrue, 0, "Enable HTTP Web Admin");
-    com_developer = Cvar_RegisterInt("developer", 0, 0, 2, 0, "Enable development options");
-#ifdef CODOL_SERVER
-    /* ONE master gate for every high-frequency diagnostic this server emits.
-     * Each of those lines goes to the Win32 console AND through
-     * Com_PrintLogfile to qconsole.log on a synchronous write, so at sv_fps 60
-     * with a full bot lobby the telemetry is itself a per-frame cost. Default
-     * off: turn it on for a capture, leave it off to play.  Deliberately one
-     * switch and not a matrix -- see the project's no-flag-proliferation rule. */
-    codol_debugTrace = Cvar_RegisterInt("codol_debugTrace", 0, 0, 2, 0,
-        "Diagnostic trace level: 0 silent, 1 movement/prediction only, "
-        "2 everything (bots, weapons, reliable commands)");
-    codol_movementDebug = Cvar_RegisterBool("codol_movementDebug", qfalse, 0,
-        "Log routine C1 movement, collisions and command pacing for all clients");
-    codol_meleeDebug = Cvar_RegisterBool("codol_meleeDebug", qfalse, 0,
-        "Log every melee lunge trace, its parameters and its damage result");
+  Cvar_RegisterInt("build", Sys_GetBuild(), Sys_GetBuild(), Sys_GetBuild(),
+                   CVAR_ROM | CVAR_SERVERINFO,
+                   "Count of SCM commits since project has been started");
+  Cvar_RegisterString("branch", Sys_GetBranch(), CVAR_ROM | CVAR_SERVERINFO,
+                      "Name of SCM branch");
+  Cvar_RegisterString("revision", Sys_GetRevision(), CVAR_ROM | CVAR_SERVERINFO,
+                      "Hash of SCM revision");
+  useFastFile = Cvar_RegisterBool("useFastFiles", qtrue, 16,
+                                  "Enables loading data from fast files");
+  // MasterServer
+  // AuthServer
+  // MasterServerPort
+  // AuthServerPort
+  sv_webadmin =
+      Cvar_RegisterBool("sv_webadmin", qtrue, 0, "Enable HTTP Web Admin");
+#ifdef CODOL_DEBUG_BUILD
+  /* The debug build is the bug-reporting build: developer output and the
+   * master diagnostic gate are on unless the operator turns them off. */
+  com_developer =
+      Cvar_RegisterInt("developer", 1, 0, 2, 0, "Enable development options");
+#else
+  com_developer =
+      Cvar_RegisterInt("developer", 0, 0, 2, 0, "Enable development options");
 #endif
-    com_developer_script = Cvar_RegisterBool ("developer_script", qfalse, 16, "Enable developer script comments");
-    com_logfile = Cvar_RegisterEnum("logfile", logfileEnum, 0, 0, "Write to logfile");
-    com_logrcon = Cvar_RegisterBool("logrcon", 0, 0, "Write response of rcon commands to logfile");
-    com_sv_running = Cvar_RegisterBool("sv_running", qfalse, 64, "Server is running");
-    com_securemodevar = Cvar_RegisterBool("securemode", qfalse, CVAR_INIT, "CoD4 runs in secure mode which restricts execution of external scripts/programs and loading of unauthorized shared libraries/plugins. This is recommended in a shared hosting environment");
-    com_securemode = com_securemodevar->boolean;
+#ifdef CODOL_SERVER
+  /* ONE master gate for every high-frequency diagnostic this server emits.
+   * Each of those lines goes to the Win32 console AND through
+   * Com_PrintLogfile to qconsole.log on a synchronous write, so at sv_fps 60
+   * with a full bot lobby the telemetry is itself a per-frame cost. Default
+   * off in release: turn it on for a capture, leave it off to play.
+   * Deliberately one switch and not a matrix -- see the project's
+   * no-flag-proliferation rule.  The debug build starts at 2 so a crash or
+   * a gameplay bug leaves a usable trace behind by default. */
+  codol_debugTrace = Cvar_RegisterInt(
+      "codol_debugTrace",
+#ifdef CODOL_DEBUG_BUILD
+      2,
+#else
+      0,
+#endif
+      0, 2, 0,
+      "Diagnostic trace level: 0 silent, 1 movement/prediction only, "
+      "2 everything (bots, weapons, reliable commands)");
+  codol_movementDebug = Cvar_RegisterBool(
+      "codol_movementDebug", qfalse, 0,
+      "Log routine C1 movement, collisions and command pacing for all clients");
+#ifdef CODOL_DEBUG_BUILD
+  codol_meleeDebug = Cvar_RegisterBool(
+      "codol_meleeDebug", qtrue, 0,
+      "Log every melee lunge trace, its parameters and its damage result");
+#else
+  codol_meleeDebug = Cvar_RegisterBool(
+      "codol_meleeDebug", qfalse, 0,
+      "Log every melee lunge trace, its parameters and its damage result");
+#endif
+#endif
+#ifdef CODOL_DEBUG_BUILD
+  com_developer_script = Cvar_RegisterBool("developer_script", qtrue, 16,
+                                           "Enable developer script comments");
+  com_logfile =
+      Cvar_RegisterEnum("logfile", logfileEnum, 2, 0, "Write to logfile");
+  com_logrcon = Cvar_RegisterBool("logrcon", qtrue, 0,
+                                  "Write response of rcon commands to logfile");
+#else
+  com_developer_script = Cvar_RegisterBool("developer_script", qfalse, 16,
+                                           "Enable developer script comments");
+  com_logfile =
+      Cvar_RegisterEnum("logfile", logfileEnum, 0, 0, "Write to logfile");
+  com_logrcon = Cvar_RegisterBool("logrcon", 0, 0,
+                                  "Write response of rcon commands to logfile");
+#endif
+  com_sv_running =
+      Cvar_RegisterBool("sv_running", qfalse, 64, "Server is running");
+  com_securemodevar = Cvar_RegisterBool(
+      "securemode", qfalse, CVAR_INIT,
+      "CoD4 runs in secure mode which restricts execution of external "
+      "scripts/programs and loading of unauthorized shared libraries/plugins. "
+      "This is recommended in a shared hosting environment");
+  com_securemode = com_securemodevar->boolean;
 }
-
 
 /*
 =================
@@ -597,224 +627,223 @@ The games main initialization
 =================
 */
 
-void Com_Init(char* commandLine){
+void Com_Init(char *commandLine) {
 
-	mvabuf;
+  mvabuf;
 
-    unsigned int	qport;
+  unsigned int qport;
 
-    jmp_buf* abortframe = (jmp_buf*)Sys_GetValue(2);
+  jmp_buf *abortframe = (jmp_buf *)Sys_GetValue(2);
 
-    if(setjmp(*abortframe)){
-        Sys_Error(va("Error during Initialization:\n%s\n", com_errorMessage));
-    }
-    if(com_errorEntered) Com_Error(ERR_FATAL,"Recursive error");
+  if (setjmp(*abortframe)) {
+    Sys_Error(va("Error during Initialization:\n%s\n", com_errorMessage));
+  }
+  if (com_errorEntered)
+    Com_Error(ERR_FATAL, "Recursive error");
 
-    Com_Printf(CON_CHANNEL_SYSTEM,"%s %s %s build %i %s\n", GAME_STRING,Q3_VERSION,PLATFORM_STRING, Sys_GetBuild(), __DATE__);
+  Com_Printf(CON_CHANNEL_SYSTEM, "%s %s %s build %i %s\n", GAME_STRING,
+             Q3_VERSION, PLATFORM_STRING, Sys_GetBuild(), __DATE__);
 #ifdef CODOL_SERVER
-    Com_Printf(CON_CHANNEL_SYSTEM,
-        "CoDOL port: native netchan enabled; DTLS, assets and snapshots are not yet compatible.\n");
+  Com_Printf(CON_CHANNEL_SYSTEM,
+             "CoDOL port: native netchan enabled; DTLS, assets and snapshots "
+             "are not yet compatible.\n");
 #endif
 
+  Cbuf_Init();
 
-    Cbuf_Init();
-
-    Cmd_Init();
+  Cmd_Init();
 #ifdef CODOL_SERVER
-    CODOL_InitAssetCommands();
+  CODOL_InitAssetCommands();
 #endif
 
-    Com_InitEventQueue();
+  Com_InitEventQueue();
 
-    Com_ParseCommandLine(commandLine);
-    Com_StartupVariable(NULL);
+  Com_ParseCommandLine(commandLine);
+  Com_StartupVariable(NULL);
 
-    Com_InitCvars();
+  Com_InitCvars();
 
-    Cvar_Init();
+  Cvar_Init();
 
-    Sec_Init();
+  Sec_Init();
 
-	Com_InitZoneMemory();
+  Com_InitZoneMemory();
 
-	FS_InitCvars(); //Needed for autoupdate
+  FS_InitCvars(); // Needed for autoupdate
 
-    Sys_Init();
-	NET_Init();
+  Sys_Init();
+  NET_Init();
 
 #ifndef CODOL_SERVER
-	Com_DownloadAndExecGlobalConfig();
+  Com_DownloadAndExecGlobalConfig();
 #endif
 
-    Sec_Update( qfalse );
+  Sec_Update(qfalse);
 
-    FS_InitFilesystem();
+  FS_InitFilesystem();
 
-    Win_InitLocalization();
+  Win_InitLocalization();
 
-    if(FS_SV_FileExists("securemode"))
-    {
-        com_securemode = qtrue;
-    }
+  if (FS_SV_FileExists("securemode")) {
+    com_securemode = qtrue;
+  }
 
-    Cbuf_AddText( "exec default_mp.cfg\n");
-    Cbuf_Execute( ); // Always execute after exec to prevent text buffer overflowing
+  Cbuf_AddText("exec default_mp.cfg\n");
+  Cbuf_Execute(); // Always execute after exec to prevent text buffer
+                  // overflowing
 
-/*
-    Good bye
-    With broken cvars we kinda also broke the query limiting which gets happy abused now.
-    The q3server_config.cfg contains now crap values. To fix this I decided to no longer execute it on startup.
-    If you need it add to commandline +exec q3server_config.cfg
-    However this file gets still written so you can still use it if needed when you exec it on commandline
+  /*
+      Good bye
+      With broken cvars we kinda also broke the query limiting which gets happy
+     abused now. The q3server_config.cfg contains now crap values. To fix this I
+     decided to no longer execute it on startup. If you need it add to
+     commandline +exec q3server_config.cfg However this file gets still written
+     so you can still use it if needed when you exec it on commandline
 
-    Cbuf_AddText( "exec " Q3CONFIG_CFG "\n");
-    Cbuf_Execute( ); // Always execute after exec to prevent text buffer overflowing
-*/
-    if(com_securemode)
-    {
-        Cvar_SetStringByName("sv_democompletedCmd", "");
-        Cvar_SetStringByName("sv_mapDownloadCompletedCmd", "");
-        Cvar_SetStringByName("sv_screenshotArrivedCmd", "");
-        Cvar_SetBool(com_securemodevar, qtrue);
-        Com_Printf(CON_CHANNEL_SYSTEM,"Info: SecureMode is enabled on this server!\n");
-    }
+      Cbuf_AddText( "exec " Q3CONFIG_CFG "\n");
+      Cbuf_Execute( ); // Always execute after exec to prevent text buffer
+     overflowing
+  */
+  if (com_securemode) {
+    Cvar_SetStringByName("sv_democompletedCmd", "");
+    Cvar_SetStringByName("sv_mapDownloadCompletedCmd", "");
+    Cvar_SetStringByName("sv_screenshotArrivedCmd", "");
+    Cvar_SetBool(com_securemodevar, qtrue);
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "Info: SecureMode is enabled on this server!\n");
+  }
 
-    Com_StartupVariable(NULL);
+  Com_StartupVariable(NULL);
 
-    Cvar_RegisterString ("_sh1x", PRODUCT_NAME, CVAR_ROM | CVAR_SERVERINFO, "Server project");
+  Cvar_RegisterString("_sh1x", PRODUCT_NAME, CVAR_ROM | CVAR_SERVERINFO,
+                      "Server project");
 
-    cvar_modifiedFlags &= ~CVAR_ARCHIVE;
+  cvar_modifiedFlags &= ~CVAR_ARCHIVE;
 
-    if (com_developer && com_developer->integer)
-    {
-        Cmd_AddCommand ("error", Com_Error_f);
-        Cmd_AddCommand ("crash", Com_Crash_f);
-        Cmd_AddCommand ("freeze", Com_Freeze_f);
-        /* Do it only in developer mode. Just not to let remote admins abuse it. */
-        add_extractor_console_commands();
-    }
-    Cmd_AddCommand ("quit", Com_Quit_f);
-    Cmd_AddCommand ("writeconfig", Com_WriteConfig_f );
+  if (com_developer && com_developer->integer) {
+    Cmd_AddCommand("error", Com_Error_f);
+    Cmd_AddCommand("crash", Com_Crash_f);
+    Cmd_AddCommand("freeze", Com_Freeze_f);
+    /* Do it only in developer mode. Just not to let remote admins abuse it. */
+    add_extractor_console_commands();
+  }
+  Cmd_AddCommand("quit", Com_Quit_f);
+  Cmd_AddCommand("writeconfig", Com_WriteConfig_f);
 
-//    Com_AddLoggingCommands();
-//    HL2Rcon_AddSourceAdminCommands();
+  //    Com_AddLoggingCommands();
+  //    HL2Rcon_AddSourceAdminCommands();
 
-    Com_UpdateRealtime();
+  Com_UpdateRealtime();
+
+  PMem_Init();
+
+  Com_RandomBytes((byte *)&qport, sizeof(int));
+  Netchan_Init(qport);
+  Huffman_InitMain();
+
+  PHandler_Init();
+
+  SV_Init();
+
+  com_frameTime = Sys_Milliseconds();
+
+  NV_LoadConfig();
+  Cbuf_Execute();
+
+  HL2Rcon_Init();
+  /*
+      if(sv_webadmin->boolean)
+      {
+          HTTPServer_Init();
+      }
+  */
+  Auth_Init();
+
+  AddRedirectLocations();
+
+  int msec = 0;
+
+  //    XAssets_PatchLimits();  //Patch several asset-limits to higher values
+  SL_Init();
+  Swap_Init();
+
+  CCS_InitConstantConfigStrings();
+
+#ifndef CODOL_SERVER
+  if (useFastFile->boolean)
+#endif
+  {
 
     PMem_Init();
 
-    Com_RandomBytes( (byte*)&qport, sizeof(int) );
-    Netchan_Init( qport );
-	Huffman_InitMain();
+    DB_SetInitializing(qtrue);
 
-    PHandler_Init();
+    Com_Printf(CON_CHANNEL_SYSTEM, "begin $init\n");
 
-    SV_Init();
+    msec = Sys_Milliseconds();
 
-    com_frameTime = Sys_Milliseconds();
+    PMem_BeginAlloc("$init", qtrue, TRACK_MISC);
+    DB_InitThread();
+  }
+  //    Con_InitChannels();
 
-    NV_LoadConfig();
-    Cbuf_Execute( );
+  if (!useFastFile->boolean)
+    SEH_UpdateLanguageInfo();
 
+  Com_InitHunkMemory();
 
+  Hunk_InitDebugMemory();
 
-    HL2Rcon_Init( );
-/*
-    if(sv_webadmin->boolean)
-    {
-        HTTPServer_Init();
-    }
-*/
-    Auth_Init( );
+  Scr_InitVariables();
 
-    AddRedirectLocations( );
+  Scr_Init(); // VM_Init
 
+  Scr_Settings(com_logfile->integer || com_developer->integer,
+               com_developer_script->integer, Com_ScriptErrorsAbort());
 
-    int msec = 0;
+  XAnimInit();
 
-//    XAssets_PatchLimits();  //Patch several asset-limits to higher values
-    SL_Init();
-    Swap_Init();
+  DObjInit();
 
-    CCS_InitConstantConfigStrings();
+  PMem_EndAlloc("$init", qtrue);
+  DB_SetInitializing(qfalse);
+  Com_Printf(CON_CHANNEL_SYSTEM, "end $init %d ms\n",
+             Sys_Milliseconds() - msec);
 
-#ifndef CODOL_SERVER
-    if(useFastFile->boolean)
-#endif
-    {
-
-        PMem_Init();
-
-        DB_SetInitializing( qtrue );
-
-        Com_Printf(CON_CHANNEL_SYSTEM,"begin $init\n");
-
-        msec = Sys_Milliseconds();
-
-        PMem_BeginAlloc("$init", qtrue, TRACK_MISC);
-        DB_InitThread();
-    }
-//    Con_InitChannels();
-
-    if(!useFastFile->boolean) SEH_UpdateLanguageInfo();
-
-    Com_InitHunkMemory();
-
-    Hunk_InitDebugMemory();
-
-    Scr_InitVariables();
-
-    Scr_Init(); //VM_Init
-
-    Scr_Settings(com_logfile->integer || com_developer->integer ,com_developer_script->integer, Com_ScriptErrorsAbort());
-
-    XAnimInit();
-
-    DObjInit();
-
-    PMem_EndAlloc("$init", qtrue);
-    DB_SetInitializing( qfalse );
-    Com_Printf(CON_CHANNEL_SYSTEM,"end $init %d ms\n", Sys_Milliseconds() - msec);
-
-    SV_RemoteCmdInit();
+  SV_RemoteCmdInit();
 
 #ifndef CODOL_SERVER
-    if(useFastFile->boolean)
+  if (useFastFile->boolean)
 #endif
-        R_Init();
+    R_Init();
 
-    Com_InitParse();
+  Com_InitParse();
 
 #ifdef PUNKBUSTER
-    Com_AddRedirect(PbCaptureConsoleOutput_wrapper);
-    if(!PbServerInitialize()){
-        Com_Printf(CON_CHANNEL_SYSTEM,"Unable to initialize PunkBuster.  PunkBuster is disabled.\n");
-    }
+  Com_AddRedirect(PbCaptureConsoleOutput_wrapper);
+  if (!PbServerInitialize()) {
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "Unable to initialize PunkBuster.  PunkBuster is disabled.\n");
+  }
 #endif
 
+  Com_Printf(CON_CHANNEL_SYSTEM, "--- Common Initialization Complete ---\n");
 
-    Com_Printf(CON_CHANNEL_SYSTEM,"--- Common Initialization Complete ---\n");
+  HunkAvailMemDebug();
+  com_fullyInitialized = qtrue;
 
+  Com_AddStartupCommands();
 
- HunkAvailMemDebug();
-    com_fullyInitialized = qtrue;
+  abortframe = (jmp_buf *)Sys_GetValue(2);
 
-    Com_AddStartupCommands( );
+  if (setjmp(*abortframe)) {
+    Sys_Error(va("Error during Initialization:\n%s\n", com_errorMessage));
+  }
+  Tests_Init();
+  CM_DebugInit();
 
-    abortframe = (jmp_buf*)Sys_GetValue(2);
-
-    if(setjmp(*abortframe)){
-        Sys_Error(va("Error during Initialization:\n%s\n", com_errorMessage));
-    }
-    Tests_Init();
-    CM_DebugInit();
-
-
-//    Init_Watchdog();
+  //    Init_Watchdog();
 }
-
-
-
 
 /*
 ================
@@ -822,383 +851,363 @@ Com_ModifyUsec
 ================
 */
 
-unsigned int Com_ModifyUsec( unsigned int usec ) {
-	int		clampTime;
+unsigned int Com_ModifyUsec(unsigned int usec) {
+  int clampTime;
 
 #ifdef CODOL_SERVER
-	/* Advance against unscaled input; operator timescale remains independent.
-	 * Keep the native hitch clamps below after the common-clock scaling. */
-	usec = CODOL_SlowMotionScaleTime(usec, com_timescale->value,
-		com_fixedtime->integer ? (unsigned)com_fixedtime->integer * 1000u : 0u);
+  /* Advance against unscaled input; operator timescale remains independent.
+   * Keep the native hitch clamps below after the common-clock scaling. */
+  usec = CODOL_SlowMotionScaleTime(
+      usec, com_timescale->value,
+      com_fixedtime->integer ? (unsigned)com_fixedtime->integer * 1000u : 0u);
 #else
 
-	//
-	// modify time for debugging values
-	//
-	if ( com_fixedtime->integer ) {
-		usec = com_fixedtime->integer*1000;
-	} else if ( com_timescale->value ) {
-		usec *= com_timescale->value;
-	}
+  //
+  // modify time for debugging values
+  //
+  if (com_fixedtime->integer) {
+    usec = com_fixedtime->integer * 1000;
+  } else if (com_timescale->value) {
+    usec *= com_timescale->value;
+  }
 
-	// don't let it scale below 1 usec
-	if ( usec < 1 && com_timescale->value) {
-		usec = 1;
-	}
+  // don't let it scale below 1 usec
+  if (usec < 1 && com_timescale->value) {
+    usec = 1;
+  }
 #endif
 
-	if ( com_dedicated->integer ) {
-		// dedicated servers don't want to clamp for a much longer
-		// period, because it would mess up all the client's views
-		// of time.
+  if (com_dedicated->integer) {
+    // dedicated servers don't want to clamp for a much longer
+    // period, because it would mess up all the client's views
+    // of time.
 #ifdef _LAGDEBUG
-		if (usec > 280000)
+    if (usec > 280000)
 #else
-		if (usec > 500000)
+    if (usec > 500000)
 #endif
-		{
-			Com_Printf(CON_CHANNEL_SYSTEM, "^5Hitch warning: %i msec frame time\n", usec / 1000 );
+    {
+      Com_Printf(CON_CHANNEL_SYSTEM, "^5Hitch warning: %i msec frame time\n",
+                 usec / 1000);
 #ifdef _LAGDEBUG
-			Com_DPrintfLogfile("^5Hitch warning: %i msec frame time\n", usec / 1000);
+      Com_DPrintfLogfile("^5Hitch warning: %i msec frame time\n", usec / 1000);
 #endif
-		}
-		clampTime = 5000000;
-	} else if ( !com_sv_running->boolean ) {
-		// clients of remote servers do not want to clamp time, because
-		// it would skew their view of the server's time temporarily
-		clampTime = 5000000;
-	} else {
-		// for local single player gaming
-		// we may want to clamp the time to prevent players from
-		// flying off edges when something hitches.
-		clampTime = 200000;
-	}
+    }
+    clampTime = 5000000;
+  } else if (!com_sv_running->boolean) {
+    // clients of remote servers do not want to clamp time, because
+    // it would skew their view of the server's time temporarily
+    clampTime = 5000000;
+  } else {
+    // for local single player gaming
+    // we may want to clamp the time to prevent players from
+    // flying off edges when something hitches.
+    clampTime = 200000;
+  }
 
-	if ( usec > clampTime ) {
-		usec = clampTime;
-	}
+  if (usec > clampTime) {
+    usec = clampTime;
+  }
 
-	return usec;
+  return usec;
 }
 
 static time_t realtime;
 
-time_t Com_GetRealtime()
-{
-	return realtime;
-}
+time_t Com_GetRealtime() { return realtime; }
 
-void Com_UpdateRealtime()
-{
-	time(&realtime);
-}
+void Com_UpdateRealtime() { time(&realtime); }
 
 /*
 =================
 Com_Frame
 =================
 */
-__optimize3 void Com_Frame( void ) {
+__optimize3 void Com_Frame(void) {
 
-	unsigned int			usec;
-	static unsigned long long	lastTime;
-	static unsigned int		com_frameNumber;
+  unsigned int usec;
+  static unsigned long long lastTime;
+  static unsigned int com_frameNumber;
 
+  jmp_buf *abortframe = (jmp_buf *)Sys_GetValue(2);
 
-	jmp_buf* abortframe = (jmp_buf*)Sys_GetValue(2);
-
-	if(setjmp(*abortframe)){
-		/* Invokes Com_Error if needed */
-		Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
-		if(Com_InError() == qtrue)
-		{
-			Com_Error(0, "Error Cleanup");
-		}
-		Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
-	}
-	/* Progress for the map-load watchdog (sys_main.c): a new frame means the
-	 * previous one, and any load it ran, is over. */
-	Sys_LoadWatchdogFrame();
-	//
-	// main event loop
-	//
+  if (setjmp(*abortframe)) {
+    /* Invokes Com_Error if needed */
+    Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
+    if (Com_InError() == qtrue) {
+      Com_Error(0, "Error Cleanup");
+    }
+    Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
+  }
+  /* Progress for the map-load watchdog (sys_main.c): a new frame means the
+   * previous one, and any load it ran, is over. */
+  Sys_LoadWatchdogFrame();
+  //
+  // main event loop
+  //
 #ifdef TIMEDEBUG
 
-	int		timeBeforeFirstEvents = 0;
-	int		timeBeforeServer = 0;
-	int		timeBeforeEvents = 0;
-	int		timeBeforeClient = 0;
-	int		timeAfter = 0;
+  int timeBeforeFirstEvents = 0;
+  int timeBeforeServer = 0;
+  int timeBeforeEvents = 0;
+  int timeBeforeClient = 0;
+  int timeAfter = 0;
 
-
-	if ( com_speeds->integer ) {
-		timeBeforeFirstEvents = Sys_Milliseconds ();
-	}
+  if (com_speeds->integer) {
+    timeBeforeFirstEvents = Sys_Milliseconds();
+  }
 #endif
-	// Figure out how much time we have
-//	if(com_dedicated->integer)
-//		minUsec = SV_FrameUsec();
-/*	else
-	{
-		if(com_minimized->integer && com_maxfpsMinimized->integer > 0)
-			minMsec = 1000 / com_maxfpsMinimized->integer;
-		else if(com_unfocused->integer && com_maxfpsUnfocused->integer > 0)
-			minMsec = 1000 / com_maxfpsUnfocused->integer;
-		else if(com_maxfps->integer > 0)
-			minMsec = 1000 / com_maxfps->integer;
-		else
-			minMsec = 1;
+  // Figure out how much time we have
+  //	if(com_dedicated->integer)
+  //		minUsec = SV_FrameUsec();
+  /*	else
+          {
+                  if(com_minimized->integer && com_maxfpsMinimized->integer > 0)
+                          minMsec = 1000 / com_maxfpsMinimized->integer;
+                  else if(com_unfocused->integer && com_maxfpsUnfocused->integer
+     > 0) minMsec = 1000 / com_maxfpsUnfocused->integer; else
+     if(com_maxfps->integer > 0) minMsec = 1000 / com_maxfps->integer; else
+                          minMsec = 1;
 
-		timeVal = com_frameTime - lastTime;
-		bias += timeVal - minMsec;
+                  timeVal = com_frameTime - lastTime;
+                  bias += timeVal - minMsec;
 
-		if(bias > minMsec)
-			bias = minMsec;
+                  if(bias > minMsec)
+                          bias = minMsec;
 
-		// Adjust minMsec if previous frame took too long to render so
-		// that framerate is stable at the requested value.
-		minMsec -= bias;
-	}*/
-//	timeVal = Com_TimeVal(minUsec);
+                  // Adjust minMsec if previous frame took too long to render so
+                  // that framerate is stable at the requested value.
+                  minMsec -= bias;
+          }*/
+  //	timeVal = Com_TimeVal(minUsec);
 
+  /*	do
+          {
+                  if(timeVal < 1){
+                          NET_Sleep(0);
+                  }else{
+                          NET_Sleep((timeVal - 1));
+                  }
+                  timeVal = Com_TimeVal(minUsec);
+          } while( timeVal );
+  */
 
-/*	do
-	{
-		if(timeVal < 1){
-			NET_Sleep(0);
-		}else{
-			NET_Sleep((timeVal - 1));
-		}
-		timeVal = Com_TimeVal(minUsec);
-	} while( timeVal );
-*/
+  com_frameTime = Sys_MillisecondsLong();
+  com_uFrameTime = Sys_MicrosecondsLong();
 
-	com_frameTime = Sys_MillisecondsLong();
-	com_uFrameTime = Sys_MicrosecondsLong();
+  usec = com_uFrameTime - lastTime;
+  lastTime = com_uFrameTime;
 
-	usec = com_uFrameTime - lastTime;
-	lastTime = com_uFrameTime;
+  // mess with msec if needed
+  usec = Com_ModifyUsec(usec);
 
-	// mess with msec if needed
-	usec = Com_ModifyUsec(usec);
+  Cbuf_Execute();
+  //
+  // server side
+  //
 
-	Cbuf_Execute ( );
-	//
-	// server side
-	//
-
-	Com_EventLoop();
-
+  Com_EventLoop();
 
 #ifdef TIMEDEBUG
-	if ( com_speeds->integer ) {
-		timeBeforeServer = Sys_Milliseconds ();
-	}
+  if (com_speeds->integer) {
+    timeBeforeServer = Sys_Milliseconds();
+  }
 #endif
-	if(!SV_Frame( usec ))
-		return;
+  if (!SV_Frame(usec))
+    return;
 
-	PHandler_Event(PLUGINS_ONFRAME);
+  PHandler_Event(PLUGINS_ONFRAME);
 
-	Cbuf_Execute ( );
-	NET_Sleep(0);
-	NET_TcpServerPacketEventLoop();
-	Sys_RunThreadCallbacks();
+  Cbuf_Execute();
+  NET_Sleep(0);
+  NET_TcpServerPacketEventLoop();
+  Sys_RunThreadCallbacks();
   Plugin_RunThreadCallbacks();
-	Cbuf_Execute ( );
+  Cbuf_Execute();
 
 #ifdef TIMEDEBUG
-	if ( com_speeds->integer ) {
-		timeAfter = Sys_Milliseconds ();
-		timeBeforeEvents = timeAfter;
-		timeBeforeClient = timeAfter;
-	}
+  if (com_speeds->integer) {
+    timeAfter = Sys_Milliseconds();
+    timeBeforeEvents = timeAfter;
+    timeBeforeClient = timeAfter;
+  }
 #endif
 
 //	NET_FlushPacketQueue();
 #ifdef TIMEDEBUG
-	//
-	// report timing information
-	//
-	if ( com_speeds->integer ) {
-		int			all, sv, ev, cl;
+  //
+  // report timing information
+  //
+  if (com_speeds->integer) {
+    int all, sv, ev, cl;
 
-		all = timeAfter - timeBeforeServer;
-		sv = timeBeforeEvents - timeBeforeServer;
-		ev = timeBeforeServer - timeBeforeFirstEvents + timeBeforeClient - timeBeforeEvents;
-		cl = timeAfter - timeBeforeClient;
-		sv -= time_game;
-		cl -= time_frontend + time_backend;
+    all = timeAfter - timeBeforeServer;
+    sv = timeBeforeEvents - timeBeforeServer;
+    ev = timeBeforeServer - timeBeforeFirstEvents + timeBeforeClient -
+         timeBeforeEvents;
+    cl = timeAfter - timeBeforeClient;
+    sv -= time_game;
+    cl -= time_frontend + time_backend;
 
-		Com_Printf(CON_CHANNEL_SYSTEM,"frame:%i all:%3i sv:%3i ev:%3i cl:%3i gm:%3i rf:%3i bk:%3i\n",
-					 com_frameNumber, all, sv, ev, cl, time_game, time_frontend, time_backend );
-	}
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "frame:%i all:%3i sv:%3i ev:%3i cl:%3i gm:%3i rf:%3i bk:%3i\n",
+               com_frameNumber, all, sv, ev, cl, time_game, time_frontend,
+               time_backend);
+  }
 #endif
-	//
-	// trace optimization tracking
-	//
+  //
+  // trace optimization tracking
+  //
 #ifdef TRACEDEBUG
-	if ( com_showtrace->integer ) {
+  if (com_showtrace->integer) {
 
-		extern	int c_traces, c_brush_traces, c_patch_traces;
-		extern	int	c_pointcontents;
+    extern int c_traces, c_brush_traces, c_patch_traces;
+    extern int c_pointcontents;
 
-		Com_Printf(CON_CHANNEL_SYSTEM,"%4i traces  (%ib %ip) %4i points\n", c_traces,
-			c_brush_traces, c_patch_traces, c_pointcontents);
-		c_traces = 0;
-		c_brush_traces = 0;
-		c_patch_traces = 0;
-		c_pointcontents = 0;
-	}
+    Com_Printf(CON_CHANNEL_SYSTEM, "%4i traces  (%ib %ip) %4i points\n",
+               c_traces, c_brush_traces, c_patch_traces, c_pointcontents);
+    c_traces = 0;
+    c_brush_traces = 0;
+    c_patch_traces = 0;
+    c_pointcontents = 0;
+  }
 #endif
-	com_frameNumber++;
-	Com_WriteConfiguration( );
-	Com_UpdateRealtime();
+  com_frameNumber++;
+  Com_WriteConfiguration();
+  Com_UpdateRealtime();
 
-	/* Invokes Com_Error if needed */
-	Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
-	if(Com_InError() == qtrue)
-	{
-		Com_Error(0, "Error Cleanup");
-	}
-	Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
+  /* Invokes Com_Error if needed */
+  Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
+  if (Com_InError() == qtrue) {
+    Com_Error(0, "Error Cleanup");
+  }
+  Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
 
-	Sys_EnterCriticalSection(CRITSECT_WATCHDOG);
-	watchdog_timer = 0;
-	Sys_LeaveCriticalSection(CRITSECT_WATCHDOG);
-
+  Sys_EnterCriticalSection(CRITSECT_WATCHDOG);
+  watchdog_timer = 0;
+  Sys_LeaveCriticalSection(CRITSECT_WATCHDOG);
 }
-
-
-
-
-
-
-
-
 
 /*
 ============
 Com_StringContains
 ============
 */
-char *Com_StringContains( char *str1, char *str2, int casesensitive ) {
-	int len, i, j;
+char *Com_StringContains(char *str1, char *str2, int casesensitive) {
+  int len, i, j;
 
-	len = strlen( str1 ) - strlen( str2 );
-	for ( i = 0; i <= len; i++, str1++ ) {
-		for ( j = 0; str2[j]; j++ ) {
-			if ( casesensitive ) {
-				if ( str1[j] != str2[j] ) {
-					break;
-				}
-			} else {
-				if ( toupper( str1[j] ) != toupper( str2[j] ) ) {
-					break;
-				}
-			}
-		}
-		if ( !str2[j] ) {
-			return str1;
-		}
-	}
-	return NULL;
+  len = strlen(str1) - strlen(str2);
+  for (i = 0; i <= len; i++, str1++) {
+    for (j = 0; str2[j]; j++) {
+      if (casesensitive) {
+        if (str1[j] != str2[j]) {
+          break;
+        }
+      } else {
+        if (toupper(str1[j]) != toupper(str2[j])) {
+          break;
+        }
+      }
+    }
+    if (!str2[j]) {
+      return str1;
+    }
+  }
+  return NULL;
 }
-
-
-
 
 /*
 ============
 Com_Filter
 ============
 */
-int Com_Filter( char *filter, char *name, int casesensitive ) {
-	char buf[MAX_TOKEN_CHARS];
-	char *ptr;
-	int i, found;
+int Com_Filter(char *filter, char *name, int casesensitive) {
+  char buf[MAX_TOKEN_CHARS];
+  char *ptr;
+  int i, found;
 
-	while ( *filter ) {
-		if ( *filter == '*' ) {
-			filter++;
-			for ( i = 0; *filter; i++ ) {
-				if ( *filter == '*' || *filter == '?' ) {
-					break;
-				}
-				buf[i] = *filter;
-				filter++;
-			}
-			buf[i] = '\0';
-			if ( strlen( buf ) ) {
-				ptr = Com_StringContains( name, buf, casesensitive );
-				if ( !ptr ) {
-					return qfalse;
-				}
-				name = ptr + strlen( buf );
-			}
-		} else if ( *filter == '?' )      {
-			filter++;
-			name++;
-		} else if ( *filter == '[' && *( filter + 1 ) == '[' )           {
-			filter++;
-		} else if ( *filter == '[' )      {
-			filter++;
-			found = qfalse;
-			while ( *filter && !found ) {
-				if ( *filter == ']' && *( filter + 1 ) != ']' ) {
-					break;
-				}
-				if ( *( filter + 1 ) == '-' && *( filter + 2 ) && ( *( filter + 2 ) != ']' || *( filter + 3 ) == ']' ) ) {
-					if ( casesensitive ) {
-						if ( *name >= *filter && *name <= *( filter + 2 ) ) {
-							found = qtrue;
-						}
-					} else {
-						if ( toupper( *name ) >= toupper( *filter ) &&
-							 toupper( *name ) <= toupper( *( filter + 2 ) ) ) {
-							found = qtrue;
-						}
-					}
-					filter += 3;
-				} else {
-					if ( casesensitive ) {
-						if ( *filter == *name ) {
-							found = qtrue;
-						}
-					} else {
-						if ( toupper( *filter ) == toupper( *name ) ) {
-							found = qtrue;
-						}
-					}
-					filter++;
-				}
-			}
-			if ( !found ) {
-				return qfalse;
-			}
-			while ( *filter ) {
-				if ( *filter == ']' && *( filter + 1 ) != ']' ) {
-					break;
-				}
-				filter++;
-			}
-			filter++;
-			name++;
-		} else {
-			if ( casesensitive ) {
-				if ( *filter != *name ) {
-					return qfalse;
-				}
-			} else {
-				if ( toupper( *filter ) != toupper( *name ) ) {
-					return qfalse;
-				}
-			}
-			filter++;
-			name++;
-		}
-	}
-	return qtrue;
+  while (*filter) {
+    if (*filter == '*') {
+      filter++;
+      for (i = 0; *filter; i++) {
+        if (*filter == '*' || *filter == '?') {
+          break;
+        }
+        buf[i] = *filter;
+        filter++;
+      }
+      buf[i] = '\0';
+      if (strlen(buf)) {
+        ptr = Com_StringContains(name, buf, casesensitive);
+        if (!ptr) {
+          return qfalse;
+        }
+        name = ptr + strlen(buf);
+      }
+    } else if (*filter == '?') {
+      filter++;
+      name++;
+    } else if (*filter == '[' && *(filter + 1) == '[') {
+      filter++;
+    } else if (*filter == '[') {
+      filter++;
+      found = qfalse;
+      while (*filter && !found) {
+        if (*filter == ']' && *(filter + 1) != ']') {
+          break;
+        }
+        if (*(filter + 1) == '-' && *(filter + 2) &&
+            (*(filter + 2) != ']' || *(filter + 3) == ']')) {
+          if (casesensitive) {
+            if (*name >= *filter && *name <= *(filter + 2)) {
+              found = qtrue;
+            }
+          } else {
+            if (toupper(*name) >= toupper(*filter) &&
+                toupper(*name) <= toupper(*(filter + 2))) {
+              found = qtrue;
+            }
+          }
+          filter += 3;
+        } else {
+          if (casesensitive) {
+            if (*filter == *name) {
+              found = qtrue;
+            }
+          } else {
+            if (toupper(*filter) == toupper(*name)) {
+              found = qtrue;
+            }
+          }
+          filter++;
+        }
+      }
+      if (!found) {
+        return qfalse;
+      }
+      while (*filter) {
+        if (*filter == ']' && *(filter + 1) != ']') {
+          break;
+        }
+        filter++;
+      }
+      filter++;
+      name++;
+    } else {
+      if (casesensitive) {
+        if (*filter != *name) {
+          return qfalse;
+        }
+      } else {
+        if (toupper(*filter) != toupper(*name)) {
+          return qfalse;
+        }
+      }
+      filter++;
+      name++;
+    }
+  }
+  return qtrue;
 }
 
 /*
@@ -1206,34 +1215,31 @@ int Com_Filter( char *filter, char *name, int casesensitive ) {
 Com_FilterPath
 ============
 */
-int Com_FilterPath( char *filter, char *name, int casesensitive ) {
-	int i;
-	char new_filter[MAX_QPATH];
-	char new_name[MAX_QPATH];
+int Com_FilterPath(char *filter, char *name, int casesensitive) {
+  int i;
+  char new_filter[MAX_QPATH];
+  char new_name[MAX_QPATH];
 
-	for ( i = 0; i < MAX_QPATH - 1 && filter[i]; i++ ) {
-		if ( filter[i] == '\\' || filter[i] == ':' ) {
-			new_filter[i] = '/';
-		} else {
-			new_filter[i] = filter[i];
-		}
-	}
-	new_filter[i] = '\0';
-	for ( i = 0; i < MAX_QPATH - 1 && name[i]; i++ ) {
-		if ( name[i] == '\\' || name[i] == ':' ) {
-			new_name[i] = '/';
-		} else {
-			new_name[i] = name[i];
-		}
-	}
-	new_name[i] = '\0';
-	return Com_Filter( new_filter, new_name, casesensitive );
+  for (i = 0; i < MAX_QPATH - 1 && filter[i]; i++) {
+    if (filter[i] == '\\' || filter[i] == ':') {
+      new_filter[i] = '/';
+    } else {
+      new_filter[i] = filter[i];
+    }
+  }
+  new_filter[i] = '\0';
+  for (i = 0; i < MAX_QPATH - 1 && name[i]; i++) {
+    if (name[i] == '\\' || name[i] == ':') {
+      new_name[i] = '/';
+    } else {
+      new_name[i] = name[i];
+    }
+  }
+  new_name[i] = '\0';
+  return Com_Filter(new_filter, new_name, casesensitive);
 }
 
-qboolean Com_InError()
-{
-	return com_errorEntered;
-}
+qboolean Com_InError() { return com_errorEntered; }
 
 /*
 =============
@@ -1243,144 +1249,138 @@ Both client and server can use this, and it will
 do the appropriate thing.
 =============
 */
-void QDECL Com_Error( int code, const char *fmt, ... ) {
-	va_list		argptr;
-	static int	lastErrorTime;
-	static int	errorCount;
-	static int	lastErrorCode;
-	static qboolean mainThreadInError;
-	int		currentTime;
-	jmp_buf*	abortframe;
-	mvabuf;
-	char l_errorMessage[4096];
+void QDECL Com_Error(int code, const char *fmt, ...) {
+  va_list argptr;
+  static int lastErrorTime;
+  static int errorCount;
+  static int lastErrorCode;
+  static qboolean mainThreadInError;
+  int currentTime;
+  jmp_buf *abortframe;
+  mvabuf;
+  char l_errorMessage[4096];
 
 #ifndef NDEBUG
-	Com_Printf(CON_CHANNEL_ERROR,"Com_Error entered:\n");
-	Sys_PrintBacktrace();
+  Com_Printf(CON_CHANNEL_ERROR, "Com_Error entered:\n");
+  Sys_PrintBacktrace();
 #endif
 
-	if(com_developer && com_developer->integer > 1)
-		asm ("int $3"); // SIGILL on windows - crash. Have to do something?
+  if (com_developer && com_developer->integer > 1)
+    asm("int $3"); // SIGILL on windows - crash. Have to do something?
 
-	Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
+  Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
 
-	if(Sys_IsMainThread() == qfalse)
-	{
-		com_errorEntered = qtrue;
+  if (Sys_IsMainThread() == qfalse) {
+    com_errorEntered = qtrue;
 
-		va_start (argptr,fmt);
-		Q_vsnprintf (l_errorMessage, sizeof(l_errorMessage),fmt,argptr);
+    va_start(argptr, fmt);
+    Q_vsnprintf(l_errorMessage, sizeof(l_errorMessage), fmt, argptr);
 
-		va_end (argptr);
+    va_end(argptr);
 
-		Q_strncpyz(com_errorMessage, l_errorMessage, sizeof(com_errorMessage));
+    Q_strncpyz(com_errorMessage, l_errorMessage, sizeof(com_errorMessage));
 
-		lastErrorCode = code;
-		/* Terminate this thread and wait for the main-thread entering this function */
-		if(Sys_IsDatabaseThread())
-		{
-			Sys_DatabaseCompleted();
+    lastErrorCode = code;
+    /* Terminate this thread and wait for the main-thread entering this function
+     */
+    if (Sys_IsDatabaseThread()) {
+      Sys_DatabaseCompleted();
 
-			Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
+      Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
 
-			Com_Printf(CON_CHANNEL_ERROR, "%s\n", l_errorMessage);
-			abortframe = (jmp_buf*)Sys_GetValue(2);
-			longjmp (*abortframe, -1);
-		}
-		Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
+      Com_Printf(CON_CHANNEL_ERROR, "%s\n", l_errorMessage);
+      abortframe = (jmp_buf *)Sys_GetValue(2);
+      longjmp(*abortframe, -1);
+    }
+    Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
 
-		Com_Printf(CON_CHANNEL_ERROR, "%s\n", l_errorMessage);
+    Com_Printf(CON_CHANNEL_ERROR, "%s\n", l_errorMessage);
 
-		Sys_ExitThread(-1);
-		return;
-	}
-	/* Main thread can't be twice in this function at same time */
-	Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
+    Sys_ExitThread(-1);
+    return;
+  }
+  /* Main thread can't be twice in this function at same time */
+  Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
 
-	if(mainThreadInError == qtrue)
-	{
-		/* Com_Error() entered while shutting down. Now a fast shutdown! */
-		Sys_Error ("%s", com_errorMessage);
-		return;
-	}
-	mainThreadInError = qtrue;
+  if (mainThreadInError == qtrue) {
+    /* Com_Error() entered while shutting down. Now a fast shutdown! */
+    Sys_Error("%s", com_errorMessage);
+    return;
+  }
+  mainThreadInError = qtrue;
 
-	if(com_errorEntered == qfalse)
-	{
-		com_errorEntered = qtrue;
+  if (com_errorEntered == qfalse) {
+    com_errorEntered = qtrue;
 
-		va_start (argptr,fmt);
-		Q_vsnprintf (com_errorMessage, sizeof(com_errorMessage),fmt,argptr);
-		va_end (argptr);
-		lastErrorCode = code;
+    va_start(argptr, fmt);
+    Q_vsnprintf(com_errorMessage, sizeof(com_errorMessage), fmt, argptr);
+    va_end(argptr);
+    lastErrorCode = code;
+  }
 
-	}
+  code = lastErrorCode;
 
-	code = lastErrorCode;
+  Cvar_RegisterInt("com_errorCode", code, code, code, CVAR_ROM,
+                   "The last calling error code");
 
-	Cvar_RegisterInt("com_errorCode", code, code, code, CVAR_ROM, "The last calling error code");
+  // if we are getting a solid stream of ERR_DROP, do an ERR_FATAL
+  currentTime = Sys_Milliseconds();
+  if (currentTime - lastErrorTime < 400) {
+    if (++errorCount > 3) {
+      code = ERR_FATAL;
+    }
+  } else {
+    errorCount = 0;
+  }
 
-	// if we are getting a solid stream of ERR_DROP, do an ERR_FATAL
-	currentTime = Sys_Milliseconds();
-	if ( currentTime - lastErrorTime < 400 ) {
-		if ( ++errorCount > 3 ) {
-			code = ERR_FATAL;
-		}
-	} else {
-		errorCount = 0;
-	}
+  lastErrorTime = currentTime;
+  abortframe = (jmp_buf *)Sys_GetValue(2);
 
-	lastErrorTime = currentTime;
-	abortframe = (jmp_buf*)Sys_GetValue(2);
+  if (code != ERR_DISCONNECT)
+    Cvar_RegisterString("com_errorMessage", com_errorMessage, CVAR_ROM,
+                        "The last calling error message");
 
-
-	if (code != ERR_DISCONNECT)
-		Cvar_RegisterString("com_errorMessage", com_errorMessage, CVAR_ROM, "The last calling error message");
-
-	if (code == ERR_DISCONNECT || code == ERR_SERVERDISCONNECT) {
-		SV_Shutdown( "Server disconnected" );
-		// make sure we can get at our local stuff
-		/*FS_PureServerSetLoadedPaks("", "");*/
-		com_errorEntered = qfalse;
-		mainThreadInError = qfalse;
-		longjmp(*abortframe, -1);
-	} else if (code == ERR_DROP) {
-		Com_Printf(CON_CHANNEL_SYSTEM,"********************\nERROR: %s\n********************\n", com_errorMessage);
-		SV_Shutdown (va("Server crashed: %s",  com_errorMessage));
-		/*FS_PureServerSetLoadedPaks("", "");*/
-		com_errorEntered = qfalse;
-		mainThreadInError = qfalse;
-		longjmp (*abortframe, -1);
-	} else {
-		Sys_BeginShutdownWatchdog();
-		SV_SApiShutdown();
-		SV_Shutdown(va("Server fatal crashed: %s", com_errorMessage));
-	}
-	NET_Shutdown();
-	Com_CloseLogFiles( );
-	Sys_Error ("%s", com_errorMessage);
-
+  if (code == ERR_DISCONNECT || code == ERR_SERVERDISCONNECT) {
+    SV_Shutdown("Server disconnected");
+    // make sure we can get at our local stuff
+    /*FS_PureServerSetLoadedPaks("", "");*/
+    com_errorEntered = qfalse;
+    mainThreadInError = qfalse;
+    longjmp(*abortframe, -1);
+  } else if (code == ERR_DROP) {
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "********************\nERROR: %s\n********************\n",
+               com_errorMessage);
+    SV_Shutdown(va("Server crashed: %s", com_errorMessage));
+    /*FS_PureServerSetLoadedPaks("", "");*/
+    com_errorEntered = qfalse;
+    mainThreadInError = qfalse;
+    longjmp(*abortframe, -1);
+  } else {
+    Sys_BeginShutdownWatchdog();
+    SV_SApiShutdown();
+    SV_Shutdown(va("Server fatal crashed: %s", com_errorMessage));
+  }
+  NET_Shutdown();
+  Com_CloseLogFiles();
+  Sys_Error("%s", com_errorMessage);
 }
-
-
-
 
 //==================================================================
 
-void Com_WriteConfigToFile( const char *filename ) {
-	fileHandle_t	f;
+void Com_WriteConfigToFile(const char *filename) {
+  fileHandle_t f;
 
-	f = FS_FOpenFileWrite( filename );
-	if ( !f ) {
-		Com_Printf(CON_CHANNEL_SYSTEM,"Couldn't write %s.\n", filename );
-		return;
-	}
+  f = FS_FOpenFileWrite(filename);
+  if (!f) {
+    Com_Printf(CON_CHANNEL_SYSTEM, "Couldn't write %s.\n", filename);
+    return;
+  }
 
-	FS_Printf (f, "// generated by quake, do not modify\n");
-	Cvar_WriteVariables (f);
-	FS_FCloseFile( f );
+  FS_Printf(f, "// generated by quake, do not modify\n");
+  Cvar_WriteVariables(f);
+  FS_FCloseFile(f);
 }
-
 
 /*
 ===============
@@ -1389,23 +1389,21 @@ Com_WriteConfiguration
 Writes key bindings and archived cvars to config file if modified
 ===============
 */
-void Com_WriteConfiguration( void ) {
+void Com_WriteConfiguration(void) {
 
-	// if we are quiting without fully initializing, make sure
-	// we don't write out anything
-	if ( !com_fullyInitialized ) {
-		return;
-	}
+  // if we are quiting without fully initializing, make sure
+  // we don't write out anything
+  if (!com_fullyInitialized) {
+    return;
+  }
 
-	if ( !(cvar_modifiedFlags & CVAR_ARCHIVE ) ) {
-		return;
-	}
-	cvar_modifiedFlags &= ~CVAR_ARCHIVE;
+  if (!(cvar_modifiedFlags & CVAR_ARCHIVE)) {
+    return;
+  }
+  cvar_modifiedFlags &= ~CVAR_ARCHIVE;
 
-	Com_WriteConfigToFile( Q3CONFIG_CFG );
-
+  Com_WriteConfigToFile(Q3CONFIG_CFG);
 }
-
 
 /*
 ===============
@@ -1414,61 +1412,54 @@ Com_WriteConfig_f
 Write the config file to a specific name
 ===============
 */
-void Com_WriteConfig_f( void ) {
-	char	filename[MAX_QPATH];
+void Com_WriteConfig_f(void) {
+  char filename[MAX_QPATH];
 
-	if ( Cmd_Argc() != 2 ) {
-		Com_Printf(CON_CHANNEL_SYSTEM, "Usage: writeconfig <filename>\n" );
-		return;
-	}
+  if (Cmd_Argc() != 2) {
+    Com_Printf(CON_CHANNEL_SYSTEM, "Usage: writeconfig <filename>\n");
+    return;
+  }
 
-	Q_strncpyz( filename, Cmd_Argv(1), sizeof( filename ) );
-	COM_DefaultExtension( filename, sizeof( filename ), ".cfg" );
-	Com_Printf(CON_CHANNEL_SYSTEM, "Writing %s.\n", filename );
-	Com_WriteConfigToFile( filename );
+  Q_strncpyz(filename, Cmd_Argv(1), sizeof(filename));
+  COM_DefaultExtension(filename, sizeof(filename), ".cfg");
+  Com_Printf(CON_CHANNEL_SYSTEM, "Writing %s.\n", filename);
+  Com_WriteConfigToFile(filename);
 }
 
-void Com_SyncThreads(){
+void Com_SyncThreads() {}
 
-}
-
-void Com_GetBspFilename(char *bspfilename, size_t len, const char *levelname)
-{
+void Com_GetBspFilename(char *bspfilename, size_t len, const char *levelname) {
   Com_sprintf(bspfilename, len, "maps/mp/%s.d3dbsp", levelname);
 }
 
-void __cdecl Com_ErrorAbort()
-{
-  Sys_Error("%s", &com_errorMessage);
+void __cdecl Com_ErrorAbort() { Sys_Error("%s", &com_errorMessage); }
+
+/* Script runtime errors abort the server when developer is set.
+ * codol_scriptErrorsFatal 0 keeps developer logging but lets the failing thread
+ * die alone, as at developer 0: one bot loadout whose stowed attachment had no
+ * model ("entity has no model", _weapons.gsc stow_on_back) shut the whole QA
+ * match down. */
+int Com_ScriptErrorsAbort(void) {
+  const cvar_t *fatal = Cvar_FindVar("codol_scriptErrorsFatal");
+  return com_developer->integer &&
+         (!fatal || Cvar_VariableIntegerValue("codol_scriptErrorsFatal"));
 }
 
-
-/* Script runtime errors abort the server when developer is set. codol_scriptErrorsFatal 0 keeps
- * developer logging but lets the failing thread die alone, as at developer 0: one bot loadout
- * whose stowed attachment had no model ("entity has no model", _weapons.gsc stow_on_back) shut
- * the whole QA match down. */
-int Com_ScriptErrorsAbort(void)
-{
-    const cvar_t *fatal = Cvar_FindVar("codol_scriptErrorsFatal");
-    return com_developer->integer && (!fatal || Cvar_VariableIntegerValue("codol_scriptErrorsFatal"));
-}
-
-void __cdecl Com_SetScriptSettings()
-{
+void __cdecl Com_SetScriptSettings() {
   int abort_on_error;
   int deven;
 
   deven = com_developer->integer || com_logfile->integer;
   abort_on_error = Com_ScriptErrorsAbort();
   Scr_Settings(deven, com_developer_script->boolean, abort_on_error);
-//  Scr_Settings(deven, com_developer_script->current.enabled, abort_on_error, SCRIPTINSTANCE_CLIENT);
+  //  Scr_Settings(deven, com_developer_script->current.enabled, abort_on_error,
+  //  SCRIPTINSTANCE_CLIENT);
 }
 
-void __cdecl Com_Restart()
-{
-//  XZoneInfo zoneInfo[1];
+void __cdecl Com_Restart() {
+  //  XZoneInfo zoneInfo[1];
 
-//  com_codeTimeScale = 1.0;
+  //  com_codeTimeScale = 1.0;
   CL_ShutdownHunkUsers();
   SV_ShutdownGameProgs();
   Com_ShutdownDObj();
@@ -1480,7 +1471,7 @@ void __cdecl Com_Restart()
   Hunk_Clear();
   Hunk_ResetDebugMem();
 #ifndef CODOL_SERVER
-  if ( useFastFile->boolean )
+  if (useFastFile->boolean)
 #endif
   {
     DB_ReleaseXAssets();
@@ -1492,8 +1483,7 @@ void __cdecl Com_Restart()
   Com_InitDObj();
 }
 
-void Com_Close()
-{
+void Com_Close() {
   Com_ShutdownDObj();
   DObjShutdown();
   XAnimShutdown();
@@ -1507,94 +1497,81 @@ void Com_Close()
 #endif
   Hunk_Clear();
 #ifndef CODOL_SERVER
-  if ( useFastFile->boolean )
+  if (useFastFile->boolean)
 #endif
   {
     DB_ShutdownXAssets();
     DB_ShutdownXAssetPools();
   }
-  Scr_Shutdown( );
+  Scr_Shutdown();
   Hunk_ShutdownDebugMemory();
 }
 
 int weaponInfoSource;
 
-void __cdecl Com_SetWeaponInfoMemory(int source)
-{
-  weaponInfoSource = source;
-}
+void __cdecl Com_SetWeaponInfoMemory(int source) { weaponInfoSource = source; }
 
-void __cdecl Com_FreeWeaponInfoMemory(int source)
-{
-  if ( source == weaponInfoSource )
-  {
+void __cdecl Com_FreeWeaponInfoMemory(int source) {
+  if (source == weaponInfoSource) {
     weaponInfoSource = 0;
     BG_ShutdownWeaponDefFiles();
   }
 }
 
-const char *__cdecl Com_DisplayName(const char *name, const char *clanAbbrev, int type)
-{
+const char *__cdecl Com_DisplayName(const char *name, const char *clanAbbrev,
+                                    int type) {
   const char *result;
 
-  if ( !*clanAbbrev )
-  {
+  if (!*clanAbbrev) {
     type &= 0xFFFFFFFD;
   }
-  switch ( type )
-  {
-    case 3:
-      result = va("[%s]%s", clanAbbrev, name);
-      break;
-    case 1:
-      result = name;
-      break;
-    case 2:
-      result = va("[%s]", clanAbbrev);
-      break;
-    default:
-      result = "";
-      break;
+  switch (type) {
+  case 3:
+    result = va("[%s]%s", clanAbbrev, name);
+    break;
+  case 1:
+    result = name;
+    break;
+  case 2:
+    result = va("[%s]", clanAbbrev);
+    break;
+  default:
+    result = "";
+    break;
   }
   return result;
 }
 
+void *Debug_HitchWatchdog(void *arg) {
+  while (true) {
+    Sys_EnterCriticalSection(CRITSECT_WATCHDOG);
+    ++watchdog_timer;
+    if (watchdog_timer >= 40)
+      asm("int $3");
 
-void* Debug_HitchWatchdog(void* arg)
-{
-    while(true)
-    {
-        Sys_EnterCriticalSection(CRITSECT_WATCHDOG);
-        ++watchdog_timer;
-        if(watchdog_timer >= 40)
-            asm("int $3");
-            
-        Sys_LeaveCriticalSection(CRITSECT_WATCHDOG);
-        Sys_SleepMSec(100);
-    }
-    return NULL;
+    Sys_LeaveCriticalSection(CRITSECT_WATCHDOG);
+    Sys_SleepMSec(100);
+  }
+  return NULL;
 }
 
-void Init_Watchdog()
-{
-    threadid_t tid;
-    Sys_CreateNewThread(Debug_HitchWatchdog, &tid, NULL);
-    Sys_SetThreadName(tid, "Watchdog");
+void Init_Watchdog() {
+  threadid_t tid;
+  Sys_CreateNewThread(Debug_HitchWatchdog, &tid, NULL);
+  Sys_SetThreadName(tid, "Watchdog");
 }
 
+void Com_DownloadAndExecGlobalConfig() {
+  char *buf;
+  char globconfospath[1024];
 
-void Com_DownloadAndExecGlobalConfig()
-{
-	char* buf;
-	char globconfospath[1024];
-
-	FS_BuildOSPathForThread(fs_homepath->string, "globalconfig.cfg", "", globconfospath, 0 );
-	FS_StripTrailingSeperator( globconfospath );
-	if(FS_ReadFileOSPath(globconfospath, (void**)&buf) >= 0)
-	{
-		Cbuf_AddText( buf );
-		Cbuf_AddText( "\n" );
-		Cbuf_Execute();
-		FS_FreeFileOSPath(buf);
-	}
+  FS_BuildOSPathForThread(fs_homepath->string, "globalconfig.cfg", "",
+                          globconfospath, 0);
+  FS_StripTrailingSeperator(globconfospath);
+  if (FS_ReadFileOSPath(globconfospath, (void **)&buf) >= 0) {
+    Cbuf_AddText(buf);
+    Cbuf_AddText("\n");
+    Cbuf_Execute();
+    FS_FreeFileOSPath(buf);
+  }
 }

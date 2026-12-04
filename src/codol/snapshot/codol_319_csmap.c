@@ -20,6 +20,21 @@
 #include <time.h>
 #include <sys/stat.h>
 
+/* bg_weaponDefPath is the engine-style name; codol_319TypesPath stays as a
+ * hidden one-release alias. A value set through the old name is migrated once,
+ * so an existing server.cfg keeps working. */
+struct cvar_s *CODOL_319TypesPathCvar(void)
+{
+    static struct cvar_s *now, *old;
+    if (!now) {
+        now = Cvar_FindVar("bg_weaponDefPath");
+        old = CODOL_319TypesPathCvar();
+    }
+    if (now && old && old->string[0] && !now->string[0])
+        Cvar_SetString(now, old->string);
+    return now ? now : old;
+}
+
 /* A table file's change check, at most once every 5 s per caller. These lookups run for every weapon of every
  * player on every command; a stat() of the file on each call cost ~1.5 ms a command and held a 20 Hz server at
  * ~8 frames a second with one 3.19 player (live 2026-11-17). */
@@ -76,7 +91,7 @@ static const unsigned char *load_types(void)
 #ifdef CODOL_SERVER
     if (sync_from_v461_ncs())
         return V461_NcsTypes();
-    const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
+    const cvar_t *path = CODOL_319TypesPathCvar();
     const char *want = path ? path->string : "";
     if (strcmp(want, types_path)) {
         strncpy(types_path, want, sizeof(types_path) - 1);
@@ -232,7 +247,7 @@ static void ncs_load(void)
     static char loaded_path[260];
     if (sync_from_v461_ncs())
         return;
-    const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
+    const cvar_t *path = CODOL_319TypesPathCvar();
     char tsv[260], line[512];
     const char *slash;
     struct stat st;
@@ -337,7 +352,7 @@ void CODOL_319SelectCategoryTables(const char *zone_type, const char *map)
         sync_from_v461_ncs();
         return;
     }
-    cvar_t *types = Cvar_FindVar("codol_319TypesPath");
+    cvar_t *types = CODOL_319TypesPathCvar();
     const cvar_t *dir = Cvar_FindVar("codol_319CategoryTables");
     char want[260];
     struct stat st;
@@ -620,7 +635,7 @@ int CODOL_319AnimSlot(const char *weapon, const char *clip)
         return V461_WeaponAnimSlot(weapon, clip);
     static time_t loaded_mtime;
     static int tried;
-    const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
+    const cvar_t *path = CODOL_319TypesPathCvar();
     char file[260], line[512], key[80];
     const char *slash;
     struct stat st;
@@ -696,7 +711,7 @@ const unsigned char *CODOL_319WeaponRecord(const char *name)
         if (qa) return qa;
     }
     static time_t loaded_mtime;
-    const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
+    const cvar_t *path = CODOL_319TypesPathCvar();
     char file[260];
     const char *slash;
     struct stat st;
@@ -745,7 +760,7 @@ int CODOL_319WeaponKeys(unsigned id, int *ammo_key, int *clip_key)
         return V461_WeaponKeys(id, ammo_key, clip_key);
     static short ammo[2048], clipk[2048];
     static time_t loaded_mtime;
-    const cvar_t *path = Cvar_FindVar("codol_319TypesPath");
+    const cvar_t *path = CODOL_319TypesPathCvar();
     char file[260], line[256];
     const char *slash;
     struct stat st;

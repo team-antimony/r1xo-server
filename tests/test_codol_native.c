@@ -405,10 +405,10 @@ static void engine_movement_test(void)
              * rest and so is not a rejection case. Neither are the CoDOL
              * dive phases 28..30, which C1 0x41d1f0/0x41d350/0x41d2a0
              * publish as 31/32/33. */
-            if(i>=CODOL_WEAPONSTATE_DIVE_IN && i<=CODOL_WEAPONSTATE_DIVE_OUT) {
+            if(i>=CODOL_WEAPONSTATE_DTP_IN && i<=CODOL_WEAPONSTATE_DTP_OUT) {
                 phase=999;
                 assert(CODOL_TranslateEngineWeaponState(i,&phase) &&
-                       phase==31+(i-CODOL_WEAPONSTATE_DIVE_IN));
+                       phase==31+(i-CODOL_WEAPONSTATE_DTP_IN));
                 continue;
             }
             if(i<=2 || (i>=5 && i<=24) || i==CODOL_WEAPONSTATE_OFFHAND_DETONATE) continue;

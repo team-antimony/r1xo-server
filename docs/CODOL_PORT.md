@@ -3409,6 +3409,39 @@ Deduplicated rawfile names still require block fixups and cannot be looked up by
 name yet. Mounts currently last until shutdown; automatic shared/map archive
 selection and unload lifecycle remain pending.
 
+### 3.19 IIPS .ifs mounts and streamed models
+
+A 3.19 install without a loose `client_shipRetail/<language>` tree keeps every
+zone inside `<game>\IIPS\IIPSDownload\ff_*.ifs` and every streamed model inside
+`lf_*.ifs`. `v461_ifs_cache.c` loads the install's own `IIPS\IFS2.dll` (fixed
+unexported entry points, signature-checked) and indexes each archive's
+`(listfile)` into `_ifs_index.tsv`, rebuilt when the archive count changes. It
+exposes:
+
+- `V461_IfsReadZoneImage(zone, &bytes, &len)` — the stored `.ff` member, no cache
+  file.
+- `V461_IfsReadModelImage(model, &bytes, &len)` — the decoded
+  `main\models\<name>` member (AES-192-CTR per 0x8000-byte chunk, then zlib; the
+  CRC seed uses the member basename in its original case).
+- `V461_IfsResolveZone`, `V461_IfsNameCrc32`, `V461_IfsDecodeLooseFile` for
+  provenance and tests.
+
+`CODOL_OpenFastFileImage` runs the same IWff0100/IWffu100 container decode over
+those bytes, and the archive registry mounts them through
+`CODOL_Mount319ZoneSources` / `CODOL_ReplaceRuntimeZoneSources`: a
+`codol_zone_source_t` is either a loose path or `{name, open, context}`.
+
+Precedence is unchanged: `codol_usermapsPath`, then `codol_319ZonePath` /
+`codol_319MapZonePath` loose files, then IIPS, then QA / 1.1.1.13 for the map
+category; the start-up modules come from `codol_319ZonePath` when present, else
+IIPS. The NCS, table, weapon and attachment readers open zones through
+`V461_OpenZone` with the same precedence and the same IIPS fallback, so
+`codol_319CachePath` is no longer consulted by any runtime path. The path
+wrappers `V461_IfsEnsureZone` / `V461_IfsEnsureModel` remain available for an
+explicit extraction (`ifs319_get`-style debugging); nothing calls them.
+`CODOL_MapZoneExists` reports a zone only IIPS carries, keeping
+`DB_FileExists(...,0)` correct on IIPS-only installs.
+
 ## Build and verify
 
 ### Preparing values for snapshot history
@@ -3610,3 +3643,736 @@ passes never request ACKs (matching alpha0022); inbound ACK-only packets are
 consumed. Incoming force-ACK requests are not answered yet. Sequence exhaustion
 stops transmission rather than emitting reserved flag bits. These must be
 completed as part of the session/transport stage.
+
+## Script parity vs retail-164 native (2026-12-03)
+
+Reference: `D:\call-of-duty-files\reference\dumps\codol-retail164-native` (620 paths).
+Live roots compared: `scripts/overlay319` + `data/scripts` (1.1.1.13 collation).
+Tool: `tools/compare_native_scripts.py` (report under `obj/compare-native/after`).
+
+| Before | After |
+|---|---|
+| 176 shared: 21 identical, 42 CRLF-only, 4 comment-only, 109 code diffs | 180 shared: 21 identical, 42 CRLF-only, 5 comment-only, 112 code diffs; 9 fixes adopted |
+| 92 only-ours / 444 only-native (71 via base, 373 absent) | 93 only-ours / 440 only-native (64 via base, 373 absent) |
+| deployment drift: `_survival.gsc` + `_coopmode.gsc` | source and live tree synced |
+
+Adopted fixes: `_nuke` cleanup state, `_uav` FFA disconnect + game-end finish, `_weapons` unmounted-row guard, `_missions` non-MP challenge-row skip (import patch), `_objpoints` game-end retire (r1), `_gametypes.txt` dead entries (`combat`, `clanwars`), `_tweakables`/`_healthoverlay` float regen (`healthregenrate` 100), `_sr71` 45 s CHA, `_explosive_barrels` health seed.
+Runtime evidence: `mp_nuked`/`mp_raid` load with zero script runtime errors and `TOTAL CHALLENGE REWARD XP: 251645` (previously `Invalid challenge name: zm_marksman_m1911_zm`).
+Survival: staged untracked; category `coop` requires `fs_game coop`; the map-spawner conversion now yields **22 `ET_ACTOR_SPAWNER` templates** and waves run. Remaining blocker: no survival aitype/animscript species is loaded (`actor_enemy_so_*`, `_dog_so_*`, `_juggernaut_*`), so `spawnactor` still returns undefined.
+Zarena: staged untracked; server has no zarena category, `za_island` loads under `mp`, `ol_island_waves.gsc:34` compile error. Both staged trees stay untracked.
+
+| Path | Status | Ours/Ref lines | Decision |
+|---|---|---:|---|
+| `animtrees/fxanim_props.atr` | missing | - | unreferenced by live scripts; no action |
+| `common_scripts/_createfx.gsc` | via-base-codediff | 1379/1380 | keep base — no engine-neutral native fix identified |
+| `common_scripts/_destructible.gsc` | codediff | 167/138 (-47/+18) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `common_scripts/_destructible_vehicle_models.gsc` | missing | 0/113 | unreferenced by live scripts; no action |
+| `common_scripts/_fx.gsc` | via-base-codediff | 400/434 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `coop/maps/mp/coop_train_mp_firingrange.gsc` | only-ours | 4/0 | keep — project addition; native reference has no such path |
+| `coop/maps/mp/gametypes/_callbacksetup.gsc` | codediff | 81/82 (-0/+1) | keep ours — category-specific coop implementation |
+| `coop/maps/mp/gametypes/_coopmode.gsc` | codediff | 196/255 (-174/+233) | keep ours — category-specific coop implementation |
+| `coop/maps/mp/gametypes/_firingrange.gsc` | missing | 0/589 | unreferenced by live scripts; no action |
+| `coop/maps/mp/gametypes/_firingrange_training.gsc` | missing | 0/323 | unreferenced by live scripts; no action |
+| `coop/maps/mp/gametypes/_firingrange_trial.gsc` | missing | 0/244 | unreferenced by live scripts; no action |
+| `coop/maps/mp/gametypes/_survival.gsc` | only-ours | 259/0 | keep — project addition; native reference has no such path |
+| `coop/maps/mp/gametypes/coop.gsc` | comment | 5/5 | keep — equivalent to native |
+| `coop/maps/mp/mp_firingrange.gsc` | codediff | 4/6 (-1/+3) | keep ours — category-specific coop implementation |
+| `maps/createfx/mp_abandon_sh_mk_fx.gsc` | missing | 0/1295 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_afghan_fx.gsc` | via-base-codediff | 772/1041 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_ambush_sh_fx.gsc` | missing | 0/1535 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_arkaden_sh_fx.gsc` | missing | 0/883 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_awp_arena_fx.gsc` | missing | 0/10 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_backlot_sh_fx.gsc` | missing | 0/387 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_bog_sh_fx.gsc` | via-base-codediff | 435/618 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_boomtown_fx.gsc` | missing | 0/610 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_bootleg_sh_fx.gsc` | missing | 0/2315 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_carbon_sh_fx.gsc` | missing | 0/789 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_cargoship_fx.gsc` | missing | 0/530 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_cha_quad_fx.gsc` | missing | 0/1030 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_conflict_fx.gsc` | missing | 0/568 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_crash_tropical_fx.gsc` | via-base-codediff | 407/801 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_cross_fire_fx.gsc` | via-base-codediff | 1445/1602 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_derail_sh_fx.gsc` | missing | 0/1004 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_district_fx.gsc` | missing | 0/505 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_dome_fx.gsc` | missing | 0/644 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_dwarf_sh_fx.gsc` | missing | 0/212 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_estate_tropical_fx.gsc` | via-base-codediff | 952/1296 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_fallen_sh_fx.gsc` | missing | 0/1752 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_fav_tropical_fx.gsc` | via-base-codediff | 732/873 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_firingrange_fx.gsc` | missing | 0/570 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_foundation_sh_fx.gsc` | missing | 0/1090 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_hardhat_sh_fx.gsc` | missing | 0/1526 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_highrise_fx.gsc` | via-base-codediff | 623/1852 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_interchange_sh_fx.gsc` | missing | 0/1438 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_invasion_sh_fx.gsc` | missing | 0/845 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_italy_sh_fx.gsc` | missing | 0/365 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_killhouse_sh_fx.gsc` | via-base-codediff | 365/614 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_liberation_sh_fx.gsc` | missing | 0/1773 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_lockdown_sh_fx.gsc` | missing | 0/1009 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_lookout_sh_fx.gsc` | missing | 0/600 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_mideast_fx.gsc` | missing | 0/914 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_mission_sh_fx.gsc` | missing | 0/951 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_mogadishu_sh_fx.gsc` | missing | 0/726 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_mountain_fx.gsc` | missing | 0/865 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_nightshift_sh_fx.gsc` | missing | 0/552 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_nuked_fx.gsc` | via-base-codediff | 869/703 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_offshore_fx.gsc` | missing | 0/278 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_overgrown_fx.gsc` | via-base-codediff | 637/714 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_overwatch_sh_fx.gsc` | missing | 0/226 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_qadeem_sh_fx.gsc` | missing | 0/504 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_radiation_sh_fx.gsc` | missing | 0/1821 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_raid_fx.gsc` | missing | 0/633 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_rust_long_fx.gsc` | missing | 0/851 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_sd_jardin_fx.gsc` | missing | 0/597 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_sd_proto1_fx.gsc` | missing | 0/446 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_seatown_fx.gsc` | missing | 0/724 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_shipment_long_fx.gsc` | missing | 0/750 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_showdown_fx.gsc` | missing | 0/252 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_storm_spring_ex_fx.gsc` | via-base-codediff | 125/5 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_storm_spring_fx.gsc` | via-base-codediff | 644/1064 | keep base — C1 fx rawfile retained; level scripts call zone-resident maps/mp/<map>_fx |
+| `maps/createfx/mp_streamline_fx.gsc` | missing | 0/796 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_strike_sh_fx.gsc` | missing | 0/685 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_subbase_sh_fx.gsc` | missing | 0/900 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_terminal_cls_fx.gsc` | missing | 0/459 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_tunisia_fx.gsc` | missing | 0/251 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_underground_sh_fx.gsc` | missing | 0/946 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_village_fx.gsc` | missing | 0/408 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/createfx/mp_wasteland_sh_fx.gsc` | missing | 0/1100 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/_empgrenade.gsc` | via-base-codediff | 122/119 | keep base — native delegates to Ember-only builtins; no equivalent |
+| `maps/mp/_explosive_barrels.gsc` | comment | 319/319 | adopted: health word seeded (150) so G_Damage does not take the first-hit death branch; code equivalent to native |
+| `maps/mp/_javelin.gsc` | via-base-codediff | 435/363 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/_load.gsc` | via-base-codediff | 291/305 | keep base — whitespace/condition-order only |
+| `maps/mp/_skill.gsc` | via-base-codediff | 49/51 | keep base — native delegates to Ember-only builtins; no equivalent |
+| `maps/mp/_stinger.gsc` | via-base-codediff | 270/294 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/_utility.gsc` | codediff | 2065/2160 (-15/+110) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/bots/_bots.gsc` | only-ours | 229/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_conf.gsc` | only-ours | 78/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_dd.gsc` | only-ours | 178/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_dom.gsc` | only-ours | 110/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_hp.gsc` | only-ours | 52/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_infect.gsc` | only-ours | 85/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_koth.gsc` | only-ours | 62/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_mugger.gsc` | only-ours | 80/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_sab.gsc` | only-ours | 132/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_gametype_sd.gsc` | only-ours | 157/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_ks.gsc` | only-ours | 261/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_personality.gsc` | only-ours | 390/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_strategy.gsc` | only-ours | 271/0 | keep — project addition; native reference has no such path |
+| `maps/mp/bots/_bots_util.gsc` | only-ours | 686/0 | keep — project addition; native reference has no such path |
+| `maps/mp/equipment/_bouncingbetty.gsc` | via-base-codediff | 222/265 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/equipment/_molotov.gsc` | comment | 126/126 | keep — equivalent to native |
+| `maps/mp/equipment/_pda_hack.gsc` | missing | 0/226 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/equipment/_pickup.gsc` | via-base-codediff | 60/139 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/equipment/_pulse_radar.gsc` | missing | 0/72 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/equipment/_scrambler.gsc` | via-base-codediff | 162/280 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/equipment/_tabun.gsc` | via-base-codediff | 274/298 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/equipment/_trophy.gsc` | missing | 0/246 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/gametypes/_callbacksetup.gsc` | via-base-codediff | 121/119 | keep base — no engine-neutral native fix identified |
+| `maps/mp/gametypes/_cha_protection.gsc` | comment | 123/123 | keep — equivalent to native |
+| `maps/mp/gametypes/_class.gsc` | codediff | 1391/1632 (-300/+541) | keep ours — riot-shield tracking already implemented locally; native helpers are Ember reward API |
+| `maps/mp/gametypes/_codol_botobj.gsc` | missing | 0/2048 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/gametypes/_codol_bots.gsc` | codediff | 1397/406 (-1339/+348) | keep ours — deliberate replacement of Ember native-builtin bot flow |
+| `maps/mp/gametypes/_codol_offline_policy.gsc` | missing | 0/33 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/gametypes/_codol_postgame.gsc` | missing | 0/329 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/gametypes/_codol_scoring.gsc` | missing | 0/38 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/gametypes/_damage.gsc` | codediff | 2000/2064 (-59/+123) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_damagefeedback.gsc` | codediff | 88/107 (-13/+32) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_gamelogic.gsc` | codediff | 1804/1872 (-18/+86) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_gameobjects.gsc` | only-ours | 1590/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_gametypes.txt` | codediff | 0/0 (-37/+0) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_healthoverlay.gsc` | codediff | 170/158 (-14/+2) | adopted: `level.playerHealth_RegenRate = 0.1 * healthregenrate / 100`; remaining diff is 1.1.1.13 structure |
+| `maps/mp/gametypes/_hud_message.gsc` | codediff | 1018/1201 (-11/+194) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_killcam.gsc` | codediff | 470/554 (-44/+128) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_menus.gsc` | codediff | 465/472 (-61/+68) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_missions.gsc` | via-base-codediff | 1785/1787 | adopted via import-data.ps1: skip non-MP (zm_*) challenge rows; rest kept (native columns are DDL19/Ember) |
+| `maps/mp/gametypes/_objpoints.gsc` | via-base-codediff | 119/137 | adopted in scripts/r1: retire objective points at game end; base file unchanged |
+| `maps/mp/gametypes/_persistence.gsc` | only-ours | 195/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_playerlogic.gsc` | codediff | 1228/1222 (-53/+47) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_r1_dmz319.gsc` | only-ours | 295/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1_infect319.gsc` | only-ours | 183/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1_modes319.gsc` | only-ours | 262/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1_mugger319.gsc` | only-ours | 189/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1_ph319.gsc` | only-ours | 468/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_rank.gsc` | codediff | 604/666 (-39/+101) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/_room_entry.gsc` | missing | 0/58 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/gametypes/_tweakables.gsc` | codediff | 336/337 (-0/+1) | adopted: register `healthregenrate` (default 100) and read `healthregentime` as a float; rest of base file kept |
+| `maps/mp/gametypes/_weapon_deathfx.gsc` | missing | 0/241 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/gametypes/_weapons.gsc` | codediff | 2150/2179 (-108/+137) | adopted: skip unmounted weapon rows in buildWeaponData; rest kept |
+| `maps/mp/gametypes/borg.gsc` | only-ours | 44/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/borg.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/cha.gsc` | comment | 94/94 | keep — equivalent to native |
+| `maps/mp/gametypes/cha.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/clash.gsc` | only-ours | 167/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/clash.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/collect.gsc` | only-ours | 5/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/collect.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/conf.gsc` | codediff | 196/224 (-110/+138) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/ctf.gsc` | only-ours | 578/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/dd.gsc` | only-ours | 631/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/des.gsc` | only-ours | 103/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/des.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/dm.gsc` | codediff | 63/87 (-1/+25) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/dmz.gsc` | only-ours | 5/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/dmz.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/dom.gsc` | codediff | 730/765 (-5/+40) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/gun.gsc` | only-ours | 192/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/gun.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/hostage.gsc` | only-ours | 275/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/hostage.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/hp.gsc` | only-ours | 223/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/hp.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/infect.gsc` | only-ours | 44/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/koth.gsc` | only-ours | 832/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/mugger.gsc` | only-ours | 5/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/mugger.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/nftbl.gsc` | only-ours | 233/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/nftbl.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/oic.gsc` | only-ours | 91/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/oic.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/ph.gsc` | only-ours | 117/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/ph.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/robbery.gsc` | only-ours | 163/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/robbery.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/sab.gsc` | only-ours | 638/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/sas.gsc` | only-ours | 96/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/sas.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/sd.gsc` | codediff | 563/649 (-18/+104) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
+| `maps/mp/gametypes/sdp.gsc` | only-ours | 673/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/sdp.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/spy.gsc` | only-ours | 324/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/spy.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/sr.gsc` | only-ours | 713/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/sr.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/tag.gsc` | only-ours | 165/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/tag.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/tdmz.gsc` | only-ours | 5/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/tdmz.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/test.gsc` | only-ours | 115/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/test.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/tjugg.gsc` | only-ours | 98/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/tjugg.txt` | only-ours | - | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/train.gsc` | missing | 0/18 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/gametypes/war.gsc` | via-base-codediff | 115/115 | keep base — no engine-neutral native fix identified |
+| `maps/mp/gametypes/war.txt` | via-base-codediff | - | keep base — no engine-neutral native fix identified |
+| `maps/mp/killstreaks/_ac130.gsc` | codediff | 1313/1395 (-155/+237) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_airdrop.gsc` | codediff | 1278/1800 (-463/+985) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_airstrike.gsc` | codediff | 886/1078 (-257/+449) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_armor_locker.gsc` | codediff | 90/160 (-47/+117) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_autosentry.gsc` | codediff | 796/1028 (-135/+367) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_consumable.gsc` | only-ours | 64/0 | keep — project addition; native reference has no such path |
+| `maps/mp/killstreaks/_disposal_robot.gsc` | only-ours | 162/0 | keep — project addition; native reference has no such path |
+| `maps/mp/killstreaks/_dogs_pro.gsc` | missing | 0/56 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/killstreaks/_drone.gsc` | missing | 0/254 | unreferenced by live scripts (reachability scan); no action |
+| `maps/mp/killstreaks/_emp.gsc` | via-base-codediff | 228/371 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/killstreaks/_harrier.gsc` | codediff | 885/943 (-6/+64) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_helicopter.gsc` | codediff | 1656/2174 (-173/+691) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_juggernaut.gsc` | codediff | 118/345 (-110/+337) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_killstreaks.gsc` | codediff | 1068/1979 (-274/+1185) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_missile_drone.gsc` | only-ours | 454/0 | keep — project addition; native reference has no such path |
+| `maps/mp/killstreaks/_mortar.gsc` | via-base-codediff | 230/290 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/killstreaks/_nuke.gsc` | codediff | 246/279 (-61/+94) | adopted: cleanupNukeState clears nukeIncoming/nukeDetonated/nukeInfo on cancel or game end; rest kept |
+| `maps/mp/killstreaks/_rcbomb.gsc` | only-ours | 639/0 | keep — project addition; native reference has no such path |
+| `maps/mp/killstreaks/_remotemissile.gsc` | via-base-codediff | 277/406 | keep base — native changes are Ember reward-session/3.19 adaptations; our engine path differs |
+| `maps/mp/killstreaks/_sparrow.gsc` | codediff | 57/104 (-38/+85) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/killstreaks/_sr71.gsc` | codediff | 101/101 (-1/+1) | adopted: 45 s CHA SR-71 duration; rest of base file kept |
+| `maps/mp/killstreaks/_super_katana.gsc` | only-ours | 104/0 | keep — project addition; native reference has no such path |
+| `maps/mp/killstreaks/_uav.gsc` | codediff | 522/617 (-155/+250) | adopted: FFA disconnect state reset + finishUAVsAtGameEnd; rest kept |
+| `maps/mp/killstreaks/_umbrella.gsc` | codediff | 110/123 (-79/+92) | keep ours — engine-specific implementation; native strike/session helpers are Ember-only |
+| `maps/mp/mp_abandon_sh_mk.gsc` | via-base-codediff | 11/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_abandon_sh_mk_fx.gsc` | missing | 0/26 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_afghan.gsc` | via-base-identical | 19/19 | keep base — equivalent to native |
+| `maps/mp/mp_afghan_fx.gsc` | via-base-codediff | 15/18 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_ambush_sh.gsc` | via-base-codediff | 11/9 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_ambush_sh_fx.gsc` | missing | 0/22 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_arkaden_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_arkaden_sh_fx.gsc` | missing | 0/42 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_awp_arena.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_awp_arena_fx.gsc` | missing | 0/8 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_backlot_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_backlot_sh_fx.gsc` | missing | 0/22 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_battlecity.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_battlecity_mountains.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_battlecity_mountains_td.gsc` | only-ours | 9/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_bog_sh.gsc` | via-base-identical | 8/8 | keep base — equivalent to native |
+| `maps/mp/mp_bog_sh_fx.gsc` | via-base-codediff | 12/13 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_boomtown.gsc` | via-base-codediff | 10/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_boomtown_fx.gsc` | missing | 0/27 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_bootleg_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_bootleg_sh_fx.gsc` | missing | 0/46 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_carbon_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_carbon_sh_fx.gsc` | missing | 0/47 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_cargoship.gsc` | via-base-codediff | 10/8 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_cargoship_fx.gsc` | missing | 0/17 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_cha_quad.gsc` | via-base-codediff | 10/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_cha_quad_fx.gsc` | missing | 0/19 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_clash_killhouse_sh.gsc` | only-ours | 9/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_conflict.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_conflict_fx.gsc` | missing | 0/23 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_crash_tropical.gsc` | via-base-codediff | 16/16 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_crash_tropical_fx.gsc` | via-base-codediff | 18/21 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_cross_fire.gsc` | via-base-codediff | 8/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_cross_fire_fx.gsc` | via-base-identical | 14/14 | keep base — equivalent to native |
+| `maps/mp/mp_deathmarch_chap1.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_deathmarch_chap1_b.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_deathmarch_chap1_c.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_deathmarch_chap1_d.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_deathmarch_chap3_a.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_deathmarch_chap3_b.gsc` | only-ours | 9/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_deathmarch_chap4_a.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_deathmarch_chap4_b.gsc` | only-ours | 9/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_derail_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_derail_sh_fx.gsc` | missing | 0/12 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_district.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_district_fx.gsc` | missing | 0/12 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_dome.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_dome_fx.gsc` | missing | 0/33 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_dr_shipment.gsc` | only-ours | 9/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_dwarf_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_dwarf_sh_fx.gsc` | missing | 0/13 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_estate_tropical.gsc` | via-base-codediff | 20/21 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_estate_tropical_fx.gsc` | via-base-codediff | 17/19 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_fallen_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_fallen_sh_fx.gsc` | missing | 0/43 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_fav_tropical.gsc` | via-base-codediff | 23/12 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_fav_tropical_fx.gsc` | via-base-codediff | 15/17 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_firingrange.gsc` | via-base-codediff | 9/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_firingrange_fx.gsc` | missing | 0/41 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_foundation_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_foundation_sh_fx.gsc` | missing | 0/43 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_hardhat_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_hardhat_sh_fx.gsc` | missing | 0/34 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_highrise.gsc` | via-base-codediff | 107/109 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_highrise_fx.gsc` | via-base-codediff | 13/26 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_interchange_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_interchange_sh_fx.gsc` | missing | 0/38 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_invasion_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_invasion_sh_fx.gsc` | missing | 0/27 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_italy_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_italy_sh_fx.gsc` | missing | 0/27 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_killhouse_sh.gsc` | via-base-codediff | 10/12 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_killhouse_sh_fx.gsc` | via-base-codediff | 11/12 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_liberation_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_liberation_sh_fx.gsc` | missing | 0/51 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_lockdown_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_lockdown_sh_fx.gsc` | missing | 0/38 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_lookout_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_lookout_sh_fx.gsc` | missing | 0/20 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_melee_resort.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_mideast.gsc` | via-base-codediff | 11/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_mideast_fx.gsc` | missing | 0/21 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_mission_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_mission_sh_fx.gsc` | missing | 0/38 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_mogadishu_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_mogadishu_sh_fx.gsc` | missing | 0/21 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_mountain.gsc` | via-base-codediff | 11/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_mountain_fx.gsc` | missing | 0/37 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_nightshift_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_nightshift_sh_fx.gsc` | missing | 0/19 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_nukearena_sh.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_nuked.gsc` | via-base-codediff | 8/9 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_nuked_fx.gsc` | via-base-codediff | 48/53 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_offshore.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_offshore_fx.gsc` | missing | 0/17 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_overgrown.gsc` | via-base-codediff | 16/18 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_overgrown_fx.gsc` | via-base-codediff | 21/23 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_overwatch_sh.gsc` | codediff | 10/5 (-5/+0) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_overwatch_sh_fx.gsc` | missing | 0/22 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_overwatch_sh_lg.gsc` | only-ours | 9/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_qadeem_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_qadeem_sh_fx.gsc` | missing | 0/21 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_radiation_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_radiation_sh_fx.gsc` | missing | 0/71 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_raid.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_raid_fx.gsc` | missing | 0/16 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_resistance_sh.gsc` | only-ours | 10/0 | keep — project addition; native reference has no such path |
+| `maps/mp/mp_rust_long.gsc` | via-base-codediff | 10/8 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_rust_long_fx.gsc` | missing | 0/13 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_sd_jardin.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_sd_jardin_fx.gsc` | missing | 0/18 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_sd_proto1.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_sd_proto1_fx.gsc` | missing | 0/17 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_seatown.gsc` | via-base-codediff | 11/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_seatown_fx.gsc` | missing | 0/28 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_shipment_long.gsc` | via-base-codediff | 11/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_shipment_long_fx.gsc` | missing | 0/16 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_showdown.gsc` | codediff | 9/10 (-3/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_showdown_fx.gsc` | missing | 0/12 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_storm_spring.gsc` | via-base-codediff | 15/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_storm_spring_fx.gsc` | via-base-codediff | 13/19 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_streamline.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_streamline_fx.gsc` | missing | 0/18 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_strike_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_strike_sh_fx.gsc` | missing | 0/17 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_subbase_sh.gsc` | via-base-codediff | 10/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_subbase_sh_fx.gsc` | missing | 0/13 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_terminal_cls.gsc` | via-base-codediff | 12/10 | keep base — generated 1.1.1.13 entry loads clean and uses zone fx; native entry is Ember-specific |
+| `maps/mp/mp_terminal_cls_fx.gsc` | missing | 0/13 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_tunisia.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_tunisia_fx.gsc` | missing | 0/18 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_underground_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_underground_sh_fx.gsc` | missing | 0/41 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_village.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_village_fx.gsc` | missing | 0/23 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/mp_wasteland_sh.gsc` | codediff | 10/10 (-4/+4) | keep ours — verified map zone supplies maps/mp/<map>_fx; createfx fallback not needed (clean loads) |
+| `maps/mp/mp_wasteland_sh_fx.gsc` | missing | 0/24 | zone-resident; verified clean mp_raid/mp_nuked loads; no rawfile action |
+| `maps/mp/perks/_perks.gsc` | via-base-codediff | 316/316 | keep base — whitespace/condition-order only |
+| `maps/mp/perks/_weaponmods.gsc` | missing | 0/27 | unreferenced by live scripts (reachability scan); no action |
+| `mp/codol_survival_hero_waves.csv` | missing | - | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_dog_so.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_dog_so_martyrdom.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_gs_assassin.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_gs_coindropper.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_gs_cowgirl.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_gs_hacker.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_gs_hazmat.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_gs_kingpin.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_juggernaut_explosive.gsc` | missing | 0/13 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_juggernaut_riotshield.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_juggernaut_so_survival.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_armored.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_armored_blk.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_chemical.gsc` | missing | 0/42 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_chemical_yellow.gsc` | missing | 0/28 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_demolitionist.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_easy.gsc` | missing | 0/16 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_elite.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_emp.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_hardened.gsc` | missing | 0/16 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_martyrdom.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_regular.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_riotshield.gsc` | missing | 0/16 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_scrambler.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_sniper.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_so_veteran.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_wolf_so.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/aitype/enemy_wolf_so_martyrdom.gsc` | missing | 0/12 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_artcommon.gsc` | missing | 0/118 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_codol_weapon_killfx.gsc` | missing | 0/133 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_createfx.gsc` | missing | 0/1371 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_createfxmenu.gsc` | missing | 0/448 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_destructible.gsc` | missing | 0/200 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_dynamic_world.gsc` | missing | 0/1097 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_elevator.gsc` | missing | 0/876 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_fx.gsc` | missing | 0/374 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/_pipes.gsc` | missing | 0/213 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/common_scripts/utility.gsc` | missing | 0/2063 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_animatedmodels.gsc` | missing | 0/63 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_areas.gsc` | missing | 0/47 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_art.gsc` | missing | 0/148 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_awards.gsc` | missing | 0/924 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_compass.gsc` | missing | 0/77 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_createfx.gsc` | missing | 0/54 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_defcon.gsc` | missing | 0/104 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_destructables.gsc` | missing | 0/89 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_dogs.gsc` | missing | 0/1771 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_empgrenade.gsc` | missing | 0/122 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_entityheadicons.gsc` | missing | 0/224 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_events.gsc` | missing | 0/530 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_flashgrenades.gsc` | missing | 0/137 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_global_fx.gsc` | missing | 0/63 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_highlights.gsc` | missing | 0/14 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_javelin.gsc` | missing | 0/462 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_load.gsc` | missing | 0/306 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_matchdata.gsc` | missing | 0/280 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_minefields.gsc` | missing | 0/41 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_radiation.gsc` | missing | 0/184 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_scoreboard.gsc` | missing | 0/119 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_shutter.gsc` | missing | 0/132 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_skill.gsc` | missing | 0/49 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_stinger.gsc` | missing | 0/292 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/_utility.gsc` | missing | 0/2064 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/animscripts/survival_dog.gsc` | missing | 0/54 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/animscripts/survival_soldier.gsc` | missing | 0/850 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/equipment/_betty_projectile.gsc` | missing | 0/53 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/equipment/_bouncingbetty.gsc` | missing | 0/237 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/equipment/_codol_blackhat.gsc` | missing | 0/232 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/equipment/_codol_c4.gsc` | missing | 0/92 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/equipment/_pickup.gsc` | missing | 0/70 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/equipment/_scrambler.gsc` | missing | 0/186 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/equipment/_tabun.gsc` | missing | 0/274 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/equipment/_wildfire.gsc` | missing | 0/83 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_battlechatter_mp.gsc` | missing | 0/152 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_callbacksetup.gsc` | missing | 0/101 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_class.gsc` | missing | 0/1348 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_codol_botchat.gsc` | missing | 0/179 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_codol_bots.gsc` | missing | 0/1380 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_codol_breathtest.gsc` | missing | 0/56 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_codol_equiptest.gsc` | missing | 0/504 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_codol_perkhud.gsc` | missing | 0/108 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_codol_perktest.gsc` | missing | 0/383 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_codol_postgame.gsc` | missing | 0/121 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_codol_ridetest.gsc` | missing | 0/143 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_coopmode.gsc` | missing | 0/606 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_damage.gsc` | missing | 0/1999 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_damagefeedback.gsc` | missing | 0/95 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_deathicons.gsc` | missing | 0/58 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_firingrange.gsc` | missing | 0/480 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_friendicons.gsc` | missing | 0/101 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_gamelogic.gsc` | missing | 0/1931 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_gameobjects.gsc` | missing | 0/1575 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_gamescore.gsc` | missing | 0/327 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_healthoverlay.gsc` | missing | 0/190 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_hostmigration.gsc` | missing | 0/122 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_hud.gsc` | missing | 0/67 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_hud_message.gsc` | missing | 0/1064 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_hud_util.gsc` | missing | 0/653 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_killcam.gsc` | missing | 0/467 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_menus.gsc` | missing | 0/565 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_missions.gsc` | missing | 0/1785 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_music_and_dialog.gsc` | missing | 0/477 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_objpoints.gsc` | missing | 0/119 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_persistence.gsc` | missing | 0/193 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_playercards.gsc` | missing | 0/47 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_playerlogic.gsc` | missing | 0/1204 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_quickmessages.gsc` | missing | 0/203 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_rank.gsc` | missing | 0/572 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_serversettings.gsc` | missing | 0/88 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_shellshock.gsc` | missing | 0/195 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_spawnlogic.gsc` | missing | 0/1431 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_spectating.gsc` | missing | 0/120 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival.gsc` | missing | 0/1859 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_armament.gsc` | missing | 0/129 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_backpack.gsc` | missing | 0/209 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_cover.gsc` | missing | 0/258 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_economy.gsc` | missing | 0/273 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_endless.gsc` | missing | 0/207 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_equipment.gsc` | missing | 0/396 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_intro.gsc` | missing | 0/59 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_kiosk.gsc` | missing | 0/740 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_laststand.gsc` | missing | 0/561 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_match.gsc` | missing | 0/294 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_medals.gsc` | missing | 0/67 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_movement.gsc` | missing | 0/341 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_plus_airdrop.gsc` | missing | 0/486 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_plus_enemies.gsc` | missing | 0/264 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_plus_events.gsc` | missing | 0/820 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_plus_support.gsc` | missing | 0/322 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_support.gsc` | missing | 0/298 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_tokens.gsc` | missing | 0/232 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_survival_transport.gsc` | missing | 0/396 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_teams.gsc` | missing | 0/546 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_tweakables.gsc` | missing | 0/328 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_weapon_killfx.gsc` | missing | 0/23 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/_weapons.gsc` | missing | 0/2133 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/gametypes/coop.gsc` | missing | 0/5 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_ac130.gsc` | missing | 0/1328 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_airdrop.gsc` | missing | 0/1224 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_airstrike.gsc` | missing | 0/878 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_autosentry.gsc` | missing | 0/916 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_emp.gsc` | missing | 0/230 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_harrier.gsc` | missing | 0/887 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_helicopter.gsc` | missing | 0/1633 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_juggernaut.gsc` | missing | 0/166 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_killstreaks.gsc` | missing | 0/1143 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_mortar.gsc` | missing | 0/250 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_nuke.gsc` | missing | 0/300 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_rcbomb.gsc` | missing | 0/626 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_rcbomb_presentation.gsc` | missing | 0/229 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_rcbomb_rules.gsc` | missing | 0/57 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_rcbomb_watchers.gsc` | missing | 0/134 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_remotemissile.gsc` | missing | 0/279 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_special.gsc` | missing | 0/259 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_sr71.gsc` | missing | 0/98 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_tank.gsc` | missing | 0/1634 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/killstreaks/_uav.gsc` | missing | 0/459 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_crash_tropical.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_cross_fire.gsc` | missing | 0/5 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_fav_tropical.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_firingrange.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_highrise.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_mountain.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_overgrown.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_qadeem_sh.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_raid.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_seatown.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_storm_spring.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_subbase_sh.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_terminal_cls.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/mp_village.gsc` | missing | 0/4 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/perks/_codol_equipperks.gsc` | missing | 0/272 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/perks/_perkfunctions.gsc` | missing | 0/840 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `survival/maps/mp/perks/_perks.gsc` | missing | 0/323 | staged untracked; blocker: session-zone actor entities are eType 0, not ET_ACTOR_SPAWNER; 0 templates, waves cannot start |
+| `zarena/aitype/enemy_zombie_zm.gsc` | missing | 0/26 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/aitype/zombie_dog.gsc` | missing | 0/36 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/aitype/zombie_juggernaut.gsc` | missing | 0/26 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/aitype/zombie_juggernaut_melee.gsc` | missing | 0/25 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/aitype/zombie_kaiju_boss.gsc` | missing | 0/41 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/character/character_zm_zombie.gsc` | missing | 0/58 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zarena_bugger.gsc` | missing | 0/1021 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zarena_crab.gsc` | missing | 0/206 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zarena_wraith.gsc` | missing | 0/158 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog.gsc` | missing | 0/221 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_combat.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_death.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_flashed.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_init.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_jump.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_move.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_pain.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_stop.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_dog_turn.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut.gsc` | missing | 0/353 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_combat.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_death.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_flashed.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_init.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_jump.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_move.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_pain.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_stop.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zm_juggernaut_turn.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_combat.gsc` | missing | 0/162 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_death.gsc` | missing | 0/104 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_flashed.gsc` | missing | 0/23 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_init.gsc` | missing | 0/56 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_jump.gsc` | missing | 0/76 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss.gsc` | missing | 0/519 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_combat.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_death.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_flashed.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_init.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_jump.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_move.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_pain.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_stop.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_kaiju_boss_turn.gsc` | missing | 0/4 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_move.gsc` | missing | 0/77 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_pain.gsc` | missing | 0/86 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_shared.gsc` | missing | 0/126 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_stop.gsc` | missing | 0/29 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/animscripts/zombie_turn.gsc` | missing | 0/9 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_callbacksetup.gsc` | missing | 0/88 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena.gsc` | missing | 0/1969 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_anims.gsc` | missing | 0/109 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_announcer.gsc` | missing | 0/386 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_area_skills.gsc` | missing | 0/258 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_boss_hud.gsc` | missing | 0/120 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_bounds.gsc` | missing | 0/71 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_chest.gsc` | missing | 0/117 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_cutlass.gsc` | missing | 0/347 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_events.gsc` | missing | 0/968 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_gambler.gsc` | missing | 0/771 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_host.gsc` | missing | 0/654 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_laststand.gsc` | missing | 0/741 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_melee.gsc` | missing | 0/62 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_perks.gsc` | missing | 0/141 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_present.gsc` | missing | 0/628 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_pve.gsc` | missing | 0/1893 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_scoreboard.gsc` | missing | 0/340 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_skill_fx.gsc` | missing | 0/105 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_skills.gsc` | missing | 0/99 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_team_skills.gsc` | missing | 0/432 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zarena_waves.gsc` | missing | 0/267 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zombiemode_locomotion.gsc` | missing | 0/177 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zombiemode_roarer_emp.gsc` | missing | 0/116 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/_zombiemode_utility.gsc` | missing | 0/483 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/ol_island_bosses.gsc` | missing | 0/5 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/ol_island_waves.gsc` | missing | 0/82 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/gametypes/zarena.gsc` | missing | 0/5 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/maps/mp/za_island.gsc` | missing | 0/5 | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zarena/zarena-script-manifest.txt` | missing | - | staged untracked; blocker: no zarena category/policy; za_island compiles against mp zones and fails at ol_island_waves.gsc:34 |
+| `zm/aitype/enemy_zombie_zm.gsc` | crlf | 26/26 | keep — equivalent to native |
+| `zm/aitype/zombie_dog.gsc` | crlf | 24/24 | keep — equivalent to native |
+| `zm/aitype/zombie_juggernaut.gsc` | crlf | 13/13 | keep — equivalent to native |
+| `zm/aitype/zombie_juggernaut_melee.gsc` | crlf | 13/13 | keep — equivalent to native |
+| `zm/character/character_zm_zombie.gsc` | crlf | 41/41 | keep — equivalent to native |
+| `zm/common_scripts/_codol_weapon_killfx.gsc` | crlf | 133/133 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_dog.gsc` | codediff | 99/127 (-2/+30) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/animscripts/zm_dog_combat.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_dog_death.gsc` | codediff | 8/4 (-4/+0) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/animscripts/zm_dog_flashed.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_dog_init.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_dog_jump.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_dog_move.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_dog_pain.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_dog_stop.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_dog_turn.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut.gsc` | codediff | 184/173 (-38/+27) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/animscripts/zm_juggernaut_combat.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut_death.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut_flashed.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut_init.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut_jump.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut_move.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut_pain.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut_stop.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zm_juggernaut_turn.gsc` | identical | 4/4 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_combat.gsc` | crlf | 146/146 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_death.gsc` | crlf | 94/94 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_flashed.gsc` | crlf | 18/18 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_init.gsc` | crlf | 56/56 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_jump.gsc` | crlf | 76/76 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_move.gsc` | identical | 67/67 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_pain.gsc` | crlf | 79/79 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_shared.gsc` | crlf | 126/126 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_stop.gsc` | crlf | 19/19 | keep — equivalent to native |
+| `zm/maps/mp/animscripts/zombie_turn.gsc` | crlf | 9/9 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_callbacksetup.gsc` | codediff | 153/158 (-2/+7) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode.gsc` | codediff | 1111/1067 (-99/+55) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_audio.gsc` | codediff | 183/204 (-1/+22) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_auto_turret.gsc` | crlf | 204/204 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_backpack.gsc` | codediff | 245/244 (-2/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_blockers.gsc` | codediff | 622/621 (-19/+18) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_blockertest.gsc` | crlf | 141/141 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_box_return.gsc` | codediff | 156/200 (-29/+73) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_boxtest.gsc` | crlf | 239/239 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_challenges.gsc` | codediff | 261/265 (-3/+7) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_challengetest.gsc` | crlf | 163/163 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_damagefeedback.gsc` | codediff | 132/127 (-5/+0) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_endgame.gsc` | crlf | 192/192 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_equipment.gsc` | codediff | 264/258 (-16/+10) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_extraction.gsc` | codediff | 674/732 (-36/+94) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_factory_bridge.gsc` | crlf | 111/111 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_factory_teleport.gsc` | crlf | 527/527 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_fftest.gsc` | crlf | 190/190 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_hitfx.gsc` | codediff | 195/195 (-1/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_intel.gsc` | crlf | 123/123 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_intro.gsc` | codediff | 249/249 (-1/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_join.gsc` | codediff | 183/187 (-2/+6) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_laststand.gsc` | codediff | 1004/997 (-8/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_loadoutperks.gsc` | codediff | 414/428 (-3/+17) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_locomotion.gsc` | identical | 177/177 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_machine_icons.gsc` | missing | 0/95 | unreferenced by live scripts; no action |
+| `zm/maps/mp/gametypes/_zombiemode_map_traps.gsc` | codediff | 201/280 (-7/+86) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_melee.gsc` | codediff | 75/78 (-11/+14) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_mines.gsc` | missing | 0/158 | unreferenced by live scripts; no action |
+| `zm/maps/mp/gametypes/_zombiemode_movement.gsc` | codediff | 82/82 (-2/+2) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_pathtest.gsc` | crlf | 402/402 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_perkpops.gsc` | crlf | 861/861 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_perks.gsc` | codediff | 464/463 (-3/+2) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_poi.gsc` | identical | 535/535 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_power.gsc` | codediff | 108/124 (-6/+22) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_powerups.gsc` | codediff | 1291/1293 (-1/+3) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_rcbomb.gsc` | crlf | 312/312 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_roarer_emp.gsc` | crlf | 107/107 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_roundfeedback.gsc` | crlf | 59/59 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_rules.gsc` | codediff | 113/169 (-1/+57) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_scavenger.gsc` | codediff | 80/96 (-5/+21) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_score.gsc` | codediff | 225/276 (-4/+55) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_smoke.gsc` | identical | 86/86 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_spawner.gsc` | codediff | 1481/1583 (-27/+129) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_special.gsc` | codediff | 210/238 (-9/+37) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_tactical.gsc` | crlf | 204/204 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_traps_placeable.gsc` | codediff | 917/1026 (-26/+135) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_upgrade.gsc` | codediff | 470/556 (-32/+118) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_utility.gsc` | crlf | 483/483 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_vending_fx.gsc` | crlf | 75/75 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_weakpoints.gsc` | codediff | 127/127 (-1/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_weap_black_hole_bomb.gsc` | codediff | 514/518 (-4/+8) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_weap_cymbal_monkey.gsc` | crlf | 154/154 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_weap_eel.gsc` | crlf | 93/93 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_weap_money_ball.gsc` | crlf | 67/67 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_weap_revive_knife.gsc` | crlf | 130/130 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_weap_slick.gsc` | missing | 0/39 | unreferenced by live scripts; no action |
+| `zm/maps/mp/gametypes/_zombiemode_weap_teleporter.gsc` | crlf | 205/205 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_weap_tesla.gsc` | codediff | 286/328 (-0/+42) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_weap_thundergun.gsc` | crlf | 84/84 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_weapon_killfx.gsc` | crlf | 23/23 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/_zombiemode_weapons.gsc` | codediff | 1400/1337 (-98/+35) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/gametypes/_zombiemode_zone_manager.gsc` | crlf | 479/479 | keep — equivalent to native |
+| `zm/maps/mp/gametypes/zm.gsc` | crlf | 5/5 | keep — equivalent to native |
+| `zm/maps/mp/zm_asylum_sh.gsc` | codediff | 5/5 (-1/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/zm_factory_sh.gsc` | codediff | 6/6 (-1/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/zm_prototype_sh.gsc` | codediff | 5/5 (-1/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/zm_sumpf_sh.gsc` | codediff | 5/5 (-1/+1) | keep ours — local ZM patch; native helper is Ember-specific |
+| `zm/maps/mp/zm_zombie_training.gsc` | crlf | 4/4 | keep — equivalent to native |

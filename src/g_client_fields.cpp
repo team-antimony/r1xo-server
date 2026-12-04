@@ -14,6 +14,7 @@
 #include "codol_radar_input.h"
 #include "codol_radar_types.h"
 #include "codol_scoreboard_stats.h"
+#include "codol_killcam_state.h"
 #endif
 
 
@@ -513,6 +514,23 @@ static void ClientScr_GetScoreStat(gclient_s *client, client_fields_s *field)
   int index = ClientScr_LiveClientIndex(client);
   if (index >= 0) Scr_AddInt(CODOL_GetScoreStat((unsigned)index, (unsigned)field->ofs));
 }
+static void ClientScr_SetKillCamEntityLookAt(gclient_s *pSelf, client_fields_s *pField)
+{
+  int index = ClientScr_LiveClientIndex(pSelf);
+  int entNum = Scr_GetInt(0);
+  (void)pField;
+  if ( entNum < -1 || entNum >= MAX_GENTITIES )
+  {
+    Scr_Error("killcamentitylookat can only be set to -1, or a valid entity number");
+  }
+  if ( index >= 0 ) CODOL_SetClientKillCamLookAt(index, entNum);
+}
+static void ClientScr_GetKillCamEntityLookAt(gclient_s *pSelf, client_fields_s *pField)
+{
+  int index = ClientScr_LiveClientIndex(pSelf);
+  (void)pField;
+  Scr_AddInt(index >= 0 ? CODOL_GetClientKillCamLookAt(index) : -1);
+}
 #endif
 
 static client_fields_s fields[] =
@@ -529,6 +547,9 @@ static client_fields_s fields[] =
   { "deaths", CSF(sess.deaths), F_INT, NULL, NULL },
   { "assists", CSF(sess.assists), F_INT, NULL, NULL },
   { "killcamentity", CSF(sess.killCamEntity), F_INT, &ClientScr_SetKillCamEntity, NULL },
+#ifdef CODOL_SERVER
+  { "killcamentitylookat", 0, F_INT, &ClientScr_SetKillCamEntityLookAt, &ClientScr_GetKillCamEntityLookAt },
+#endif
   { "score", CSF(sess.score), F_INT, &ClientScr_SetScore, NULL },
   { "sessionstate", 0, F_STRING, &ClientScr_SetSessionState, &ClientScr_GetSessionState },
   { "statusicon", 0, F_STRING, &ClientScr_SetStatusIcon, &ClientScr_GetStatusIcon },

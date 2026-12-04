@@ -7,6 +7,7 @@ extern "C" {
 #include "codol_actor_scripts.h"
 #include "codol_actor_lifecycle.h"
 #include "codol_sv_state.h"
+#include "codol_sentient.h"
 #include "entity.h"
 #include "cscr_stringlist.h"
 #include "scr_vm.h"
@@ -303,6 +304,29 @@ static actor_script_type *FindType(gentity_s *entity)
     return NULL;
 }
 
+/* Map entities whose classname starts "actor_" are dispatched into C1's actor
+ * spawner by the retail parser; the retained G_SpawnEntitiesFromString leaves
+ * unknown classnames as ET_GENERAL, so a survival session zone's authored
+ * templates never become spawners and spawnactor() has nothing to duplicate.
+ * Convert them here: after the entities exist and every aitype is precached,
+ * still before any level/gametype script runs (G_InitGame order). C1 SP_actor
+ * treats spawnflag 1 as the spawner arm; other actor_ entities stay generic. */
+static void ConvertMapActorSpawners(void)
+{
+    for (unsigned number = 0; number < ENTITYNUM_WORLD; ++number) {
+        gentity_s *entity = &g_entities[number];
+        if (!entity->r.inuse || !entity->classname) continue;
+        if (entity->s.eType == ET_ACTOR_SPAWNER) continue;
+        if (!(entity->spawnflags & 1u)) continue;
+        const char *name = SL_ConvertToString(entity->classname);
+        if (!name || Q_stricmpn(name, "actor_", 6)) continue;
+        if (!CODOL_Sentient_SpawnActorEntity(entity, name))
+            Com_PrintWarning(CON_CHANNEL_SERVER,
+                "CoDOL actor: map spawner '%s' (ent %d) was not converted\n",
+                name, number);
+    }
+}
+
 int CODOL_ActorScriptsPrecache(void)
 {
     for (unsigned i = 0; i < 32; ++i) {
@@ -314,6 +338,7 @@ int CODOL_ActorScriptsPrecache(void)
         short thread = Scr_ExecThread(type->precache, 0);
         Scr_FreeThread(thread);
     }
+    ConvertMapActorSpawners();
     return 1;
 }
 

@@ -53,6 +53,7 @@
 #include "codol_weapon_native.h"
 #include "codol_weapon_compose.h"
 #include "codol_material_native.h"
+extern "C" const char *V461_TablesRawFile(const char *name, size_t *out_len);
 
 /* codol_319PlayerAnimDir <folder>: the player animation script and anim types of 3.19 itself (the client's
  * mp/playeranim_defines.script + mp/playeranim.script and mp/playeranimtypes.txt, e.g. an Atlas --exportdata rawfiles
@@ -139,52 +140,90 @@ static int strip_319_unknown_blocks(char *text, int len)
   Com_Printf(CON_CHANNEL_SYSTEM, "3.19 playeranim: %d blocks the server cannot use left out\n", dropped);
   return (int)(out - text);
 }
-/* animtrees/multiplayer.atr for cscr_parser.cpp: with codol_319PlayerAnimDir set, 3.19's tree (the clips its script
- * names). Returns a malloc'd copy (caller frees) or NULL. */
+/* Read a 3.19 rawfile: prefer loose <codol_319PlayerAnimDir>/<relative> when present,
+ * otherwise read directly from the user's 3.19 common_mp.ff via V461_TablesRawFile(). */
+static int read_319_raw_or_zone(const char *dir, const char *relative, char **text, int *len, const char **src_label)
+{
+  if (dir && dir[0]) {
+    char path[300];
+    Com_sprintf(path, sizeof(path), "%s/%s", dir, relative);
+    if (read_whole(path, text, len)) {
+      if (src_label) *src_label = dir;
+      return 1;
+    }
+  }
+  {
+    size_t zlen = 0;
+    const char *zbuf = V461_TablesRawFile(relative, &zlen);
+    if (zbuf && zlen > 0 && zlen <= (16u << 20)) {
+      char *copy = (char *)malloc(zlen + 1);
+      if (copy) {
+        memcpy(copy, zbuf, zlen);
+        copy[zlen] = 0;
+        *text = copy;
+        *len = (int)zlen;
+        if (src_label) *src_label = "common_mp.ff";
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+/* animtrees/multiplayer.atr for cscr_parser.cpp: 3.19's tree (from codol_319PlayerAnimDir if present,
+ * else directly from common_mp.ff). Returns a malloc'd copy (caller frees) or NULL. */
 char *CODOL_319PlayerAnimDirFile(const char *relative, int *len)
 {
   const cvar_t *v = Cvar_FindVar("codol_319PlayerAnimDir");
-  char path[300], *text = NULL;
-  if (!v || !v->string || !v->string[0] || !relative || !len) return NULL;
-  Com_sprintf(path, sizeof(path), "%s/%s", v->string, relative);
-  if (!read_whole(path, &text, len)) return NULL;
+  const char *dir = (v && v->string) ? v->string : "";
+  char *text = NULL;
+  if (!relative || !len) return NULL;
+  if (!read_319_raw_or_zone(dir, relative, &text, len, NULL)) return NULL;
   return text;
 }
 static int CODOL_319PlayerAnimFile(const char *name, const codol_engine_rawfile_t **out)
 {
   static codol_engine_rawfile_t script, types;
   static char dir_loaded[260];
-  char dir[260], path[300];
+  static int initialized;
+  char dir[260];
   const cvar_t *v = Cvar_FindVar("codol_319PlayerAnimDir");
   int is_script = !Q_stricmp(name, "mp/playeranim.script");
   codol_engine_rawfile_t *file = is_script ? &script : &types;
-  if (!v || !v->string || !v->string[0]) return 0;
-  Q_strncpyz(dir, v->string, sizeof(dir));
-  if (strcmp(dir, dir_loaded)) {
+  Q_strncpyz(dir, (v && v->string) ? v->string : "", sizeof(dir));
+  if (!initialized || strcmp(dir, dir_loaded)) {
     if (script.buffer) free((void *)script.buffer);
     if (types.buffer) free((void *)types.buffer);
     memset(&script, 0, sizeof(script)); memset(&types, 0, sizeof(types));
     Q_strncpyz(dir_loaded, dir, sizeof(dir_loaded));
+    initialized = 1;
   }
   if (!file->buffer) {
     char *a = NULL, *b = NULL, *joined;
     int la = 0, lb = 0;
+    const char *src = "common_mp.ff";
     if (is_script) {
-      Com_sprintf(path, sizeof(path), "%s/mp/playeranim_defines.script", dir);
-      if (!read_whole(path, &a, &la)) { Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no %s\n", path); return 0; }
-      Com_sprintf(path, sizeof(path), "%s/mp/playeranim.script", dir);
-      if (!read_whole(path, &b, &lb)) { free(a); Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no %s\n", path); return 0; }
+      if (!read_319_raw_or_zone(dir, "mp/playeranim_defines.script", &a, &la, &src)) {
+        Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no mp/playeranim_defines.script (dir=%s or common_mp.ff)\n", dir);
+        return 0;
+      }
+      if (!read_319_raw_or_zone(dir, "mp/playeranim.script", &b, &lb, &src)) {
+        free(a);
+        Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no mp/playeranim.script (dir=%s or common_mp.ff)\n", dir);
+        return 0;
+      }
       if (!(joined = (char *)malloc((size_t)la + 1 + (size_t)lb + 1))) { free(a); free(b); return 0; }
       memcpy(joined, a, (size_t)la); joined[la] = '\n'; memcpy(joined + la + 1, b, (size_t)lb); joined[la + 1 + lb] = 0;
       free(a); free(b);
       file->buffer = joined; file->len = strip_319_unknown_blocks(joined, la + 1 + lb);
     } else {
-      Com_sprintf(path, sizeof(path), "%s/mp/playeranimtypes.txt", dir);
-      if (!read_whole(path, &a, &la)) { Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no %s\n", path); return 0; }
+      if (!read_319_raw_or_zone(dir, "mp/playeranimtypes.txt", &a, &la, &src)) {
+        Com_PrintWarning(CON_CHANNEL_SYSTEM, "3.19 playeranim: no mp/playeranimtypes.txt (dir=%s or common_mp.ff)\n", dir);
+        return 0;
+      }
       file->buffer = a; file->len = la;
     }
     file->name = is_script ? "mp/playeranim.script" : "mp/playeranimtypes.txt";
-    Com_Printf(CON_CHANNEL_SYSTEM, "3.19 playeranim: %s from %s (%d bytes)\n", file->name, dir, file->len);
+    Com_Printf(CON_CHANNEL_SYSTEM, "3.19 playeranim: %s from %s (%d bytes)\n", file->name, src, file->len);
   }
   *out = file;
   return 1;

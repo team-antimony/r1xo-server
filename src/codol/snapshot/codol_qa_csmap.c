@@ -393,6 +393,19 @@ static int qa_translate(unsigned c1_index, const char *value, unsigned *qa_index
         }
         return 0;
     }
+    /* 3.19: only publish dynamic VFX that exist in a mounted 3.19 zone (asset type 30 = FxEffectDef) so missing
+     * effects do not consume the 400-entry cgs.fxs table or register as null on the client. */
+    if (!strcmp(ranges[r].cat, "vfx") && CODOL_319ZoneHasAsset(30, value) == 0) {
+        static char reported[64][64];
+        static unsigned nreported;
+        unsigned k;
+        for (k = 0; k < nreported && Q_stricmp(reported[k], value); ++k) {}
+        if (k == nreported && nreported < 64) {
+            Q_strncpyz(reported[nreported++], value, sizeof(reported[0]));
+            Com_Printf(CON_CHANNEL_SERVER, "3.19: effect '%s' is in no mounted 3.19 zone; not sent\n", value);
+        }
+        return 0;
+    }
     /* this server already placed the name */
     for (i = first; i < last; ++i)
         if (dynamic[i] && !Q_stricmp(dynamic[i], value)) { *qa_index = i; return 1; }

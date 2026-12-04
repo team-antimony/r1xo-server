@@ -27,9 +27,9 @@
 
 #ifdef CODOL_SERVER
 #define EXECUTABLE_NAME "codoMP_319"
-#define PRODUCT_NAME "Call of Duty Online 3.19.26.22 Server"
-#define CLIENT_WINDOW_TITLE "R1 server - Call of Duty Online 3.19.26.22"
-#define CLIENT_WINDOW_MIN_TITLE "R1 server"
+#define PRODUCT_NAME "r1xo - Call of Duty Online 3.19.26.22 Server"
+#define CLIENT_WINDOW_TITLE "r1xo server - Call of Duty Online 3.19.26.22"
+#define CLIENT_WINDOW_MIN_TITLE "r1xo server"
 #else
 #define EXECUTABLE_NAME "iw4ol_dedrun"
 
@@ -50,7 +50,7 @@
 #define Q3_VERSION "-"
 
 #ifdef CODOL_SERVER
-#define GAME_STRING "R1 server - Call of Duty Online 3.19.26.22"
+#define GAME_STRING "r1xo server - Call of Duty Online 3.19.26.22"
 #else
 #define GAME_STRING "CoD4 X"
 #endif

@@ -348,6 +348,23 @@ beginAirdropViaMarker( lifeId, kID, dropType )
 
 	self thread watchAirDropMarkerUsage( dropType, kID );
 
+	// Server-side bot path (retail 1649370 does the same in this function):
+	// a streak/composed weapon index does not resolve to a marker name, so
+	// getCurrentWeapon() can never pass isAirdropMarker for a bot. Throw with
+	// the native helper instead of comparing names.
+	isCombatBot = maps\mp\gametypes\_codol_bots::isCombatBot( self );
+	if ( !isCombatBot && isDefined( self.isbot ) && self.isbot )
+		isCombatBot = true;
+	if ( isCombatBot )
+	{
+		// The throw emits "grenade_fire", and this function ends on that event.
+		// Start the throw in its own thread and return immediately: the marker
+		// watcher (already running) records the throw and consumes the reward.
+		weapon = maps\mp\killstreaks\_killstreaks::getKillstreakWeapon( dropType );
+		self thread codolBotAirdropThrow( weapon, dropType );
+		return true;
+	}
+
 	while( self isChangingWeapon() )
 		wait ( 0.05 );	
 
@@ -374,6 +391,18 @@ beginAirdropViaMarker( lifeId, kID, dropType )
 	return( !(self getAmmoCount( airdropMarkerWeapon ) && self hasWeapon( airdropMarkerWeapon )) );
 }
 
+
+// Server-side bot marker throw. Runs outside beginAirdropViaMarker, whose
+// "grenade_fire" endon would otherwise kill the code after the throw.
+codolBotAirdropThrow( weapon, dropType )
+{
+	self endon( "death" );
+	self endon( "disconnect" );
+	accepted = self codol_botRewardThrow( weapon, 0.5 );
+	if ( getDvarInt( "scr_codol_bot_goal_log" ) > 0 )
+		codolPrintLn( "CoDOL airdrop: bot throw " + dropType + " weapon " + weapon +
+			" accepted " + accepted );
+}
 
 watchAirDropMarkerUsage( dropType, kID )
 {

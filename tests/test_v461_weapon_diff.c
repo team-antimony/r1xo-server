@@ -183,18 +183,25 @@ int main(void)
     v461_ncs_paths_t p;
     int errs = 0;
 
-    p.zone_dir      = "D:/CODOL_v3.19.26.22/client_shipRetail/chinese";
-    p.map_zone_dirs = "d:/r1-server-319/data/zones-319-maps;D:/r1-mod/private/zones319_ifs";
+    p.zone_dir      = "D:/r1xo-dev/r1xo-server/server/data/cache/zones";
+    p.map_zone_dirs = "D:/r1xo-dev/r1xo-server/server/data/cache/zones;d:/r1-server-319/data/cache/zones;D:/r1-mod/private/zones319_ifs";
     p.usermap_dirs  = "D:/CODOL_v3.19.26.22/usermaps";
     p.client_exe    = (char *)exe;
 
     if (!V461_WeaponBuildFromPaths(&p, "mp", "mp_nuked")) {
-        printf("FAIL: V461_WeaponBuildFromPaths\n");
+        printf("FAIL: V461_WeaponBuildFromPaths(mp, mp_nuked)\n");
         return 1;
     }
+    printf("PASS native V461_WeaponBuildFromPaths(mp, mp_nuked): %u weapons\n", V461_NcsWeaponTop());
 
     errs += test_keys("D:/CODOL_v3.19.26.22/r1-mod_weapon_keys319.tsv");
     errs += test_anims("D:/CODOL_v3.19.26.22/r1-mod_weapon_anims319.tsv");
     errs += test_raw_weapdefs("D:/CODOL_v3.19.26.22/r1-mod_weapdefs319_raw.bin");
+
+    if (!V461_WeaponBuildFromPaths(&p, "zm", "zm_asylum_sh") || !V461_WeaponIsLoaded()) {
+        printf("FAIL: V461_WeaponBuildFromPaths(zm, zm_asylum_sh)\n");
+        return 1;
+    }
+    printf("PASS native V461_WeaponBuildFromPaths(zm, zm_asylum_sh): %u weapons\n", V461_NcsWeaponTop());
     return errs ? 1 : 0;
 }

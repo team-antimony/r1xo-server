@@ -42,34 +42,66 @@ function Copy-One([string] $from, [string] $to) {
 Need (Join-Path $GameDir 'client_shipRetail\chinese') | Out-Null
 New-Item -ItemType Directory -Force $data | Out-Null
 
-Write-Host '1.1.1.13 base and server scripts'
-Copy-Tree (Join-Path $Client1113 'client_shipRetail') "$data\base-1.1.1.13\client_shipRetail"
-Copy-Tree (Join-Path $Client1113 'main') "$data\base-1.1.1.13\main" @('/XF', '*.log')
-Copy-One (Join-Path $Client1113 'c1_keys.bin') "$data\base-1.1.1.13\c1_keys.bin"
-Copy-Tree $Scripts1113 "$data\scripts-1.1.1.13"
+Write-Host 'base zones, model/config archives, keys, and server scripts'
+$skipBaseFiles = @('*.log', '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
+Copy-Tree (Join-Path $Client1113 'client_shipRetail') "$data\base\client_shipRetail"
+Copy-Tree (Join-Path $Client1113 'main') "$data\base\main" (@('/XD', 'video', 'downloaded_video', 'demo', '/XF') + $skipBaseFiles)
+Copy-One (Join-Path $Client1113 'c1_keys.bin') "$data\base\c1_keys.bin"
+Copy-Tree $Scripts1113 "$data\scripts"
 
-Write-Host 'QA zones and decoded 3.19 map zones'
-Copy-Tree $QaZones "$data\zones-qa-3.3.3.3" @('*.ff')
-# QA's loose streamed models, <game>\main\models beside <game>\client_shipRetail\<language>
-Copy-Tree (Join-Path (Split-Path (Split-Path $QaZones -Parent) -Parent) 'main\models') "$data\models-qa-3.3.3.3"
-Copy-Tree "$R1Mod\private\zones319_ifs" "$data\zones-319-maps"
+# The mounted C1 challenge table ends with zm_* rows. _missions::buildChallegeInfo asserts every
+# row starts ch_/pr_ and dies on the first zm row, which aborts rank/challenge init on every MP
+# map (qconsole 2026-12-03). The zm rows belong to _zombiemode_challenges; skip them here.
+$missions = Join-Path $data 'scripts\maps\mp\gametypes\_missions.gsc'
+if (Test-Path -LiteralPath $missions) {
+    $text = [IO.File]::ReadAllText($missions)
+    $old = 'assertEx( isSubStr( refString, "ch_" ) || isSubStr( refString, "pr_" ), "Invalid challenge name: " + refString + " found in " + tableName );'
+    $loop = $text.IndexOf('for ( index = 1; refString != ""; index++ )')
+    $pos = if ($loop -ge 0) { $text.IndexOf($old, $loop) } else { -1 }
+    if ($pos -ge 0) {
+        $new = "`t`tif ( !isSubStr( refString, `"ch_`" ) && !isSubStr( refString, `"pr_`" ) )`r`n`t`t{`r`n`t`t`trefString = tableLookupByRow( tableName, index, CH_REF_COL );`r`n`t`t`tcontinue;`r`n`t`t}"
+        $text = $text.Substring(0, $pos) + $new + $text.Substring($pos + $old.Length)
+        [IO.File]::WriteAllText($missions, $text)
+        Write-Host '  patched _missions.gsc: skip non-MP challenge rows'
+    }
+}
 
-Write-Host 'script overlay and 3.19 player animation files'
+Write-Host 'fallback compat zones (pruned to portable\server-zones.txt)'
+Copy-Tree $QaZones "$data\zones-compat" @('*.ff')
+$zones = @(Get-Content "$root\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
+foreach ($dir in 'base', 'zones-compat') {
+    Get-ChildItem "$data\$dir" -Recurse -File -Filter *.ff |
+        Where-Object { ($_.FullName.Substring("$data\".Length).Replace('\', '/')) -notin $zones } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName }
+}
+foreach ($zone in $zones) { if (-not (Test-Path "$data\$zone")) { throw "a needed zone is missing: $zone" } }
+
+Write-Host 'script overlay and 3.19 rawfiles (40 server files)'
 $r1dbg = "$R1Mod\build\bin\Win32\Release\mods\r1dbg"
 if (-not (Test-Path $r1dbg)) { $r1dbg = "$R1Mod\mods\r1dbg" }
 Copy-Tree $r1dbg "$data\overlays\r1dbg"
-Copy-Tree "$R1Mod\build\atlas319_data\rawfiles" "$data\playeranim-319"
+$raw319Files = @(
+    'mp\playeranim_defines.script', 'mp\playeranim.script', 'mp\playeranimtypes.txt',
+    'animtrees\multiplayer.atr', 'animtrees\destructibles.atr', 'animtrees\dog.atr',
+    'animtrees\fxanim_props.atr', 'animtrees\animated_props.atr', 'animtrees\vehicles.atr',
+    'info\bullet_penetration_mp', 'info\mp_lochit_dmgtable',
+    'radiant\keys.txt', 'vehicle\default_accel.graph'
+)
+foreach ($rawFile in $raw319Files) {
+    Copy-One "$R1Mod\build\atlas319_data\rawfiles\$rawFile" "$data\rawfiles\$rawFile"
+}
+Copy-Tree "$R1Mod\build\atlas319_data\rawfiles\shock" "$data\rawfiles\shock"
 
 Write-Host 'streamed 3.19 models'
-Copy-Tree "$R1Mod\private\models319" "$data\zm\models-319"
+Copy-Tree "$R1Mod\private\models319" "$data\models"
 
-Write-Host 'server home templates'
+Write-Host 'server home templates (deduplicated common\main\)'
 $homes = @{ mp = 'sh1x_home_codomp319'; zm = 'sh1x_home_codomp319_zm' }
+Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\sh1x_svr_scripts.iwd') "$data\home-template\common\main\sh1x_svr_scripts.iwd"
+Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\botnames.txt') "$data\home-template\common\main\botnames.txt"
 foreach ($mode in $homes.Keys) {
     $old = Join-Path $StateDir $homes[$mode]
     $new = "$data\home-template\$mode"
-    Copy-One "$old\main\sh1x_svr_scripts.iwd" "$new\main\sh1x_svr_scripts.iwd"
-    Copy-One "$old\main\botnames.txt" "$new\main\botnames.txt"
     foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
         if (Test-Path "$old\$sub") { Copy-Tree "$old\$sub" "$new\$sub" }
     }

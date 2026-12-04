@@ -258,9 +258,13 @@ static int event_param_changed(const codol_319_entity_t *e, const codol_319_enti
     return e->event_param[(offset - CODOL_319_ES_EVENT0) / 8u] != o->event_param[(offset - CODOL_319_ES_EVENT0) / 8u];
 }
 
-/* An entity from zero: lastChanged, then every nonzero row up to it. */
+/* An entity from zero: lastChanged, then every nonzero row up to it.
+ * Rows with hint == 2 (ET_PLANE, eType 14) are skipped in the gap pass when
+ * strictly before `last`, and written unconditionally in ascending order after
+ * the gap pass, matching C1/3.19 MSG_ReadDeltaEntity (codol_entities.c:83-92). */
 static int write_full(codol_msg_t *w, const codol_319_entity_t *e, const float center[3])
 {
+    const unsigned t = table_of(e->etype);
     codol_delta_context_t ctx;
     unsigned i, last = 0, previous = 0;
     int first = 1;
@@ -271,9 +275,14 @@ static int write_full(codol_msg_t *w, const codol_319_entity_t *e, const float c
     for (i = 0; i <= last; ++i) {
         uint32_t v = wire_value(e, i);
         if (i && !v) continue;
+        if (tables[t][i][2] == 2 && i < last) continue;
         gap(w, first ? i + 1 : i - previous);
         first = 0; previous = i;
         if (!write_field(w, e, i, v, 0, center, &ctx)) return 0;
+    }
+    for (i = 0; i < last; ++i) {
+        if (tables[t][i][2] == 2)
+            if (!write_field(w, e, i, wire_value(e, i), 0, center, &ctx)) return 0;
     }
     return !w->failed;
 }
@@ -292,8 +301,7 @@ static void entity_index(codol_msg_t *w, int number, int *previous)
 
 static int sendable(const codol_319_entity_t *e)
 {
-    /* planes (14) carry rows the reader takes whether or not they are listed (hint 2); not written yet */
-    return e->etype < CODOL_319_ET_EVENTS + CODOL_319_EVENTS && e->etype != 14 && e->etype != 22;
+    return e->etype < CODOL_319_ET_EVENTS + CODOL_319_EVENTS && e->etype != 22;
 }
 
 int CODOL_Write319Entities(codol_msg_t *msg, const float center[3], const codol_319_entity_t *entities, size_t n)
@@ -334,6 +342,7 @@ int CODOL_Write319Entities(codol_msg_t *msg, const float center[3], const codol_
 static int write_changed(codol_msg_t *w, const codol_319_entity_t *e, const codol_319_entity_t *o,
                          const float center[3], int *did)
 {
+    const unsigned t = table_of(e->etype);
     codol_delta_context_t ctx;
     unsigned char changed[CODOL_319_ENTITY_FIELDS];
     unsigned i, last = 0, previous = 0;
@@ -353,9 +362,14 @@ static int write_changed(codol_msg_t *w, const codol_319_entity_t *e, const codo
     CODOL_WriteBits(w, last, 6);
     for (i = 1; i <= last; ++i) {
         if (!changed[i]) continue;
+        if (tables[t][i][2] == 2 && i < last) continue;
         gap(w, first ? i + 1 : i - previous);
         first = 0; previous = i;
         if (!write_field(w, e, i, wire_value(e, i), wire_value(o, i), center, &ctx)) return 0;
+    }
+    for (i = 0; i < last; ++i) {
+        if (tables[t][i][2] == 2)
+            if (!write_field(w, e, i, wire_value(e, i), wire_value(o, i), center, &ctx)) return 0;
     }
     return !w->failed;
 }

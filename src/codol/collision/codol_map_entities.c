@@ -121,7 +121,11 @@ static int read_map_entities(const void *data, size_t size, size_t header,
     for (i = 0; i < 3; ++i) {
         counts[i] = read32(bytes+12+i*8); references[i] = read32(bytes+16+i*8);
     }
-    if (header >= 44) { counts[3] = bytes[40]; references[3] = read32(bytes+36); }
+    /* Only the 44-byte MapEnts carries the stage list; the 36-byte QA form and
+     * the 52-byte CoDOL 3.19 form (measured 2026-12-02) stop after the trigger
+     * arrays.  Reading stages out of their extra header words would walk the
+     * record as floats and reject a valid asset. */
+    if (header == 44) { counts[3] = bytes[40]; references[3] = read32(bytes+36); }
     else { counts[3] = 0; references[3] = 0; }
     for (i = 0; i < 4; ++i) {
         if (counts[i] > (size-position)/strides[i] ||
@@ -177,7 +181,14 @@ static int read_map_entities(const void *data, size_t size, size_t header,
 int CODOL_ReadMapEntities(const void *data, size_t size, codol_map_entities_t *out)
 { return read_map_entities(data, size, 44, out); }
 int CODOL_ReadAddonMapEntities(const void *data, size_t size, codol_map_entities_t *out)
-{ return read_map_entities(data, size, 36, out); }
+{
+    /* 36-byte header: the nine 2026-09-20 zones.  52-byte header: the CoDOL
+     * 3.19 records measured 2026-12-02 (inline name at +52).  The 36-byte
+     * attempt rejects those records on the entity-string NUL check, so the
+     * fallback is only reached when the first layout does not fit. */
+    if (read_map_entities(data, size, 36, out)) return 1;
+    return read_map_entities(data, size, 52, out);
+}
 
 /* ---- addon composition -------------------------------------------------
  *

@@ -21,18 +21,19 @@ for d in runs:
                     mounted.add(path[at + 5:])
 print(f'{cases} runs mounted {len(mounted)} different zones from data/')
 maps319 = {os.path.splitext(n)[0].lower() for folder in (os.path.join(game, 'client_shipRetail', 'chinese'),
-           os.path.join(data, 'zones-319-maps')) for n in os.listdir(folder) if n.lower().endswith('.ff')}
+           os.path.join(data, 'cache', 'zones'), os.path.join(data, 'zones-319-maps'))
+           if os.path.isdir(folder) for n in os.listdir(folder) if n.lower().endswith('.ff')}
 sizes = collections.Counter()
 unused = collections.defaultdict(list)
 for folder, _, files in os.walk(data):
     top = os.path.relpath(folder, data).split(os.sep)[0]
-    if top in ('home', 'provenance'):
+    if top in ('home', 'cache', 'provenance'):
         continue
     for name in files:
         path = os.path.join(folder, name)
         rel = os.path.relpath(path, data).replace(os.sep, '/').lower()
         n = os.path.getsize(path)
-        kind = os.path.splitext(name)[1].lower() if top.startswith(('base-', 'zones-')) else ''
+        kind = os.path.splitext(name)[1].lower() if (top == 'base' or top.startswith(('base-', 'zones-'))) else ''
         sizes[top, kind] += n
         if name.lower().endswith('.ff') and rel not in mounted:
             unused[top].append((rel, n))

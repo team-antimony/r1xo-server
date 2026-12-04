@@ -730,8 +730,14 @@ ac130_spawn()
 	ac130model.health = ac130model.maxhealth;
 	ac130model thread damageTracker();
 		
-	//ac130model linkTo( level.ac130, "tag_player", ( 0, 0, 32 ), ( -25, 0, 0 ) );
-	ac130model linkTo( level.ac130, "tag_player", ( 0, 80, 32 ), ( -25, 0, 0 ) );
+	// CoDOL: the C1 gunship model replaced IW4's vehicle_ac130_coop, whose
+	// tag_origin sits elsewhere. IW4's ( 0, 80, 32 ) left the plane 80 units
+	// ahead of the gunner camera at the camera's own height, so the whole
+	// airframe filled the thermal view. The shipped co-op script flies the
+	// same c130_zoomrig with the model at ( 0, 0, 100 ), 68 units above the
+	// tag_player camera; the gunner cannot see it there, and ground players
+	// still see the gunship overhead.
+	ac130model linkTo( level.ac130, "tag_player", ( 0, 0, 100 ), ( -25, 0, 0 ) );
 	level.ac130.planeModel = ac130model;
 	level.ac130.planeModel hide();
 

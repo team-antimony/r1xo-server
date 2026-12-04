@@ -29,13 +29,13 @@ os.makedirs(os.path.join(a.out, 'tools'))
 shutil.copy2(os.path.join(a.tree, 'start-server.ps1'), a.out)
 shutil.copy2(os.path.join(a.tree, 'tools', 'provenance_run.py'), os.path.join(a.out, 'tools'))
 data = os.path.join(a.tree, 'data')
-COPY = ('state', 'home-template', 'tables', 'overlays')
+COPY = ('state', 'home-template', 'overlays')
 linked = dropped = 0
 size_linked = size_dropped = 0
 for folder, dirs, files in os.walk(data):
     rel_folder = os.path.relpath(folder, data).replace(os.sep, '/')
     top = rel_folder.split('/')[0]
-    if top in ('home', 'provenance'):
+    if top in ('home', 'cache', 'provenance'):
         dirs[:] = []
         continue
     os.makedirs(os.path.join(a.out, 'data', rel_folder), exist_ok=True)

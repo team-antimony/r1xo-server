@@ -528,9 +528,9 @@ int CODOL_WeaponStateHandClipSpent(const playerState_t *ps, unsigned hand);
  * refuse these states in C1, and the retained branches are extended beside
  * CODOL_WEAPONSTATE_OFFHAND_DETONATE. The native animation carries one of two
  * dive IDs (normal / empty magazine); the phase selects C1's 35..40. */
-#define CODOL_WEAPONSTATE_DIVE_IN 28
-#define CODOL_WEAPONSTATE_DIVE_LOOP 29
-#define CODOL_WEAPONSTATE_DIVE_OUT 30
+#define CODOL_WEAPONSTATE_DTP_IN 28
+#define CODOL_WEAPONSTATE_DTP_LOOP 29
+#define CODOL_WEAPONSTATE_DTP_OUT 30
 #define CODOL_ANIM_DIVE 30
 #define CODOL_ANIM_DIVE_EMPTY 31
 /* PM_Weapon's dive check, run between its sprint and offhand checks. */

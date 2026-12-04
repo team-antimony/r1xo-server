@@ -13,4 +13,30 @@ init()
 
 	maps\mp\gametypes\_r1_trophy::init();	// deploy and run the trophy system
 	maps\mp\gametypes\_r1_admin::init();	// the endgame host command
+	maps\mp\gametypes\_r1_motd::init();	// first-spawn sv_motd / g_motd display
+	level thread retireObjectivePointsAtGameEnd();
+}
+
+// 164 native _objpoints::retireAtGameEnd: objective waypoints include team HUD
+// elements that are not owned by a player's freeGameplayHudElems(), so they
+// stay on screen after the match ends. Hide them once the level is over.
+retireObjectivePointsAtGameEnd()
+{
+	level waittill( "game_ended" );
+	if ( !isDefined( level.objPointNames ) )
+		return;
+
+	for ( index = 0; index < level.objPointNames.size; index++ )
+	{
+		objPoint = maps\mp\gametypes\_objpoints::getObjPointByIndex( index );
+		if ( !isDefined( objPoint ) )
+			continue;
+		objPoint notify( "stop_flashing_thread" );
+		objPoint.isFlashing = false;
+		objPoint.isShown = false;
+		objPoint.baseAlpha = 0;
+		objPoint fadeOverTime( 0.05 );
+		objPoint.alpha = 0;
+		objPoint ClearTargetEnt();
+	}
 }

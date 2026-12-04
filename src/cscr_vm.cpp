@@ -6,6 +6,7 @@
 #include "sys_main.h"
 #include "cmd.h"
 #include "g_shared.h"
+#include "codol_debug_spec.h"
 #include <setjmp.h>
 
 int g_script_error_level;
@@ -368,7 +369,14 @@ void __cdecl Scr_AddIString(const char *value)
 
 void __cdecl Scr_AddConstString(unsigned int value)
 {
+#ifdef CODOL_DEBUG_BUILD
+  if (value == 0) {
+    uintptr_t rva = (uintptr_t)__builtin_return_address(0) - (uintptr_t)GetModuleHandleA(NULL) + 0x400000u;
+    CODOL_SPEC_VIOLATION(SPEC_SCRIPT, "Scr_AddConstString(0) called with null const string (rva=0x%08x)", (unsigned)rva);
+  }
+#else
   assert(value != 0);
+#endif
 
   IncInParam( );
   gScrVmPub.top->type = VAR_STRING;

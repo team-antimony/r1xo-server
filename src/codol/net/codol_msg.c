@@ -3,6 +3,9 @@
  * whole-byte fields NEVER align or reset that pool.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_msg.h"
+#if defined(CODOL_DEBUG_BUILD) && defined(CODOL_SERVER)
+#include "codol_debug_spec.h"
+#endif
 #include <string.h>
 
 void CODOL_MsgReadInit(codol_msg_t *m, const void *data, size_t size)
@@ -77,10 +80,27 @@ void CODOL_WriteLong(codol_msg_t *m, uint32_t v) { write_integer(m, v, 4); }
 void CODOL_WriteBits(codol_msg_t *m, uint32_t value, unsigned bits)
 {
     unsigned i;
+#if defined(CODOL_DEBUG_BUILD) && defined(CODOL_SERVER)
+    if (bits > 32) {
+        CODOL_SPEC_VIOLATION(SPEC_WIRE, "CODOL_WriteBits invalid bits=%u (value=0x%x)", bits, value);
+    } else if (bits > 0 && bits < 32) {
+        uint32_t hi = value >> bits;
+        uint32_t allOnes = (~0u) >> bits;
+        if (hi != 0u && hi != allOnes) {
+            CODOL_SPEC_VIOLATION(SPEC_WIRE,
+                "CODOL_WriteBits truncating value=0x%x (%u) into %u bits", value, value, bits);
+        }
+    }
+#endif
     if (m->failed || bits > 32) { m->failed = 1; return; }
     for (i = 0; i < bits; ++i) {
         if (!(m->bit & 7)) {
             if (m->size >= m->capacity || m->size > SIZE_MAX / 8) {
+#if defined(CODOL_DEBUG_BUILD) && defined(CODOL_SERVER)
+                CODOL_SPEC_VIOLATION(SPEC_WIRE,
+                    "CODOL_WriteBits buffer overflow at size=%u capacity=%u",
+                    (unsigned)m->size, (unsigned)m->capacity);
+#endif
                 m->failed = 1; return;
             }
             m->bit = m->size * 8; m->data[m->size++] = 0;

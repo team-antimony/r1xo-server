@@ -25,6 +25,16 @@ init()
 	precacheHelicopter( "vehicle_mi-28_mp", "mi28" );
 	precacheHelicopter( "vehicle_pavelow", "pavelow" );
 	precacheHelicopter( "vehicle_little_bird_armed", "littlebird" );
+
+	// CoDOL killstreak skins: helicopter_shark and helicopter_flares_tiger
+	// are shipped reskins of the hind and the pavelow (ncs_mdl_common_
+	// gametype_mp). Reskins share the base model's bones, so every FX and
+	// turret anchor below still resolves; they are registered under the base
+	// FX types because spawn_helicopter looks heli_type up by model name.
+	precacheModel( "vehicle_mi24p_hind_mp_shark" );
+	precacheModel( "vehicle_pavelow_tiger" );
+	level.heli_types[ "vehicle_mi24p_hind_mp_shark" ] = "hind";
+	level.heli_types[ "vehicle_pavelow_tiger" ] = "pavelow";
 	
 	precacheitem( "cobra_FFAR_mp" );
 	precacheitem( "cobra_20mm_mp" );
@@ -177,46 +187,48 @@ defaultLightFX()
 }
 
 
-useHelicopter( lifeId )
+useHelicopter( lifeId, kID, streakName )
 {
-	return tryUseHelicopter( lifeId );
+	// The third argument is the pressed catalogue row. Variant skins
+	// (helicopter_shark) alias this base handler and carry their own name.
+	return tryUseHelicopter( lifeId, undefined, streakName );
 }
 
-useHelicopterBlackbox( lifeId )
+useHelicopterBlackbox( lifeId, kID, streakName )
 {
-	return tryUseHelicopter( lifeId, "blackbox" );
+	return tryUseHelicopter( lifeId, "blackbox", streakName );
 }
 
-useHelicopterFlares( lifeId )
+useHelicopterFlares( lifeId, kID, streakName )
 {
-	return tryUseHelicopter( lifeId, "flares" );
-}
-
-
-useHelicopterMinigun( lifeId )
-{
-	if ( isDefined( self.lastStand ) && !self _hasPerk( "specialty_finalstand" ) )
-	{
-		self iPrintLnBold( &"MP_UNAVILABLE_IN_LASTSTAND" );
-		return false;
-	}
-
-	return tryUseHelicopter( lifeId, "minigun" );
+	return tryUseHelicopter( lifeId, "flares", streakName );
 }
 
 
-useHelicopterMK19( lifeId )
+useHelicopterMinigun( lifeId, kID, streakName )
 {
 	if ( isDefined( self.lastStand ) && !self _hasPerk( "specialty_finalstand" ) )
 	{
 		self iPrintLnBold( &"MP_UNAVILABLE_IN_LASTSTAND" );
 		return false;
 	}
-	return tryUseHelicopter( lifeId, "mk19" );
+
+	return tryUseHelicopter( lifeId, "minigun", streakName );
 }
 
 
-tryUseHelicopter( lifeId, heliType )
+useHelicopterMK19( lifeId, kID, streakName )
+{
+	if ( isDefined( self.lastStand ) && !self _hasPerk( "specialty_finalstand" ) )
+	{
+		self iPrintLnBold( &"MP_UNAVILABLE_IN_LASTSTAND" );
+		return false;
+	}
+	return tryUseHelicopter( lifeId, "mk19", streakName );
+}
+
+
+tryUseHelicopter( lifeId, heliType, streakName )
 {
 	if ( isDefined( level.civilianJetFlyBy ) )
 	{
@@ -228,10 +240,17 @@ tryUseHelicopter( lifeId, heliType )
 	{
 		self iPrintLnBold( &"MP_HELI_IN_QUEUE" );
 		
-		if ( isDefined( heliType ) )
-			streakName = "helicopter_" + heliType;
-		else
-			streakName = "helicopter";
+		// The FILO shuffle and the queued record must carry the pressed
+		// reward's own name: a variant skin's record is "helicopter_shark",
+		// not the base name this aliased handler was reached through.
+		// Paths that arrive without one (crate pickup, bots) synthesize.
+		if ( !isDefined( streakName ) )
+		{
+			if ( isDefined( heliType ) )
+				streakName = "helicopter_" + heliType;
+			else
+				streakName = "helicopter";
+		}
 		
 		self maps\mp\killstreaks\_killstreaks::shuffleKillStreaksFILO( streakName );
 		self maps\mp\killstreaks\_killstreaks::giveOwnedKillstreakItem();		
@@ -276,7 +295,7 @@ tryUseHelicopter( lifeId, heliType )
 	}
 
 
-	self startHelicopter( lifeId, heliType );
+	self startHelicopter( lifeId, heliType, streakName );
 
 	// CoDOL 3.19: heli_think spawns the vehicle and sets level.chopper before its first wait, so it is known here
 	// whether the spawn failed. IW4 returned true anyway: the reward was used up for nothing and, for the chopper
@@ -300,7 +319,7 @@ deleteOnEntNotify( ent, notifyString )
 }
 
 
-startHelicopter( lifeId, heliType )
+startHelicopter( lifeId, heliType, streakName )
 {
 	if ( !isDefined( heliType ) )
 		heliType = "";
@@ -324,7 +343,7 @@ startHelicopter( lifeId, heliType )
 
 	self maps\mp\_matchdata::logKillstreakEvent( eventType, self.origin );
 	
-	thread heli_think( lifeId, self, startnode, self.pers["team"], heliType );
+	thread heli_think( lifeId, self, startnode, self.pers["team"], heliType, streakName );
 }
 
 
@@ -418,6 +437,17 @@ heliRide( lifeId, chopper )
 	{
 		chopper waittill( "turret_fire" );
 		chopper fireWeapon();
+
+		// 3.19: fireWeapon() uses the static tag_flash bone on the server DObj; also fire along
+		// the gunner's actual aim ray so Chopper Gunner rounds land on crosshair and deal splash damage.
+		aimOrigin = chopper getTagOrigin( "tag_player" );
+		aimDir = anglesToForward( self getPlayerAngles() );
+		aimStart = aimOrigin + aimDir * 64;
+		aimEnd = aimOrigin + aimDir * 16384;
+		aimTrace = bulletTrace( aimStart, aimEnd, true, chopper );
+		magicBullet( "cobra_player_minigun_mp", aimStart, aimTrace["position"], self );
+		if ( aimTrace["fraction"] < 1.0 )
+			radiusDamage( aimTrace["position"], 110, 85, 35, self, "MOD_EXPLOSIVE", "cobra_player_minigun_mp" );
 
 		earthquake (0.2, 1, chopper.origin, 1000);
 	}
@@ -699,7 +729,7 @@ updateAreaNodes( areaNodes )
 
 
 // spawn helicopter at a start node and monitors it
-heli_think( lifeId, owner, startnode, heli_team, heliType )
+heli_think( lifeId, owner, startnode, heli_team, heliType, streakName )
 {
 	heliOrigin = startnode.origin;
 	heliAngles = startnode.angles;
@@ -724,6 +754,11 @@ heli_think( lifeId, owner, startnode, heli_team, heliType )
 			// tag_gunner_left/tag_gunner_right and the pavelowLightFX bones.
 			vehicleType = "pavelow_mp";
 			vehicleModel = "vehicle_pavelow";
+			// CoDOL killstreak skin: helicopter_flares_tiger flies the shipped
+			// pavelow tiger reskin (same bones, so the gunship turrets and
+			// pavelowLightFX anchors still resolve).
+			if ( streakName == "helicopter_flares_tiger" )
+				vehicleModel = "vehicle_pavelow_tiger";
 			break;
 		default:
 			// vehicle_mi24p_hind_mp is the only shipped helicopter carrying
@@ -731,6 +766,9 @@ heli_think( lifeId, owner, startnode, heli_team, heliType )
 			// defaultLightFX wing lights.
 			vehicleType = "cobra_mp";
 			vehicleModel = "vehicle_mi24p_hind_mp";
+			// CoDOL killstreak skin: helicopter_shark is the hind shark reskin.
+			if ( streakName == "helicopter_shark" )
+				vehicleModel = "vehicle_mi24p_hind_mp_shark";
 			break;
 	}
 
@@ -976,7 +1014,7 @@ heli_existance()
 	if ( isDefined( player ) && (player.sessionstate == "playing" || player.sessionstate == "dead") )
 	{
 		player maps\mp\killstreaks\_killstreaks::usedKillstreak( streakName, true );
-		player startHelicopter( lifeId, heliType );
+		player startHelicopter( lifeId, heliType, streakName );
 	}
 	else
 	{
@@ -1677,10 +1715,16 @@ attack_primary()
 		shotsSinceLastSighting = 0;
 
 		self playLoopSound( "weap_cobra_20mm_fire_npc" );
+		targetPos = ( xOffset, yOffset, 40 );
 		for ( i = 0; i < level.heli_turretClipSize; i++ )
 		{
 			self setVehWeapon( "cobra_20mm_mp" );
 			self fireWeapon( "tag_flash" );
+			if ( isDefined( currentTarget ) && isAlive( currentTarget ) && isDefined( self.owner ) )
+			{
+				muzzlePos = self getTagOrigin( "tag_flash" );
+				magicBullet( "cobra_20mm_mp", muzzlePos, currentTarget.origin + targetPos, self.owner );
+			}
 
 			if ( i < level.heli_turretClipSize - 1 )
 				wait weaponShootTime;

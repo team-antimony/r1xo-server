@@ -33,6 +33,7 @@
 #include "cmd.h"
 #include "msg.h"
 #include "server.h"
+#include "codol_debug_spec.h"
 #include "plugin_handler.h"
 #include "net_game_conf.h"
 #include "misc.h"
@@ -1472,6 +1473,50 @@ __optimize3 __regparm1 void SVC_Info( netadr_t *from ) {
     {
         Info_SetValueForKey( infostring, "r1_wfirst", va("%d", CODOL_319ComposedFirst()) );
         Info_SetValueForKey( infostring, "r1_ncs", va("%08x", CODOL_319NcsWeaponChecksum()) );
+    }
+    /* FastDL & mod/usermap join metadata (sanitized so infostring stays safe and bounded). */
+    if ( sv_wwwDownload && sv_wwwDownload->boolean && sv_wwwBaseURL && sv_wwwBaseURL->string[0] ) {
+        const char *raw = sv_wwwBaseURL->string;
+        if ( (!Q_stricmpn(raw, "http://", 7) || !Q_stricmpn(raw, "https://", 8)) ) {
+            char clean_url[192];
+            size_t len = strlen(raw), j;
+            int valid = (len > 8 && len < sizeof(clean_url));
+            for ( j = 0; valid && j < len; ++j ) {
+                unsigned char ch = (unsigned char)raw[j];
+                if ( ch <= 0x20 || ch >= 0x7F || ch == '\\' || ch == '"' || ch == ';' )
+                    valid = 0;
+            }
+            if ( valid ) {
+                memcpy(clean_url, raw, len + 1);
+                while ( len > 8 && clean_url[len - 1] == '/' )
+                    clean_url[--len] = '\0';
+                Info_SetValueForKey( infostring, "r1_fastdl", clean_url );
+            }
+        }
+    }
+    {
+        cvar_t *cmod = Cvar_FindVar("r1_clientMod");
+        if ( cmod && cmod->string && cmod->string[0] ) {
+            const char *m = cmod->string;
+            size_t len = strlen(m), j;
+            int valid = (len > 0 && len < 64 && !strstr(m, ".."));
+            for ( j = 0; valid && j < len; ++j ) {
+                unsigned char ch = (unsigned char)m[j];
+                if ( !(isalnum(ch) || ch == '_' || ch == '-' || ch == '.') )
+                    valid = 0;
+            }
+            if ( valid )
+                Info_SetValueForKey( infostring, "r1_clientMod", m );
+        }
+    }
+    {
+        cvar_t *um = Cvar_FindVar("codol_usermapsPath");
+        if ( um && um->string && um->string[0] && sv_mapname && sv_mapname->string && sv_mapname->string[0] ) {
+            char um_ff[MAX_OSPATH];
+            Com_sprintf(um_ff, sizeof(um_ff), "%s/%s/%s.ff", um->string, sv_mapname->string, sv_mapname->string);
+            if ( FS_FileExistsOSPath(um_ff) )
+                Info_SetValueForKey( infostring, "r1_usermap", "1" );
+        }
     }
 #endif
 
@@ -3203,40 +3248,66 @@ void SV_MasterHeartbeatInit()
 #define	HEARTBEAT_USEC	180*1000*1000
 #ifdef CODOL_SERVER
 /* CoDOL has no Activision or IW4OL master. Heartbeats go only to the masters named in
- * sv_master1/sv_master2 (the r1-mod server browser lists its backend's master, port 20810),
- * in every dedicated mode, once a minute; the browser reads map and players with getinfo. */
-#define CODOL_HEARTBEAT_USEC 60*1000*1000
+ * sv_master1/sv_master2 (the r1xo / r1-mod server browser lists its master, default port 20810),
+ * in every dedicated mode, once a minute; the browser reads map and players with getinfo.
+ * Re-resolve hostnames hourly so long-running servers follow DNS updates without a restart. */
+#define CODOL_HEARTBEAT_USEC      (60ULL * 1000ULL * 1000ULL)
+#define CODOL_MASTER_RESOLVE_USEC (3600ULL * 1000ULL * 1000ULL)
 static void CODOL_MasterHeartbeat(const char *message)
 {
     static netadr_t master_adr[MAX_MASTER_SERVERS];
+    static unsigned long long master_resolved_at[MAX_MASTER_SERVERS];
     netadr_t *defif;
     int i, res;
+    qboolean is_flatline;
 
     if (!(net_enabled->integer & NET_ENABLEV4) || com_uFrameTime < svs.nextHeartbeatTime)
         return;
     svs.nextHeartbeatTime = com_uFrameTime + CODOL_HEARTBEAT_USEC;
+    is_flatline = (message && !Q_stricmp(message, HEARTBEAT_DEAD));
     for (i = 0; i < MAX_MASTER_SERVERS; i++)
     {
+        qboolean was_modified;
+        qboolean due_refresh;
+
         if (!sv_master[i]->string[0])
             continue;
-        if (sv_master[i]->modified || master_adr[i].type == NA_BAD)
+        was_modified = sv_master[i]->modified;
+        due_refresh = (!is_flatline && master_adr[i].type != NA_BAD &&
+                       com_uFrameTime >= master_resolved_at[i] + CODOL_MASTER_RESOLVE_USEC);
+        if (was_modified || master_adr[i].type == NA_BAD || due_refresh)
         {
+            netadr_t next_adr;
+            Com_Memset(&next_adr, 0, sizeof(next_adr));
             sv_master[i]->modified = qfalse;
-            res = NET_StringToAdr(sv_master[i]->string, &master_adr[i], NA_IP);
+            if (was_modified)
+                master_adr[i].type = NA_BAD;
+            res = NET_StringToAdr(sv_master[i]->string, &next_adr, NA_IP);
             if (!res)
             {
                 Com_Printf(CON_CHANNEL_SERVER, "Couldn't resolve master %s\n", sv_master[i]->string);
-                master_adr[i].type = NA_BAD;
-                continue;
+                if (master_adr[i].type == NA_BAD)
+                    continue;
+                /* Transient DNS error during periodic refresh: keep previous IP and retry next cycle */
+                master_resolved_at[i] = com_uFrameTime;
             }
-            if (res == 2)
-                master_adr[i].port = BigShort(PORT_MASTER);
-            /* Sys_SendPacket drops packets whose sock is 0 */
-            defif = NET_GetDefaultCommunicationSocket(NA_IP);
-            master_adr[i].sock = defif ? defif->sock : 0;
-            Com_Printf(CON_CHANNEL_SERVER, "Master %s resolved to %s\n", sv_master[i]->string, NET_AdrToString(&master_adr[i]));
+            else
+            {
+                qboolean changed;
+                if (res == 2)
+                    next_adr.port = BigShort(PORT_MASTER);
+                /* Sys_SendPacket drops packets whose sock is 0 */
+                defif = NET_GetDefaultCommunicationSocket(NA_IP);
+                next_adr.sock = defif ? defif->sock : 0;
+                changed = (master_adr[i].type == NA_BAD || !NET_CompareAdr(&master_adr[i], &next_adr));
+                master_adr[i] = next_adr;
+                master_resolved_at[i] = com_uFrameTime;
+                if (changed)
+                    Com_Printf(CON_CHANNEL_SERVER, "Master %s resolved to %s\n", sv_master[i]->string, NET_AdrToString(&master_adr[i]));
+            }
         }
-        NET_OutOfBandPrint(NS_SERVER, &master_adr[i], "heartbeat %s\n", message);
+        if (master_adr[i].type != NA_BAD)
+            NET_OutOfBandPrint(NS_SERVER, &master_adr[i], "heartbeat %s\n", message);
     }
 }
 #endif
@@ -3411,6 +3482,9 @@ void SV_FinalMessage( const char *message, qboolean arg2 ) {
 
         for ( i = 0, cl = svs.clients ; i < sv_maxclients->integer ; i++, cl++ )
         {
+            if ( cl->netchan.remoteAddress.type == NA_BOT ) {
+                continue;
+            }
             if ( cl->state == CS_ACTIVE ) {
                 // don't send a disconnect to a local client
                 if ( cl->netchan.remoteAddress.type != NA_LOOPBACK ) {
@@ -3530,6 +3604,7 @@ __cdecl void SV_Shutdown( const char *finalmsg ) {
     }
 
     Com_Printf(CON_CHANNEL_SERVER, "----- Server Shutdown -----\n" );
+    CODOL_SpecReport( "SV_Shutdown" );
     Com_Printf(CON_CHANNEL_SERVER, "\nWith the reason: %s\n", finalmsg );
     if(SEH_StringEd_GetString(finalmsg)){
         SV_FinalMessage( finalmsg, qtrue );
@@ -3776,7 +3851,7 @@ void SV_InitCvarsOnce(void){
     sv_protocol = Cvar_RegisterInt("protocol", PROTOCOL_VERSION, PROTOCOL_VERSION, PROTOCOL_VERSION, 0x44, "Protocol version");
     sv_privateClients = Cvar_RegisterInt("sv_privateClients", 0, 0, 64, 4, "Maximum number of private clients allowed onto this server");
 #ifdef CODOL_SERVER
-    sv_hostname = Cvar_RegisterString("sv_hostname", "R1 server", 5, "Host name of the server");
+    sv_hostname = Cvar_RegisterString("sv_hostname", "r1xo server", 5, "Host name of the server");
 #else
     sv_hostname = Cvar_RegisterString("sv_hostname", "^5CoD4Host", 5, "Host name of the server");
 #endif
@@ -5397,8 +5472,13 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
         svs.timeResidual = svtimeinc.rem;
 #ifdef CODOL_SERVER
         /* QA client weapon timings onto any gun registered since the last tick (loadout guns are
-         * composed after the map starts), before its pmove runs. SV_RunFrame is only a warm-up. */
-        if (CODOL_QAGamestateProbeEnabled()) CODOL_QAApplyWeaponTimes();
+         * composed after the map starts), before its pmove runs. SV_RunFrame is only a warm-up.
+         * Also advance pending mid-match composed-weapon announcements in the background so they
+         * do not lazily start their post-ack wait when first queried at spawn. */
+        if (CODOL_QAGamestateProbeEnabled()) {
+            CODOL_QAApplyWeaponTimes();
+            CODOL_QATickAnnouncements();
+        }
 #endif
         // let everything in the world think and move
         ftMark = Sys_MicrosecondsLong();
@@ -5522,6 +5602,13 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
         sv_ft.steps[slot] = ftSteps > 255 ? 255 : (unsigned char)ftSteps;
         sv_ft.lastStart = ftStart;
         ++sv_ft.count;
+#ifdef CODOL_DEBUG_BUILD
+        if ( sv.state == SS_GAME && sv_ft.count > 20 && sv_ft.work[slot] > 50000u ) {
+            CODOL_SPEC_VIOLATION( SPEC_TICK,
+                "SV_Frame exceeded 50ms budget: work=%u us (game=%u us, send=%u us, steps=%u)",
+                sv_ft.work[slot], ftGame, ftSend, ftSteps );
+        }
+#endif
     }
 
 

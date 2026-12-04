@@ -73,7 +73,9 @@ void CODOL_RegisterMovementDvars(void)
                                           "Weapon swap clips: 0 QA, 1 IW4 quick drop and raise");
     bg_weaponAnimFix = Cvar_RegisterInt("bg_weaponAnimFix", 1, 0, 1, 0,
                                         "Staged reloads keep one clip family: 1 on, 0 stock QA");
-    /* MW2 (IW4) weapon behaviour, three switches (codol_319_iw4_timings.c, the generated 3.19 PM_Weapon) */
+    /* MW2 (IW4) weapon behaviour, three opt-in switches (codol_319_iw4_timings.c, the generated 3.19 PM_Weapon).
+ * Default 0: retail CoD Online 3.19 rules, matching the client's prediction and retail xanims.
+ * 1 = the MW2 rule(s) that switch names (the legacy_anims.c client does the same). */
     bg_legacyTimings = Cvar_RegisterInt("bg_legacyTimings", 0, 0, 1, 0,
                                         "Legacy (MW2) weapon times for MW2 guns: reload and add-ammo points, rechamber and bolt, raise / drop, ADS, sprint, melee (codoMP_319 and r1-mod 3.19 clients)");
     bg_legacyDoubleTap = Cvar_RegisterInt("bg_legacyDoubleTap", 0, 0, 1, 0,
@@ -146,17 +148,17 @@ void CODOL_UpdateMovementDvars(unsigned client)
     }
 }
 
-int CODOL_LegacyAnimsMode(void)
+int BG_LegacyAnimsEnabled(void)
 {
     return bg_legacyAnims ? bg_legacyAnims->integer : 0;
 }
 
-int CODOL_LegacyTimingsMode(void)
+int BG_LegacyTimingsEnabled(void)
 {
     return bg_legacyTimings ? bg_legacyTimings->integer : 0;
 }
 
-int CODOL_LegacyDoubleTapMode(void)
+int BG_LegacyDoubleTapEnabled(void)
 {
     return bg_legacyDoubleTap ? bg_legacyDoubleTap->integer : 0;
 }

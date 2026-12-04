@@ -105,10 +105,26 @@ static void sync_dual_ammo_on_raise(const pm319_env_t *env, pm319_ps_t *ps, int 
 {
     const pm319_weapdef_t *def = pm319_env_def(env, new_w);
     pm319_sync_chambered_on_switch(env, ps, old_w, new_w);
-    if (pm319_def_u8(def, DEF319_OFF_AKIMBO) != 0)
-        pm319_split_clip_dual(env, ps, &new_w, (const uint32_t *)&old_w);
-    else
+    if (pm319_def_u8(def, DEF319_OFF_AKIMBO) != 0) {
+        /* 3.19 sub_424400 unconditionally calls sub_42C5D0 (split_clip_dual) on every akimbo raise to support
+         * single<->dual transforming alt-mode weapons sharing one clipIndex, which also re-balances independent
+         * left/right magazines across ordinary weapon swaps (forcing both guns to reload after firing only one).
+         * Only split when switching from a single-wield mode on the same clipIndex, when ammoPerShot > 1 or a
+         * remainder is pending, or when hand 0 exceeds single-hand clip capacity (an unsplit merged clip). */
+        int32_t new_clip = pm319_def_i32(def, DEF319_OFF_CLIP_INDEX);
+        int32_t old_clip = old_w ? pm319_def_i32(pm319_env_def(env, old_w), DEF319_OFF_CLIP_INDEX) : -1;
+        int old_single_shared = (old_w != 0 && old_clip == new_clip &&
+                                 pm319_def_u8(pm319_env_def(env, old_w), DEF319_OFF_AKIMBO) == 0);
+        int32_t step = pm319_def_i32(def, 2060);
+        pm319_clip_t *c = pm319_get_clip_slot(ps, new_clip);
+        int max_c = pm319_clip_size(env, new_w, ps);
+        if (old_single_shared || step > 1 || pm319_rd_i32(ps->raw, 1352) > 0 ||
+            (c && max_c > 0 && c->ammo[0] > max_c)) {
+            pm319_split_clip_dual(env, ps, &new_w, (const uint32_t *)&old_w);
+        }
+    } else {
         pm319_merge_clip_single(env, ps, &new_w, (const uint32_t *)&old_w);
+    }
 }
 
 static int can_dive_divein_check(pm319_env_t *env, pm319_pmove_t *pm)
@@ -167,7 +183,7 @@ void pm319_begin_weapon_change(pm319_env_t *env, pm319_pmove_t *pm, int new_weap
     }
 
     /* MW2 quick-drop class hook: CheyTac -> TMP/G18/PP2000 */
-    if (new_weap != 0 && CODOL_319SwitchQuickClass(new_weap, pm319_def_i32(new_def, DEF319_OFF_WEAP_CLASS) == 5))
+    if (new_weap != 0 && BG_WeaponSwitchQuickClass(new_weap, pm319_def_i32(new_def, DEF319_OFF_WEAP_CLASS) == 5))
         quick = 1;
 
     if ((ps->other_flags & 0x80000u) != 0)
@@ -450,7 +466,7 @@ void pm319_check_for_change_weapon(pm319_env_t *env, pm319_pmove_t *pm, pm319_pm
     cur_w = ps->weapon;
     if (cur_w == (int)req_w && (st == 3 || st == 4 || st == 5)) {
         int32_t rem = ps->weapState[0].weaponTime;
-        if (CODOL_LegacyDoubleTapMode() == 1) {
+        if (BG_LegacyDoubleTapEnabled() == 1) {
             int i;
             ps->weapFlags &= ~2u;
             ps->pm_flags &= ~0x200u;

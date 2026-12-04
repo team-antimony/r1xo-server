@@ -35,14 +35,14 @@ static int g_leg_anims = 1;
 static int g_leg_timings = 1;
 static int g_leg_dtap = 1;
 
-int CODOL_LegacyAnimsMode(void)     { return g_leg_anims; }
-int CODOL_LegacyTimingsMode(void)   { return g_leg_timings; }
-int CODOL_LegacyDoubleTapMode(void) { return g_leg_dtap; }
+int BG_LegacyAnimsEnabled(void)     { return g_leg_anims; }
+int BG_LegacyTimingsEnabled(void)   { return g_leg_timings; }
+int BG_LegacyDoubleTapEnabled(void) { return g_leg_dtap; }
 int CODOL_TurretAdsAllowed(void)    { return 1; }
 int CODOL_319TraceAdsOn(void)       { return 0; }
 void CODOL_319TraceAdsLine(const char *fmt, ...) { (void)fmt; }
-void CODOL_319Iw4TimingsUpdate(void);
-int CODOL_319SwitchQuickClass(int weapon, int pistol319);
+void BG_WeaponLegacyTimingsUpdate(void);
+int BG_WeaponSwitchQuickClass(int weapon, int pistol319);
 
 int CODOL_319ZoneWeaponRecord(const char *name, unsigned char *out, const char **strings)
 {
@@ -376,18 +376,18 @@ static int test_composed_cheytac_legacy(void)
         picked_slot = sl;
     }
 
-    CODOL_319PmWeaponLoadDefs("");
+    BG_WeaponDefLoad("");
     comp_id = CODOL_319ComposedFirst();
     snprintf(g_composed_slots[0], sizeof(g_composed_slots[0]), "*a %d 0 0 %u", cheytac_id, picked_slot);
     g_composed_cnt = 1;
     ++g_composed_gen;
 
-    if (!CODOL_319PmWeaponEnsureDef(comp_id)) {
+    if (!BG_WeaponDefEnsure(comp_id)) {
         printf("FAIL composed_cheytac: EnsureDef(%d) failed\n", comp_id);
         return 1;
     }
-    base_def = CODOL_319PmWeaponDef(cheytac_id);
-    comp_def = CODOL_319PmWeaponDef(comp_id);
+    base_def = BG_WeaponDef(cheytac_id);
+    comp_def = BG_WeaponDef(comp_id);
     if (!base_def || !comp_def) {
         printf("FAIL composed_cheytac: NULL def pointers\n");
         return 1;
@@ -397,7 +397,7 @@ static int test_composed_cheytac_legacy(void)
     g_leg_anims = 1;
     g_leg_timings = 1;
     g_leg_dtap = 1;
-    CODOL_319Iw4TimingsUpdate();
+    BG_WeaponLegacyTimingsUpdate();
 
     mw2_idx = iw4t_find("cheytac_mp");
     if (mw2_idx < 0) {
@@ -412,9 +412,9 @@ static int test_composed_cheytac_legacy(void)
         return 1;
     }
 
-    /* Verify CODOL_319SwitchQuickClass treats USP switch as pistol quick-switch under bg_legacyAnims=1 */
-    if (!CODOL_319SwitchQuickClass(usp_id, 1)) {
-        printf("FAIL composed_cheytac: CODOL_319SwitchQuickClass(usp_mp) returned 0\n");
+    /* Verify BG_WeaponSwitchQuickClass treats USP switch as pistol quick-switch under bg_legacyAnims=1 */
+    if (!BG_WeaponSwitchQuickClass(usp_id, 1)) {
+        printf("FAIL composed_cheytac: BG_WeaponSwitchQuickClass(usp_mp) returned 0\n");
         return 1;
     }
 
@@ -428,8 +428,8 @@ static int test_composed_cheytac_legacy(void)
 int main(void)
 {
     v461_ncs_paths_t paths = {
-        "D:/CODOL_v3.19.26.22/client_shipRetail/chinese",
-        "d:/r1-server-319/data/zones-319-maps;D:/r1-mod/private/zones319_ifs",
+        "D:/r1xo-dev/r1xo-server/server/data/cache/zones",
+        "D:/r1xo-dev/r1xo-server/server/data/cache/zones;d:/r1-server-319/data/cache/zones;D:/r1-mod/private/zones319_ifs",
         "D:/CODOL_v3.19.26.22/usermaps",
         "D:/CODOL_v3.19.26.22/codoMP_client_shipRetail.exe"
     };

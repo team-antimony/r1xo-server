@@ -669,7 +669,9 @@ void CODOL_319PrecomposeClientClasses(unsigned client)
     if (character < 0 || character >= QA_CHARACTERS) return;
     before = CODOL_319ComposedCount();
     for (pack = 0; pack < QA_PACKS; ++pack) {
-        const qa_class_layout_t *c = &layout[QA_PACKS * character + (int)pack];
+        int klass = QA_PACKS * character + (int)pack;
+        const qa_class_layout_t *c = &layout[klass];
+        const qa_pick10_layout_t *p = &pick10[klass];
         for (w = 0; w < 2 && w < CODOL_LOADOUT_WEAPONS; ++w) {
             int raw = read_leaf(pd, c->base[w]), id;
             const char *name = NULL, *akimbo = NULL;
@@ -686,6 +688,21 @@ void CODOL_319PrecomposeClientClasses(unsigned client)
                 return;
             }
             if (CODOL_319PrecomposeGun(name, akimbo) > 0) ++guns;
+        }
+        /* Precompose the class's 3.19 melee weapon (swordWpn) too so it does not spawn
+         * under a model-less plain id while waiting for mid-match reliable ack. */
+        if (p->sword.size) {
+            int sraw = read_leaf(pd, p->sword), sid;
+            const char *sname = NULL;
+            if (sraw > 1 && (sid = translate(sraw - 1)) > 0 &&
+                CODOL_LoadoutItemName(sid, &sname, NULL, NULL) == 1 && sname && sname[0]) {
+                if (CODOL_319ComposedCount() >= PRECOMPOSE_ROOM) {
+                    Com_Printf(CON_CHANNEL_SERVER, "3.19 precompose: client %u stopped, %u composed weapons already\n",
+                               client, CODOL_319ComposedCount());
+                    return;
+                }
+                if (CODOL_319PrecomposeGun(sname, NULL) > 0) ++guns;
+            }
         }
     }
     Com_Printf(CON_CHANNEL_SERVER, "3.19 precompose: client %u, %u class gun(s) named ahead of the first spawn "

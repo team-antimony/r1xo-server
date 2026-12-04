@@ -1,5 +1,5 @@
 // codoMP_319 zombies settings past the 63 command-line "+" limit. start-server.ps1 writes <home>\main\codomp319.cfg
-// from this template on every start: edit this file, not the copy. {DATA} = data\, {GAME} = the 3.19 client.
+// from this template on every start: edit this file, not the copy. {RAW} = data\rawfiles.
 set g_gametype zm
 set codol_qaComposeWeapons all
 set codol_qaWeaponParts 5:3048
@@ -17,12 +17,15 @@ set codol_319WeaponAnims 1
 set codol_319Arms body_juggernaut_vip_whiteblue_vmchar
 set codol_319TraceAnims 0
 set scr_codol_bots 0
-set codol_319NativeWeapons 1
+set bg_weaponDispatch 0   // 0 = 3.19 PM_Weapon (retail), 1 = retained IW3 (debug only)
+set bg_legacyTimings 0   // 0 = retail CoD Online 3.19 (default); 1 = MW2 weapon times
+set bg_legacyAnims 0     // 0 = retail (default); 1 = MW2 rebolt-by-reload, quick clips, offhand cuts melee
+set bg_legacyDoubleTap 0 // 0 = retail raise (default); 1 = MW2 switch-back cancel
 
 // raw files read from 3.19 instead of the older zones. Listed only after comparing them: these are the same
 // bytes as the copies the server read before. shock/ is the exception: 3.19's screen-shock files add nine sound
 // volume settings and change a few values; they are what the 3.19 client itself runs
-set codol_319RawPath "{DATA}\playeranim-319"
+set codol_319RawPath "{RAW}"
 set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph shock/"
 
 // tables compared cell by cell with the older copy the server loaded before (2026-11-29): identical, so read from 3.19

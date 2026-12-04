@@ -39,12 +39,14 @@ typedef struct {
     uint32_t speed, gravity;     /* 60, 63, 16-bit encoded */
     int32_t ground_entity;       /* 47, already in QA numbering (2046 world, 2047 none) */
     uint32_t client_num, pm_type;    /* 59, 83 */
-    /* Killcam (QA sub_51B3F0): the client enters its killcam state when deltaTime (142, ps+2664) becomes
-     * nonzero and leaves it at zero; killCamEntity (136, ps+2668) is the grenade, rocket or placed explosive the
-     * camera follows, in QA numbering (2047 none). Without deltaTime the archived view played, but the client
-     * never switched its HUD, playercard or sounds to the killcam. */
+    /* Killcam (QA sub_51B3F0 / 3.19 sub_540F20): the client enters its killcam state when deltaTime
+     * (142, 3.19 ps+0xC48) becomes nonzero and leaves it at zero; killCamEntity (136, ps+0xC4C) is the
+     * grenade, rocket or placed explosive the camera follows, and killCamLookAtEntity (137, ps+0xC50)
+     * is the victim entity the projectile camera aims toward (3.19 sub_548690 -> sub_547C00 / sub_5473B0).
+     * Both use QA/3.19 entity numbering (2047 none). */
     int32_t delta_time;
     int32_t killcam_entity;
+    int32_t killcam_lookat_entity;
     /* view = usercmd angles + delta_angles on both ends; without them the client and
      * server disagree on which way is forward and the server's corrections fight
      * prediction. Degrees, QA indices 70, 45, 191 (code -100). */
@@ -63,7 +65,7 @@ typedef struct {
     /* 3.19.26.22 clients: the clip the server's own definition plays for weapon_anim (WeaponDef szXAnims), so the
      * writer can send 3.19's slot of the same clip (codol_319_csmap.h CODOL_319AnimSlot) */
     const char *weapon_anim_clip;
-    /* codoMP_319 with codol_319NativeWeapons: the client's 3.19 playerState block (3.19's own PM_Weapon ran on it);
+    /* codoMP_319 with bg_weaponDispatch 0 (3.19 PM_Weapon): the client's 3.19 playerState block (3.19's own PM_Weapon ran on it);
      * the weapon fields go out from it as they are, NULL otherwise */
     const unsigned char *weap319;
     uint32_t weap_flags;   /* QA weapFlags (ps+840): only 0x2, offhand in use, is published */
@@ -217,6 +219,9 @@ typedef struct {
     /* field 112 (3.19 ps+1012): the 1-based mp/coKnifeStatsTable.csv row of the combat knife, 0 = the gun's own;
      * 3.19 takes the gun-melee knife model, range and timing from it (CODOL_ServerMeleeRow) */
     uint32_t knife_row;
+    /* field 192 (3.19 ps+1380 = 0x564, 17 bits): kill counter hologram value on "C" weapons
+     * (weaponDef+0xF12; cgame sub_54B3F0 0x5585ab -> sub_53BA60 displays 4 digits clamped to 9999). */
+    uint32_t kill_counter;
 } codol_qa_playerstate_t;
 
 /* Writes deltaPlayerState bit, predicted bit, the changed-field count and the

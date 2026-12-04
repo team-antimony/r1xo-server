@@ -167,7 +167,7 @@ int CODOL_EntityStateModelAnimCaptured(entityState_t *es,unsigned entry,unsigned
 {
     codol_es_ext_t *ext;
     if(!es || es->eType!=ET_SCRIPTMOVER || es->solid==SOLID_BMODEL ||
-       entry>0xfffu || tree>15u || (!!entry!=!!tree)) return 0;
+       entry>0x1fffu || tree>31u || (!!entry!=!!tree)) return 0;
     ext=resolve(es);
     if(!ext) { miss(es); return 0; }
     ext->model_anim_entry=(uint16_t)entry;
@@ -358,8 +358,8 @@ static void write_model_anim(msg_t *msg,const codol_es_ext_t *value,const codol_
     MSG_WriteBit1(msg);
     MSG_WriteBits(msg,to.model_anim_known ? 1 : 0,1);
     if(!to.model_anim_known) return;
-    MSG_WriteBits(msg,to.model_anim_entry,12);
-    MSG_WriteBits(msg,to.model_anim_tree,4);
+    MSG_WriteBits(msg,to.model_anim_entry,13);
+    MSG_WriteBits(msg,to.model_anim_tree,5);
 }
 
 static void write_link(msg_t *msg,const codol_es_ext_t *value,const codol_es_ext_t *baseline)
@@ -491,8 +491,8 @@ void CODOL_EntityStateExtRead(msg_t *msg, const entityState_t *es, const entityS
                 value.model_anim_entry=0;
                 value.model_anim_tree=0;
             } else {
-                int entry=MSG_ReadBits(msg,12);
-                int tree=MSG_ReadBits(msg,4);
+                int entry=MSG_ReadBits(msg,13);
+                int tree=MSG_ReadBits(msg,5);
                 if(entry<0 || tree<0 || msg->overflowed || (!!entry!=!!tree)) failed=1;
                 else {
                     value.model_anim_known=1;

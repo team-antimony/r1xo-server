@@ -108,13 +108,12 @@ extern "C" {
  * silently dropped scriptmodel/destructible animation on entity 1024+. Checked, not
  * assumed, by every entry point that takes an entity number. */
 #define CODOL_MODEL_ANIMATION_ENTITIES 2048
-/* C1 43fd25: the index the client uses is `wire060 & 0x7ff`. */
-#define CODOL_MODEL_ANIM_INDEX_MASK 0x7ffu
-/* C1 43fd45: bit 0x800 of the same 12-bit field selects 0x63bbe0. */
-#define CODOL_MODEL_ANIM_VARIANT_BIT 0x800u
-/* Wire 0x094 is 4 bits and 0 means "no tree" (C1 4435dd), so a client tree
- * selector this arm can carry is 1..15. */
-#define CODOL_MODEL_ANIM_CLIENT_TREES 15
+/* 3.19 CG_ScriptMover (sub_522040): es+96 is 13 bits (`index = val & 0xfff`,
+ * V461_CAT_ANI id 1..4095; bit 0x1000 selects sub_7893F0 vs sub_789D00). */
+#define CODOL_MODEL_ANIM_INDEX_MASK 0xfffu
+#define CODOL_MODEL_ANIM_VARIANT_BIT 0x1000u
+/* 3.19 es+152 is 5 bits (sub_527290 matches V461_CAT_ATR id 1..31; 0 = none). */
+#define CODOL_MODEL_ANIM_CLIENT_TREES 31
 /* Realm-local tree ids are 1-based and bounded by the 128-slot realm table,
  * on both sides (asm:478 shifts the realm by 7; C1 0x5c9f10 by 8 for words). */
 #define CODOL_MODEL_ANIM_TREES 128

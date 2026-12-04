@@ -242,6 +242,21 @@ handleNormalDeath( lifeId, attacker, eInflictor, sWeapon, sMeansOfDeath )
 	attacker maps\mp\gametypes\_persistence::statSetChild( "round", "kills", attacker.kills );
 	attacker incPlayerStat( "kills", 1 );
 
+	// CoDOL: per-life, per-weapon kills for the "C"-skin hologram counter.
+	// A separate map, NOT killsThisLife: the game's own _missions.gsc stores
+	// kill structs in that array and iterates it for challenge processing.
+	// _killstreaks::onPlayerSpawned clears it; the counter shows the held
+	// weapon's row (codolPublishWeaponKillCounter).
+	if ( isDefined( attacker ) )
+	{
+		if ( !isDefined( attacker.weaponKillsThisLife ) )
+			attacker.weaponKillsThisLife = [];
+		if ( !isDefined( attacker.weaponKillsThisLife[ sWeapon ] ) )
+			attacker.weaponKillsThisLife[ sWeapon ] = 0;
+		attacker.weaponKillsThisLife[ sWeapon ] = attacker.weaponKillsThisLife[ sWeapon ] + 1;
+		attacker maps\mp\killstreaks\_killstreaks::codolPublishWeaponKillCounter();
+	}
+
 	if ( isFlankKill( self, attacker ) )
 	{
 		attacker incPlayerStat( "flankkills", 1 );
@@ -898,6 +913,7 @@ PlayerKilled_internal( eInflictor, attacker, victim, iDamage, sMeansOfDeath, sWe
 		if ( !livesLeft )
 			timeUntilSpawn = -1;
 
+		victim.killcamentitylookat = victim getEntityNumber();
 		victim maps\mp\gametypes\_killcam::killcam( attackerNum, killcamentityindex, killcamentitystarttime, sWeapon, postDeathDelay + deathTimeOffset, psOffsetTime, timeUntilSpawn, maps\mp\gametypes\_gamelogic::timeUntilRoundEnd(), attacker, victim );
 	}
 	
@@ -1415,7 +1431,7 @@ Callback_PlayerDamage_internal( eInflictor, eAttacker, victim, iDamage, iDFlags,
 			victim.explosiveInfo[ "suicideGrenadeKill" ] = false;
 			victim.explosiveInfo[ "weapon" ] = sWeapon;
 
-			isFrag = isSubStr( sWeapon, "frag_" ) || sWeapon == "white_phosphorus_grenade_mp";
+			isFrag = isSubStr( sWeapon, "frag_" ) || maps\mp\gametypes\_weapons::equipmentFamily( sWeapon ) == "frag_grenade_mp";
 
 			if ( eAttacker != victim )
 			{
@@ -1560,13 +1576,15 @@ Callback_PlayerDamage_internal( eInflictor, eAttacker, victim, iDamage, iDFlags,
 		{
 			if ( iDFlags & level.iDFLAGS_STUN )
 				typeHit = "stun";
-			// QA 3.3.3.3: a hit that kills shows kill_feedback (red), every other hit the normal marker
+			// 3.19: a hit that kills shows kill_feedback (red); juggernaut/armor/flakjacket shows armor marker; headshot/standard normal
 			else if ( victim.health <= 0 )
 				typeHit = "hitKill";
-			else if ( victim hasPerk( "specialty_armorvest", true ) || (isExplosiveDamage( sMeansOfDeath ) && victim _hasPerk( "_specialty_blastshield" )) )
+			else if ( (isDefined( victim.isJuggernaut ) && victim.isJuggernaut) || victim hasPerk( "specialty_armorvest", true ) || (isExplosiveDamage( sMeansOfDeath ) && (victim _hasPerk( "_specialty_blastshield" ) || victim hasPerk( "specialty_flakjacket", true ))) )
 				typeHit = "hitBodyArmor";
 			else if ( victim _hasPerk( "specialty_combathigh") )
 				typeHit = "hitEndGame";
+			else if ( isDefined( sHitLoc ) && (sHitLoc == "head" || sHitLoc == "helmet") )
+				typeHit = "hitHeadshot";
 			else
 				typeHit = "standard";
 				

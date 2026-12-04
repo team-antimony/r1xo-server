@@ -20,6 +20,7 @@
 ===========================================================================
 */
 
+#include <stdint.h>
 #include <string.h>
 #include "q_shared.h"
 #include "qcommon_mem.h"
@@ -28,6 +29,22 @@
 #include "filesystem.h"
 #include "cvar.h"
 #include "cmd.h"
+#include "codol_debug_spec.h"
+#if defined(CODOL_DEBUG_BUILD) && defined(_WIN32) && !defined(CODOL_MEM_STANDALONE_TEST)
+#include "sys_main.h"
+#include <windows.h>
+extern threadid_t mainthread;
+static void Z_DebugCheckMainThread(const char *caller)
+{
+	if (mainthread != 0 && GetCurrentThreadId() != mainthread)
+	{
+		CODOL_SPEC_VIOLATION(SPEC_THREAD, "%s called off mainthread (tid=%lu, main=%lu)",
+			caller, (unsigned long)GetCurrentThreadId(), (unsigned long)mainthread);
+	}
+}
+#else
+#define Z_DebugCheckMainThread(caller) ((void)0)
+#endif
 
 cvar_t* com_hunkMegs;
 cvar_t* com_hunkused;
@@ -87,6 +104,14 @@ all big things are allocated on the hunk.
 #define ZONEID  0x1d4a11db
 #define MINFRAGMENT 64
 
+#ifdef CODOL_DEBUG_BUILD
+#define ZONE_DEBUG_FRONT_CANARY   0xCAFEBABEu
+#define ZONE_DEBUG_END_CANARY     0xDEADC0DEu
+#define ZONE_DEBUG_SLACK_POISON   0xFD
+#define ZONE_DEBUG_FREE_POISON    0xDD
+#define ZONE_DEBUG_GARBAGE_POISON 0xCD
+#endif
+
 typedef struct zonedebug_s {
 	char *label;
 	char *file;
@@ -99,6 +124,10 @@ typedef struct memblock_s {
 	int tag;                // a tag of 0 is a free block
 	struct memblock_s       *next, *prev;
 	int id;                 // should be ZONEID
+#ifdef CODOL_DEBUG_BUILD
+	int debugAllocSize;
+	uint32_t debugFrontCanary;
+#endif
 #ifdef ZONE_DEBUG
 	zonedebug_t d;
 #endif
@@ -191,6 +220,8 @@ void Z_Free( void *ptr ) {
 	memblock_t  *block, *other;
 	memzone_t *zone;
 
+	Z_DebugCheckMainThread( "Z_Free" );
+
 	if ( !ptr ) {
 		Com_Error( ERR_DROP, "Z_Free: NULL pointer" );
 	}
@@ -207,6 +238,38 @@ void Z_Free( void *ptr ) {
 		return;
 	}
 
+#ifdef CODOL_DEBUG_BUILD
+	{
+		const byte *payload = (const byte *)ptr;
+		const byte *endGuard;
+		const byte *slackEnd;
+		uint32_t gotCanary = 0;
+
+		if ( block->debugFrontCanary != ZONE_DEBUG_FRONT_CANARY ) {
+			Com_Error( ERR_FATAL, "Z_Free: front canary corrupted (block %p, got 0x%08x)",
+			           (void *)ptr, (unsigned int)block->debugFrontCanary );
+		}
+		if ( block->debugAllocSize < 0 ||
+		     (int)sizeof( memblock_t ) + block->debugAllocSize + 8 > block->size ) {
+			Com_Error( ERR_FATAL, "Z_Free: invalid debugAllocSize %d for block size %d (%p)",
+			           block->debugAllocSize, block->size, (void *)ptr );
+		}
+		endGuard = payload + block->debugAllocSize;
+		memcpy( &gotCanary, endGuard, sizeof( gotCanary ) );
+		if ( gotCanary != ZONE_DEBUG_END_CANARY ) {
+			Com_Error( ERR_FATAL, "Z_Free: buffer overrun past allocSize %d (block %p, got 0x%08x)",
+			           block->debugAllocSize, (void *)ptr, (unsigned int)gotCanary );
+		}
+		slackEnd = (const byte *)block + block->size - 4;
+		for ( const byte *p = endGuard + sizeof( gotCanary ); p < slackEnd; p++ ) {
+			if ( *p != ZONE_DEBUG_SLACK_POISON ) {
+				Com_Error( ERR_FATAL, "Z_Free: slack guard corrupted at +%d past allocSize %d (block %p, byte 0x%02x)",
+				           (int)( p - endGuard ), block->debugAllocSize, (void *)ptr, (unsigned int)*p );
+			}
+		}
+	}
+#endif
+
 	// check the memory trash tester
 	if ( *( int * )( (byte *)block + block->size - 4 ) != ZONEID ) {
 		Com_Error( ERR_FATAL, "Z_Free: memory block wrote past end" );
@@ -221,7 +284,13 @@ void Z_Free( void *ptr ) {
 	zone->used -= block->size;
 	// set the block to something that should cause problems
 	// if it is referenced...
+#ifdef CODOL_DEBUG_BUILD
+	memset( ptr, ZONE_DEBUG_FREE_POISON, block->size - sizeof( *block ) );
+	block->debugFrontCanary = 0;
+	block->debugAllocSize = 0;
+#else
 	memset( ptr, 0xaa, block->size - sizeof( *block ) );
+#endif
 
 	block->tag = 0;     // mark as free
 
@@ -301,6 +370,8 @@ void *Z_TagMalloc( int size, int tag ) {
 	memblock_t  *start, *rover, *new, *base;
 	memzone_t *zone;
 
+	Z_DebugCheckMainThread( "Z_TagMalloc" );
+
 	if ( !tag ) {
 		Com_Error( ERR_FATAL, "Z_TagMalloc: tried to use a 0 tag" );
 	}
@@ -320,6 +391,9 @@ void *Z_TagMalloc( int size, int tag ) {
 	// of sufficient size
 	//
 	size += sizeof( memblock_t ); // account for size of block header
+#ifdef CODOL_DEBUG_BUILD
+	size += 4;                  // exact-end canary right after allocSize
+#endif
 	size += 4;                  // space for memory trash tester
 	size = ( size + 3 ) & ~3;     // align to 32 bit boundary
 
@@ -379,6 +453,23 @@ void *Z_TagMalloc( int size, int tag ) {
 
 	Com_Memset( (byte *)base + sizeof( memblock_t ), 0, allocSize );
 
+#ifdef CODOL_DEBUG_BUILD
+	{
+		byte *payload = (byte *)base + sizeof( memblock_t );
+		byte *endGuard = payload + allocSize;
+		byte *slackEnd = (byte *)base + base->size - 4;
+		uint32_t endCanary = ZONE_DEBUG_END_CANARY;
+
+		base->debugAllocSize = allocSize;
+		base->debugFrontCanary = ZONE_DEBUG_FRONT_CANARY;
+		memcpy( endGuard, &endCanary, sizeof( endCanary ) );
+		if ( endGuard + sizeof( endCanary ) < slackEnd ) {
+			memset( endGuard + sizeof( endCanary ), ZONE_DEBUG_SLACK_POISON,
+			        (size_t)( slackEnd - ( endGuard + sizeof( endCanary ) ) ) );
+		}
+	}
+#endif
+
 	return ( void * )( (byte *)base + sizeof( memblock_t ) );
 }
 
@@ -420,23 +511,68 @@ void *S_Malloc( int size ) {
 Z_CheckHeap
 ========================
 */
-void Z_CheckHeap( void ) {
+static void Z_CheckZoneHeap( memzone_t *zone, const char *zoneName ) {
 	memblock_t  *block;
 
-	for ( block = mainzone->blocklist.next ; ; block = block->next ) {
-		if ( block->next == &mainzone->blocklist ) {
+	if ( !zone ) {
+		return;
+	}
+	for ( block = zone->blocklist.next ; ; block = block->next ) {
+		if ( block->next == &zone->blocklist ) {
 			break;          // all blocks have been hit
 		}
 		if ( (byte *)block + block->size != (byte *)block->next ) {
-			Com_Error( ERR_FATAL, "Z_CheckHeap: block size does not touch the next block\n" );
+			Com_Error( ERR_FATAL, "Z_CheckHeap(%s): block size does not touch the next block\n", zoneName );
 		}
 		if ( block->next->prev != block ) {
-			Com_Error( ERR_FATAL, "Z_CheckHeap: next block doesn't have proper back link\n" );
+			Com_Error( ERR_FATAL, "Z_CheckHeap(%s): next block doesn't have proper back link\n", zoneName );
 		}
 		if ( !block->tag && !block->next->tag ) {
-			Com_Error( ERR_FATAL, "Z_CheckHeap: two consecutive free blocks\n" );
+			Com_Error( ERR_FATAL, "Z_CheckHeap(%s): two consecutive free blocks\n", zoneName );
 		}
+#ifdef CODOL_DEBUG_BUILD
+		if ( block->tag && block->tag != TAG_STATIC ) {
+			const byte *payload = (const byte *)( block + 1 );
+			const byte *endGuard;
+			const byte *slackEnd;
+			uint32_t gotCanary = 0;
+
+			if ( block->id != ZONEID ) {
+				Com_Error( ERR_FATAL, "Z_CheckHeap(%s): bad ZONEID on block %p", zoneName, (void *)payload );
+			}
+			if ( block->debugFrontCanary != ZONE_DEBUG_FRONT_CANARY ) {
+				Com_Error( ERR_FATAL, "Z_CheckHeap(%s): front canary corrupted on block %p", zoneName, (void *)payload );
+			}
+			if ( block->debugAllocSize < 0 ||
+			     (int)sizeof( memblock_t ) + block->debugAllocSize + 8 > block->size ) {
+				Com_Error( ERR_FATAL, "Z_CheckHeap(%s): invalid debugAllocSize %d on block %p",
+				           zoneName, block->debugAllocSize, (void *)payload );
+			}
+			endGuard = payload + block->debugAllocSize;
+			memcpy( &gotCanary, endGuard, sizeof( gotCanary ) );
+			if ( gotCanary != ZONE_DEBUG_END_CANARY ) {
+				Com_Error( ERR_FATAL, "Z_CheckHeap(%s): buffer overrun past allocSize %d on block %p",
+				           zoneName, block->debugAllocSize, (void *)payload );
+			}
+			slackEnd = (const byte *)block + block->size - 4;
+			for ( const byte *p = endGuard + sizeof( gotCanary ); p < slackEnd; p++ ) {
+				if ( *p != ZONE_DEBUG_SLACK_POISON ) {
+					Com_Error( ERR_FATAL, "Z_CheckHeap(%s): slack guard corrupted on block %p", zoneName, (void *)payload );
+				}
+			}
+			if ( *( const int * )slackEnd != ZONEID ) {
+				Com_Error( ERR_FATAL, "Z_CheckHeap(%s): trailing ZONEID corrupted on block %p", zoneName, (void *)payload );
+			}
+		}
+#endif
 	}
+}
+
+void Z_CheckHeap( void ) {
+	Z_CheckZoneHeap( mainzone, "main" );
+#ifdef CODOL_DEBUG_BUILD
+	Z_CheckZoneHeap( smallzone, "small" );
+#endif
 }
 
 
@@ -578,19 +714,24 @@ typedef struct memstatic_s {
 } memstatic_t;
 
 // bk001204 - initializer brackets
+#ifdef CODOL_DEBUG_BUILD
+#define MEMSTATIC_HDR(sz) { (sz), TAG_STATIC, NULL, NULL, ZONEID, 2, ZONE_DEBUG_FRONT_CANARY }
+#else
+#define MEMSTATIC_HDR(sz) { (sz), TAG_STATIC, NULL, NULL, ZONEID }
+#endif
 memstatic_t emptystring =
-{ {( sizeof( memblock_t ) + 2 + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'\0', '\0'} };
+{ MEMSTATIC_HDR( ( sizeof( memblock_t ) + 2 + 3 ) & ~3 ), {'\0', '\0'} };
 memstatic_t numberstring[] = {
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'0', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'1', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'2', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'3', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'4', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'5', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'6', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'7', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'8', '\0'} },
-	{ {( sizeof( memstatic_t ) + 3 ) & ~3, TAG_STATIC, NULL, NULL, ZONEID}, {'9', '\0'} }
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'0', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'1', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'2', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'3', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'4', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'5', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'6', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'7', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'8', '\0'} },
+	{ MEMSTATIC_HDR( ( sizeof( memstatic_t ) + 3 ) & ~3 ), {'9', '\0'} }
 };
 
 /*
@@ -625,6 +766,12 @@ char *__cdecl Z_TryMallocGarbage(int size, const char *name, int type)
   if ( buf )
   {
     buf += 164;
+#ifdef CODOL_DEBUG_BUILD
+    if ( size > 0 )
+    {
+      memset( buf, ZONE_DEBUG_GARBAGE_POISON, (size_t)size );
+    }
+#endif
     //track_z_alloc(size + 72, name, type, buf, 0, 164);
   }
   return buf;

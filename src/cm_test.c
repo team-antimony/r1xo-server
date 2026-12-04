@@ -36,7 +36,9 @@ int CM_PointLeafnum_r( const vec3_t p, int num ) {
 }
 
 int CM_PointLeafnum( const vec3_t p ) {
-
+	if ( !cm.nodes || cm.numNodes <= 0 ) {
+		return 0;
+	}
 	return CM_PointLeafnum_r( p, 0 );
 }
 

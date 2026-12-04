@@ -35,6 +35,7 @@ mugger_main( teamBased )
 	level.muggerBankLimit = r1m_dvarInt( "scr_" + level.gameType + "_bankLimit", 10 );
 	level.muggerPileTime = r1m_dvarInt( "scr_" + level.gameType + "_pileTime", 30 );
 	level.muggerModel = "prop_dogtags_friend";
+	level.muggerPiles = [];
 	precacheModel( level.muggerModel );
 
 	level.onStartGameType = ::mugger_onStartGameType;
@@ -172,6 +173,7 @@ mugger_dropPile( origin, n )
 	pile = spawn( "script_model", origin + ( 0, 0, 14 ) );
 	pile setModel( level.muggerModel );
 	pile.muggerCount = n;
+	level.muggerPiles[level.muggerPiles.size] = pile;
 	pile thread r1m_pollPickup( 48, undefined, ::mugger_takePile, level.muggerPileTime );
 	pile thread mugger_pileCleanup();
 }
@@ -180,6 +182,7 @@ mugger_takePile( player )
 {
 	player mugger_addTags( self.muggerCount );
 	player playLocalSound( "mp_suitcase_pickup" );
+	mugger_untrackPile( self );
 	self delete();
 }
 
@@ -187,7 +190,27 @@ mugger_pileCleanup()
 {
 	self endon( "death" );
 	level waittill( "game_ended" );
+	mugger_untrackPile( self );
 	self delete();
+}
+
+// Bot objective AI (_bots_gametype_mugger.gsc) reads level.muggerPiles; keep it
+// free of references to piles that were collected or expired.
+mugger_untrackPile( pile )
+{
+	if ( !isDefined( level.muggerPiles ) )
+		return;
+	if ( level.muggerPiles.size == 0 )
+		return;
+	for ( i = 0; i < level.muggerPiles.size; i++ )
+	{
+		if ( level.muggerPiles[i] != pile )
+			continue;
+		for ( j = i; j < level.muggerPiles.size - 1; j++ )
+			level.muggerPiles[j] = level.muggerPiles[j + 1];
+		level.muggerPiles[level.muggerPiles.size - 1] = undefined;
+		return;
+	}
 }
 
 mugger_onTimeLimit()

@@ -626,7 +626,8 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
         return Scr_PrepareSource(extFilename, codePos, source, len319, archive);
       }
     }
-    if (CODOL_LoadEngineRawFileFromVersion(extFilename, 423u, &raw) != 1) raw = NULL;
+    if (CODOL_LoadEngineRawFileFromVersion(extFilename, 461u, &raw) != 1 &&
+        CODOL_LoadEngineRawFileFromVersion(extFilename, 423u, &raw) != 1) raw = NULL;
     if ((raw || CODOL_LoadEngineRawFile(extFilename, &raw) == 1) && raw && raw->buffer && raw->len >= 0) {
       char *source = (char *)Hunk_AllocateTempMemoryHigh(raw->len + 1);
       memcpy(source, raw->buffer, raw->len); source[raw->len] = 0;

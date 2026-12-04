@@ -25,6 +25,7 @@ extern "C" {
 #include "codol_hud_icon_overrides.h"
 #include "codol_action_slots.h"
 #include "codol_script_vision.h"
+#include "codol_killcam_state.h"
 void CODOL_ResetActionSlots(unsigned client);
 }
 #endif
@@ -49,7 +50,7 @@ void ClearAllSpectators(struct gentity_s* ent)
 #ifdef CODOL_SERVER
 #include "codol_knife_attachment.h"
 #endif
-extern "C" void CODOL_319PmWeaponReset(int client);
+extern "C" void BG_WeaponReset(int client);
 extern "C" void __cdecl ClientSpawn(gentity_s *ent, const float *spawn_origin, const float *spawn_angles)
 {
   gclient_s *client;
@@ -71,7 +72,7 @@ extern "C" void __cdecl ClientSpawn(gentity_s *ent, const float *spawn_origin, c
 #endif
   /* the player's 3.19 weapon block starts over with the new life and loadout: it was only reset on connect, so a
    * class change mid-rechamber carried the old weapon's state and timer onto the new gun (live trace 2026-11-17) */
-  CODOL_319PmWeaponReset(index);
+  BG_WeaponReset(index);
 
   if ( client->ps.otherFlags & POF_PLAYER )
   {
@@ -208,6 +209,7 @@ extern "C" void __cdecl ClientSpawn(gentity_s *ent, const float *spawn_origin, c
      entity" is what the wire carries by default.  codol_engine_state.c
      publishes this field verbatim at wire offset 0xa54. */
   client->ps.killCamEntity = ENTITYNUM_NONE;
+  CODOL_ResetClientKillCamLookAt(index);
 #endif
 
   assertx((int)(client - level.clients) < level.maxclients ,"client - level.clients doesn't index level.maxclients\n\t%i not in [0, %i)", client - level.clients, level.maxclients);

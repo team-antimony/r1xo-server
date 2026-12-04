@@ -13,9 +13,9 @@
 #>
 param(
     [Parameter(Mandatory)] [string] $Out,
-    [string] $Game = 'D:\CODOL_v3.19.26.22',
-    [string] $Launcher = 'D:\r1-files',        # a working r1-mod launcher folder: programs and the client's table dumps
-    [string] $ModRepo = 'D:\r1-mod',
+    [string] $Game = $(if ($env:R1_GAME_DIR) { $env:R1_GAME_DIR } else { 'D:\CODOL_v3.19.26.22' }),
+    [string] $Launcher = $(if ($env:R1_LAUNCHER) { $env:R1_LAUNCHER } else { 'D:\r1-files' }),  # a working launcher folder: programs and the client's table dumps
+    [string] $ModRepo = $(if ($env:R1_CLIENT_REPO) { $env:R1_CLIENT_REPO } else { Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'r1xo-client' }),
     [string] $Python = "$env:USERPROFILE\tools\uv-python\cpython-3.14-windows-x86_64-none"   # a relocatable build
 )
 $ErrorActionPreference = 'Stop'
@@ -25,8 +25,8 @@ if ((Test-Path $Out) -and (Get-ChildItem $Out -Force)) { throw "$Out is not empt
 foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Launcher\r1-mod.exe",
                   "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll",
                   "$Python\python.exe", "$tree\bin\codoMP_319.exe",
-                  "$tree\data\local.json", "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv",
-                  "$tree\data\state\profiles\mpdata", "$tree\data\state\profiles\mpdata_s.ranklevel31.proposed",
+                  "$tree\data\local.json", "$tree\data\base\c1_keys.bin",
+                  "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv",
                   "$ModRepo\backend\local_auth\server.py", "$ModRepo\backend\publisher\319\configs_s.info") {
     if (-not (Test-Path $need)) { throw "missing source: $need" }
 }
@@ -63,7 +63,8 @@ foreach ($file in 'r1-mod.exe', 'r1-mod.dll', 'r1-iips.dll') { Copy-One "$Launch
 $skinDir = if (Test-Path "$Launcher\skins") { "$Launcher\skins" } else { "$ModRepo\assets\launcher" }
 if (-not (Test-Path $skinDir)) { throw "missing launcher skin assets: $skinDir" }
 Copy-Tree $skinDir "$Out\client\skins"
-foreach ($file in 'r1_english.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
+Copy-Tree "$ModRepo\mods\r1dbg" "$Out\client\mods\r1dbg"
+foreach ($file in 'r1_english_319.txt', 'r1_english.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
     if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$Out\client\$file" }
 }
 Copy-One "$tree\tools\portable\r1-mod.ini" "$Out\client\r1-mod.ini"
@@ -94,20 +95,25 @@ Copy-One "$tree\bin\codoMP_319.exe" "$s\bin\codoMP_319.exe"
 Copy-Tree "$tree\config" "$s\config"
 Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
 foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
-# left out: server homes, measurements, player state, keys of this PC; the old sources the default launch no longer
-# reads (1.1.1.13's key file, QA's loose models); and what the test runs showed the server never needs: 1.1.1.13's
-# videos, its image and sound archives, and every 1.1.1.13 / QA zone not in portable\server-zones.txt
-Copy-Tree "$tree\data" "$s\data" @('home', 'provenance', 'tables', 'zm\category-tables', 'state\profiles', 'models-qa-3.3.3.3') `
-    @('securitykey.bin', 'game_admissions.txt', 'c1_keys.bin', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv', '*.bk2', 'iw_image_*.iwd',
-      'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-# The two seed profiles the lobby hands the server: without the secure one a connecting client is dropped
-# ("Secure player profile unavailable"), and without the public one the gametype scripts get no class/gun
-# stand-in. Per-player files (mpdata_s.<uid>, match reports) stay behind: they are this PC's player state.
-Copy-One "$tree\data\state\profiles\mpdata" "$s\data\state\profiles\mpdata"
-Copy-One "$tree\data\state\profiles\mpdata_s.ranklevel31.proposed" "$s\data\state\profiles\mpdata_s.ranklevel31.proposed"
-# (the 3.19 map zones are all kept; the filter above names no .ff, so drop and re-add the older zones by list)
+# Unified server data layout (same in dev and staged builds):
+#   base\          base zones (filtered by portable\server-zones.txt), iw_model_*.iwd, iw_config_00.iwd, c1_keys.bin
+#   scripts\       base server GSC scripts
+#   zones-compat\  fallback common zones (filtered by portable\server-zones.txt)
+#   models\        decoded streamed models (used by both MP and ZM)
+#   rawfiles\      the 40 server rawfiles actually read
+#   home-template\, overlays\, state\profiles\
+# Left out: server homes, runtime cache (data\cache\zones\ is populated on demand from game\IIPS\IIPSDownload\ff_*.ifs),
+# provenance measurements, player state, and keys of this PC.
+$skipDataFiles = @('securitykey.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
+                   '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
+foreach ($sub in 'base', 'scripts', 'zones-compat', 'models', 'rawfiles', 'home-template', 'overlays') {
+    Copy-Tree "$tree\data\$sub" "$s\data\$sub" @() $skipDataFiles
+}
+# Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory
+New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
+# Verify and enforce the exact base\ and zones-compat\ .ff files listed in portable\server-zones.txt
 $zones = @(Get-Content "$tree\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
-foreach ($old in 'base-1.1.1.13', 'zones-qa-3.3.3.3') {
+foreach ($old in 'base', 'zones-compat') {
     Get-ChildItem "$s\data\$old" -Recurse -File -Filter *.ff |
         Where-Object { ($_.FullName.Substring("$s\data\".Length).Replace('\', '/')) -notin $zones } |
         ForEach-Object { Remove-Item -LiteralPath $_.FullName }

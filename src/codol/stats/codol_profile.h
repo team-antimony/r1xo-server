@@ -16,6 +16,10 @@ int CODOL_ReadSecureProfile(const char *directory,uint64_t trusted_uid,int per_u
  * upload has the QA layout. Tries <directory>/mpdata, then mpdata.default (stored
  * lobby format). 1=loaded, 0=absent, -1=invalid; output preserved unless loaded. */
 int CODOL_ReadPublicProfile(const char *directory,uint8_t *out,size_t capacity);
+/* Synthesize a zeroed 32768-byte profile stamped with the schema's latest valid
+ * definition (version + checksum) and a valid CRC32 over bytes 4..32767.
+ * Used when no lobby seed file is present on disk. Returns 1 on success, 0 on failure. */
+int CODOL_SynthesizeDefaultProfile(const codol_structured_schema_t *schema,uint8_t *out,size_t capacity);
 int CODOL_ProfileRecord(const uint8_t *profile,size_t size,const codol_structured_schema_t *,
     const codol_structured_definition_t **definition,const uint8_t **record,size_t *capacity);
 /* Select the unique definition matching the complete upload's version and

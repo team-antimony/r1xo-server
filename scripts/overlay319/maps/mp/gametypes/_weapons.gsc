@@ -148,9 +148,12 @@ init()
 
 	// r1-mod: IW4's attachment and combo names (m4_silencer_mp, m4_xmags_silencer_mp) are kept in level.weaponList,
 	// but no CoDOL zone defines them (C1 and QA compose guns from parts), so precaching them only failed ~1,080 lookups per map.
+	// Also skip unmounted C1-only weapon definitions on 3.19 so missing C1 assets are never precached.
 	foreach ( weaponName in level.weaponList )
 	{
 		if ( isDefined( level.r1VirtualWeapons[ weaponName ] ) )
+			continue;
+		if ( !codol_isWeaponMounted( weaponName ) )
 			continue;
 		precacheItem( weaponName );
 		
@@ -164,10 +167,14 @@ init()
 		#/
 	}
 
-	precacheItem( "flare_mp" );
-	precacheItem( "scavenger_bag_mp" );
-	precacheItem( "frag_grenade_short_mp" );	
-	precacheItem( "destructible_car" );
+	if ( codol_isWeaponMounted( "flare_mp" ) )
+		precacheItem( "flare_mp" );
+	if ( codol_isWeaponMounted( "scavenger_bag_mp" ) )
+		precacheItem( "scavenger_bag_mp" );
+	if ( codol_isWeaponMounted( "frag_grenade_short_mp" ) )
+		precacheItem( "frag_grenade_short_mp" );	
+	if ( codol_isWeaponMounted( "destructible_car" ) )
+		precacheItem( "destructible_car" );
 	
 	precacheShellShock( "default" );
 	precacheShellShock( "concussion_grenade_mp" );
@@ -200,6 +207,9 @@ init()
 		if ( weapon == "" || stow_model == "" )
 			continue;
 
+		if ( !codol_isModelMounted( stow_model ) )
+			continue;
+
 		precacheModel( stow_model );		
 
 		if ( isSubStr( stow_model, "weapon_stow_" ) )
@@ -208,11 +218,16 @@ init()
 			level.stow_priority_model_array[ weapon + "_mp" ] = stow_model;
 	}
 	
-	precacheModel( "weapon_claymore_bombsquad" );
-	precacheModel( "weapon_c4_bombsquad" );
-	precacheModel( "projectile_m67fraggrenade_bombsquad" );
-	precacheModel( "projectile_semtex_grenade_bombsquad" );
-	precacheModel( "weapon_light_stick_tactical_bombsquad" );
+	if ( codol_isModelMounted( "weapon_claymore_bombsquad" ) )
+		precacheModel( "weapon_claymore_bombsquad" );
+	if ( codol_isModelMounted( "weapon_c4_bombsquad" ) )
+		precacheModel( "weapon_c4_bombsquad" );
+	if ( codol_isModelMounted( "projectile_m67fraggrenade_bombsquad" ) )
+		precacheModel( "projectile_m67fraggrenade_bombsquad" );
+	if ( codol_isModelMounted( "projectile_semtex_grenade_bombsquad" ) )
+		precacheModel( "projectile_semtex_grenade_bombsquad" );
+	if ( codol_isModelMounted( "weapon_light_stick_tactical_bombsquad" ) )
+		precacheModel( "weapon_light_stick_tactical_bombsquad" );
 	
 	level.killStreakSpecialCaseWeapons = [];
 	level.killStreakSpecialCaseWeapons["cobra_player_minigun_mp"] = true;
@@ -226,7 +241,12 @@ init()
 	level.killStreakSpecialCaseWeapons["ac130_25mm_mp"] = true;
 	level.killStreakSpecialCaseWeapons["remotemissile_projectile_mp"] = true;
 	level.killStreakSpecialCaseWeapons["cobra_20mm_mp"] = true;
-	level.killStreakSpecialCaseWeapons["sentry_minigun_mp"] = true;
+	level.killStreakSpecialCaseWeapons["missile_drone_projectile_mp"] = true;
+	level.killStreakSpecialCaseWeapons["mortar_mp"] = true;
+	level.killStreakSpecialCaseWeapons["sparrow_mp"] = true;
+	level.killStreakSpecialCaseWeapons["sam_projectile_mp"] = true;
+	level.killStreakSpecialCaseWeapons["rcbomb_mp"] = true;
+	level.killStreakSpecialCaseWeapons["rcdisposalrobot_mp"] = true;
 
 	
 	level thread onPlayerConnect();
@@ -1407,7 +1427,8 @@ watchForThrowbacks()
 			self.gotPullbackNotify = false;
 			continue;
 		}
-		if ( !isSubStr( weapname, "frag_" ) && !isSubStr( weapname, "semtex_" ) && weapname != "white_phosphorus_grenade_mp" )
+		family = equipmentFamily( weapname );
+		if ( !isSubStr( weapname, "frag_" ) && !isSubStr( weapname, "semtex_" ) && family != "frag_grenade_mp" && family != "semtex_mp" )
 			continue;
 
 		// no grenade_pullback notify! we must have picked it up off the ground.
@@ -2785,7 +2806,15 @@ buildWeaponData( filterPerks )
 		if ( !isSubStr( tableLookupByRow( statsTable, row, 2 ), "weapon_" ) )
 			continue;
 
-		if ( weaponInventoryType( assetName ) != "primary" )
+		// The weapon stats table names rows this 3.19 mount does not ship
+		// (onemanarmy_mp was the first on mp_raid, qconsole 2026-12-03).
+		// weaponInventoryType() on an unmounted name returns undefined, and the
+		// comparison then aborts _dev::init before the match starts.
+		if ( !codol_isWeaponMounted( assetName ) )
+			continue;
+
+		inventoryType = weaponInventoryType( assetName );
+		if ( !isDefined( inventoryType ) || inventoryType != "primary" )
 			continue;
 
 		weaponInfo = spawnStruct();

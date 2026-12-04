@@ -1076,6 +1076,7 @@ ClearKillcamState()
 {
 	self.forcespectatorclient = -1;
 	self.killcamentity = -1;
+	self.killcamentitylookat = -1;
 	self.archivetime = 0;
 	self.psoffsettime = 0;
 }

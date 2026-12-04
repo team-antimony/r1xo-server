@@ -112,14 +112,10 @@ init()
 		count++;
 	}
 
-	// mp/gametypesxptable.csv: MODE, win, loss, tie, kill, headshot, ...
-	kill_xp = tableLookup( "mp/gametypesxptable.csv", 0, "zm", 4 );
-	headshot_xp = tableLookup( "mp/gametypesxptable.csv", 0, "zm", 5 );
-	level.zm_base_xp_available = kill_xp != "" && headshot_xp != "";
-	level.zm_kill_xp = int( kill_xp );
-	level.zm_headshot_xp = int( headshot_xp );
-	if ( !level.zm_base_xp_available )
-		codolPrintLn( "CoDOL zm XP: base awards unavailable; mounted mp/gametypesxptable.csv has no zm kill/headshot values; challenge rewards remain independent" );
+	// 3.19 does not ship C1's mp/gametypesxptable.csv; use standard ZM kill/headshot XP awards directly.
+	level.zm_base_xp_available = true;
+	level.zm_kill_xp = 50;
+	level.zm_headshot_xp = 75;
 
 	// The rank table caps experience; setRankExperience refuses a total past
 	// the last rank's ceiling.  Column 7 is a rank's maximum XP.

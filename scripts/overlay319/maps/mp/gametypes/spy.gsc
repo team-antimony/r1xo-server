@@ -264,6 +264,18 @@ spy_itemWatch( weapon )
 		}
 		else if ( weapon == "spy_pacemaker_mp" )
 			self spy_tryRevive();
+		else if ( weapon == "spy_soap_mp" )
+			self spy_useSoap();
+	}
+}
+
+spy_useSoap()
+{
+	target = self spy_aimTarget();
+	if ( isDefined( target ) && isAlive( target ) && distanceSquared( self.origin, target.origin ) <= 320 * 320 )
+	{
+		target shellShock( "concussion_grenade_mp", 2.0 );
+		self takeWeapon( "spy_soap_mp" );
 	}
 }
 

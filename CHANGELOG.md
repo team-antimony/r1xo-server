@@ -18,6 +18,132 @@ fork started from follows the releases.
   3.19 text server-command vocabulary (`C`/`D`/`E`/`b`) on a live client without a retail server
   (`src/sv_cmds.c`).
 
+## 2026.12.04
+
+- The default `gamename` is now `Call of Duty Online 3.19.26.22`, replacing the IW4OL-era
+  `Call of Duty Online Closed Alpha Server` (`src/g_sv_main.c`).
+- The console window title is built at runtime from the same pieces as the start-up version line:
+  `GAME_STRING`, `PLATFORM_STRING` (which carries `-debug` on the debug build) and `build N`, so the
+  title bar and the console banner agree (`src/win32/win_syscon.c`).
+
+- 3.19 IIPS zones and streamed models are now read in memory. `v461_ifs_cache.c` gained
+  `V461_IfsReadZoneImage`, `V461_IfsReadModelImage` and `V461_IfsResolveZone`; the index cache
+  (`_ifs_index.tsv`) is optional, so only `codol_319IipsPath` is required. `codol_fastfile.c` split
+  `CODOL_OpenFastFileImage` out of the path opener, and the archive registry mounts
+  `codol_zone_source_t` entries (`CODOL_Mount319ZoneSources` / `CODOL_ReplaceRuntimeZoneSources`).
+  Start-up modules and map zones therefore read `ff_*.ifs` members and decode the IWff0100 container
+  without extracting a `.ff`; streamed models decode `lf_*.ifs` members without writing
+  `cache\models\`. The NCS, table, weapon and attachment readers now open through `V461_OpenZone`
+  (same usermaps → loose → IIPS precedence), so no runtime path calls `V461_IfsEnsureZone` and
+  `codol_319CachePath` is optional; only the explicit extraction helpers still write it.
+  `CODOL_MapZoneExists` keeps `DB_FileExists(...,0)` correct for an IIPS-only install. Verified on
+  an install with no `client_shipRetail`: 6 start-up zones and the 5-zone `mp_nuked` set mounted
+  from IIPS with no cache writes, and the map spawn built 1,223 NCS weapons and published the
+  weapon window from IIPS-only reads.
+  (`src/codol/assets/v461/v461_ifs_cache.c`, `src/codol/assets/codol_fastfile.c`,
+  `src/codol/assets/codol_asset_registry.c`, `src/codol/assets/codol_asset_commands.c`,
+  `src/codol/assets/v461/v461_ncs.c`, `src/codol/assets/v461/v461_tables.c`,
+  `src/codol/assets/v461/v461_weapon.c`, `src/codol/assets/v461/v461_attach.c`,
+  `src/codol/assets/codol_sv_xmodel.c`, `src/xassets.c`, `docs/CODOL_PORT.md`)
+
+## 2026.12.03
+
+- Weapon dispatcher: 3.19's own `PM_Weapon` is now the default authority (`bg_weaponDispatch 0`);
+  `bg_weaponDispatch 1` keeps the retained IW3 machine as a developer debug fallback only. The
+  client-facing serverinfo key `codol_319NativeWeapons\1` is still published while 3.19 is
+  authoritative, and it is sent at gamestate time: reload the map after changing the switch or the
+  client predicts on the old contract. Engine-facing state translation now knows that 3.19 states
+  26/27/28 are night vision (29/30 are reserved with no producer) and maps 31/32/33 to the engine's
+  DTP phases; the hand-1/dual-wield bundle GSC, bots and snapshots read is published from the 3.19
+  block. Debug cvars are `bg_weaponTraceAds`, `bg_weaponAnimEvents`, `bg_weaponDefPath`,
+  `bg_weaponDumpDefs`; the old `codol_319*` names remain as one-release aliases.
+- Script parity with the retail-164 native payload: added `tools/compare_native_scripts.py` and a per-path
+  decision ledger in `docs/CODOL_PORT.md`. Live tree synced (the undeployed `_survival.gsc` and the newer
+  `_coopmode.gsc` are now on the server).
+- Nuke (`scripts/overlay319/maps/mp/killstreaks/_nuke.gsc`): a cancelled strike left `level.nukeIncoming`
+  set for the rest of the match, so no later nuke could be called. `cleanupNukeState` now clears the strike's
+  state on `nuke_cancelled`/`game_ended` and only for its own strike.
+- UAV (`.../_uav.gsc`): free-for-all radar state of a departed player stayed in `level.activeUAVs`/
+  `activeCounterUAVs`/`radarMode`; `onPlayerDisconnect` clears it. `finishUAVsAtGameEnd` retires aircraft,
+  counters and the shared rig with the level; launch/rotate threads end on `game_ended`.
+- Weapons (`.../gametypes/_weapons.gsc`): `buildWeaponData` skipped the mount check, so a stats row absent
+  from the 3.19 mount (`onemanarmy_mp` first) raised `weaponInventoryType` on an unknown name and aborted
+  `_dev::init` before the match. Unmounted rows are now skipped.
+- Challenges: the mounted C1 `mp/allChallengesTable.csv` ends with `zm_*` rows, and
+  `_missions::buildChallegeInfo` asserted every row starts `ch_`/`pr_`, aborting rank/challenge init on every
+  MP map. `tools/import-data.ps1` now patches the copied `_missions.gsc` to skip rows the MP catalogue does
+  not own (`TOTAL CHALLENGE REWARD XP: 251645` on `mp_raid`).
+- Objective points: `scripts/r1/.../_r1_main.gsc` retires team objective HUD points at `game_ended` (164
+  `_objpoints::retireAtGameEnd`) without changing the retail base file.
+- `_gametypes.txt`: removed `combat` and `clanwars`, which name neither a live gametype script nor a mode the
+  server can start.
+- Survival actor spawners: map entities whose classname starts `actor_` and carry spawnflag 1 are now
+  converted to `ET_ACTOR_SPAWNER` after aitype precache (`codol_actor_scripts.cpp:ConvertMapActorSpawners`).
+  `coop_survival_mp_firingrange` reports 22 templates (was 0) and the wave loop runs; `_survival.gsc` moves
+  a template by field assignment because `setOrigin` is player-only. Remaining survival blocker: no survival
+  aitype/animscript species is loaded, so `spawnactor` still returns undefined.
+- Deferred script fixes adopted: `_healthoverlay.gsc`/`_tweakables.gsc` now read `healthregenrate` (default
+  100) and the float `healthregentime`; `_sr71.gsc` keeps the CHA satellite 45 s; `_explosive_barrels.gsc`
+  seeds the engine health word so the first hit does not take the zero-health death branch.
+- Survival/Zarena: reference trees staged untracked. Survival mounts with category `coop` (`fs_game coop`)
+  and runs `_survival`, blocked by the session zone's actor entities being eType 0 rather than
+  `ET_ACTOR_SPAWNER`. Zarena has no server category; `za_island` compiles against `mp` and fails
+  `ol_island_waves.gsc:34`. Both blockers are recorded in the ledger.
+
+## 2026.12.02
+
+- Unified server data layout: `import-data.ps1` now stages `data\base\` (client_shipRetail, main minus media,
+  `c1_keys.bin`), `data\scripts\`, pruned `data\zones-compat\` (`tools/portable/server-zones.txt`), `data\models\`
+  (loose decoded, preferred) with on-demand `lf_*.ifs` cache in `data\cache\models\`, and 40 `data\rawfiles\`
+  (`codol_319RawPath` now `{RAW}`); configs renamed `{DATA}` to `{RAW}` and MP match-start defaults are
+  `scr_game_playerwaittime 15` / `scr_game_matchstarttime 5`. (`tools/import-data.ps1`, `config/*.cfg.in`,
+  `tools/portable/server-zones.txt`)
+- `start-server.ps1`: public-master default (`-Master`, `$env:R1_MASTER`, launcher `master=`, else
+  `master.imaginary.network:20810`; hourly DNS re-resolve), `-PrepareOnly` / `-DryRun`, `-Mod` (validates and
+  maps to `codol_scriptOverlay` + `r1_clientMod`), `-FastDl` (`sv_wwwDownload 1` + `sv_wwwBaseURL`), `-Motd` /
+  `-CustomTextColor` defaults on private matches, unified `data\base` + `data\scripts` paths, IIPS-folder game-dir
+  detection, auto-created `data\local.json` + 16-byte `securitykey.bin`, `codol_319IipsPath` / `codol_319CachePath`,
+  and `bg_bounces 0` default; private matches brand `r1xo private/hosted match`. (`start-server.ps1`)
+- Drop-in packaging: `first_run.py` validates game dirs, writes both client `r1-mod.ini` and server
+  `data\local.json`, stages shared keys and `cacert.pem` trust; `host.cmd` documents modes; `BUILD-CODOL.ps1`
+  builds debug (`codoMP_319_debug.exe`, red icon, `-O0 -ggdb3`, `.map`) and release separately with
+  `-DebugBuild` / `-Clean`. (`tools/portable/first_run.py`, `tools/portable/host.cmd`, `tools/BUILD-CODOL.ps1`)
+- Class and loadout fixes: Pick 10 melee-only classes spawn holding the sword (`setSpawnWeapon` sword fallback,
+  `pers.primaryWeapon = "none"`); offhand `_mp` suffix tolerated; `specialty_extraammo` guarded on empty slots;
+  missing deathstreak warnings silenced; handler-less killstreak slots fall back deterministically
+  (`codol_botFallbackStreak`: uav / counter-uav / airstrike / sentry / helicopter / airdrop by class slot).
+  (`scripts/overlay319/maps/mp/gametypes/_class.gsc`)
+- Killstreaks: new Consumable (heal + max ammo + `scr_consumableSeconds` speed boost, default 10 s),
+  Disposal Robot (remote tank, `scr_disposalRobotSeconds/Health` 45 s / 600), and Super Katana
+  (`scr_superKatanaSeconds` 20 s, mounted-sword fallback); variant helicopter skins (`shark`, `tiger`) resolve to
+  hind / pavelow FX; variant rows alias base handlers (`uav_pro`, `helicopter_shark`, ...) with their catalogue
+  names; `_weapons.gsc` recognizes six new special-case weapons and frag/semtex equipment families; mugger piles
+  tracked and untracked. (`scripts/overlay319/.../killstreaks/`, `.../_weapons.gsc`, `.../_r1_mugger319.gsc`,
+  `.../hp.gsc`, `.../spy.gsc`, `.../_zombiemode_challenges.gsc`)
+- 3.19 weapon/assets: anim-list loader generalized across zone versions (461 / 423 / 334) preferring loose
+  3.19 zones; `XAnimGetAnimDebugName` falls back to part names; v461 tables gained fields.
+  (`src/codol/assets/...`, `src/codol/r319/...`)
+- Engine hardening: zone allocator gains exact-end canaries, slack guards, free poisoning, main-thread checks and
+  zone-wide heap validation (fatal on corruption); `MSG_WriteBits` / `CODOL_WriteBits` reject truncation and
+  overflow under `CODOL_DEBUG_BUILD` spec tracking; `G_ModelName(0)` no longer crashes scripts (empty string);
+  `Scr_AddConstString(0)` reports its caller RVA; `ClientCommand` saves/restores `bgs`; new
+  `killcamentitylookat` client field. (`src/qcommon_mem.c`, `src/msg.c`, `src/codol/net/codol_msg.c`,
+  `src/g_common_fields.cpp`, `src/g_client_fields.cpp`, `src/g_cmds.c`, `src/scr_vm_main.c`, `src/sv_main.c`)
+- 3.19 killcam: `killCamLookAtEntity` + `deltaTime` sent with the script-set entity; in-flight projectiles carry
+  `groundEntityNum = 2047` + `timeOfBirth` so stuck-projectile checks no longer park knife/rocket killcams; replays
+  derive world-gun entities from the snapshot's own entity list. (`src/codol/snapshot/codol_killcam_state.c`,
+  `src/codol/snapshot/codol_engine_state.c`, `src/asmsource/_g_missile.asm`)
+- 3.19 pmweapon fidelity: alt-fire shares the parent's composed clip; cooked grenade fuse syncs and clears on
+  throw; mantle/cursor-hint feed offhand shortcuts; akimbo raise clears hand-1; all hands move on dive/slide exit;
+  clips keyed by the WeaponDef's own `ammoIndex`/`clipIndex`; per-weapon clip/reserve seeded at spawn.
+  (`src/codol/r319/codol_319_pmweapon_bridge.c`, `src/codol/r319/pmweapon/*`, `src/codol/snapshot/codol_qa_inventory.c`)
+- `getinfo` FastDL metadata (`r1_fastdl`, `r1_clientMod`, `r1_usermap`) with `sv_wwwDownload 1` + `sv_wwwBaseURL`;
+  zombie/actor anim commands on by default (`codol_319ActorAnims 1`); default `sv_hostname "r1xo server"`;
+  `sv_motd` shown on each player's first spawn. (`src/sv_main.c`,
+  `scripts/r1/maps/mp/gametypes/_r1_motd.gsc`)
+
+## Unreleased
+
 - 3.19 composed guns after a map change (found 2026-11-21: a CheyTac turned into a full-auto UMP45 on Skidrow after the same
   server process had run Mogadishu): a composed gun's number is the first composed slot (one past the client's last
   net-const weapon, which the map's level weapons move) plus its place in `composed319`, and the table, the per-gun slot

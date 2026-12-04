@@ -28,6 +28,7 @@
 
 #include "msg.h"
 #include "entity.h"
+#include "codol_debug_spec.h"
 #include "player.h"
 #include "qcommon_io.h"
 #include "net_game_conf.h"
@@ -399,8 +400,25 @@ void MSG_WriteBits(msg_t *msg, int bits, int bitcount)
 {
     int i;
 
+#ifdef CODOL_DEBUG_BUILD
+    CODOL_SPEC_CHECK(SPEC_WIRE, bitcount >= 0 && bitcount <= 32,
+        "MSG_WriteBits invalid bitcount=%d (value=0x%x)", bitcount, (unsigned int)bits);
+    if (bitcount > 0 && bitcount < 32) {
+        uint32_t u = (uint32_t)bits;
+        uint32_t hi = u >> bitcount;
+        uint32_t allOnes = (~0u) >> bitcount;
+        if (hi != 0u && hi != allOnes) {
+            CODOL_SPEC_VIOLATION(SPEC_WIRE,
+                "MSG_WriteBits truncating value=0x%x (%d) into %d bits", u, bits, bitcount);
+        }
+    }
+#endif
+
     if ( msg->maxsize - msg->cursize < 4 )
     {
+        CODOL_SPEC_VIOLATION(SPEC_WIRE,
+            "MSG_WriteBits overflow: cursize=%d maxsize=%d bitcount=%d",
+            msg->cursize, msg->maxsize, bitcount);
         msg->overflowed = 1;
         return;
     }
@@ -2156,7 +2174,7 @@ __regparm3 void MSG_WriteDeltaField(struct snapshotInfo_s *snapInfo, msg_t *msg,
 			}
 			MSG_WriteBit0(msg);
 			int32data1 = (int32fromdatafromfloat + 4096) ^ (int32todatafromfloat + 4096);
-			MSG_WriteBits(msg, int32data1, 5);
+			MSG_WriteBits(msg, int32data1 & 0x1F, 5);
 			MSG_WriteByte(msg, int32data1 >> 5);
 			break;
 
@@ -2169,7 +2187,7 @@ __regparm3 void MSG_WriteDeltaField(struct snapshotInfo_s *snapInfo, msg_t *msg,
 			}
 			MSG_WriteBit0(msg);
 			int32data1 = (int32todatafromfloat + 4096) ^ (int32fromdatafromfloat + 4096);
-			MSG_WriteBits(msg, int32data1, 5);
+			MSG_WriteBits(msg, int32data1 & 0x1F, 5);
 			MSG_WriteByte(msg, int32data1 >> 5);
 			break;
 			//LABEL_54;
@@ -2185,7 +2203,7 @@ __regparm3 void MSG_WriteDeltaField(struct snapshotInfo_s *snapInfo, msg_t *msg,
 			  if ( int32todata != 0x80000000 && floattodata == (float)int32todatafromfloat && int32todatafromfloat + 2048 >= 0 && int32todatafromfloat + 2048 <= 4095 )
 			  {
 				MSG_WriteBit0(msg);
-				MSG_WriteBits(msg, (int32todatafromfloat + 2048) ^ (int32fromdatafromfloat + 2048), 4);
+				MSG_WriteBits(msg, ((int32todatafromfloat + 2048) ^ (int32fromdatafromfloat + 2048)) & 0xF, 4);
 				MSG_WriteByte(msg, ((int32todatafromfloat + 2048) ^ (int32fromdatafromfloat + 2048)) >> 4);
 			  }
 			  else
@@ -2271,7 +2289,7 @@ __regparm3 void MSG_WriteDeltaField(struct snapshotInfo_s *snapInfo, msg_t *msg,
 			  if ( uint32todata )
 			  {
 				MSG_WriteBit0(msg);
-				MSG_WriteBits(msg, uint32todata, 2);
+				MSG_WriteBits(msg, uint32todata & 3u, 2);
 				MSG_WriteBits(msg, uint32todata >> 2, GENTITYNUM_BITS - 2);
 				break;
 			  }
@@ -2307,7 +2325,7 @@ __regparm3 void MSG_WriteDeltaField(struct snapshotInfo_s *snapInfo, msg_t *msg,
 				abs3bits = absbits & 7;
 				if ( abs3bits )
 				{
-				  MSG_WriteBits(msg, fromtoxor, absbits & 7);
+				  MSG_WriteBits(msg, fromtoxor & ((1u << abs3bits) - 1u), abs3bits);
 				  absbits -= abs3bits;
 				  fromtoxor >>= abs3bits;
 				}

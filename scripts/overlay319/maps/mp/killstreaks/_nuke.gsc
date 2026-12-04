@@ -69,6 +69,12 @@ doNuke( allowCancel )
 	level.nukeInfo.team = self.pers["team"];
 
 	level.nukeIncoming = true;
+
+	// A cancelled strike left level.nukeIncoming set for the rest of the match, so
+	// tryUseNuke refused every later one (found 2026-12-03 while reconciling the
+	// 164 native cleanupNuke). Release the strike's state on cancellation or game
+	// end, and only for the strike that owns it.
+	level thread cleanupNukeState( level.nukeInfo );
 	
 	maps\mp\gametypes\_gamelogic::pauseTimer();
 	level.timeLimitOverride = true;
@@ -125,6 +131,26 @@ doNuke( allowCancel )
 			player playLocalSound( "ui_mp_nukebomb_timer" );
 		wait( 1.0 );
 	}
+}
+
+cleanupNukeState( strike )
+{
+	level waittill_any( "nuke_cancelled", "game_ended" );
+
+	// An older listener must never clear a later strike's state.
+	if ( !isDefined( level.nukeInfo ) || level.nukeInfo != strike )
+		return;
+
+	if ( isDefined( level.nukeVisionInProgress ) )
+	{
+		visionSetNaked( getDvar( "mapname" ), 0 );
+		level.nukeVisionInProgress = undefined;
+	}
+	foreach ( player in level.players )
+		player.nuked = undefined;
+	level.nukeDetonated = undefined;
+	level.nukeIncoming = undefined;
+	level.nukeInfo = undefined;
 }
 
 cancelNukeOnDeath( player )

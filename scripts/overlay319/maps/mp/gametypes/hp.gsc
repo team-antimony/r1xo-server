@@ -210,6 +210,10 @@ hp_runZone( zone )
 	owner = "neutral";
 	contested = false;
 	endTime = getTime() + level.hpZoneDuration * 1000;
+	// Published for the bot objective AI (_bots_gametype_hp.gsc).
+	level.hpZoneEndTime = endTime;
+	zone.owner = owner;
+	zone.contested = contested;
 	tick = 0;
 	while ( getTime() < endTime )
 	{
@@ -247,6 +251,8 @@ hp_runZone( zone )
 			}
 			owner = nowOwner;
 			contested = nowContested;
+			zone.owner = owner;
+			zone.contested = contested;
 			hp_setIcons( zone, owner, contested );
 		}
 
