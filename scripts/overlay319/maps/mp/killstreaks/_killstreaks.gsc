@@ -383,6 +383,28 @@ killstreakTakesKID( streakName )
 }
 
 
+// Handlers that consume the pressed catalogue row as their third argument
+// (they pick a variant model from it). Keyed by base ref so every variant row
+// is covered: sentry_graffiti/sentry_wargod -> sentry, helicopter_shark ->
+// helicopter, helicopter_flares_tiger -> helicopter_flares.
+killstreakTakesName( streakName )
+{
+	switch( getKillstreakBaseRef( streakName ) )
+	{
+		case "sentry":
+		case "helicopter":
+		case "helicopter_blackbox":
+		case "helicopter_flares":
+		case "helicopter_minigun":
+		case "helicopter_mk19":
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+
 isCarryKillstreak( streakName )
 {
 	switch( getKillstreakBaseRef( streakName ) )
@@ -534,13 +556,19 @@ killstreakUsePressed( selectedID )
 	}
 	self.codolRideActivation = activation;
 
-	// The third argument names the catalogue row that was pressed. Base
-	// handlers ignore it; variant rows (sentry_graffiti, sentry_wargod) use
-	// it to pick their own skinned model instead of the base reward's.
-	if ( killstreakTakesKID( streakName ) )
+	// Each handler declares the arguments it consumes; the retained VM refuses
+	// extra ones (unlike IW4x), so a 3-argument call broke every UAV, airstrike
+	// and airdrop activation with "too many parameters". Name-taking rows get
+	// the pressed catalogue row (they pick a variant model from it), airdrops
+	// get kID (the drop validates it), and everything else takes only lifeId —
+	// its optional parameters (airstrike type, nuke cancel, airdrop type) then
+	// default inside the handler, as they do in retail-164.
+	if ( killstreakTakesName( streakName ) )
 		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId, kID, streakName );
+	else if ( killstreakTakesKID( streakName ) )
+		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId, kID );
 	else
-		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId, undefined, streakName );
+		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId );
 
 	self.codolRideActivation = undefined;
 	if ( !isDefined( used ) || !used )

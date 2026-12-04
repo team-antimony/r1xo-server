@@ -5,6 +5,16 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- Killstreak activation: `_killstreaks.gsc` called every handler with three arguments, but the UAV,
+  airstrike and airdrop handlers declare one or two, so the retained VM refused each use with
+  "function called with too many parameters" and the reward was not consumed. The dispatcher now
+  passes the arguments each class declares — sentry and the helicopter family get
+  `(lifeId, kID, streakName)`, airdrops `(lifeId, kID)`, everything else `(lifeId)` — and optional
+  handler parameters default inside the handler as in retail-164. Verified on a hidden debug server
+  with bots: `uav`, `sentry`, `airdrop throw`, `precision_airstrike locate` and `helicopter` all
+  reached `ev=used` with no arity and no script errors.
+  (`scripts/overlay319/maps/mp/killstreaks/_killstreaks.gsc`)
+
 - The 3.19 scoreboard now updates while it is open. Team scores, then each player's score, kills, deaths,
   assists and ping are pushed as they change instead of waiting for the client's two-second scoreboard
   request: team totals travel on the client's `C`/`D` commands, row scores on `E`, and the rest of each row
