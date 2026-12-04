@@ -29,6 +29,10 @@ void CODOL_ResetScoreboardSkillWarning(unsigned client);
  * only changes when the whole board arrives, i.e. while TAB is held. Called
  * once per server frame; sends nothing when no score moved. */
 void CODOL_PublishPlayerScores(void);
+/* Push the whole board reply (kills/deaths/ping/assists and the rest) to every
+ * active client whenever a row field changes, coalesced to 200 ms. Keeps a
+ * scoreboard that is already open in step without waiting for its 's'. */
+void CODOL_PublishScoreboardRows(void);
 #ifdef __cplusplus
 }
 #endif

@@ -5425,6 +5425,9 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
          * "E <client> <score>" command; without it the readout is whatever
          * the last whole scoreboard said. See codol_scoreboard_sender.c. */
         CODOL_PublishPlayerScores();
+        /* Kills/deaths/ping/assists reach an open board only on its own 's'
+         * request; push the whole reply when a row field moves. */
+        CODOL_PublishScoreboardRows();
         CODOL_RefreshWeaponHud();
         /* In-match rank/XP reaches the C1 client's own secure-profile copy
          * only through its 'K' command; see codol_profile_push.h. */

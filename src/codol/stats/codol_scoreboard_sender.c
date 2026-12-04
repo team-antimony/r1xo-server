@@ -182,4 +182,64 @@ void CODOL_PublishPlayerScores(void)
             SV_GameSendServerCommand(i,0,va("%c %i %i",'E',leader,leader_score));
     }
 }
+
+/* Every field the board reply carries, hashed. A change means some viewer is
+ * looking at a stale kills/deaths/ping/assist row until the next 's' request. */
+static unsigned CODOL_ScoreboardSignature(void)
+{
+    unsigned h=2166136261u;
+    int i,count;
+    if(!level.clients) return 0;
+#define CODOL_MIX(v) (h=(h^(unsigned)(v))*16777619u)
+    CODOL_MIX(level.teamScores[TEAM_RED]);
+    CODOL_MIX(level.teamScores[TEAM_BLUE]);
+    count=level.numConnectedClients;
+    if(count>MAX_CLIENTS) count=MAX_CLIENTS;
+    for(i=0;i<count;++i) {
+        int slot=level.sortedClients[i];
+        gclient_t *client;
+        if(slot<0 || slot>=level.maxclients) continue;
+        client=&level.clients[slot];
+        CODOL_MIX(slot);
+        CODOL_MIX(client->sess.score);
+        CODOL_MIX(client->sess.kills);
+        CODOL_MIX(client->sess.deaths);
+        CODOL_MIX(client->sess.assists);
+        CODOL_MIX(SV_GetClientPing(slot));
+        CODOL_MIX(CODOL_GetScoreStat(slot,CODOL_SCORE_HEADSHOTS));
+        CODOL_MIX(CODOL_GetScoreStat(slot,CODOL_SCORE_OBJECTIVES));
+        CODOL_MIX(CODOL_GetScoreStat(slot,CODOL_SCORE_DOWNS));
+        CODOL_MIX(CODOL_GetScoreStat(slot,CODOL_SCORE_REVIVES));
+    }
+#undef CODOL_MIX
+    return h;
+}
+
+/* Push the whole board reply when any row field moves, instead of waiting for
+ * each client's two-second 's' request: kills, deaths, assists and ping then
+ * reach an open scoreboard as they change. Coalesced to 200 ms so a busy
+ * server does not fill the reliable window with board replies. */
+void CODOL_PublishScoreboardRows(void)
+{
+    static unsigned last;
+    static int next_send;
+    unsigned sig;
+    int i,limit;
+    if(!level.clients || !svs.clients || !sv_maxclients) return;
+    sig=CODOL_ScoreboardSignature();
+    if(sig==last) return;
+    if(next_send>svs.time) return;
+    last=sig;
+    next_send=svs.time+200;
+    limit=sv_maxclients->integer;
+    if(limit>level.maxclients) limit=level.maxclients;
+    if(limit>MAX_CLIENTS) limit=MAX_CLIENTS;
+    for(i=0;i<limit;++i) {
+        client_t *client=&svs.clients[i];
+        if(client->state!=CS_ACTIVE || !client->gamestateSent ||
+           client->netchan.remoteAddress.type==NA_BOT) continue;
+        CODOL_SendScoreboard(&g_entities[i]);
+    }
+    Com_DPrintf(CON_CHANNEL_SERVER,"3.19 scoreboard refresh: sig %08x\n",sig);
+}
 #endif

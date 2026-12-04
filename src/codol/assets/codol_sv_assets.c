@@ -111,7 +111,10 @@ int CODOL_ServerModelToWire(unsigned index)
  * the CoDOL table above it, the empty string for a free slot. */
 unsigned CODOL_G_ModelName(int index)
 {
-    if(index>=0 && index<MAX_MODELS) return SV_GetConfigstringConst(CS_MODELS+index);
+    if(index>=0 && index<MAX_MODELS) {
+        unsigned cs = SV_GetConfigstringConst(CS_MODELS+index);
+        return cs ? cs : sv.emptyConfigString;
+    }
     if(index>=MAX_MODELS && index<CODOL_NATIVE_MODELS && codol_high_model_names[index-MAX_MODELS])
         return codol_high_model_names[index-MAX_MODELS];
     return sv.emptyConfigString;
@@ -720,6 +723,57 @@ void CODOL_PublishTeamScores(void)
     if (!level.clients || !svs.clients || !sv_maxclients) return;
     score[0] = level.teamScores[TEAM_RED];
     score[1] = level.teamScores[TEAM_BLUE];
+    /* 3.19's live scoreboard header is the text pair C <axis> / D <allies>
+     * (Cmd_ExecuteString cases 'C' at 0x614123 and 'D' at 0x614164, writing
+     * cg+0xC6A38/+0xC6A3C). setteamscore/updatescores send them when a script
+     * moves a score, but a native write, a gamestate and a late joiner never
+     * pass through that path. Publish here too, once per client per change;
+     * the QA bridge passes the two letters through (codol_qa_csmap.c). */
+    {
+        static int last[2][MAX_CLIENTS];
+        static unsigned char primed[MAX_CLIENTS];
+        int recipient, limit = sv_maxclients->integer;
+        if (limit > MAX_CLIENTS) limit = MAX_CLIENTS;
+        for (recipient = 0; recipient < limit; ++recipient) {
+            client_t *target = &svs.clients[recipient];
+            if (target->state < CS_PRIMED || !target->gamestateSent) {
+                primed[recipient] = 0;
+                continue;
+            }
+            if (primed[recipient] && last[0][recipient] == score[0] &&
+                last[1][recipient] == score[1]) continue;
+            primed[recipient] = 1;
+            last[0][recipient] = score[0];
+            last[1][recipient] = score[1];
+            SV_SendServerCommandNoLoss(target, "%c %i", 'C', score[0]);
+            SV_SendServerCommandNoLoss(target, "%c %i", 'D', score[1]);
+            Com_DPrintf(CON_CHANNEL_SERVER, "3.19 team score -> %s: C %i D %i\n",
+                        target->name, score[0], score[1]);
+        }
+    }
+    /* C/D carry only the two team totals. The per-row wire on 3.19 is
+     * E <client> <score> (Cmd_ExecuteString case 'E' at 0x6141a5 ->
+     * CG_Scoreboard_SingleClientScore), so publish every row that moved from
+     * this same point. The header and the rows then leave together and a
+     * viewer's board no longer waits for its 's' request; the board reply
+     * still supplies the other row fields. */
+    {
+        static int row_last[MAX_CLIENTS];
+        static unsigned char row_primed[MAX_CLIENTS];
+        int n, connected = level.numConnectedClients;
+        if (connected > MAX_CLIENTS) connected = MAX_CLIENTS;
+        for (n = 0; n < connected; ++n) {
+            int slot = level.sortedClients[n];
+            int value;
+            if (slot < 0 || slot >= level.maxclients || slot >= MAX_CLIENTS) continue;
+            value = level.clients[slot].sess.score;
+            if (row_primed[slot] && row_last[slot] == value) continue;
+            row_primed[slot] = 1;
+            row_last[slot] = value;
+            SV_GameSendServerCommand(-1, 0, va("%c %i %i", 'E', slot, value));
+            Com_DPrintf(CON_CHANNEL_SERVER, "3.19 row score -> E %i %i\n", slot, value);
+        }
+    }
     bank = CODOL_ServerConfigstrings();
     for (i = 0; i < 2; ++i) {
         char value[16];

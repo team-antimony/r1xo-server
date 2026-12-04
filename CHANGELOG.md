@@ -5,6 +5,15 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- The 3.19 scoreboard now updates while it is open. Team scores, then each player's score, kills, deaths,
+  assists and ping are pushed as they change instead of waiting for the client's two-second scoreboard
+  request: team totals travel on the client's `C`/`D` commands, row scores on `E`, and the rest of each row
+  on the existing board reply, re-sent when any field moves (200 ms coalesce). The QA configstring bridge
+  used to drop `C`/`D` as unknown, so a 3.19 client never received the team header. Seen on `mp_nuked`
+  with a 3.19.26.22 client, board held open: kills, deaths and ping moved without reopening it
+  (`src/codol/snapshot/codol_qa_csmap.c`, `src/codol/assets/codol_sv_assets.c`,
+  `src/codol/stats/codol_scoreboard_sender.c`, `src/sv_main.c`).
+
 - 3.19 composed guns after a map change (found 2026-11-21: a CheyTac turned into a full-auto UMP45 on Skidrow after the same
   server process had run Mogadishu): a composed gun's number is the first composed slot (one past the client's last
   net-const weapon, which the map's level weapons move) plus its place in `composed319`, and the table, the per-gun slot

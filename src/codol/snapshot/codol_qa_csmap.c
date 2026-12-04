@@ -428,7 +428,11 @@ static int qa_letter_passes(char letter)
     /* c / g "<text>": bold game messages (iPrintLnBold is g here). QA CG_ServerCommand handles 99 and 103 with
      * one handler (sub_442EF0), as it handles e and f with another. Dropped, no script's bold message reached a QA
      * client: seen 2026-11-10 with IW4M-Admin's alert (QA reliable drop -> g "Alert ..."). */
-    return letter && strchr("cefgstNOPQRbKEL", letter) != NULL;
+    /* C <score> / D <score>: 3.19 Cmd_ExecuteString cases 'C' (0x614123) and 'D' (0x614164) store the two
+     * team scores at cg+0xC6A38/+0xC6A3C. The bridge dropped them because no QA case carries the same meaning, so a
+     * 3.19 client never received the team scoreboard (QA reliable drop -> C 111, 2026-12-04). They are plain
+     * one-int writes in 3.19 and are safe to pass through for this client. */
+    return letter && strchr("cefgstNOPQRbKELCD", letter) != NULL;
 }
 
 /* QA's mp/splashTable.csv (518 rows; 1.1.1.13's has 914 in another order). It lives in QA's
