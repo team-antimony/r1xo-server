@@ -4954,15 +4954,15 @@ static int load_engine_string_table(const char *name, uint32_t version,
         /* C1 4c5b41..4c5b43 leaves a zero cell pointer untouched.
          * Retained table queries skip NULL search cells and return
          * an empty string when selecting one; do not turn it into
-         * a searchable empty-string key or an invalid relocation. */
-        if (!cell->text && cell->reference) {
+         * a searchable empty-string key or an invalid relocation.
+         * 3.19's own StringTable parser (v461_tables.c skip_ptr_str)
+         * resolves a pooled cell reference as a block string without
+         * validating the separate hash word; do the same so shipped
+         * tables whose hash word is not the string hash still load. */
+        if (!cell->text && cell->reference)
           cell->text = CODOL_LoadBlockString(&archive->blocks, cell->reference);
-          if (!cell->text || CODOL_StringTableHash(cell->text) != cell->hash)
-            goto fail;
-        }
         cached->engine.values[i] = cell->text;
       }
-      cached->source.unresolved = 0;
       cached->engine.name = cached->source.name;
       cached->engine.rowCount = cached->source.rows;
       cached->engine.columnCount = cached->source.columns;

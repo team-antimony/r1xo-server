@@ -7,6 +7,12 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## 0.2.0 - 2026-12-05
 
+- The server reads mounted 3.19 StringTable cells the way the client does: a
+  pooled reference resolves from the archive block string without rejecting
+  the table when the separate hash word differs. The `coop_survival_*` wave
+  tables now load from their session zones, so the loose `319ref` CSVs are no
+  longer needed. (`src/codol/assets/codol_asset_registry.c`)
+
 - Coop maps no longer fail when a model's material cannot be resolved: the
   server gives the material slot a named stub and keeps the map running; the
   client still draws its own material. Fixes `weapon_minigun` on
