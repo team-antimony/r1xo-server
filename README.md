@@ -15,24 +15,50 @@ retail dedicated server: no client hooks, no injection, no proxy.
 
 Work in progress. Bots and real 3.19 clients join, spawn and play full matches (MP, plus work-in-progress ZM/coop);
 weapon prediction, snapshots, scoreboard, killcam and profiles have been checked against the retail client. The
-remaining port and parity items are tracked in [docs/CODOL_PORT.md](docs/CODOL_PORT.md); user-visible changes are in
-[CHANGELOG.md](CHANGELOG.md).
+server's stability harness (`tests/test_codol_spec_qa.py`) boots the debug build with bots on a spare loopback port
+and enforces zero script-runtime errors, zero `[SPEC:*]` violations, zero human Pmove fallbacks and balanced mantles;
+a live human prediction capture is the remaining gate. The remaining port and parity items are tracked in
+[docs/CODOL_PORT.md](docs/CODOL_PORT.md); user-visible changes are in [CHANGELOG.md](CHANGELOG.md). The legacy CoD4x
+plugin sources were removed: plugins are not a supported surface of this server.
 
 ## Features
 
 - **3.19 gameplay code.** 3.19's own `PM_Weapon` is the default authority (`bg_weaponDispatch 0`), with the
-  engine's weapon machine kept only as a debug fallback. Player state, entity state and the 185 entity events are
+  engine's weapon machine kept only as a debug fallback. Player state, entity state and the entity-event map are
   translated to the engine; movement, spread, mantling, diving and the offhand/akimbo paths follow retail.
 - **3.19 assets, read in place.** `ff_*.ifs` zone members and `lf_*.ifs` streamed models are decoded in memory — no
-  extraction, no cache writes. NCS, weapon, attachment and table readers open 3.19 zones natively.
+  extraction, no cache writes. Start-up modules, engine tables and map zones all mount from the IIPS set; NCS,
+  weapon, attachment and table readers open 3.19 zones natively.
+- **Dynamic world entities.** Clipmap/prefab entities collide and take damage, and map spawn keys
+  (`script_noteworthy`, `script_label`, `role`, `spawn_marker`, …) plus per-entity `modelscale` survive spawning, so
+  GSC `getEntArray` queries and scaled props behave as authored.
 - **Match features.** Bots, all multiplayer gametypes in the shipped script set, killstreaks (UAV, counter-UAV,
-  airstrike, helicopter family, sentry, airdrop, AC-130, nuke), killcam, live scoreboard, FastDL, MOTD and private
-  matches with cheats.
+  airstrike, helicopter family, sentry, airdrop, AC-130, nuke), killcam, a server-pushed live scoreboard, FastDL,
+  MOTD and private matches with cheats.
+- **Session robustness.** A client that finished loading receives a fresh gamestate after a map change, and
+  debug-only snapshot markers never reach the release wire.
 - **Profiles and progression.** Rank/XP, challenges, loadouts and the secure-profile push used by r1xo clients.
-- **Scripts on the native server.** GSC with the project's preprocessor (`#define`, `#if`, ternary and helpers), a
-  reloadable overlay chain and mods that replace only the files they carry.
+- **Scripts on the native server.** GSC with the project's preprocessor (`#define`, `#if`) and a lowering pass that
+  rewrites ternaries and helpers before compilation, a reloadable overlay chain and mods that replace only the files
+  they carry.
 - **Debug build.** Separate `codoMP_319_debug.exe` with zone canaries, stack protection, crash minidumps, spec
-  tracking and per-subsystem traces; unit tests plus independent QA decoders under `tests/`.
+  tracking and per-subsystem traces. Native unit tests, the spec/stability harness (`tests/test_codol_spec_qa.py`)
+  and independent QA decoders live under `tests/`.
+
+## Design
+
+The retained IW4OL/CoD4x engine (scheduler, zone loader, GSC VM, Win32 layer) stays intact; the game layer is
+replaced by CoD Online code under `src/codol/`:
+
+- `net/` and `snapshot/` speak the 3.19 wire format, with field tables generated from the retail client and native
+  `playerState`/`entityState` encoders.
+- `r319/` holds the 3.19 `PM_Weapon` and movement port, the server default and unit-tested against retail timings.
+- `assets/` opens `ff_*.ifs`/`lf_*.ifs` in place and reads v461 zones, start-up modules and engine tables.
+- `collision/` runs collision and damage for dynamic clipmap/prefab entities.
+- `script/` adds the builtins, macro preprocessor and lowering pass on top of the retained VM.
+
+No plugin DLLs ship with the server. The bundled CoD4x plugin sources were removed in 2026-12; plugin support is not
+a maintained surface, and a future engine will define its own extension model.
 
 ## Requirements
 
@@ -85,7 +111,7 @@ A 3.19 client connects with `+connect <host>:<port>` or through the r1xo launche
 | `tools\BUILD-CODOL.ps1 -Jobs 8` | release `bin\codoMP_319.exe` |
 | `tools\BUILD-CODOL.ps1 -ObjectsOnly` | compile only, never link |
 | `tools\BUILD-CODOL-DEBUG.ps1` | debug `bin\codoMP_319_debug.exe` + `.map` (red icon) |
-| `make test-codol` (msys2) | native unit tests |
+| `make test-codol` (32-bit Linux/WSL) | native unit tests; the msys2 target intentionally errors |
 | `python tests\...` | QA decoder/oracle tests; some need `R1MOD_DATA` |
 
 Linux: `make GAME=codol319` with a 32-bit toolchain (`tools/build_codol_linux.sh` wraps the setup). The build script
