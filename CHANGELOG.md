@@ -5,6 +5,13 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- Portable/drop-in packaging follows the renamed client: `play.cmd` and `first_run.py` start and
+  validate `client\r1xo.exe`, read `client\r1xo.ini` (`game_dir`; legacy `r1-mod.ini` /
+  `game_dir_319` still accepted), and the stagers copy `r1xo.exe`, `r1xo.dll`, `r1-version.dll`
+  and the `r1xo.ini` template. `start-server.ps1` finds the launcher through `r1xo.dll` /
+  `r1xo.ini` with a legacy fallback, so `play.cmd` no longer stops at
+  "client/r1-mod.exe is missing".
+
 - POSIX launcher on Wine: `start-server.sh` selects `bin/codoMP_319.exe` when no native binary
   exists, launches it with `wine` and `CODOL_HEADLESS=1`, converts every argument and
   `codomp319.cfg` path to Wine's `Z:` form, and defaults `WINEDEBUG=-all` /

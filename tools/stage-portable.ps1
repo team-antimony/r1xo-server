@@ -1,5 +1,5 @@
 <#
-    Stages ONE folder that runs the CoD Online 3.19.26.22 game, the r1-mod launcher, the local login service and
+    Stages ONE folder that runs the CoD Online 3.19.26.22 game, the r1xo launcher, the local login service and
     the dedicated server on another Windows PC: no Python, uv, compilers or other folders needed there.
 
       <Out>\play.cmd, host.cmd, stop.cmd, README.md
@@ -22,8 +22,8 @@ $ErrorActionPreference = 'Stop'
 $tree = Split-Path $PSScriptRoot -Parent
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 if ((Test-Path $Out) -and (Get-ChildItem $Out -Force)) { throw "$Out is not empty: give a new or empty folder" }
-foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Launcher\r1-mod.exe",
-                  "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll",
+foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Launcher\r1xo.exe",
+                  "$Launcher\r1xo.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-version.dll",
                   "$Python\python.exe", "$tree\bin\codoMP_319.exe",
                   "$tree\data\local.json",
                   "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv",
@@ -59,7 +59,7 @@ Copy-One $stockCa "$Out\game\cacert.pem.orig"
 Copy-One $stockCa "$Out\game\cacert.pem"
 
 Write-Host 'client (launcher, DLLs, and skins)'
-foreach ($file in 'r1-mod.exe', 'r1-mod.dll', 'r1-iips.dll') { Copy-One "$Launcher\$file" "$Out\client\$file" }
+foreach ($file in 'r1xo.exe', 'r1xo.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$Out\client\$file" }
 $skinDir = if (Test-Path "$Launcher\skins") { "$Launcher\skins" } else { "$ModRepo\assets\launcher" }
 if (-not (Test-Path $skinDir)) { throw "missing launcher skin assets: $skinDir" }
 Copy-Tree $skinDir "$Out\client\skins"
@@ -67,7 +67,7 @@ Copy-Tree "$ModRepo\mods\r1dbg" "$Out\client\mods\r1dbg"
 foreach ($file in 'r1_english_319.txt', 'r1_english.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
     if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$Out\client\$file" }
 }
-Copy-One "$tree\tools\portable\r1-mod.ini" "$Out\client\r1-mod.ini"
+Copy-One "$tree\tools\portable\r1xo.ini" "$Out\client\r1xo.ini"
 
 # the game build stamp first_run.py verifies against accidental binary mix-ups
 $buildFiles = [ordered]@{}

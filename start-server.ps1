@@ -14,16 +14,16 @@
     private_server= launcher (-Port -Map -Gametype -Rcon -BindIp -Master -JoinPassword -Cheats -Hidden).
     Works with Windows PowerShell 5.1.
 
-    The 3.19 client folder is, in order: -GameDir, the R1_GAME_DIR variable, the launcher's game_dir_319,
-    data\local.json. A relative path in r1-mod.ini is relative to the ini's folder, one in data\local.json to this
+    The 3.19 client folder is, in order: -GameDir, the R1_GAME_DIR variable, the launcher's game_dir (r1xo.ini; old game_dir_319),
+    data\local.json. A relative path in r1xo.ini is relative to the ini's folder, one in data\local.json to this
     folder, and -GameDir / R1_GAME_DIR to the current folder.
 
     The server runs in bin\ and is given paths relative to it, in its arguments and in the config written to its home.
     A path on another drive stays absolute, and so do fs_basepath and fs_homepath (the server requires it).
 
-    Launcher folder: when the folder above this one holds r1-mod.dll, the server is the launcher's. A client the
+    Launcher folder: when the folder above this one holds r1xo.dll, the server is the launcher's. A client the
     launcher starts writes its table dumps beside the launcher, so they are read from there, as are the 3.19 folder
-    picked in its settings (r1-mod.ini) and the login backend's security key.
+    picked in its settings (r1xo.ini) and the login backend's security key.
 #>
 param(
     [ValidateSet('mp', 'zm', 'private')] [string] $Mode = 'mp',
@@ -70,15 +70,18 @@ function Rel([string] $path) {
 
 $above = Split-Path $root -Parent
 $launcher = $above
-if (-not $launcher -or -not (Test-Path (Join-Path $launcher 'r1-mod.dll'))) { $launcher = '' }
+if (-not $launcher -or -not (Test-Path (Join-Path $launcher 'r1xo.dll'))) { $launcher = '' }
 # the portable folder keeps the launcher beside the server, in client\, and the login service beside both
-if (-not $launcher -and $above -and (Test-Path (Join-Path $above 'client\r1-mod.dll'))) {
+if (-not $launcher -and $above -and (Test-Path (Join-Path $above 'client\r1xo.dll'))) {
     $launcher = Join-Path $above 'client'
 }
 if (-not $GameDir) { $GameDir = $env:R1_GAME_DIR }
 if ($GameDir) { $GameDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($GameDir) }
-if (-not $GameDir -and $launcher -and (Test-Path "$launcher\r1-mod.ini")) {
-    $line = Select-String -Path "$launcher\r1-mod.ini" -Pattern '^\s*game_dir_319\s*=\s*(.*?)\s*$' | Select-Object -First 1
+$launcherIni = ''
+if ($launcher -and (Test-Path "$launcher\r1xo.ini")) { $launcherIni = "$launcher\r1xo.ini" }
+elseif ($launcher -and (Test-Path "$launcher\r1-mod.ini")) { $launcherIni = "$launcher\r1-mod.ini" }
+if (-not $GameDir -and $launcherIni) {
+    $line = Select-String -Path $launcherIni -Pattern '^\s*(?:game_dir|game_dir_319)\s*=\s*(.*?)\s*$' | Select-Object -First 1
     if ($line) { $GameDir = Resolve-From $line.Matches[0].Groups[1].Value $launcher }
 }
 if (-not $GameDir -and (Test-Path "$data\local.json")) {
@@ -119,13 +122,13 @@ $defaultPort = @{ mp = 28962; zm = 28966; private = 28970 }[$Mode]
 if (-not $Port) { $Port = $defaultPort }
 if (-not $Map) { $Map = if ($zm) { 'zm_asylum_sh' } else { 'mp_nuked' } }
 if (-not $Gametype) { $Gametype = if ($zm) { 'zm' } else { 'war' } }
-# Dedicated servers list with -Master, R1_MASTER, the launcher's r1-mod.ini master=, or master.imaginary.network:20810;
+# Dedicated servers list with -Master, R1_MASTER, the launcher's r1xo.ini net_master=, or master.imaginary.network:20810;
 # private matches list only when explicitly passed -Master (e.g. from `host`).
 if (-not $Master -and -not $private -and -not $NoMaster) {
     if ($env:R1_MASTER) {
         $Master = $env:R1_MASTER
-    } elseif ($launcher -and (Test-Path "$launcher\r1-mod.ini")) {
-        $mLine = Select-String -Path "$launcher\r1-mod.ini" -Pattern '^\s*master\s*=\s*(.*?)\s*$' | Select-Object -First 1
+    } elseif ($launcherIni) {
+        $mLine = Select-String -Path $launcherIni -Pattern '^\s*(?:net_master|master)\s*=\s*(.*?)\s*$' | Select-Object -First 1
         if ($mLine -and $mLine.Matches[0].Groups[1].Value) { $Master = $mLine.Matches[0].Groups[1].Value }
     }
     if (-not $Master) { $Master = 'master.imaginary.network:20810' }

@@ -28,14 +28,14 @@ Player data starts empty and is kept in `client\`, `build\`, `backend\state\` an
 | Folder | What |
 |---|---|
 | `game\` | The game |
-| `client\` | r1-mod launcher, its DLLs, skins (`skins\`) and settings (`r1-mod.ini`) |
+| `client\` | r1xo launcher, its DLLs, skins (`skins\`) and settings (`r1xo.ini`) |
 | `backend\`, `python\` | The local login service and the Python it runs on |
 | `server\` | The dedicated server: `bin\`, `config\`, `scripts\`, `data\` |
 | `build\`, `data\`, `tools\` | Certificates and accounts made on first use, the shop list, helper scripts |
 
 ## If something does not start
 
-- Antivirus may block or delete `r1-mod.dll` or `r1-iips.dll`: they load into the game.
+- Antivirus may block or delete `r1xo.dll` or `r1-iips.dll`: they load into the game.
 - Login service log: `client\backend.log`. Launcher and mod log: `client\r1-mod.log`.
   Server log: `server\data\home\<name>\main\qconsole.log`.
 - The server needs Windows PowerShell, which ships with Windows.

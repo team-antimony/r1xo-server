@@ -44,20 +44,20 @@ function Write-Cmd([string] $from, [string] $to) {
 if ($Part -in 'both', 'client') {
     $c = Join-Path $Out 'r1xo-client'
     if ((Test-Path $c) -and (Get-ChildItem $c -Force)) { throw "$c is not empty" }
-    foreach ($need in "$Launcher\r1-mod.exe", "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll",
+    foreach ($need in "$Launcher\r1xo.exe", "$Launcher\r1xo.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-version.dll",
                       "$Python\python.exe", "$ModRepo\backend\local_auth\server.py") {
         if (-not (Test-Path $need)) { throw "missing source: $need" }
     }
 
     Write-Host '=== Staging r1xo-client ==='
-    foreach ($file in 'r1-mod.exe', 'r1-mod.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$c\client\$file" }
+    foreach ($file in 'r1xo.exe', 'r1xo.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$c\client\$file" }
     if (Test-Path "$Launcher\mods\r1dbg") { Copy-Tree "$Launcher\mods\r1dbg" "$c\mods\r1dbg" }
     foreach ($file in 'r1_english_319.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
         if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$c\client\$file" }
     }
-    # Leave game_dir_319 blank so first_run.py prompts for the user's 3.19.26.22 folder (or uses --game-dir / R1_GAME_DIR)
-    $ini = (Get-Content "$tree\tools\portable\r1-mod.ini" -Raw) -replace '(?m)^game_dir_319=.*$', 'game_dir_319='
-    [IO.File]::WriteAllText("$c\client\r1-mod.ini", ($ini -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+    # Leave game_dir blank so first_run.py prompts for the user's 3.19.26.22 folder (or uses --game-dir / R1_GAME_DIR)
+    $ini = (Get-Content "$tree\tools\portable\r1xo.ini" -Raw) -replace '(?m)^game_dir=.*$', 'game_dir='
+    [IO.File]::WriteAllText("$c\client\r1xo.ini", ($ini -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 
     if ((Test-Path "$GameRef\codoMP_client_shipRetail.exe") -and (Test-Path "$GameRef\codoMP_client_shipRetailBase.dll")) {
         $buildFiles = [ordered]@{}

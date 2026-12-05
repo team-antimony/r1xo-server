@@ -46,7 +46,7 @@ Write-Host '3.19 game'
 Copy-Tree $Game319 "$Out\games\3.19" `
     @('players', 'profiles', 'playerdata_backups', 'Logs', 'minidumps', 'TimeLog', 'backend', 'build', 'mods', 'skins',
       'usermaps', 'IIPS\vodcache') `
-    ($personal + @('r1-mod.ini', 'r1-mod.ini.*', 'r1-mod_binds.txt', 'r1-mod_gamebinds.txt', 'r1-mod_history.txt',
+    ($personal + @('r1xo.ini', 'r1xo.ini.*', 'r1-mod.ini', 'r1-mod.ini.*', 'r1-mod_binds.txt', 'r1-mod_gamebinds.txt', 'r1-mod_history.txt',
                    'r1-mod_in.txt', 'r1-mod_servers.txt', 'r1-mod_stats.txt', 'r1-mod_playerdata*', 'r1-mod_wlog*',
                    'r1-mod_entlog*', 'cx_*', 'HostPid'))
 Write-Host 'QA game'

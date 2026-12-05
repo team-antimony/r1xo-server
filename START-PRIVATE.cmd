@@ -1,5 +1,5 @@
 @echo off
-rem Private match server for r1-mod's `devmap` / `host` (r1-mod.ini private_server=).
+rem Private match server for r1-mod's `devmap` / `host` (r1xo.ini net_private_server=).
 rem Usage: START-PRIVATE.cmd <port> <map> <gametype> <rcon_password> [bind ip] [master|-] [join password|-] [map|devmap]
 rem The settings live in start-server.ps1; this only translates the launcher arguments.
 setlocal
