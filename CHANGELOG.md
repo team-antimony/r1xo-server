@@ -5,7 +5,10 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
-## 0.2.0 - 2026-12-05
+## 0.3.0 - 2026-12-05
+
+- Unified release with `r1xo-client` 0.3.0; supersedes the `v0.2.0` version-alignment tag. The
+  319-only input rewrite, coop fixes and category matrix first ship here.
 
 - The server reads mounted 3.19 StringTable cells the way the client does: a
   pooled reference resolves from the archive block string without rejecting
