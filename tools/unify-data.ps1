@@ -1,9 +1,8 @@
 <#
     Migrates an existing legacy r1-server-319 data\ directory in-place to the unified version-free layout:
 
-      data\base\                 17 base zones (tools\portable\server-zones.txt), iw_model_*.iwd, iw_config_00.iwd, c1_keys.bin
+      data\base\main\           iw_model_*.iwd, iw_config_00.iwd, c1_keys.bin
       data\scripts\              base server GSC scripts (was scripts-1.1.1.13\)
-      data\zones-compat\         4 fallback common zones (was zones-qa-3.3.3.3\)
       data\models\               decoded 3.19 streamed models (was zm\models-319\)
       data\rawfiles\             40 server rawfiles (was playeranim-319\)
       data\home-template\common\main\  deduplicated r1xo_svr_scripts.iwd & botnames.txt
@@ -35,37 +34,18 @@ function Copy-One([string] $from, [string] $to) {
     Copy-Item -LiteralPath $from -Destination $to -Force
 }
 
-$zones = @(Get-Content "$root\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
-
 # 1. base\ (from base-1.1.1.13\)
 if ((Test-Path "$data\base-1.1.1.13") -and -not (Test-Path "$data\base\c1_keys.bin")) {
     Write-Host 'Migrating base-1.1.1.13 -> base (filtered)'
     $skipBase = @('*.log', '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
     Copy-One "$data\base-1.1.1.13\c1_keys.bin" "$data\base\c1_keys.bin"
     Copy-Tree "$data\base-1.1.1.13\main" "$data\base\main" @('video', 'downloaded_video', 'demo') $skipBase
-    foreach ($z in $zones | Where-Object { $_ -like 'base/*' }) {
-        $rel = $z.Substring('base/'.Length).Replace('/', '\')
-        $src = Join-Path "$data\base-1.1.1.13" $rel
-        if (-not (Test-Path -LiteralPath $src)) { throw "missing base zone: $src" }
-        Copy-One $src (Join-Path "$data\base" $rel)
-    }
 }
 
 # 2. scripts\ (from scripts-1.1.1.13\)
 if ((Test-Path "$data\scripts-1.1.1.13") -and -not (Test-Path "$data\scripts")) {
     Write-Host 'Migrating scripts-1.1.1.13 -> scripts'
     Move-Item -LiteralPath "$data\scripts-1.1.1.13" -Destination "$data\scripts"
-}
-
-# 3. zones-compat\ (from zones-qa-3.3.3.3\)
-if ((Test-Path "$data\zones-qa-3.3.3.3") -and -not (Test-Path "$data\zones-compat\common_mp.ff")) {
-    Write-Host 'Migrating zones-qa-3.3.3.3 -> zones-compat (4 zones)'
-    foreach ($z in $zones | Where-Object { $_ -like 'zones-compat/*' }) {
-        $rel = $z.Substring('zones-compat/'.Length).Replace('/', '\')
-        $src = Join-Path "$data\zones-qa-3.3.3.3" $rel
-        if (-not (Test-Path -LiteralPath $src)) { throw "missing compat zone: $src" }
-        Copy-One $src (Join-Path "$data\zones-compat" $rel)
-    }
 }
 
 # 4. models\ (from zm\models-319\)

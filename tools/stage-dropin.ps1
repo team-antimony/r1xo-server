@@ -128,18 +128,12 @@ if ($Part -in 'both', 'server') {
 
     $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                        '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles', '319raw') {
+    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles') {
         if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
     }
+    if (Test-Path "$s\data\base\client_shipRetail") { Remove-Item -LiteralPath "$s\data\base\client_shipRetail" -Recurse -Force }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
 
-    $zones = @(Get-Content "$tree\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
-    foreach ($old in 'base') {
-        Get-ChildItem "$s\data\$old" -Recurse -File -Filter *.ff |
-            Where-Object { ($_.FullName.Substring("$s\data\".Length).Replace('\', '/')) -notin $zones } |
-            ForEach-Object { Remove-Item -LiteralPath $_.FullName }
-    }
-    foreach ($zone in $zones) { if (-not (Test-Path "$s\data\$zone")) { throw "a needed zone is missing: $zone" } }
 
     $commit = git -C $tree rev-parse --short HEAD
     if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }

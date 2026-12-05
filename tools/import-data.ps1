@@ -10,9 +10,9 @@
       tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles>
                             -R1xo <r1xo client folder> (alias -R1Mod) -StateDir <old server state folder>   (builds the pack instead)
 
-    -CompatPack replaces the 1.1.1.13 install: it holds that client's base zones, model IWDs, GSC baseline,
-    rawfile fallback and home template, produced once by tools\codol_build_compat_pack.ps1. With it, a
-    3.19.26.22 install is the only game input. -R1xo (alias -R1Mod) and -StateDir are optional: they add the r1dbg overlay,
+    -CompatPack replaces the 1.1.1.13 install: it holds that client's model IWDs, GSC baseline, rawfile
+    fallback and home template, produced once by tools\codol_build_compat_pack.ps1. With it, a
+    3.19.26.22 install is the only game input. It carries no zones; 3.19 supplies those from IIPS. -R1xo (alias -R1Mod) and -StateDir are optional: they add the r1dbg overlay,
     the 3.19 Atlas rawfiles/models, a shared login key, and migrate player state from an old server folder.
 
     3.19 zones are read from the client's IIPS set in place; no QA zone directory is imported.
@@ -61,14 +61,14 @@ if (-not (Test-Path (Join-Path $GameDir 'client_shipRetail\chinese')) -and
 }
 New-Item -ItemType Directory -Force $data | Out-Null
 
-Write-Host 'base zones, model/config archives, and server scripts'
+Write-Host 'model/config archives and server scripts'
 if ($CompatPack) {
-    # the pack is a zip written by tools\codol_build_compat_pack.ps1: base\client_shipRetail, base\main, scripts\
+    # the pack is a zip written by tools\codol_build_compat_pack.ps1: base\main, scripts, home-template
     $expand = Join-Path ([IO.Path]::GetTempPath()) ('r1xo-compat-' + [guid]::NewGuid().ToString('N'))
     try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($CompatPack, $expand)
-        foreach ($part in 'base\client_shipRetail', 'base\main', 'scripts', '319raw') {
+        foreach ($part in 'base\main', 'scripts') {
             if (-not (Test-Path -LiteralPath "$expand\$part")) { throw "compat pack is missing $part" }
             Copy-Tree "$expand\$part" "$data\$part"
         }
@@ -79,7 +79,6 @@ if ($CompatPack) {
         }
     } finally { Remove-Item -LiteralPath $expand -Recurse -Force -ErrorAction SilentlyContinue }
 } else {
-    Copy-Tree (Join-Path $Client1113 'client_shipRetail') "$data\base\client_shipRetail"
     # only the archives the server mounts: a client folder also carries other programs' files
     New-Item -ItemType Directory -Force "$data\base\main" | Out-Null
     foreach ($pattern in 'iw_config_*.iwd', 'iw_model_*.iwd') {
@@ -112,15 +111,11 @@ if ($CompatPack) {
 . (Join-Path $PSScriptRoot 'codol_patch_scripts.ps1')
 Update-ServerScripts (Join-Path $data 'scripts')
 
-Write-Host 'legacy QA fallback zones: skipped (3.19 IIPS zones are read in place)'
-$zones = @(Get-Content "$root\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
-foreach ($dir in 'base') {
-    if (-not (Test-Path "$data\$dir")) { continue }
-    Get-ChildItem "$data\$dir" -Recurse -File -Filter *.ff |
-        Where-Object { ($_.FullName.Substring("$data\".Length).Replace('\', '/')) -notin $zones } |
-        ForEach-Object { Remove-Item -LiteralPath $_.FullName }
+if (Test-Path "$data\base\client_shipRetail") {
+    Remove-Item -LiteralPath "$data\base\client_shipRetail" -Recurse -Force
+    Write-Host 'removed stale base\client_shipRetail zones (3.19 IIPS supplies them)'
 }
-foreach ($zone in $zones) { if (-not (Test-Path "$data\$zone")) { throw "a needed zone is missing: $zone" } }
+Write-Host 'legacy QA fallback zones: skipped (3.19 IIPS zones are read in place)'
 
 Write-Host 'script overlay and 3.19 rawfiles (40 server files)'
 $r1dbg = ''
@@ -133,22 +128,6 @@ if ($r1dbg -and (Test-Path $r1dbg)) {
 } else {
     Write-Host '  r1dbg overlay: not present, skipped'
 }
-$raw319Files = @(
-    'mp\playeranim_defines.script', 'mp\playeranim.script', 'mp\playeranimtypes.txt',
-    'animtrees\multiplayer.atr', 'animtrees\destructibles.atr', 'animtrees\dog.atr',
-    'animtrees\fxanim_props.atr', 'animtrees\animated_props.atr', 'animtrees\vehicles.atr',
-    'info\bullet_penetration_mp', 'info\mp_lochit_dmgtable',
-    'radiant\keys.txt', 'vehicle\default_accel.graph'
-)
-if ($R1xo -and (Test-Path "$R1xo\build\atlas319_data\rawfiles")) {
-    foreach ($rawFile in $raw319Files) {
-        Copy-One "$R1xo\build\atlas319_data\rawfiles\$rawFile" "$data\rawfiles\$rawFile"
-    }
-    Copy-Tree "$R1xo\build\atlas319_data\rawfiles\shock" "$data\rawfiles\shock"
-} else {
-    Write-Host '  3.19 Atlas rawfiles: not present, skipped (data\319raw still serves the IIPS-only fallbacks)'
-}
-
 Write-Host 'streamed 3.19 models'
 if ($R1xo -and (Test-Path "$R1xo\private\models319")) {
     Copy-Tree "$R1xo\private\models319" "$data\models"

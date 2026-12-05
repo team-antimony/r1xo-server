@@ -15,11 +15,9 @@
       tools\codol_build_compat_pack.ps1 [-Data <repo>\data] [-Out r1xo_c1_compat.zip]
 
     The pack holds exactly:
-      base\client_shipRetail\chinese\  the 1.1.1.13 base zones the server mounts as fallbacks
       base\main\*.iwd                  the 1.1.1.13 iw_model_*.iwd / iw_config_00.iwd archives
-      scripts\                         the 1.1.1.13 GSC baseline, with the two server fixes applied
-      319raw\                          rawfiles the retained parsers read by name when no zones are mounted
-                                       (hitloc table, bullet penetration, gametype text)
+      scripts\                         the 1.1.1.13 GSC baseline, with the two server fixes applied;
+                                       includes maps/mp/gametypes/*.txt, now read through codol_scriptPath
       home-template\                   server home template: script IWD, bot names, anim trees and rawfiles
       PROVENANCE.txt                   zone magic/version, per-file digests, script-tree roots
 
@@ -52,18 +50,6 @@ if (-not $Client1113 -and -not $Data) { $Data = Join-Path $root 'data' }
 if ($Data) { $Data = $Data.TrimEnd('\') }
 
 $stage = ''
-# A zone is 1.1.1.13 only if its header says so: magic IWff0100/IWffu100 and fastfile version 334. The loader
-# accepts exactly 334, 423 (QA) and 461 (3.19), so a wrong install would otherwise be packed silently.
-function Assert-C1Zone([string] $path) {
-    $bytes = New-Object byte[] 12
-    $stream = [IO.File]::OpenRead($path)
-    try { [void]$stream.Read($bytes, 0, 12) } finally { $stream.Dispose() }
-    $magic = [Text.Encoding]::ASCII.GetString($bytes, 0, 8)
-    $version = [BitConverter]::ToUInt32($bytes, 8)
-    if (($magic -ne 'IWff0100' -and $magic -ne 'IWffu100') -or $version -ne 334) {
-        throw "$path is not a 1.1.1.13 zone (magic '$magic', version $version)"
-    }
-}
 function Hash-File([string] $path) {
     $stream = [IO.File]::OpenRead($path)
     try {
@@ -79,15 +65,6 @@ if ($Client1113) {
     # stage only the files the pack carries, straight from the install and the script tree
     $stage = Join-Path ([IO.Path]::GetTempPath()) ('r1xo-compat-src-' + [guid]::NewGuid().ToString('N'))
     try {
-        $zones = @(Get-Content "$root\tools\portable\server-zones.txt" |
-            Where-Object { $_ -and $_ -notmatch '^#' -and $_ -like 'base/client_shipRetail/*' })
-        foreach ($relative in $zones) {
-            $src = Join-Path (Join-Path $Client1113 'client_shipRetail') ($relative.Substring('base/client_shipRetail/'.Length).Replace('/', '\'))
-            if (-not (Test-Path -LiteralPath $src)) { throw "missing zone: $src" }
-            $dst = Join-Path $stage ($relative.Replace('/', '\'))
-            New-Item -ItemType Directory -Force (Split-Path $dst -Parent) | Out-Null
-            Copy-Item -LiteralPath $src -Destination $dst
-        }
         New-Item -ItemType Directory -Force "$stage\base\main" | Out-Null
         foreach ($pattern in 'iw_config_*.iwd', 'iw_model_*.iwd') {
             foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Client1113 'main') -File -Filter $pattern) {
@@ -96,14 +73,6 @@ if ($Client1113) {
         }
         robocopy $Scripts "$stage\scripts" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): $Scripts" }
-        $rawSource = if ($Raw319) { $Raw319 } elseif (Test-Path (Join-Path $root 'data\319raw')) { Join-Path $root 'data\319raw' } else { '' }
-        if ($rawSource) {
-            if (-not (Test-Path $rawSource)) { throw "missing 319raw folder: $rawSource" }
-            robocopy $rawSource "$stage\319raw" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
-            if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): $rawSource" }
-        } else {
-            Write-Warning 'no 319raw folder: the pack will not carry the IIPS-only rawfile fallback'
-        }
         $homeSource = if ($HomeTemplate) { $HomeTemplate } elseif (Test-Path (Join-Path $root 'data\home-template')) { Join-Path $root 'data\home-template' } else { '' }
         if ($homeSource -and (Test-Path $homeSource)) {
             robocopy $homeSource "$stage\home-template" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
@@ -122,7 +91,7 @@ if ($Client1113) {
 
 try {
     if (-not (Test-Path -LiteralPath $Data)) { throw "missing data folder: $Data (run tools\import-data.ps1 first)" }
-    $parts = @('base\client_shipRetail', 'scripts')
+    $parts = @('scripts')
     foreach ($part in $parts) {
         if (-not (Test-Path -LiteralPath "$Data\$part")) { throw "missing $Data\$part" }
     }
@@ -135,15 +104,7 @@ try {
     } else {
         Write-Warning "no ${homeTemplate}: bots will have no script IWD or waypoints"
     }
-    $zoneFiles = @(Get-ChildItem -LiteralPath (Join-Path $Data 'base\client_shipRetail') -Recurse -File -Filter '*.ff')
-    foreach ($zone in $zoneFiles) { Assert-C1Zone $zone.FullName }
     $iwdFiles = @(Get-ChildItem -LiteralPath (Join-Path $Data 'base\main') -File -Filter '*.iwd')
-    $raw319 = Join-Path $Data '319raw'
-    $rawFiles = @()
-    if (Test-Path -LiteralPath $raw319) {
-        $rawFiles = [IO.Directory]::GetFiles($raw319, '*', [IO.SearchOption]::AllDirectories)
-        [Array]::Sort($rawFiles, [StringComparer]::Ordinal)
-    }
     # ordinal path order, so a verifier in any language reproduces the digest
     $scriptPaths = [IO.Directory]::GetFiles((Join-Path $Data 'scripts'), '*', [IO.SearchOption]::AllDirectories)
     [Array]::Sort($scriptPaths, [StringComparer]::Ordinal)
@@ -160,17 +121,6 @@ try {
         [void]$provenance.AppendLine('sources: 1.1.1.13 install ' + $Client1113 + '; GSC tree ' + $Scripts)
     } else {
         [void]$provenance.AppendLine('sources: data folder ' + $Data)
-    }
-    [void]$provenance.AppendLine('')
-    [void]$provenance.AppendLine('zones (fastfile magic and version checked at build time; 334 is 1.1.1.13):')
-    foreach ($file in $zoneFiles) {
-        $bytes = New-Object byte[] 12
-        $stream = [IO.File]::OpenRead($file.FullName)
-        try { [void]$stream.Read($bytes, 0, 12) } finally { $stream.Dispose() }
-        [void]$provenance.AppendLine('  ' + $file.FullName.Substring($Data.Length + 1).Replace('\', '/') +
-            ' magic=' + [Text.Encoding]::ASCII.GetString($bytes, 0, 8) +
-            ' version=' + [BitConverter]::ToUInt32($bytes, 8) +
-            ' size=' + $file.Length + ' sha256=' + (Hash-File $file.FullName))
     }
     [void]$provenance.AppendLine('')
     [void]$provenance.AppendLine('main archives (no in-file version stamp; the 1.1.1.13 main\ layout, 3.19 keeps assets in IIPS):')
@@ -196,16 +146,6 @@ try {
         foreach ($homeFile in $homeFiles) {
             [void]$provenance.AppendLine('  ' + $homeFile.Substring($homeTemplate.Length + 1).Replace('\', '/') +
                 ' size=' + (Get-Item -LiteralPath $homeFile).Length + ' sha256=' + (Hash-File $homeFile))
-        }
-    } else {
-        [void]$provenance.AppendLine('  not present')
-    }
-    [void]$provenance.AppendLine('')
-    [void]$provenance.AppendLine('rawfile fallback (319raw, served when no zone carries the name):')
-    if ($rawFiles.Count) {
-        foreach ($raw in $rawFiles) {
-            [void]$provenance.AppendLine('  ' + '319raw/' + $raw.Substring($raw319.Length + 1).Replace('\', '/') +
-                ' size=' + (Get-Item -LiteralPath $raw).Length + ' sha256=' + (Hash-File $raw))
         }
     } else {
         [void]$provenance.AppendLine('  not present')
@@ -243,12 +183,6 @@ try {
             $relative = $file.FullName.Substring($Data.Length + 1).Replace('\', '/')
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
                 $zip, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
-            $count++
-        }
-        foreach ($raw in $rawFiles) {
-            $relative = '319raw/' + $raw.Substring($raw319.Length + 1).Replace('\', '/')
-            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-                $zip, $raw, $relative, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
             $count++
         }
     } finally {

@@ -96,7 +96,7 @@ Copy-Tree "$tree\config" "$s\config"
 Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
 foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
 # Unified server data layout (same in dev and staged builds):
-#   base\          base zones (filtered by portable\server-zones.txt), iw_model_*.iwd, iw_config_00.iwd;
+#   base\main\     iw_model_*.iwd, iw_config_00.iwd (3.19 IIPS supplies all zones);
 #                  c1_keys.bin is written by first_run.py from game\codoMP_client_shipRetail.exe
 #   scripts\       base server GSC scripts
 #   models\        decoded streamed models (used by both MP and ZM)
@@ -106,19 +106,11 @@ foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copyin
 # provenance measurements, player state, and keys of this PC.
 $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                    '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-foreach ($sub in 'base', 'scripts', 'models', 'rawfiles', '319raw', 'home-template', 'overlays') {
+foreach ($sub in 'base', 'scripts', 'models', 'rawfiles', 'home-template', 'overlays') {
     Copy-Tree "$tree\data\$sub" "$s\data\$sub" @() $skipDataFiles
 }
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory
 New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
-# Verify and enforce the exact base\ .ff files listed in portable\server-zones.txt
-$zones = @(Get-Content "$tree\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
-foreach ($old in 'base') {
-    Get-ChildItem "$s\data\$old" -Recurse -File -Filter *.ff |
-        Where-Object { ($_.FullName.Substring("$s\data\".Length).Replace('\', '/')) -notin $zones } |
-        ForEach-Object { Remove-Item -LiteralPath $_.FullName }
-}
-foreach ($zone in $zones) { if (-not (Test-Path "$s\data\$zone")) { throw "a needed zone is missing: $zone" } }
 @{ GameDir = '..\game' } | ConvertTo-Json -Compress | Set-Content "$s\data\local.json" -Encoding ascii
 $commit = git -C $tree rev-parse --short HEAD
 if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
