@@ -90,7 +90,6 @@ try {
     if (-not (Test-Path -LiteralPath $Data)) { throw "missing data folder: $Data (run tools\import-data.ps1 first)" }
     $parts = @('scripts')
     if (Test-Path (Join-Path $Data '319ref')) { $parts += '319ref' }
-    if (Test-Path (Join-Path $Data '319dump')) { $parts += '319dump' }
     foreach ($part in $parts) {
         if (-not (Test-Path -LiteralPath "$Data\$part")) { throw "missing $Data\$part" }
     }

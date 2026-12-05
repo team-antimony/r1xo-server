@@ -63,12 +63,12 @@ New-Item -ItemType Directory -Force $data | Out-Null
 
 Write-Host 'model/config archives and server scripts'
 if ($CompatPack) {
-    # the pack is a zip written by tools\codol_build_compat_pack.ps1: 319ref, 319dump, scripts, home-template
+    # the pack is a zip written by tools\codol_build_compat_pack.ps1: 319ref, scripts, home-template
     $expand = Join-Path ([IO.Path]::GetTempPath()) ('r1xo-compat-' + [guid]::NewGuid().ToString('N'))
     try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($CompatPack, $expand)
-        foreach ($part in '319ref', '319dump', 'scripts') {
+        foreach ($part in '319ref', 'scripts') {
             if (-not (Test-Path -LiteralPath "$expand\$part")) { throw "compat pack is missing $part" }
             Copy-Tree "$expand\$part" "$data\$part"
         }
