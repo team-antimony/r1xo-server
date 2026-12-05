@@ -2,7 +2,7 @@
     Builds r1xo_c1_compat.zip: the 1.1.1.13-derived files the server needs, so that no 1.1.1.13 install is needed
     again. Publish the zip with a release and every later checkout imports with
 
-      tools\import-data.ps1 -CompatPack r1xo_c1_compat.zip -GameDir <3.19 client> -R1Mod <r1xo checkout>
+      tools\import-data.ps1 -CompatPack r1xo_c1_compat.zip -GameDir <3.19 client> -R1xo <r1xo client checkout>
                             -StateDir <old server state folder>
 
     Build it directly from a 1.1.1.13 install and the GSC tree (one command, no data\ needed):

@@ -42,4 +42,10 @@ commit `cea5b76`). It declares no license, and it is a different revision from t
 against: on the same paths the two agree on 11 files and differ on 27, and the public tree has no `zm/` or `coop/`
 scripts. It is a reference, not a drop-in replacement.
 
+## Compatibility data
+
+The compat pack and the `home-template` script archive (`r1xo_svr_scripts.iwd`, formerly `sh1x_svr_scripts.iwd`)
+derive from Nucleur's `sh1x` CoD Online compatible server (2.6.9.7) and the user's own game installs. They are
+game-derived data, not part of this repository (`data\` is git-ignored), and no license is asserted over them.
+
 `scripts/r1`, `src/` and the rest of the tree remain under the GNU AGPL v3 as described in [License.md](License.md).

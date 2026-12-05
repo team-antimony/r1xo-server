@@ -77,7 +77,7 @@ Game files are **not** distributed here. To run the server you supply:
 | **`r1xo_c1_compat.zip`** (a separate release asset, not in the repository or the server zip) | the 1.1.1.13-derived data the server still mounts as fallbacks: base zones, `iw_model_*.iwd` archives, GSC baseline, the `319raw` rawfile fallback and the `home-template`, plus a `PROVENANCE.txt` with each zone's magic/version and per-file SHA-256. `tools\import-data.ps1 -CompatPack` expands it. Only needed when building data from source — a staged drop-in already contains the same `data\` |
 | **1.1.1.13** client + `codol_rawfiles`, only to build that pack | `tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13 client> -Scripts <codol_rawfiles>`; any 1.1.1.13 install works (zones are accepted by fastfile version 334, not by file hash) |
 | **QA 3.3.3.3** client (`-QaZones`, optional) | only the legacy `-QaModels` / `-QaAnimTrees` fallbacks; a normal 3.19 run reads its zones from IIPS |
-| an **r1xo** (r1-mod) checkout (`-R1Mod`, optional) | the r1dbg overlay, 3.19 Atlas rawfiles and models, backend key; without it the server still starts (models decode from `lf_*.ifs`) |
+| an **r1xo client** checkout (`-R1xo`, optional; old `-R1Mod` alias) | the r1dbg overlay, 3.19 Atlas rawfiles and models, backend key; without it the server still starts (models decode from `lf_*.ifs`) |
 | an old server `state` folder (`-StateDir`, optional) | migrates player profiles/progress and the legacy script IWD/bot names; the compat pack already supplies the home template |
 
 `tools\import-data.ps1` copies everything into `data\`, which is git-ignored and never committed.
@@ -92,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -Jobs 8
 #    r1xo_c1_compat.zip is published with the release; no 1.1.1.13 install is needed
 powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 `
     -GameDir <3.19 client> -CompatPack r1xo_c1_compat.zip
-# -R1Mod <r1xo checkout> and -StateDir <old server state> are optional: they add the r1dbg overlay,
+# -R1xo <r1xo client checkout> (alias -R1Mod) and -StateDir <old server state> are optional: they add the r1dbg overlay,
 # 3.19 Atlas rawfiles/models, a shared login key, and migrate player state
 # -QaZones <QA client_shipRetail\chinese> is optional: legacy QA zone fallbacks only
 # maintaining the pack (one command, no data\ needed):
@@ -174,6 +174,7 @@ secure-profile push — are noted as such in the client documentation.
 
 - [CoD4x](https://github.com/callofduty4x/CoD4x_Server) — the engine and server base (Ninja, TheKelm, IceOps)
 - IW4OL — the CoD4x fork this server descends from
+- **Nucleur** — the `sh1x` CoD Online compatible server (2.6.9.7) the compat pack and `home-template` derive from
 - [Quake III Arena](https://github.com/id-Software/Quake-III-Arena) — engine base and botlib
 - [iw4x](https://github.com/iw4x/iw4x-client), [iw3x-port](https://github.com/iw4x/iw3x-port),
   [OpenAssetTools](https://git.alterware.dev/zone/OpenAssetTools), [gsc-tool](https://github.com/xensik/gsc-tool) —

@@ -17,7 +17,7 @@ Everything here is under `data\` (or `server\data\` in staged builds) using one 
 
 | Path under `data\` | Source version | Size | Role | Cleanup / replacement note |
 |---|---|---|---|---|
-| `overlays\r1dbg\` | **r1-mod (repo)** | 10 files, 80 KB | Debug GSC overlay. | Repo-owned; optionally gate behind a dev flag in production. |
+| `overlays\r1dbg\` | **r1xo client (repo)** | 10 files, 80 KB | Debug GSC overlay. | Repo-owned; optionally gate behind a dev flag in production. |
 | `cache\zones\` (runtime only, not staged) | **3.19.26.22** (extracted on demand from `game\IIPS\IIPSDownload\ff_*.ifs`) | ~171 MB + ~20–40 MB/map | Optional: `_ifs_index.tsv` plus `.ff` files written only by the explicit `V461_IfsEnsureZone` helper. No runtime path (start-up, map mount, NCS, tables, weapons, attachments) calls it; those read the `ff_*.ifs` members in memory. Safe to delete anytime. | Pure IIPS-only retail installs work without loose `client_shipRetail\chinese\`. |
 | `cache\models\` (runtime only, not staged) | **3.19.26.22** (decoded on demand from `game\IIPS\IIPSDownload\lf_*.ifs`) | ~12–30 MB per active map set | Optional: `_lf_models_index.tsv` plus decoded XModels written only by the explicit `V461_IfsEnsureModel` helper. Streamed models decode in memory. Safe to delete anytime. | Replaced 16,095 pre-decoded loose files (1,397 MB). |
 

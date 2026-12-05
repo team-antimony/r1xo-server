@@ -1,19 +1,19 @@
 <#
     Fills r1xo-server's data\ folder (git-ignored) with everything codoMP_319 needs from outside this directory,
-    apart from the 3.19 client itself, which the server keeps reading in place (IIPS zones, usermaps, r1-mod's dumps).
+    apart from the 3.19 client itself, which the server keeps reading in place (IIPS zones, usermaps, the client's table dumps).
 
     data\ holds game files, key material and private extracts. It must never be committed or published.
 
-      tools\import-data.ps1 -GameDir <3.19 client> -CompatPack r1xo_c1_compat.zip -R1Mod <r1-mod folder>
+      tools\import-data.ps1 -GameDir <3.19 client> -CompatPack r1xo_c1_compat.zip -R1xo <r1xo client folder>
                             -StateDir <old server state folder>
                             [-QaZones <QA 3.3.3.3 client_shipRetail\chinese>]
 
       tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles>
-                            -R1Mod <r1-mod folder> -StateDir <old server state folder>   (builds the pack instead)
+                            -R1xo <r1xo client folder> (alias -R1Mod) -StateDir <old server state folder>   (builds the pack instead)
 
     -CompatPack replaces the 1.1.1.13 install: it holds that client's base zones, model IWDs, GSC baseline,
     rawfile fallback and home template, produced once by tools\codol_build_compat_pack.ps1. With it, a
-    3.19.26.22 install is the only game input. -R1Mod and -StateDir are optional: they add the r1dbg overlay,
+    3.19.26.22 install is the only game input. -R1xo (alias -R1Mod) and -StateDir are optional: they add the r1dbg overlay,
     the 3.19 Atlas rawfiles/models, a shared login key, and migrate player state from an old server folder.
 
     -QaZones is optional: 3.19 zones are read from the client's IIPS set in place, so only the legacy QA
@@ -29,7 +29,8 @@ param(
     [string] $Client1113 = '',
     [string] $Scripts1113 = '',
     [string] $QaZones = '',
-    [string] $R1Mod = '',
+    [Alias('R1Mod')]
+    [string] $R1xo = '',
     [string] $StateDir = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -131,9 +132,9 @@ foreach ($zone in $zones) { if (-not (Test-Path "$data\$zone")) { throw "a neede
 
 Write-Host 'script overlay and 3.19 rawfiles (40 server files)'
 $r1dbg = ''
-if ($R1Mod) {
-    $r1dbg = "$R1Mod\build\bin\Win32\Release\mods\r1dbg"
-    if (-not (Test-Path $r1dbg)) { $r1dbg = "$R1Mod\mods\r1dbg" }
+if ($R1xo) {
+    $r1dbg = "$R1xo\build\bin\Win32\Release\mods\r1dbg"
+    if (-not (Test-Path $r1dbg)) { $r1dbg = "$R1xo\mods\r1dbg" }
 }
 if ($r1dbg -and (Test-Path $r1dbg)) {
     Copy-Tree $r1dbg "$data\overlays\r1dbg"
@@ -147,18 +148,18 @@ $raw319Files = @(
     'info\bullet_penetration_mp', 'info\mp_lochit_dmgtable',
     'radiant\keys.txt', 'vehicle\default_accel.graph'
 )
-if ($R1Mod -and (Test-Path "$R1Mod\build\atlas319_data\rawfiles")) {
+if ($R1xo -and (Test-Path "$R1xo\build\atlas319_data\rawfiles")) {
     foreach ($rawFile in $raw319Files) {
-        Copy-One "$R1Mod\build\atlas319_data\rawfiles\$rawFile" "$data\rawfiles\$rawFile"
+        Copy-One "$R1xo\build\atlas319_data\rawfiles\$rawFile" "$data\rawfiles\$rawFile"
     }
-    Copy-Tree "$R1Mod\build\atlas319_data\rawfiles\shock" "$data\rawfiles\shock"
+    Copy-Tree "$R1xo\build\atlas319_data\rawfiles\shock" "$data\rawfiles\shock"
 } else {
     Write-Host '  3.19 Atlas rawfiles: not present, skipped (data\319raw still serves the IIPS-only fallbacks)'
 }
 
 Write-Host 'streamed 3.19 models'
-if ($R1Mod -and (Test-Path "$R1Mod\private\models319")) {
-    Copy-Tree "$R1Mod\private\models319" "$data\models"
+if ($R1xo -and (Test-Path "$R1xo\private\models319")) {
+    Copy-Tree "$R1xo\private\models319" "$data\models"
 } else {
     Write-Host '  not present, skipped (lf_*.ifs decode in memory)'
 }
@@ -183,8 +184,8 @@ if ($StateDir) {
 
 Write-Host 'state (only a newer file replaces player state in data\)'
 # the key the server shares with the login backend; the backend's copy is the original
-if ($R1Mod -and (Test-Path "$R1Mod\backend\state\securitykey.bin")) {
-    Copy-One "$R1Mod\backend\state\securitykey.bin" "$data\state\securitykey.bin"
+if ($R1xo -and (Test-Path "$R1xo\backend\state\securitykey.bin")) {
+    Copy-One "$R1xo\backend\state\securitykey.bin" "$data\state\securitykey.bin"
 } elseif (-not (Test-Path "$data\state\securitykey.bin")) {
     New-Item -ItemType Directory -Force "$data\state" | Out-Null
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -192,7 +193,7 @@ if ($R1Mod -and (Test-Path "$R1Mod\backend\state\securitykey.bin")) {
     $rng.GetBytes($key)
     $rng.Dispose()
     [IO.File]::WriteAllBytes("$data\state\securitykey.bin", $key)
-    Write-Host '  login key: generated a new 16-byte key (no -R1Mod)'
+    Write-Host '  login key: generated a new 16-byte key (no -R1xo)'
 }
 New-Item -ItemType Directory -Force "$data\state\profiles" | Out-Null
 if ($StateDir -and (Test-Path "$StateDir\profiles")) {
