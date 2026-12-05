@@ -608,14 +608,11 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
    * script roots only stand in when no mounted archive defines the tree. */
   if (!strncmp(extFilename, "animtrees/", 10)) {
     const codol_engine_rawfile_t *raw = NULL;
-    /* The QA 3.3.3.3 client builds every tree from its own common_mp copy (animtrees/%s.atr, sub_5F6200), and
-     * those differ from 1.1.1.13: animated_props adds the QA map props (bridge_tarp1, mp_quad_wind_lamp_brass,
-     * ...), destructibles adds chicken_cage_freakout and others, multiplayer is the tree mp/playeranim.script
-     * names (db_load.cpp). The QA animlists (codol_model_animation.c) name those entries, and a published
-     * script-model animation is an index inside the client's tree. So when the QA zones are mounted, every
-     * tree comes from QA, so it compiles and its indices match the client's. */
+    /* 3.19 trees come from the mounted archives (animtrees/%s.atr), with
+     * codol_319PlayerAnimDir supplying the player tree; the QA 3.3.3.3
+     * version-423 copies are retired. */
     if (!strcmp(extFilename, "animtrees/multiplayer.atr")) {
-      /* codol_319PlayerAnimDir (db_load.cpp): 3.19's player animation script names clips QA's tree lacks */
+      /* codol_319PlayerAnimDir (db_load.cpp): 3.19's player animation tree */
       int len319 = 0;
       char *text319 = CODOL_319PlayerAnimDirFile(extFilename, &len319);
       if (text319) {
@@ -626,8 +623,7 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
         return Scr_PrepareSource(extFilename, codePos, source, len319, archive);
       }
     }
-    if (CODOL_LoadEngineRawFileFromVersion(extFilename, 461u, &raw) != 1 &&
-        CODOL_LoadEngineRawFileFromVersion(extFilename, 423u, &raw) != 1) raw = NULL;
+    if (CODOL_LoadEngineRawFileFromVersion(extFilename, 461u, &raw) != 1) raw = NULL;
     if ((raw || CODOL_LoadEngineRawFile(extFilename, &raw) == 1) && raw && raw->buffer && raw->len >= 0) {
       char *source = (char *)Hunk_AllocateTempMemoryHigh(raw->len + 1);
       memcpy(source, raw->buffer, raw->len); source[raw->len] = 0;
