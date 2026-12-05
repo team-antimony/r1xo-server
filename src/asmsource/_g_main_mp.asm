@@ -1885,11 +1885,7 @@ SECTION .rdata
 _cstring_enable_cheats:		db "Enable cheats",0
 _cstring_sv_cheats:		db "sv_cheats",0
 _cstring_the_name_of_the_:		db "The name of the game",0
-%ifdef CODOL_SERVER
-_cstring_call_of_duty_4:		db "Call of Duty Online Closed Alpha Server",0
-%else
-_cstring_call_of_duty_4:		db "Call of Duty 4",0
-%endif
+_cstring_call_of_duty_4:		db "Call of Duty Online 3.19.26.22",0
 _cstring_gamename:		db "gamename",0
 _cstring_the_date_compile:		db "The date compiled",0
 _cstring_feb_12_2009:		db "Feb 12 2009",0

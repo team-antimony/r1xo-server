@@ -1076,13 +1076,8 @@ void __cdecl G_RegisterCvars() {
       "g_conrichsay", qtrue, 0,
       "Enable more informative output of in-game 'say' in the server console");
   g_cheats = Cvar_RegisterBool("sv_cheats", 0, 0, "Enable cheats");
-#ifdef CODOL_SERVER
   Cvar_RegisterString("gamename", "Call of Duty Online 3.19.26.22", 0x44u,
                       "The name of the game");
-#else
-  Cvar_RegisterString("gamename", "Call of Duty 4", 0x44u,
-                      "The name of the game");
-#endif
   Cvar_RegisterString("gamedate", "Feb 12 2009", 0x40u, "The date compiled");
   Cvar_RegisterString("sv_mapname", "", 0x44u, "The current map name");
   g_gametype =

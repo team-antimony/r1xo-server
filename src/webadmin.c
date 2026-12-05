@@ -623,7 +623,7 @@ void Webadmin_BuildMessage(msg_t* msg, const char* username, qboolean invalidlog
 	XO("html");
 		XO("head");
 			XO("title");
-				XA("IW4OL Web Server");
+				XA("r1xo web admin");
 			XC;
 			XO2("link","href","/files/webadmin.css","rel","stylesheet");XC;
 		XC;
@@ -631,7 +631,7 @@ void Webadmin_BuildMessage(msg_t* msg, const char* username, qboolean invalidlog
 			XO1("div","class","container");
 				XO1("div","class","page-header");
 					XO("h1");
-						XA("CoD4 X v1.8");
+						XA(GAME_STRING);
 						XO("small");
 							XA(" Web Server");
 						XC;

@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-    sh1x server - Call of Duty Online Closed Alpha Server
+    r1xo server - Call of Duty Online 3.19.26.22
 
     Last-resort crash reporting for the Win32 dedicated server.
 

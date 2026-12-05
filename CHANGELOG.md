@@ -5,6 +5,11 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- Legacy product strings are gone from the server: the start-up banner, the Source-query game field and the web
+  admin no longer print "Closed Alpha Server", "Call of Duty 4" or "CoD4 X"; `gamename` is
+  `Call of Duty Online 3.19.26.22` everywhere (`src/asmsource/_g_main_mp.asm`, `src/sys_cod4defs.h`,
+  `src/g_sv_main.c`, `src/sv_main.c`, `src/webadmin.c`).
+
 - New GSC builtin `strICmp( a, b )`: case-insensitive string compare returning
   the `Q_stricmp` order (0 when equal, negative/positive otherwise), the
   IW4x/Plutonium helper. Registered with the other string builtins and

@@ -1765,7 +1765,7 @@ void SVC_SourceEngineQuery_WriteInfo( msg_t* msg, const char* challengeStr, qboo
     }else{
         MSG_WriteString(msg, fs_gameDirVar->string);
     }
-    MSG_WriteString(msg, "Call of Duty 4 - Modern Warfare");
+    MSG_WriteString(msg, "Call of Duty Online 3.19.26.22");
     MSG_WriteShort(msg, 7940);
 
     // don't count privateclients
