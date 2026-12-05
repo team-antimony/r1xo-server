@@ -1368,6 +1368,18 @@ all five destruction-effect reference occurrences, including the nested
 `props/fire_extinguisher_ground_splat`. This supersedes the four rejected
 references recorded below. Effects and dynamic entities are still not activated,
 and map startup still fails before the diagnostic.
+The server now owns a minimal dynamic-entity runtime for the installed clipmap
+(`codol_dynent_runtime.c`): model definitions become oriented world AABBs and
+`dyn_brushmodel` records use their `cm.brushes` bounds (with
+`physicsBrushModel` and `cm.cmodels` fallbacks). `SV_Trace` compares them after
+static-world/entity traces, bullets consume their damage through
+`Trace_GetDynEntHitId`, and `G_RadiusDamage` splashes them behind a static-world
+`CM_BoxTrace` visibility check. Destroying a type-2/3 entity deactivates its
+collision and broadcasts the authored `destroyFx` as `EV_PLAY_FX`; client-side
+model/piece removal remains unimplemented. The standalone runtime fixture covers
+model/brush trace, bullet damage, destroy-effect broadcast, splash visibility and
+radius rejection, and destroyed-collision removal. A bounded `mp_nuked` load
+reports 376/0 dynamic entities and initializes the runtime without error.
 The asset and native FX fixtures pass AddressSanitizer/UndefinedBehaviorSanitizer.
 The standalone Windows FX fixture and full Windows server build also pass;
 bounded Windows Killhouse inspection likewise reports five native effects ready
@@ -1645,11 +1657,15 @@ for every nonnull source reference. It rejects unsupported types, mismatched
 bindings, oversized categories and nonfinite values without replacing a prior
 result. Fixtures cover both categories, field placement, borrowed dependency
 identity, source independence, replacement and cleanup under AddressSanitizer.
-C1's table at `0xc3cb84` has the same clutter/destructible flags as retained
-`dynEntProps` (0x00010001 and 0x01010001); consumers reference the table's flag
-bytes at `0x4de8bc`, `0x4e1a0e`, `0x4dfc7d` and `0x4dfce0` (operand addresses).
-All 90 archives replay, yielding 8,885 clutter and 1,999 destructible definitions
-with no unsupported types. Linux tests and full Linux/Windows builds pass. Complete native dependency
+C1's table at `0xc3cb84` carries CODOL's four `dynEntProps` entries
+(`invalid`, `clutter`, `destruct`, `destruct_immobile`) with flags
+0x00000000, 0x00010001, 0x01010001 and 0x01000001; the client table at
+`0xdac37c` has the same records. Consumers reference the table's flag bytes
+at `0x4de8bc`, `0x4e1a0e`, `0x4dfc7d` and `0x4dfce0` (operand addresses).
+All 90 archives replay, yielding 8,885 clutter and 1,999 destructible
+definitions; type 3 is preserved as `destruct_immobile` rather than folded
+into clutter. Debug and release object builds pass; the full Linux/Windows
+test suite remains pending. Complete native dependency
 binding, runtime dynamic arrays and clipMap installation are still pending;
 the converter does not fabricate effect/model objects to bypass those steps.
 

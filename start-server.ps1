@@ -211,6 +211,13 @@ $a += @(
     "+set codol_usermapsPath $(Q (Rel $usermaps))",
     "+set codol_319IipsPath $(Q (Rel $GameDir))", "+set codol_319CachePath $(Q "$rData\cache\zones")"
 )
+# IIPS-only compatibility: the 1.1.1.13 damage-location and gametype rawfiles
+# the retained engine code and the script compiler read by name. Imported under
+# data\319raw; an install that still has the 1.1.1.13 zones ignores these.
+if (Test-Path "$rData\319raw\info\mp_lochit_dmgtable") {
+    $a += "+set codol_319RawPath $(Q "$rData\319raw")",
+          '+set codol_319RawFiles "info/mp_lochit_dmgtable info/bullet_penetration_mp maps/mp/gametypes/"'
+}
 if ($private) {
     # weapon tracing floods the log on every weapon switch; a release private
     # match leaves it off, the debug build keeps it on by default.

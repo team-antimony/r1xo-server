@@ -43,6 +43,17 @@ typedef struct reference_table_s {
 } reference_table_t;
 static reference_table_t *reference_tables;
 
+/* A mounted zone may carry an engine .csv as a rawfile asset instead of a
+ * StringTable (the 3.19 client keeps several engine tables that way), which
+ * is the only form a totally-IIPS install has: parse it with the same reader
+ * as a disk dump. */
+typedef struct rawfile_table_s {
+  table_cache_t table;
+  char *name;
+  struct rawfile_table_s *next;
+} rawfile_table_t;
+static rawfile_table_t *rawfile_tables;
+
 int CODOL_LoadReferenceStringTable(const char *root, const char *name,
                                    const codol_engine_table_t **out) {
   reference_table_t *entry;
@@ -90,6 +101,59 @@ int CODOL_LoadReferenceStringTable(const char *root, const char *name,
   return 1;
 fail_reference:
   free(entry->root);
+  free(entry->name);
+  free(entry->table.engine.values);
+  CODOL_FreeStringTable(&entry->table.source);
+  free(entry);
+  return -1;
+}
+/* Mounted rawfile .csv fallback: a 3.19 zone can carry an engine table as a
+ * rawfile asset rather than a StringTable, and an IIPS-only install has no
+ * 1.1.1.13 StringTable to scan. Same CSV reader, same lifetime rules as a
+ * reference dump (the parse copies the text, so a retired archive cannot
+ * leave the cache dangling). */
+static int load_rawfile_string_table(const char *name, uint32_t version,
+                                     const codol_engine_table_t **out) {
+  const codol_engine_rawfile_t *raw = NULL;
+  rawfile_table_t *entry;
+  size_t n, i, count;
+  int status;
+  if (!name || !out)
+    return 0;
+  n = strlen(name);
+  if (n < 4 || strcmp(name + n - 4, ".csv"))
+    return 0;
+  for (entry = rawfile_tables; entry; entry = entry->next)
+    if (!strcmp(entry->name, name)) {
+      *out = &entry->table.engine;
+      return 1;
+    }
+  status = version ? CODOL_LoadEngineRawFileFromVersion(name, version, &raw)
+                   : CODOL_LoadEngineRawFile(name, &raw);
+  if (status != 1 || !raw || !raw->buffer || raw->len <= 0)
+    return 0;
+  entry = calloc(1, sizeof(*entry));
+  if (!entry)
+    return -1;
+  if (!CODOL_ReadCSVStringTable(raw->buffer, (size_t)raw->len,
+                                &entry->table.source))
+    goto fail_rawfile;
+  count = (size_t)entry->table.source.rows * entry->table.source.columns;
+  entry->table.engine.values =
+      calloc(count ? count : 1, sizeof(*entry->table.engine.values));
+  entry->name = strdup(name);
+  if (!entry->name || !entry->table.engine.values)
+    goto fail_rawfile;
+  for (i = 0; i < count; ++i)
+    entry->table.engine.values[i] = entry->table.source.cells[i].text;
+  entry->table.engine.name = entry->name;
+  entry->table.engine.rowCount = entry->table.source.rows;
+  entry->table.engine.columnCount = entry->table.source.columns;
+  entry->next = rawfile_tables;
+  rawfile_tables = entry;
+  *out = &entry->table.engine;
+  return 1;
+fail_rawfile:
   free(entry->name);
   free(entry->table.engine.values);
   CODOL_FreeStringTable(&entry->table.source);
@@ -482,6 +546,18 @@ static int mount_sources(const codol_zone_source_t *sources, size_t count,
     }
     if (prepare &&
         !CODOL_ReplayZone(&entry->zone, &entry->blocks, failed_asset)) {
+#ifdef CODOL_DEBUG_BUILD
+      if (failed_asset && *failed_asset < entry->zone.asset_count &&
+          entry->zone.table_offset <= entry->zone.size) {
+        const unsigned char *table =
+            entry->zone.data + entry->zone.table_offset + 16u * (*failed_asset);
+        unsigned type = (unsigned)table[0] | ((unsigned)table[1] << 8) |
+                        ((unsigned)table[2] << 16) | ((unsigned)table[3] << 24);
+        Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                         "CoDOL zone %s: asset %u (type %u) failed to replay\n",
+                         label, *failed_asset, type);
+      }
+#endif
       CODOL_CloseZone(&entry->zone);
       free(entry);
       goto fail;
@@ -572,6 +648,13 @@ int CODOL_MountZoneSources(const codol_zone_source_t *sources, size_t count,
                            unsigned *failed_asset) {
   return mount_sources(sources, count, client_exe, failed_index, failed_asset,
                        0, 0, 0);
+}
+int CODOL_MountRuntimeZoneSources(const codol_zone_source_t *sources,
+                                  size_t count, const char *client_exe,
+                                  size_t *failed_index,
+                                  unsigned *failed_asset) {
+  return mount_sources(sources, count, client_exe, failed_index, failed_asset,
+                       1, 0, 0);
 }
 int CODOL_Mount319ZoneSources(const codol_zone_source_t *sources, size_t count,
                               const char *client_exe, size_t *failed_index,
@@ -4747,11 +4830,66 @@ static int load_319_table(const char *name, const codol_engine_table_t **out) {
   return status == 1 ? 1 : 0;
 }
 
+#ifdef CODOL_DEBUG_BUILD
+static int ci_has(const char *s, const char *needle) {
+  size_t n = strlen(needle);
+  if (!s || !n)
+    return 0;
+  for (; *s; ++s)
+    if (!_strnicmp(s, needle, n))
+      return 1;
+  return 0;
+}
+/* One-shot listing of mounted StringTable/rawfile names that look like the
+ * requested engine table, so a miss says what the zones actually call it. */
+static void debug_dump_table_assets(void) {
+  static int dumped;
+  archive_t *archive;
+  unsigned index;
+  if (dumped)
+    return;
+  dumped = 1;
+  for (archive = archives; archive; archive = archive->next) {
+    for (index = archive->zone.asset_count; index; --index) {
+      codol_asset_t asset;
+      const char *candidate = NULL;
+      if (!CODOL_ZoneAsset(&archive->zone, index - 1, &asset))
+        break;
+      if (asset.type == CODOL_ASSET_STRINGTABLE)
+        candidate = CODOL_StringTableName(&asset);
+      else if (asset.type == CODOL_ASSET_RAWFILE)
+        candidate = CODOL_RawFileName(&asset);
+      else
+        continue;
+      if (!candidate && world_u32(asset.data) != UINT32_MAX)
+        candidate =
+            CODOL_LoadBlockString(&archive->blocks, world_u32(asset.data));
+      if (candidate && ci_has(candidate, "config"))
+        Com_Printf(CON_CHANNEL_SYSTEM,
+                   "CoDOL zone asset candidate: %s (type %u, version %u)\n",
+                   candidate, asset.type, archive->zone.version);
+    }
+  }
+}
+#endif
+
 static int load_engine_string_table(const char *name, uint32_t version,
                                     const codol_engine_table_t **out) {
   archive_t *archive;
   if (!name || !out)
     return -1;
+  /* A loose engine table under fs_basepath/mp/... is an explicit data import
+   * (the constant configstrings and attachment table the 1.1.1.13 zones
+   * carry); prefer it over a 3.19 zone's differently-scoped namesake, so an
+   * IIPS-only install publishes the same window as a 1.1.1.13 one. */
+  if (!version) {
+    cvar_t *base = Cvar_FindVar("fs_basepath");
+    if (base && *base->string) {
+      int loose = CODOL_LoadReferenceStringTable(base->string, name, out);
+      if (loose)
+        return loose;
+    }
+  }
   if (!version && load_319_table(name, out) == 1)
     return 1;
   for (archive = archives; archive; archive = archive->next) {
@@ -4881,6 +5019,17 @@ static int load_engine_string_table(const char *name, uint32_t version,
         archive->table_misses = miss;
       }
     }
+  }
+  /* No mounted StringTable carries it: a 3.19 zone may still ship the engine
+   * .csv as a rawfile (the form an IIPS-only install has). */
+#ifdef CODOL_DEBUG_BUILD
+  if (ci_has(name, "configstring"))
+    debug_dump_table_assets();
+#endif
+  {
+    int raw_status = load_rawfile_string_table(name, version, out);
+    if (raw_status)
+      return raw_status;
   }
   return 0;
 }
