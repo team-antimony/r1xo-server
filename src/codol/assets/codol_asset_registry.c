@@ -4677,6 +4677,7 @@ static int load_319_rawfile(const char *name,
   fclose(file);
   if (!entry)
     return -1;
+  CODOL_ReportLegacyInput("319raw rawfile fallback", path);
   CODOL_Provenance("rawfile", CODOL_ASSET_RAWFILE, name, 461, root,
                    "319-raw-folder");
   CODOL_DumpRaw(name, 461, entry->engine.buffer, (size_t)entry->engine.len);

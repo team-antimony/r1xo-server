@@ -45,6 +45,22 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* 3.19-only input audit (ROADMAP 0.7, item 1). Any 1.1.1.13 or QA 3.3.3.3
+ * input that is still reached is reported the moment it is opened; with
+ * codol_319OnlyStrict 1 the first hit is fatal, so a host that has finished
+ * the migration can prove from the log that no legacy input was read. */
+static unsigned legacy_input_count;
+void CODOL_ReportLegacyInput(const char *kind, const char *path) {
+  cvar_t *strict;
+  ++legacy_input_count;
+  Com_PrintWarning(CON_CHANNEL_SYSTEM, "CoDOL legacy input opened [%s]: %s\n",
+                   kind, path && *path ? path : "<unset>");
+  strict = Cvar_FindVar("codol_319OnlyStrict");
+  if (strict && strict->integer)
+    Com_Error(ERR_FATAL, "CoDOL 3.19-only: legacy input %s opened (%s)", kind,
+              path && *path ? path : "<unset>");
+}
+
 /* Bounded source-graph audit; names borrow the mounted archives. */
 static void audit_effect_graph(const char *root) {
   const char *names[64] = {root};
@@ -456,6 +472,10 @@ int CODOL_LoadStartupArchives(void) {
   Cvar_RegisterString("codol_zonePath", "", CVAR_INIT,
                       "CoDOL fastfile directory; empty uses "
                       "fs_basepath/client_shipRetail/<language>");
+  Com_StartupVariable("codol_319OnlyStrict");
+  Cvar_RegisterBool("codol_319OnlyStrict", qfalse, 0,
+                    "Fail the run when any 1.1.1.13 or QA 3.3.3.3 input is "
+                    "opened (3.19-only migration guard)");
   Com_StartupVariable("codol_profilePath");
   Cvar_RegisterString("codol_profilePath", "", 0,
                       "Directory holding the lobby's mpdata_s secure profiles "
@@ -500,6 +520,7 @@ int CODOL_LoadStartupArchives(void) {
       if (!CODOL_BuildZonePath(names[i], storage[i], sizeof(storage[i])))
         return 0;
       if (FS_FileExistsOSPath(storage[i])) {
+        CODOL_ReportLegacyInput("1.1.1.13 startup zone", storage[i]);
         codol_path_source(&sources[count], storage[i], labels[count],
                           sizeof(labels[count]));
         paths[count] = storage[i];
@@ -688,18 +709,30 @@ int CODOL_LoadStartupArchives(void) {
         qa_paths[i] = qa_storage[i];
       }
       if (i == 4 &&
-          CODOL_MountQAArchives(qa_paths, 4, key_path, &qa_failed, &qa_asset))
+          CODOL_MountQAArchives(qa_paths, 4, key_path, &qa_failed, &qa_asset)) {
+        size_t q;
+        for (q = 0; q < 4; ++q)
+          CODOL_ReportLegacyInput("QA 3.3.3.3 common zone", qa_paths[q]);
         Com_Printf(CON_CHANNEL_SYSTEM,
                    "CoDOL QA archives mounted (lowest precedence): 4 from %s\n",
                    qa_dir->string);
-      else
+      } else {
         Com_PrintWarning(CON_CHANNEL_SYSTEM,
                          "CoDOL QA archive mount failed: %s (asset %u); "
                          "continuing without QA zones\n",
                          i == 4 ? qa_paths[qa_failed] : qa_dir->string,
                          qa_asset);
+      }
     }
   }
+  if (legacy_input_count)
+    Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                     "CoDOL 3.19-only input audit: %u legacy input(s) opened\n",
+                     legacy_input_count);
+  else
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "CoDOL 3.19-only input audit: no 1.1.1.13/QA zone opened at "
+               "startup\n");
   return 1;
 }
 
@@ -941,6 +974,7 @@ static int map_zone_source(const char *name, const char *client_exe,
       !(c1_first && c1_first->integer && FS_FileExistsOSPath(c1))) {
     n = snprintf(path, path_sz, "%s/%s.ff", qa->string, name);
     if (n > 0 && (size_t)n < path_sz && FS_FileExistsOSPath(path)) {
+      CODOL_ReportLegacyInput("QA 3.3.3.3 map zone", path);
       codol_path_source(src, path, label, label_sz);
       return 1;
     }
@@ -948,6 +982,8 @@ static int map_zone_source(const char *name, const char *client_exe,
   n = snprintf(path, path_sz, "%s", c1);
   if (n < 0 || (size_t)n >= path_sz)
     return 0;
+  if (FS_FileExistsOSPath(path))
+    CODOL_ReportLegacyInput("1.1.1.13 map zone", path);
   codol_path_source(src, path, label, label_sz);
   return 1;
 }
@@ -1093,6 +1129,8 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
       if (!CODOL_BuildZonePath(names[i], paths[count], sizeof(paths[count])))
         return 0;
       if (FS_FileExistsOSPath(paths[count]) || !codol_iips_only_install()) {
+        if (FS_FileExistsOSPath(paths[count]))
+          CODOL_ReportLegacyInput("1.1.1.13 gametype zone", paths[count]);
         codol_path_source(&sources[count], paths[count], labels[count],
                           sizeof(labels[count]));
         ++count;
@@ -1119,6 +1157,7 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
       if (!CODOL_BuildZonePath(patch, paths[count], sizeof(paths[count])))
         return 0;
       if (FS_FileExistsOSPath(paths[count])) {
+        CODOL_ReportLegacyInput("1.1.1.13 gametype patch zone", paths[count]);
         codol_path_source(&sources[count], paths[count], labels[count],
                           sizeof(labels[count]));
         ++count;

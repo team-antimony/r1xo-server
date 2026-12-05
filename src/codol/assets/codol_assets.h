@@ -533,6 +533,10 @@ void CODOL_ForgetMountedMapArchives(void);
  * differently). Not a no-op: callers gate it on an actual category change. */
 void CODOL_UnloadCategoryAssets(const char *from_type);
 void CODOL_InitAssetCommands(void);
+/* Report one still-supported 1.1.1.13 or QA 3.3.3.3 input path that was
+ * actually opened. Logs it, counts it, and fails the run when
+ * codol_319OnlyStrict is set. Call only on a real open, not on a probe. */
+void CODOL_ReportLegacyInput(const char *kind, const char *path);
 int CODOL_LoadStartupArchives(void);
 /* The asset category a map name PROVES, or NULL when the name proves nothing.
  * C1 0x612850 derives its own category from a case-insensitive prefix test on
