@@ -106,7 +106,7 @@ foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copyin
 # provenance measurements, player state, and keys of this PC.
 $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                    '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-foreach ($sub in 'base', 'scripts', 'models', 'rawfiles', 'home-template', 'overlays') {
+foreach ($sub in 'base', '319ref', '319dump', 'scripts', 'models', 'rawfiles', 'home-template', 'overlays') {
     Copy-Tree "$tree\data\$sub" "$s\data\$sub" @() $skipDataFiles
 }
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory

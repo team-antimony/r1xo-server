@@ -72,6 +72,12 @@ if ($Client1113) {
         }
         robocopy $Scripts "$stage\scripts" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): $Scripts" }
+        if (Test-Path (Join-Path $root 'data\319ref')) {
+            robocopy (Join-Path $root 'data\319ref') "$stage\319ref" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): 319ref" }
+        } else {
+            Write-Warning 'no data\319ref: the pack will not carry the 3.19 reference tables'
+        }
         $homeSource = if ($HomeTemplate) { $HomeTemplate } elseif (Test-Path (Join-Path $root 'data\home-template')) { Join-Path $root 'data\home-template' } else { '' }
         if ($homeSource -and (Test-Path $homeSource)) {
             robocopy $homeSource "$stage\home-template" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
@@ -91,6 +97,8 @@ if ($Client1113) {
 try {
     if (-not (Test-Path -LiteralPath $Data)) { throw "missing data folder: $Data (run tools\import-data.ps1 first)" }
     $parts = @('scripts')
+    if (Test-Path (Join-Path $Data '319ref')) { $parts += '319ref' }
+    if (Test-Path (Join-Path $Data '319dump')) { $parts += '319dump' }
     foreach ($part in $parts) {
         if (-not (Test-Path -LiteralPath "$Data\$part")) { throw "missing $Data\$part" }
     }

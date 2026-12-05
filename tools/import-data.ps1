@@ -68,7 +68,7 @@ if ($CompatPack) {
     try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($CompatPack, $expand)
-        foreach ($part in 'base\main', 'scripts') {
+        foreach ($part in 'base\main', '319ref', '319dump', 'scripts') {
             if (-not (Test-Path -LiteralPath "$expand\$part")) { throw "compat pack is missing $part" }
             Copy-Tree "$expand\$part" "$data\$part"
         }
@@ -104,6 +104,9 @@ if ($CompatPack) {
         if ($LASTEXITCODE) { throw 'c1_keys.bin export failed' }
     }
     Copy-Tree $Scripts1113 "$data\scripts"
+    if (-not (Test-Path "$data\319ref")) {
+        Write-Host '  319ref: no source in a direct build; use -CompatPack or copy data\319ref'
+    }
 }
 
 # The mounted C1 challenge table's zm_* rows and the developer-only playerConnectedTest probe are fixed the same

@@ -512,6 +512,11 @@ int CODOL_LoadStartupArchives(void) {
       "codol_usermapsPath", "", CVAR_INIT,
       "Usermaps roots (semicolon list): <root>/<map>/<map>.ff is the map's "
       "zone, found before any other");
+  Com_StartupVariable("codol_319ReferencePath");
+  Cvar_RegisterString(
+      "codol_319ReferencePath", "", 0,
+      "Folder of loose 3.19 engine CSV tables (mp/constConfigStrings_*.csv, "
+      "mp/coWeaponAttachmentTable.csv); empty uses fs_basepath");
   Com_StartupVariable("codol_319MapZones");
   Cvar_RegisterBool("codol_319MapZones", qtrue, 0,
                     "Load each map from its 3.19.26.22 zone when one is "
