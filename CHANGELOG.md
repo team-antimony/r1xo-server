@@ -7,6 +7,11 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## 0.2.0 - 2026-12-05
 
+- Coop maps no longer abort at `_tweakables.gsc:332` with `cannot cast
+  undefined to bool`: the coop gametype init now defines `level.ps3`,
+  `level.xenon` and `level.console` the IW5 `_globallogic` way.
+  (`scripts/overlay319/coop/maps/mp/gametypes/_coopmode.gsc`)
+
 - `g_gametype survival` now loads the coop rules script instead of looking for
   the nonexistent `maps/mp/gametypes/survival` and falling back. The public
   dvar stays `survival` for matchmaking; `_coopmode::levelMain` starts the wave
