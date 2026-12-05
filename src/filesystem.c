@@ -2763,14 +2763,22 @@ void FS_InitFilesystem()
 ============================================================================
 CoDOL: fs_game is the asset-category carrier
 
-Call of Duty Online has three parallel asset categories -- mp, coop and zm --
-each with its own gametype zones (common_gametype_<cat>), its own constant
-configstring namespace (mp/constConfigStrings_<cat>.csv) and its own script
-set.  The category is NOT derivable from the map name in general: a coop match
-loads an *mp_* level zone (playlist "coop_training_mp_killhouse_sh" -> level
-"mp_killhouse_sh") together with common_gametype_coop, so the map name alone
-says "mp" for it.  An explicit carrier is required, and fs_game is it -- the
-lobby already sets it over rcon immediately before `map`.
+Call of Duty Online has parallel asset categories -- mp, coop and zm, plus the
+map's own zarena (zombie arena) category -- each with its own gametype zones
+(common_gametype_<cat>) and its own script set.  The category is NOT derivable
+from the map name in general: a coop match loads an *mp_* level zone (playlist
+"coop_training_mp_killhouse_sh" -> level "mp_killhouse_sh") together with
+common_gametype_coop, so the map name alone says "mp" for it.  An explicit
+carrier is required, and fs_game is it -- the lobby already sets it over rcon
+immediately before `map`.
+
+The zarena category is named by the map's own baseline table
+(mp/constbaselinestable.csv maps za_island and za_coliseum to zarena); it
+mounts common_gametype_zombie_arena, zarena_addon_<map> and the za_<map> zones.
+Its constant configstrings are the mp bank, because the 3.19 client's
+constant-bank selector has only mp | coop | zm arms and the zarena baseline
+files live inside the map's own za_<map>_const zone, not a
+mp/constConfigStrings_zarena.csv.
 
 fs_game's retained IW3 meaning (a mods/ subdirectory that joins the search
 path, redirects zone lookups in DB_BuildZoneFilePath, flips the "mod" key in
@@ -2795,6 +2803,8 @@ const char *FS_CoDOLCategoryToken(const char *value)
     return "coop";
   if ( !Q_stricmp(value, "zm") )
     return "zm";
+  if ( !Q_stricmp(value, "zarena") )
+    return "zarena";
   return NULL;
 }
 
@@ -2847,7 +2857,7 @@ qboolean FS_GameDirDomainFunc(const char *cvar_name, const char *fs_gamestring)
     return qtrue;
 
 #ifdef CODOL_SERVER
-  /* mp | coop | zm are legal values here; FS_CoDOLNormalizeGameDir turns them
+  /* mp | coop | zm | zarena are legal values here; FS_CoDOLNormalizeGameDir turns them
    * back into "" before the filesystem or any info string can observe them. */
   if ( FS_CoDOLCategoryToken(fs_gamestring) )
     return qtrue;
@@ -2866,8 +2876,8 @@ qboolean FS_GameDirDomainFunc(const char *cvar_name, const char *fs_gamestring)
      * "" (the mp baseline) instead.  Path traversal is neutralised by that
      * reset, not by killing the server. */
     Com_PrintError(CON_CHANNEL_FILES,
-      "Invalid value '%s' for '%s': expected \"\", \"mp\", \"coop\", \"zm\" or a "
-      "subdirectory of 'mods/'\n", fs_gamestring, cvar_name);
+      "Invalid value '%s' for '%s': expected \"\", \"mp\", \"coop\", \"zm\", "
+      "\"zarena\" or a subdirectory of 'mods/'\n", fs_gamestring, cvar_name);
     return qfalse;
 #else
     //LiveStoreage_ClearWriteFlag();

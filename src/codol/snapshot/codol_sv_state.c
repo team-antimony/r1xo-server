@@ -13,9 +13,9 @@
 
 static codol_configstrings_t configstrings;
 static codol_configstrings_t inherited_configstrings;
-static char inherited_zone_type[5];
+static char inherited_zone_type[8];
 static char inherited_map_name[64];
-static char inherited_map_zone_type[5];
+static char inherited_map_zone_type[8];
 static unsigned server_animlist_flags;
 
 int CODOL_SetServerAnimListFlags(unsigned flags) {
@@ -64,7 +64,7 @@ int CODOL_SetServerMapIdentity(const char *map, const char *zone_type) {
   size_t length, i;
   if (!map || !*map || !zone_type ||
       (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
-       strcmp(zone_type, "zm")) ||
+       strcmp(zone_type, "zm") && strcmp(zone_type, "zarena")) ||
       (length = strlen(map)) >= sizeof(inherited_map_name) || map[0] < 'a' ||
       map[0] > 'z')
     return 0;

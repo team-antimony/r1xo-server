@@ -527,7 +527,7 @@ void CODOL_ResetReferenceStringTables(void);
  * whenever the mounted set is torn down behind that cache's back. */
 void CODOL_ForgetMountedMapArchives(void);
 /* Retire every piece of native state that belongs to the asset category
- * `from_type` ("mp", "coop" or "zm"), then free the retired archives, so a
+ * `from_type` ("mp", "coop", "zm" or "zarena"), then free the retired archives, so a
  * handoff into another category leaves nothing of the old one resident or
  * reachable. Safe to call with a NULL/unknown from_type (it then only reports
  * differently). Not a no-op: callers gate it on an actual category change. */
@@ -554,9 +554,11 @@ const char *CODOL_ZoneTypeForMap(const char *map);
  *   session_map  the playlist/session spelling when it differs from `map`
  *                (coop_training_mp_killhouse_sh); NULL or equal to `map` when
  *                there is no separate spelling, which is every mp and zm entry.
- *   zone_type    the asset category carrier ("mp", "coop" or "zm"). This is
- *                the authority; the map name is only used to refuse a
- *                contradiction it can actually prove.
+ *   zone_type    the asset category carrier ("mp", "coop", "zm" or "zarena").
+ *                This is the authority; the map name is only used to refuse a
+ *                contradiction it can actually prove. zarena mounts
+ *                common_gametype_zombie_arena (+localized), zarena_addon_<map>
+ *                and the map's <map>_const/<map>_load/<map> zones.
  * MEASURED (dw-capture.log:2232, the client's own ClientLoadTime telemetry):
  * a coop match loads BOTH spellings -- "2005 common_mp | 1324
  * common_gametype_coop | 1720 coop_training_mp_killhouse_sh | 4956

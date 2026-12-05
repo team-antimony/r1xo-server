@@ -67,8 +67,10 @@ int V461_FillPathsFromCvars(v461_ncs_paths_t *out, char *exe_buf,
                             size_t exe_buf_sz);
 
 /* Build the 3.19 NetConstStrings state for (zone_type, mapname) from 3.19 .ff
- * zones. zone_type: "mp", "zm", or "coop" (NULL/empty -> "mp"). Returns 1 if at
- * least the base zones loaded, 0 if no 3.19 zones were available. */
+ * zones. zone_type: "mp", "zm", "coop" or "zarena" (NULL/empty -> "mp").
+ * zarena reads common_gametype_zombie_arena plus the map's addon/const/load
+ * zones. Returns 1 if at least the base zones loaded, 0 if no 3.19 zones were
+ * available. */
 int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
                   const char *mapname);
 

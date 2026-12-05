@@ -3948,7 +3948,7 @@ void SV_InitCvarsOnce(void){
     Cvar_RegisterInt("scr_xpscale", 1, 0, 4, 0,
         "Rank XP multiplier; zero disables XP persistence");
     codol_zoneType = Cvar_RegisterString("codol_zoneType", "mp", CVAR_LATCH,
-        "CoDOL asset category: mp, coop or zm; distinct from g_gametype");
+        "CoDOL asset category: mp, coop, zm or zarena; distinct from g_gametype");
     codol_animlistMask = Cvar_RegisterInt("codol_animlistMask", 0, 0, 15, 0,
         "Animation classes at next full map load: human=1 dog=2 civilian=4 zombie=8; requires matching client assets");
     /* Not CVAR_LATCH: it is read once per spawn, from the value the lobby set
@@ -6168,9 +6168,9 @@ void SV_InitXAC();
 ============================================================================
 CoDOL asset-category resolution
 
-The category (mp | coop | zm) selects the gametype zones that mount, the
-mp/constConfigStrings_<cat>.csv namespace, the constant-configstring CRC in the
-gamestate and the script set that compiles.  It is resolved from scratch on
+The category (mp | coop | zm | zarena) selects the gametype zones that mount,
+the mp/constConfigStrings_<cat>.csv namespace, the constant-configstring CRC in
+the gamestate and the script set that compiles.  It is resolved from scratch on
 every spawn, in this precedence:
 
   1. fs_game, this match's explicit carrier from the lobby.  It is the only
@@ -6180,7 +6180,8 @@ every spawn, in this precedence:
      disagreeing with string.  That is precisely "the lobby set it for THIS
      match" -- once a spawn promotes the latch the two are equal again, so a
      leftover from the previous match can never look explicit.
-  3. The map name, which proves the category for zm_* and coop_* spellings.
+  3. The map name, which proves the category for zm_*, coop_*, za_* and
+     zarena_addon_* spellings.
   4. "mp".
 
 The previous match's value deliberately never wins.  It used to, by default,
@@ -6210,6 +6211,10 @@ static const char *SV_CoDOLCategoryProvenByMapName(const char *map)
         return "zm";
     if(!Q_stricmpn(map, "coop", 4))
         return "coop";
+    if(!Q_stricmpn(map, "zarena_addon_", 13))
+        return "zarena";
+    if(!Q_stricmpn(map, "za_", 3))
+        return "zarena";
     return NULL;
 }
 
@@ -6287,6 +6292,15 @@ static void SV_CoDOLResolveAssetCategory(const char *mapname)
         resolved = "mp";
         source = "map name (corrected)";
     }
+    else if(!proven && !Q_stricmp(resolved, "zarena"))
+    {
+        Com_PrintWarning(CON_CHANNEL_SERVER,
+            "CoDOL asset category: %s asked for 'zarena' but '%s' is neither a za_* level "
+            "nor a zarena_addon_* session; zarena content lives only under those zones. "
+            "Loading 'mp'.\n", source, mapname);
+        resolved = "mp";
+        source = "map name (corrected)";
+    }
 
     Com_Printf(CON_CHANNEL_SERVER, "CoDOL asset category: %s (from %s) for map %s\n",
         resolved, source, mapname && *mapname ? mapname : "?");
@@ -6348,7 +6362,7 @@ void SV_SpawnServer(const char *mapname)
    * of CODOL_LoadMapArchives, both further down in this function. */
   SV_CoDOLResolveAssetCategory(mapname);
   Cvar_RegisterString("codol_zoneType", "mp", CVAR_LATCH,
-      "CoDOL asset category: mp, coop or zm; distinct from g_gametype");
+      "CoDOL asset category: mp, coop, zm or zarena; distinct from g_gametype");
 #endif
 
 #ifndef DEDICATEDONLY
@@ -6542,6 +6556,8 @@ void SV_SpawnServer(const char *mapname)
          * for a coop_survival_* session. */
         const char *table_category=codol_zoneType->string;
         if(!Q_stricmpn(SV_CoDOLSessionMapName(),"coop_survival",13))
+            table_category="mp";
+        if(!strcmp(codol_zoneType->string,"zarena"))
             table_category="mp";
         const char *table_name=va("mp/constConfigStrings_%s.csv",table_category);
         int identity_ok=CODOL_SetServerMapIdentity(mapname,codol_zoneType->string);

@@ -16,7 +16,7 @@ int CODOL_ReadScriptSource(const char *base,const char *overlay,const char *name
  * user overlay and reference roots. Empty native_overlay omits this layer. */
 int CODOL_ReadScriptSourceWithNativeOverlay(const char *base,const char *overlay,
     const char *native_overlay,const char *name,char **out,size_t *length);
-/* Same, with the mounted map's CoDOL asset category ("mp", "coop", "zm")
+/* Same, with the mounted map's CoDOL asset category ("mp", "coop", "zm", "zarena")
  * selecting <native_overlay>/<zone_type>/<name> ahead of <native_overlay>/<name>,
  * so a category's gametype, callback and level scripts replace the shared
  * multiplayer ones under their own module names instead of being copied.

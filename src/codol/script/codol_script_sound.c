@@ -167,6 +167,16 @@ int CODOL_EmitSoundAlias(const float origin[3], const char *alias, int parent,
  * caller compares with zero at 0x573073 before substituting 2000 ms. The
  * shipped table, in localized_code_post_gfx_mp.ff, has two columns and 23730
  * rows of integer milliseconds. */
+/* codol_soundlength( alias ): the alias's playing length in milliseconds, the
+ * same sound/soundlength.csv lookup C1 0x73d250 performs (2000 ms default).
+ * The zarena announcer gates its voice bus on it. */
+void CODOL_Scr_SoundLength(void)
+{
+    if(Scr_GetNumParam()!=1) {
+        Scr_Error("Usage: codol_soundlength( <alias> )");return;
+    }
+    Scr_AddInt(CODOL_SoundAliasLengthMsec(Scr_GetString(0)));
+}
 int CODOL_SoundAliasLengthMsec(const char *alias)
 {
     const codol_engine_table_t *table=NULL; int row;

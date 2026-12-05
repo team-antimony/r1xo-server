@@ -3137,4 +3137,15 @@ void CODOL_ActorRelease(gentity_s *entity)
     CODOL_Sentient_Free(s);
 }
 void CODOL_ActorLifetimeReset(void) { memset(actors,0,sizeof(actors));memset(corpses,0,sizeof(corpses));CODOL_ActorDeliveryReset(); }
+int CODOL_ActorClearCorpses(void)
+{
+    int cleared=0;
+    for(unsigned i=0;i<8;++i)if(corpses[i].entity) {
+        gentity_s *entity=corpses[i].entity;
+        CODOL_ActorForget(entity);
+        if(entity && entity->r.inuse) G_FreeEntity(entity);
+        ++cleared;
+    }
+    return cleared;
+}
 #endif

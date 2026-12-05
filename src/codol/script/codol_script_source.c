@@ -64,8 +64,8 @@ static int read_reference(const char *root,const char *prefix,const char *name,c
         for(i=0;i<*length;++i)if((*out)[i]=='.')(*out)[i]=' ';
     return status;
 }
-/* A CoDOL asset category ("mp", "coop", "zm") names a subdirectory of the
- * native overlay. Only lowercase ASCII, short enough that the prefix cannot
+/* A CoDOL asset category ("mp", "coop", "zm", "zarena") names a subdirectory
+ * of the native overlay. Only lowercase ASCII, short enough that the prefix cannot
  * push a legal script name past the path buffer, so the same traversal rules
  * that guard `name` hold for the prefix without re-validating a joined path. */
 static int zone_type_prefix(const char *zone_type,char *out,size_t capacity)

@@ -12,8 +12,14 @@ int CODOL_ConstConfigChecksum(const char *zone_type, uint32_t *checksum)
     uint32_t value;
     if (!zone_type || !checksum) return 0;
     /* Active FS_CRC_BY_ZONE_TYPE in alpha0022/zone_crc.py. The zm measurement
-     * was added after that file's introductory "unknown" paragraph. */
-    if (!strcmp(zone_type, "mp")) value = UINT32_C(0xad1e1713);
+     * was added after that file's introductory "unknown" paragraph.
+     *
+     * zarena deliberately reports the mp CRC: the 3.19 client's constant-bank
+     * selector has only mp | coop | zm arms, and the zarena baseline files are
+     * per-map bl_pc_<map>_zarena.bin assets inside za_<map>_const, not a
+     * mp/constConfigStrings_zarena.csv. The server therefore installs the mp
+     * constConfigStrings table and the client compares the mp CRC. */
+    if (!strcmp(zone_type, "mp") || !strcmp(zone_type, "zarena")) value = UINT32_C(0xad1e1713);
     else if (!strcmp(zone_type, "coop")) value = UINT32_C(0xe8139f9b);
     else if (!strcmp(zone_type, "zm")) value = UINT32_C(0x801cef02);
     else return 0;
@@ -292,7 +298,8 @@ int CODOL_WriteGamestate(codol_msg_t *msg, const codol_configstrings_t *state,
                          uint32_t checksum_feed)
 {
     if (!msg || !state || !map || !*map || !zone_type ||
-        (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") && strcmp(zone_type, "zm"))) {
+        (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
+         strcmp(zone_type, "zm") && strcmp(zone_type, "zarena"))) {
         if (msg) msg->failed = 1;
         return 0;
     }

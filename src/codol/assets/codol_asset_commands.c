@@ -706,6 +706,11 @@ const char *CODOL_SessionMapName(void) { return session_map_name; }
  * client actually loads, and the lobby sends the base spelling. So an mp_* name
  * is genuinely ambiguous between "mp" and "coop" and this returns NULL for it
  * -- treating that NULL as "mp" is what made every co-op match refuse to mount.
+ *
+ * The zarena maps are the shipped za_* levels (za_island, za_coliseum; their
+ * baseline table maps both to zarena), and the lobby may hand the playlist
+ * spelling zarena_addon_za_island. Both prove zarena; no other shipped family
+ * uses either prefix.
  */
 const char *CODOL_ZoneTypeForMap(const char *map) {
   if (!map || !*map)
@@ -714,6 +719,10 @@ const char *CODOL_ZoneTypeForMap(const char *map) {
     return "zm";
   if (!Q_stricmpn(map, "coop", 4))
     return "coop";
+  if (!Q_stricmpn(map, "zarena_addon_", 13))
+    return "zarena";
+  if (!Q_stricmpn(map, "za_", 3))
+    return "zarena";
   return NULL;
 }
 
@@ -804,7 +813,7 @@ int CODOL_MapZoneExists(const char *name) {
 }
 int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
                             const char *zone_type) {
-  char names[6][MAX_QPATH], paths[16][MAX_OSPATH], patch[MAX_QPATH],
+  char names[8][MAX_QPATH], paths[16][MAX_OSPATH], patch[MAX_QPATH],
       exe[MAX_OSPATH], labels[16][192];
   char previous_zone[16];
   codol_zone_source_t sources[16];
@@ -812,11 +821,12 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   cvar_t *client_exe;
   size_t roots, count = 0, i, failed = 0;
   unsigned asset = UINT32_MAX;
-  int n, category_changed;
+  int n, category_changed, zarena;
   if (!map || !*map || !zone_type ||
       (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
-       strcmp(zone_type, "zm")))
+       strcmp(zone_type, "zm") && strcmp(zone_type, "zarena")))
     return 0;
+  zarena = !strcmp(zone_type, "zarena");
   if (session_map && !*session_map)
     session_map = NULL;
   level = map;
@@ -833,6 +843,17 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
       session = map;
     level = tail + 1;
   }
+  /* A zarena playlist entry names zarena_addon_<level>; the level zone the
+   * client loads last is the tail. The addon itself is derived from `level`
+   * below, so remember the spelling only when it is a different zone. */
+  if (!strncmp(map, "zarena_addon_", 13)) {
+    const char *tail = map + 13;
+    if (!tail[0])
+      return 0;
+    if (!session)
+      session = map;
+    level = tail;
+  }
   if (session && !strcmp(session, level))
     session = NULL;
   /* Refuse only a contradiction the names can actually prove. The category
@@ -844,7 +865,8 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   proven = CODOL_ZoneTypeForMap(level);
   if (!proven)
     proven = CODOL_ZoneTypeForMap(session);
-  if (proven ? strcmp(proven, zone_type) != 0 : !strcmp(zone_type, "zm")) {
+  if (proven ? strcmp(proven, zone_type) != 0
+             : (!strcmp(zone_type, "zm") || zarena)) {
     Com_PrintError(CON_CHANNEL_SYSTEM,
                    "CoDOL map archives: level '%s' (session '%s') is a '%s' "
                    "match but the category "
@@ -868,17 +890,50 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
       return 1;
     }
   }
-  n = snprintf(names[0], sizeof(names[0]), "common_gametype_%s", zone_type);
-  if (n < 0 || (size_t)n >= sizeof(names[0]))
-    return 0;
-  n = snprintf(names[1], sizeof(names[1]), "localized_common_gametype_%s",
-               zone_type);
-  if (n < 0 || (size_t)n >= sizeof(names[1]))
-    return 0;
-  n = snprintf(names[2], sizeof(names[2]), "%s", level);
-  if (n < 0 || (size_t)n >= sizeof(names[2]))
-    return 0;
-  roots = 3;
+  if (zarena) {
+    /* The zarena policy's zone set: the gametype pair under the shipped name
+     * common_gametype_zombie_arena (not common_gametype_zarena, which no
+     * fastfile carries), the map's addon, and the level's const/load/level
+     * zones. mount_sources prepends its argument list, so the last source
+     * wins; the level is last and the whole group is mounted over the already
+     * resident mp startup set. MEASURED zones (work/dump/scan/all-assets.tsv):
+     * common_gametype_zombie_arena, zarena_addon_za_island, za_island_const,
+     * za_island_load, za_island (and the za_coliseum row). The _const zone
+     * carries the map's own mp/constbaselines/bl_pc_<map>_zarena.bin. */
+    n = snprintf(names[0], sizeof(names[0]),
+                 "common_gametype_zombie_arena");
+    if (n < 0 || (size_t)n >= sizeof(names[0]))
+      return 0;
+    n = snprintf(names[1], sizeof(names[1]),
+                 "localized_common_gametype_zombie_arena");
+    if (n < 0 || (size_t)n >= sizeof(names[1]))
+      return 0;
+    n = snprintf(names[2], sizeof(names[2]), "zarena_addon_%s", level);
+    if (n < 0 || (size_t)n >= sizeof(names[2]))
+      return 0;
+    n = snprintf(names[3], sizeof(names[3]), "%s_const", level);
+    if (n < 0 || (size_t)n >= sizeof(names[3]))
+      return 0;
+    n = snprintf(names[4], sizeof(names[4]), "%s_load", level);
+    if (n < 0 || (size_t)n >= sizeof(names[4]))
+      return 0;
+    n = snprintf(names[5], sizeof(names[5]), "%s", level);
+    if (n < 0 || (size_t)n >= sizeof(names[5]))
+      return 0;
+    roots = 6;
+  } else {
+    n = snprintf(names[0], sizeof(names[0]), "common_gametype_%s", zone_type);
+    if (n < 0 || (size_t)n >= sizeof(names[0]))
+      return 0;
+    n = snprintf(names[1], sizeof(names[1]), "localized_common_gametype_%s",
+                 zone_type);
+    if (n < 0 || (size_t)n >= sizeof(names[1]))
+      return 0;
+    n = snprintf(names[2], sizeof(names[2]), "%s", level);
+    if (n < 0 || (size_t)n >= sizeof(names[2]))
+      return 0;
+    roots = 3;
+  }
   /* MEASURED (dw-capture.log:2232, the client's own ClientLoadTime line):
    *   "2005 common_mp| 1324 common_gametype_coop| 1720
    * coop_training_mp_killhouse_sh| 4956 mp_killhouse_sh|NONE" A co-op match
@@ -886,11 +941,11 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
    * coop_training_mp_killhouse_sh.ff is 41,861,397 bytes carrying 44 weapon
    * assets of its own (docs/zone_assets/ALL_weapon.txt), so it is mission
    * content, not the 24,853-byte loadscreen stub its _load sibling is. */
-  if (session) {
-    n = snprintf(names[3], sizeof(names[3]), "%s", session);
-    if (n < 0 || (size_t)n >= sizeof(names[3]))
+  if (session && !(zarena && !strcmp(session, names[2]))) {
+    n = snprintf(names[roots], sizeof(names[0]), "%s", session);
+    if (n < 0 || (size_t)n >= sizeof(names[0]))
       return 0;
-    roots = 4;
+    ++roots;
   }
   client_exe = Cvar_FindVar("codol_clientExe");
   if (!CODOL_ResolveKeySource(client_exe ? client_exe->string : "",
@@ -917,12 +972,20 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
     } else {
       if (!map_zone_source_319(names[i], key_path, &sources[count],
                                paths[count], sizeof(paths[count]),
-                               labels[count], sizeof(labels[count])))
-        return 0;
+                               labels[count], sizeof(labels[count]))) {
+        /* The level itself (names[5]) is mandatory; the addon, _const and
+         * _load siblings are part of the shipped map content but a usermap
+         * named za_* need not carry them. */
+        if (!zarena || i == 5)
+          return 0;
+        continue;
+      }
       ++count;
     }
     if (i < 2)
       continue;
+    if (zarena)
+      continue; /* the zarena zones ship without patch_ siblings */
     n = snprintf(patch, sizeof(patch), "patch_%s", names[i]);
     if (n < 0 || (size_t)n >= sizeof(patch))
       return 0;
@@ -980,12 +1043,13 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   return 1;
 }
 int CODOL_LoadMapArchives(const char *map, const char *zone_type) {
-  /* A session zone is a coop-match concept only (playlist zone beside the
-   * mp_* level zone).  Do not let a session map set by an earlier match leak
+  /* A session zone is a coop- or zarena-match concept (playlist zone beside
+   * the level zone).  Do not let a session map set by an earlier match leak
    * into an mp/zm mount. */
   return CODOL_LoadMapArchivesEx(map,
                                  session_map_name[0] && zone_type &&
-                                         !strcmp(zone_type, "coop")
+                                         (!strcmp(zone_type, "coop") ||
+                                          !strcmp(zone_type, "zarena"))
                                      ? session_map_name
                                      : NULL,
                                  zone_type);

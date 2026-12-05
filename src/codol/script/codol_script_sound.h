@@ -36,6 +36,8 @@ int CODOL_SoundAliasIsLooping(const char *alias);
  * 0x73d250. Aliases the table does not list use C1's 2000 ms default. */
 enum { CODOL_SOUND_DEFAULT_MSEC = 2000 };
 int CODOL_SoundAliasLengthMsec(const char *alias);
+/* codol_soundlength( alias ): the same lookup as a script builtin. */
+void CODOL_Scr_SoundLength(void);
 /* Unintegrated event-budget draft. C1 compares a counter with four, but its
  * frame/reset lifecycle has not been established. G_AddEvent DOES NOT call
  * CODOL_EntityEventAllowed; Pending consequently sees an unconsumed counter.
