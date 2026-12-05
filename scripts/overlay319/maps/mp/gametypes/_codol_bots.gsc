@@ -1231,8 +1231,14 @@ maintainBots()
         else
         {
             desired = getDvarInt( "scr_codol_bots" );
-            if ( desired > 17 )
-                desired = 17;
+            // The menu offers odd counts so the host plus bots fills an even
+            // sv_maxclients (17 + host = 18). Never take the last slot: the
+            // host or a joining player needs it.
+            botMax = getDvarInt( "sv_maxclients" ) - 1;
+            if ( botMax < 0 )
+                botMax = 0;
+            if ( desired > botMax )
+                desired = botMax;
             if ( desired > bots.size )
                 spawnBots( desired - bots.size );
         }
