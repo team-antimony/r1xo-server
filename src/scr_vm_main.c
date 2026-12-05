@@ -1674,6 +1674,14 @@ void GScr_LoadGameTypeScript(void) {
   else if (!strcmp(zone, "mp") && (!Q_stricmp(script_gametype, "combat") ||
                                    !Q_stricmp(script_gametype, "tdm")))
     script_gametype = "war";
+  /* The survival playlist is a category name, not a script gametype: 3.19
+   * mp_playlists gives every coop_survival_* map the `coop` gametype, and
+   * mp/cogametypestable.csv labels that row MPUI_SURVIVAL. Keep the public
+   * g_gametype (`survival`) for matchmaking, but load the coop rules script;
+   * _coopmode::levelMain starts _survival from codol_sessionMap. No category
+   * ships survival.gsc, so the old path always fell back to coop anyway. */
+  else if (!strcmp(zone, "coop") && !Q_stricmp(script_gametype, "survival"))
+    script_gametype = "coop";
 #endif
   Com_sprintf(gametype_path, sizeof(gametype_path), "maps/mp/gametypes/%s",
               script_gametype);

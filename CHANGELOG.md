@@ -7,6 +7,11 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## 0.2.0 - 2026-12-05
 
+- `g_gametype survival` now loads the coop rules script instead of looking for
+  the nonexistent `maps/mp/gametypes/survival` and falling back. The public
+  dvar stays `survival` for matchmaking; `_coopmode::levelMain` starts the wave
+  loop from `codol_sessionMap`. (`src/scr_vm_main.c`)
+
 - The server runs from the 3.19.26.22 installation alone: startup zones, map zones, streamed
   models, archive keys, configstrings and tables all come from the host's IIPS set and program.
   The 1.1.1.13 `base/main` archives are gone; `mp_killhouse_sh`, `mp_nuked` and `mp_raid` pass
