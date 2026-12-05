@@ -8,12 +8,12 @@ Native dedicated server for **Call of Duty: Online 3.19.26.22** (build `1649370`
 [r1xo](https://github.com/team-antimony/r1xo) preservation project.
 
 `r1xo-server` is a fork of [CoD4x](https://github.com/callofduty4x/CoD4x_Server) that ports the game's own server
-logic into the IW4OL engine and speaks the 3.19 wire protocol directly. A 3.19 client connects to it as it would to a
+logic into the IW4OL engine and speaks the 3.19 wire protocol directly. The retail 3.19 client connects to it as it would to a
 retail dedicated server: no client hooks, no injection, no proxy.
 
 ## Status
 
-Work in progress. Bots and real 3.19 clients join, spawn and play full matches (MP, plus work-in-progress ZM/coop);
+Work in progress. Bots and real retail clients join, spawn and play full matches (MP, plus work-in-progress ZM/coop);
 weapon prediction, snapshots, scoreboard, killcam and profiles have been checked against the retail client. The
 server's stability harness (`tests/test_codol_spec_qa.py`) boots the debug build with bots on a spare loopback port
 and enforces zero script-runtime errors, zero `[SPEC:*]` violations, zero human Pmove fallbacks and balanced mantles;
@@ -37,28 +37,13 @@ plugin sources were removed: plugins are not a supported surface of this server.
   MOTD and private matches with cheats.
 - **Session robustness.** A client that finished loading receives a fresh gamestate after a map change, and
   debug-only snapshot markers never reach the release wire.
-- **Profiles and progression.** Rank/XP, challenges, loadouts and the secure-profile push used by r1xo clients.
+- **Profiles and progression.** Rank/XP, challenges, loadouts and the secure-profile push used by r1xo.
 - **Scripts on the native server.** GSC with the project's preprocessor (`#define`, `#if`) and a lowering pass that
   rewrites ternaries and helpers before compilation, a reloadable overlay chain and mods that replace only the files
   they carry.
 - **Debug build.** Separate `codoMP_319_debug.exe` with zone canaries, stack protection, crash minidumps, spec
   tracking and per-subsystem traces. Native unit tests, the spec/stability harness (`tests/test_codol_spec_qa.py`)
   and independent QA decoders live under `tests/`.
-
-## Design
-
-The retained IW4OL/CoD4x engine (scheduler, zone loader, GSC VM, Win32 layer) stays intact; the game layer is
-replaced by CoD Online code under `src/codol/`:
-
-- `net/` and `snapshot/` speak the 3.19 wire format, with field tables generated from the retail client and native
-  `playerState`/`entityState` encoders.
-- `r319/` holds the 3.19 `PM_Weapon` and movement port, the server default and unit-tested against retail timings.
-- `assets/` opens `ff_*.ifs`/`lf_*.ifs` in place and reads v461 zones, start-up modules and engine tables.
-- `collision/` runs collision and damage for dynamic clipmap/prefab entities.
-- `script/` adds the builtins, macro preprocessor and lowering pass on top of the retained VM.
-
-No plugin DLLs ship with the server. The bundled CoD4x plugin sources were removed in 2026-12; plugin support is not
-a maintained surface, and a future engine will define its own extension model.
 
 ## Requirements
 
@@ -76,8 +61,7 @@ Game files are **not** distributed here. To run the server you supply:
 | Call of Duty: Online **3.19.26.22** client install | maps, startup zones and streamed models, read from its IIPS set in place; `usermaps\`; the `r1-mod_*319*` table dumps; the archive keys, read from its own `codoMP_client_shipRetail.exe`. The server refuses to start without it |
 | **`r1xo_c1_compat.zip`** (a separate release asset, not in the repository or the server zip) | the 1.1.1.13-derived data the server still mounts as fallbacks: base zones, `iw_model_*.iwd` archives, GSC baseline, the `319raw` rawfile fallback and the `home-template`, plus a `PROVENANCE.txt` with each zone's magic/version and per-file SHA-256. `tools\import-data.ps1 -CompatPack` expands it. Only needed when building data from source — a staged drop-in already contains the same `data\` |
 | **1.1.1.13** client + `codol_rawfiles`, only to build that pack | `tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13 client> -Scripts <codol_rawfiles>`; any 1.1.1.13 install works (zones are accepted by fastfile version 334, not by file hash) |
-| **QA 3.3.3.3** client (`-QaZones`, optional) | only the legacy `-QaModels` / `-QaAnimTrees` fallbacks; a normal 3.19 run reads its zones from IIPS |
-| an **r1xo client** checkout (`-R1xo`, optional; old `-R1Mod` alias) | the r1dbg overlay, 3.19 Atlas rawfiles and models, backend key; without it the server still starts (models decode from `lf_*.ifs`) |
+| an **r1xo** checkout (`-R1xo`, optional; old `-R1Mod` alias) | the r1dbg overlay, 3.19 Atlas rawfiles and models, backend key; without it the server still starts (models decode from `lf_*.ifs`) |
 | an old server `state` folder (`-StateDir`, optional) | migrates player profiles/progress and the legacy script IWD/bot names; the compat pack already supplies the home template |
 
 `tools\import-data.ps1` copies everything into `data\`, which is git-ignored and never committed.
@@ -94,7 +78,6 @@ powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 `
     -GameDir <3.19 client> -CompatPack r1xo_c1_compat.zip
 # -R1xo <r1xo client checkout> (alias -R1Mod) and -StateDir <old server state> are optional: they add the r1dbg overlay,
 # 3.19 Atlas rawfiles/models, a shared login key, and migrate player state
-# -QaZones <QA client_shipRetail\chinese> is optional: legacy QA zone fallbacks only
 # maintaining the pack (one command, no data\ needed):
 #   tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13 client> -Scripts <codol_rawfiles> -Out r1xo_c1_compat.zip
 
@@ -119,7 +102,7 @@ Windows path, and defaults `WINEDEBUG=-all` / `WINEDLLOVERRIDES=mscoree,mshtml=`
 
 The switches are documented in the script's header: `-Map`, `-Gametype`, `-Port`,
 `-BindIp`, `-Master` / `-NoMaster`, `-JoinPassword`, `-Mod`, `-FastDl`, `-Motd`, `-Cheats`, `-Hidden`, `-Exe`.
-A 3.19 client connects with `+connect <host>:<port>` or through the r1xo launcher.
+A retail 3.19 client connects with `+connect <host>:<port>` or through the r1xo launcher.
 
 Headless/service mode: set `CODOL_HEADLESS=1` before starting the server to skip the Win32 console
 window and its message pump. Server output goes to stdout, console commands are read from stdin, and
@@ -140,19 +123,6 @@ unchanged.
 Linux: `make GAME=codol319` with a 32-bit toolchain (`tools/build_codol_linux.sh` wraps the setup). The build script
 sets the msys2 PATH and a writable temp folder; a failed link removes the output binary, so keep a known-good copy.
 
-## Layout
-
-```
-config/                 server config templates (mp / zm)
-scripts/overlay319/     1.1.1.13 script baseline + our edits (see Copyright.md)
-scripts/r1/             the project's own GSC
-src/                    retained CoD4x / IW4OL engine (C and src/asmsource/ assembly)
-src/codol/<area>/       CoD Online code: net, snapshot, player, weapon, vehicle, script, assets, collision, stats
-tests/                  native tests, QA decoder oracles, small fixtures
-tools/                  build, import, probe and analysis scripts
-docs/                   port status and source layout
-```
-
 ## Documentation
 
 | Document | Contents |
@@ -165,10 +135,10 @@ docs/                   port status and source layout
 
 ## Relationship to r1xo
 
-`r1xo-server` and [r1xo](https://github.com/team-antimony/r1xo) are released separately. The client's launcher can
-start this server for a private match, `cx_rcon` / `cx_mod` talk to it over rcon, and the client's table dumps
+`r1xo-server` and [r1xo](https://github.com/team-antimony/r1xo) are released separately. r1xo's launcher can
+start this server for a private match, `cx_rcon` / `cx_mod` talk to it over rcon, and r1xo's table dumps
 (`r1-mod_*319*`) are read from the 3.19 install. In-game features that need a matching pair — playercards (`r1card`),
-secure-profile push — are noted as such in the client documentation.
+secure-profile push — are noted as such in the r1xo documentation.
 
 ## Credits
 
