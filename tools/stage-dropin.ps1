@@ -128,7 +128,7 @@ if ($Part -in 'both', 'server') {
 
     $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                        '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-    foreach ($sub in 'base', '319ref', '319dump', 'scripts', 'home-template', 'overlays', 'rawfiles') {
+    foreach ($sub in '319ref', '319dump', 'scripts', 'home-template', 'overlays', 'rawfiles') {
         if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
     }
     if (Test-Path "$s\data\base\client_shipRetail") { Remove-Item -LiteralPath "$s\data\base\client_shipRetail" -Recurse -Force }

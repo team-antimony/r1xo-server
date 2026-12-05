@@ -63,12 +63,12 @@ New-Item -ItemType Directory -Force $data | Out-Null
 
 Write-Host 'model/config archives and server scripts'
 if ($CompatPack) {
-    # the pack is a zip written by tools\codol_build_compat_pack.ps1: base\main, scripts, home-template
+    # the pack is a zip written by tools\codol_build_compat_pack.ps1: 319ref, 319dump, scripts, home-template
     $expand = Join-Path ([IO.Path]::GetTempPath()) ('r1xo-compat-' + [guid]::NewGuid().ToString('N'))
     try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($CompatPack, $expand)
-        foreach ($part in 'base\main', '319ref', '319dump', 'scripts') {
+        foreach ($part in '319ref', '319dump', 'scripts') {
             if (-not (Test-Path -LiteralPath "$expand\$part")) { throw "compat pack is missing $part" }
             Copy-Tree "$expand\$part" "$data\$part"
         }
@@ -79,13 +79,7 @@ if ($CompatPack) {
         }
     } finally { Remove-Item -LiteralPath $expand -Recurse -Force -ErrorAction SilentlyContinue }
 } else {
-    # only the archives the server mounts: a client folder also carries other programs' files
-    New-Item -ItemType Directory -Force "$data\base\main" | Out-Null
-    foreach ($pattern in 'iw_config_*.iwd', 'iw_model_*.iwd') {
-        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Client1113 'main') -File -Filter $pattern) {
-            Copy-One $file.FullName "$data\base\main\$($file.Name)"
-        }
-    }
+    # the 3.19 IIPS set supplies streamed models; the 1.1.1.13 install is only a keys fallback
     $keys = Join-Path $Client1113 'c1_keys.bin'
     if (Test-Path -LiteralPath $keys) {
         Copy-One $keys "$data\base\c1_keys.bin"

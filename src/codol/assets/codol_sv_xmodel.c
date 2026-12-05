@@ -78,6 +78,11 @@ static int load_319_stream_model(const char *name, codol_stream_model_t *out) {
 }
 static int load_stream_model(void *context, const char *name,
                              codol_stream_model_t *out) {
+  static cvar_t *audit;
+  if (!audit)
+    audit = Cvar_RegisterBool("codol_319StreamAudit", qfalse, 0,
+                              "Log every streamed-model lookup and its source");
+
   char path[MAX_QPATH];
   void *data = NULL;
   int length, status;
@@ -91,11 +96,19 @@ static int load_stream_model(void *context, const char *name,
   length = CODOL_Without("CODOL_WITHOUT_STREAM", "iwd")
                ? -1
                : FS_ReadFile(path, &data);
-  if (length >= 0)
+  if (length >= 0) {
     CODOL_Provenance("stream", 0, name, 334, "fs_basepath iwd", "iwd");
+    if (audit && audit->integer)
+      Com_Printf(CON_CHANNEL_SYSTEM, "CoDOL stream model %s: iwd\n", name);
+  }
   /* 3.19 streamed geometry (mp_raid's mp_vehicle_hummv, ...). */
-  if (length < 0)
-    return load_319_stream_model(name, out);
+  if (length < 0) {
+    int status319 = load_319_stream_model(name, out);
+    if (audit && audit->integer)
+      Com_Printf(CON_CHANNEL_SYSTEM, "CoDOL stream model %s: %s\n", name,
+                 status319 == 1 ? "319" : "MISSING");
+    return status319;
+  }
   status = CODOL_ReadStreamModel(data, (size_t)length, out) ? 1 : -1;
   if (data)
     FS_FreeFile(data);

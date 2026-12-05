@@ -96,8 +96,8 @@ Copy-Tree "$tree\config" "$s\config"
 Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
 foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
 # Unified server data layout (same in dev and staged builds):
-#   base\main\     iw_model_*.iwd, iw_config_00.iwd (3.19 IIPS supplies all zones);
-#                  c1_keys.bin is written by first_run.py from game\codoMP_client_shipRetail.exe
+#   base\          optional c1_keys.bin only; the 3.19 IIPS set supplies every zone and
+#                  streamed model, and first_run.py exports the keys from the host's own program
 #   scripts\       base server GSC scripts
 #   models\        decoded streamed models (used by both MP and ZM)
 #   rawfiles\      the 40 server rawfiles actually read
@@ -106,7 +106,7 @@ foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copyin
 # provenance measurements, player state, and keys of this PC.
 $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                    '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-foreach ($sub in 'base', '319ref', '319dump', 'scripts', 'models', 'rawfiles', 'home-template', 'overlays') {
+foreach ($sub in '319ref', '319dump', 'scripts', 'models', 'rawfiles', 'home-template', 'overlays') {
     Copy-Tree "$tree\data\$sub" "$s\data\$sub" @() $skipDataFiles
 }
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory

@@ -15,15 +15,13 @@
       tools\codol_build_compat_pack.ps1 [-Data <repo>\data] [-Out r1xo_c1_compat.zip]
 
     The pack holds exactly:
-      base\main\*.iwd                  the 1.1.1.13 iw_model_*.iwd / iw_config_00.iwd archives
       scripts\                         the 1.1.1.13 GSC baseline, with the two server fixes applied;
                                        includes maps/mp/gametypes/*.txt, now read through codol_scriptPath
       home-template\                   server home template: script IWD, bot names, anim trees and rawfiles
       PROVENANCE.txt                   zone magic/version, per-file digests, script-tree roots
 
-    These are version-locked: the zone loader reads fastfile 334 (1.1.1.13) and 423 (QA), not another build's
-    archives, and the GSC tree and model IWDs carry 1.1.1.13 asset names. Any 1.1.1.13 install works; 3.19
-    supplies its own zones from IIPS and is never a source for this pack.
+    The GSC tree is version-locked to the 1.1.1.13 asset names. The 3.19 client supplies every zone and
+    streamed model from its IIPS set, so the pack carries no `base` archives and no zones.
 
     It is published as its own release asset, never in the repository and never inside the server zip: a
     stage-dropin/stage-portable package already contains the same data\, so only a source build needs it.
@@ -64,12 +62,6 @@ if ($Client1113) {
     # stage only the files the pack carries, straight from the install and the script tree
     $stage = Join-Path ([IO.Path]::GetTempPath()) ('r1xo-compat-src-' + [guid]::NewGuid().ToString('N'))
     try {
-        New-Item -ItemType Directory -Force "$stage\base\main" | Out-Null
-        foreach ($pattern in 'iw_config_*.iwd', 'iw_model_*.iwd') {
-            foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Client1113 'main') -File -Filter $pattern) {
-                Copy-Item -LiteralPath $file.FullName -Destination "$stage\base\main\$($file.Name)"
-            }
-        }
         robocopy $Scripts "$stage\scripts" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): $Scripts" }
         if (Test-Path (Join-Path $root 'data\319ref')) {
@@ -111,7 +103,6 @@ try {
     } else {
         Write-Warning "no ${homeTemplate}: bots will have no script IWD or waypoints"
     }
-    $iwdFiles = @(Get-ChildItem -LiteralPath (Join-Path $Data 'base\main') -File -Filter '*.iwd')
     # ordinal path order, so a verifier in any language reproduces the digest
     $scriptPaths = [IO.Directory]::GetFiles((Join-Path $Data 'scripts'), '*', [IO.SearchOption]::AllDirectories)
     [Array]::Sort($scriptPaths, [StringComparer]::Ordinal)
@@ -128,12 +119,6 @@ try {
         [void]$provenance.AppendLine('sources: 1.1.1.13 install ' + $Client1113 + '; GSC tree ' + $Scripts)
     } else {
         [void]$provenance.AppendLine('sources: data folder ' + $Data)
-    }
-    [void]$provenance.AppendLine('')
-    [void]$provenance.AppendLine('main archives (no in-file version stamp; the 1.1.1.13 main\ layout, 3.19 keeps assets in IIPS):')
-    foreach ($file in $iwdFiles) {
-        [void]$provenance.AppendLine('  ' + $file.FullName.Substring($Data.Length + 1).Replace('\', '/') +
-            ' size=' + $file.Length + ' sha256=' + (Hash-File $file.FullName))
     }
     [void]$provenance.AppendLine('')
     [void]$provenance.AppendLine('scripts:')
@@ -184,13 +169,6 @@ try {
                         $zip, $_.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
                     $count++
                 }
-        }
-        # base\main: only the .iwd archives the server mounts
-        foreach ($file in $iwdFiles) {
-            $relative = $file.FullName.Substring($Data.Length + 1).Replace('\', '/')
-            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-                $zip, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
-            $count++
         }
     } finally {
         $zip.Dispose()
