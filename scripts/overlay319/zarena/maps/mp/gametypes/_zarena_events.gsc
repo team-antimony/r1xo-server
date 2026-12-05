@@ -194,7 +194,9 @@ end_wave()
 	state = level.zarena_event;
 	level.zarena_event = undefined;
 	if ( state.fog )
-		setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 1, 1, 0, 90 );
+		// 7-arg base form (start, halfway, r, g, b, opacity, seconds); the
+		// sun-fog fields of the old 10-arg call are not part of this contract.
+		setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 1 );
 	/* THE GUNS STAY THROUGH 14-16. Hiding the unclaimed pieces at the end of
 	 * wave 13 made every cannon vanish for the rest of the siege ("14波炮直接
 	 * 没了") -- the capture stays open across the whole fortress stage, so the

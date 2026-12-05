@@ -30,5 +30,9 @@ main()
 	// Sea air: a light warm haze over the beach approaches. V1 keeps the
 	// vanilla-atmosphere convention the zm level scripts established; the
 	// shipped vision/sun rawfiles come out of the zone with the map itself.
-	setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 0, 1, 0, 90 );
+	// The 7-argument form is start, halfway, r, g, b, opacity, transition
+	// seconds. The earlier 10-argument call mixed in sun-fog fields the
+	// retained builtin does not accept (IW4/C1 take 7 or 14); the sun
+	// extension is authored in sun/za_island.sun, so the base fog is enough.
+	setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 0 );
 }
