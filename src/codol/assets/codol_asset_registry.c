@@ -4505,7 +4505,7 @@ int CODOL_LoadMountedCollisionXModel(const char *name,
   }
   for (i = 0; i < pending->mesh.count; ++i) {
     unsigned slot = pending->mesh.material_indices[i];
-    codol_mounted_model_material_t source;
+    codol_mounted_model_material_t source = {0};
     const Material_t *material;
     int found;
     if (slot >= slots->count)
@@ -4518,9 +4518,34 @@ int CODOL_LoadMountedCollisionXModel(const char *name,
         goto fail;
       continue;
     }
-    if (found != 1 || CODOL_LoadEngineMaterial(source.name, &material) != 1) {
-      model_stage_failed(name, source.name ? source.name : "material");
-      goto fail;
+    if (found != 1) {
+      /* The model's material table points at an asset its archive cannot
+       * resolve (weapon_minigun slot 1 on cross_fire and overgrown). The
+       * server only binds a material pointer for the mesh; the client draws
+       * its own material, so give the slot a named stub instead of failing
+       * the whole map. */
+      char fallback[128];
+      Com_sprintf(fallback, sizeof(fallback), "%s_material_%u",
+                  name ? name : "model", slot);
+      Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                       "CoDOL model %s: material %u could not be resolved; "
+                       "using a named stub\n",
+                       name ? name : "<null>", slot);
+      if (!(materials[slot] = missing_material(name, fallback)))
+        goto fail;
+      continue;
+    }
+    if (CODOL_LoadEngineMaterial(source.name, &material) != 1) {
+      /* The material exists but cannot become a native material. The server
+       * needs only a named pointer for the mesh, so stub it as well. */
+      Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                       "CoDOL model %s: material %s could not be built; "
+                       "using a named stub\n",
+                       name ? name : "<null>",
+                       source.name ? source.name : "<null>");
+      if (!(materials[slot] = missing_material(name, source.name)))
+        goto fail;
+      continue;
     }
     materials[slot] = (xMaterial_t *)material;
   }

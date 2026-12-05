@@ -7,6 +7,12 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## 0.2.0 - 2026-12-05
 
+- Coop maps no longer fail when a model's material cannot be resolved: the
+  server gives the material slot a named stub and keeps the map running; the
+  client still draws its own material. Fixes `weapon_minigun` on
+  `coop_survival_mp_cross_fire` and `_overgrown`.
+  (`src/codol/assets/codol_asset_registry.c`)
+
 - Coop maps no longer abort at `_tweakables.gsc:332` with `cannot cast
   undefined to bool`: the coop gametype init now defines `level.ps3`,
   `level.xenon` and `level.console` the IW5 `_globallogic` way.
