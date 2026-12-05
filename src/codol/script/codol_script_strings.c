@@ -6,8 +6,9 @@
  *   strFind( string, search [, start] ) index of the first occurrence at or after start, -1 when there is none
  *   strStartsWith( string, prefix )     true / false
  *   strEndsWith( string, suffix )       true / false
+ *   strICmp( string, string )           case-insensitive compare: 0 when equal, else <0 / >0
  *   strTrim( string )                   without leading and trailing spaces, tabs and line breaks
- * Strings are compared byte for byte (case-sensitive), as isSubStr does. */
+ * Strings are compared byte for byte (case-sensitive), as isSubStr does, except strICmp. */
 #ifdef CODOL_SERVER
 #include "q_shared.h"
 #include "qcommon.h"
@@ -93,6 +94,15 @@ void GScr_StrEndsWith(void)
     ls = strlen(s);
     lp = strlen(p);
     Scr_AddBool(lp <= ls && !memcmp(s + ls - lp, p, lp));
+}
+
+void GScr_StrICmp(void)
+{
+    if (Scr_GetNumParam() != 2) {
+        Scr_Error("Usage: strICmp( <string>, <string> )");
+        return;
+    }
+    Scr_AddInt(Q_stricmp(Scr_GetString(0), Scr_GetString(1)));
 }
 
 void GScr_StrTrim(void)
