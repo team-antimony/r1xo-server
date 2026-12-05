@@ -24,6 +24,18 @@ fork started from follows the releases.
   `src/codol/assets/codol_iwd_crypto.c`, `src/codol/assets/codol_asset_commands.c`,
   `src/codol/assets/v461/v461_ncs.c`, `src/filesystem.c`)
 
+- Source builds no longer require `-R1Mod` or `-StateDir`: `tools\import-data.ps1` makes both optional
+  (the r1dbg overlay, 3.19 Atlas rawfiles/models and player-state migration are skipped when absent, a
+  login key is generated), and the compatibility pack now carries `home-template\` (script IWD, bot names,
+  anim trees, rawfiles), so `-GameDir <3.19> -CompatPack r1xo_c1_compat.zip` is a complete import.
+  Verified: a direct `-Client1113` build and a `-Data` build both produce 1,517 identical data entries,
+  including the 75 home-template files. (`tools/import-data.ps1`, `tools/codol_build_compat_pack.ps1`)
+
+- POSIX launchers: `start-server.sh` mirrors `start-server.ps1` (same defaults, preflight, config and
+  argument list; absolute POSIX paths, foreground by default, `-Background`, `-DryRun`, `-PrepareOnly`), and
+  `host.sh` is the wrapper. Not yet exercised against a Linux server binary; `start-server.ps1` remains the
+  tested path. (`start-server.sh`, `host.sh`, `README.md`)
+
 - A 1.1.1.13 install is no longer required to build or run the server. `tools\codol_build_compat_pack.ps1`
   writes `r1xo_c1_compat.zip` — that client's base zones, `iw_model_*.iwd` archives, GSC baseline and the
   `319raw` rawfile fallback, with no key material — and

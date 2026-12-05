@@ -20,6 +20,7 @@
       scripts\                         the 1.1.1.13 GSC baseline, with the two server fixes applied
       319raw\                          rawfiles the retained parsers read by name when no zones are mounted
                                        (hitloc table, bullet penetration, gametype text)
+      home-template\                   server home template: script IWD, bot names, anim trees and rawfiles
       PROVENANCE.txt                   zone magic/version, per-file digests, script-tree roots
 
     These are version-locked: the zone loader reads fastfile 334 (1.1.1.13) and 423 (QA), not another build's
@@ -40,6 +41,7 @@ param(
     [string] $Client1113 = '',
     [string] $Scripts = '',
     [string] $Raw319 = '',
+    [string] $HomeTemplate = '',
     [string] $Out = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -102,6 +104,13 @@ if ($Client1113) {
         } else {
             Write-Warning 'no 319raw folder: the pack will not carry the IIPS-only rawfile fallback'
         }
+        $homeSource = if ($HomeTemplate) { $HomeTemplate } elseif (Test-Path (Join-Path $root 'data\home-template')) { Join-Path $root 'data\home-template' } else { '' }
+        if ($homeSource -and (Test-Path $homeSource)) {
+            robocopy $homeSource "$stage\home-template" /E /R:1 /W:1 /NP /NFL /NDL /NJH /NJS | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE): $homeSource" }
+        } else {
+            Write-Warning 'no home-template folder: bots will have no script IWD or waypoints'
+        }
         . (Join-Path $PSScriptRoot 'codol_patch_scripts.ps1')
         Update-ServerScripts "$stage\scripts"
         $Data = $stage
@@ -116,6 +125,15 @@ try {
     $parts = @('base\client_shipRetail', 'scripts')
     foreach ($part in $parts) {
         if (-not (Test-Path -LiteralPath "$Data\$part")) { throw "missing $Data\$part" }
+    }
+    $homeTemplate = Join-Path $Data 'home-template'
+    $homeFiles = @()
+    if (Test-Path -LiteralPath $homeTemplate) {
+        $parts += 'home-template'
+        $homeFiles = [IO.Directory]::GetFiles($homeTemplate, '*', [IO.SearchOption]::AllDirectories)
+        [Array]::Sort($homeFiles, [StringComparer]::Ordinal)
+    } else {
+        Write-Warning "no ${homeTemplate}: bots will have no script IWD or waypoints"
     }
     $zoneFiles = @(Get-ChildItem -LiteralPath (Join-Path $Data 'base\client_shipRetail') -Recurse -File -Filter '*.ff')
     foreach ($zone in $zoneFiles) { Assert-C1Zone $zone.FullName }
@@ -171,6 +189,16 @@ try {
         [void]$provenance.AppendLine('  collation manifest sha256=' + (Hash-File $collation))
     } else {
         [void]$provenance.AppendLine('  collation manifest: not present')
+    }
+    [void]$provenance.AppendLine('')
+    [void]$provenance.AppendLine('home template (server home seed; script IWD, bot names, anim trees, rawfiles):')
+    if ($homeFiles.Count) {
+        foreach ($homeFile in $homeFiles) {
+            [void]$provenance.AppendLine('  ' + $homeFile.Substring($homeTemplate.Length + 1).Replace('\', '/') +
+                ' size=' + (Get-Item -LiteralPath $homeFile).Length + ' sha256=' + (Hash-File $homeFile))
+        }
+    } else {
+        [void]$provenance.AppendLine('  not present')
     }
     [void]$provenance.AppendLine('')
     [void]$provenance.AppendLine('rawfile fallback (319raw, served when no zone carries the name):')

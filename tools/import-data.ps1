@@ -11,9 +11,10 @@
       tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles>
                             -R1Mod <r1-mod folder> -StateDir <old server state folder>   (builds the pack instead)
 
-    -CompatPack replaces the 1.1.1.13 install: it holds that client's base zones, model IWDs and GSC baseline,
-    produced once by tools\codol_build_compat_pack.ps1. With it, a 3.19.26.22 install and an r1xo checkout are
-    the only game inputs.
+    -CompatPack replaces the 1.1.1.13 install: it holds that client's base zones, model IWDs, GSC baseline,
+    rawfile fallback and home template, produced once by tools\codol_build_compat_pack.ps1. With it, a
+    3.19.26.22 install is the only game input. -R1Mod and -StateDir are optional: they add the r1dbg overlay,
+    the 3.19 Atlas rawfiles/models, a shared login key, and migrate player state from an old server folder.
 
     -QaZones is optional: 3.19 zones are read from the client's IIPS set in place, so only the legacy QA
     fallbacks (-QaModels / -QaAnimTrees at run time) ever look at zones-compat\.
@@ -28,8 +29,8 @@ param(
     [string] $Client1113 = '',
     [string] $Scripts1113 = '',
     [string] $QaZones = '',
-    [Parameter(Mandatory)] [string] $R1Mod,
-    [Parameter(Mandatory)] [string] $StateDir
+    [string] $R1Mod = '',
+    [string] $StateDir = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -72,6 +73,11 @@ if ($CompatPack) {
         foreach ($part in 'base\client_shipRetail', 'base\main', 'scripts', '319raw') {
             if (-not (Test-Path -LiteralPath "$expand\$part")) { throw "compat pack is missing $part" }
             Copy-Tree "$expand\$part" "$data\$part"
+        }
+        if (Test-Path -LiteralPath "$expand\home-template") {
+            Copy-Tree "$expand\home-template" "$data\home-template"
+        } else {
+            Write-Host '  compat pack has no home-template: bots lose the script IWD and waypoints'
         }
     } finally { Remove-Item -LiteralPath $expand -Recurse -Force -ErrorAction SilentlyContinue }
 } else {
@@ -124,9 +130,16 @@ foreach ($dir in 'base', 'zones-compat') {
 foreach ($zone in $zones) { if (-not (Test-Path "$data\$zone")) { throw "a needed zone is missing: $zone" } }
 
 Write-Host 'script overlay and 3.19 rawfiles (40 server files)'
-$r1dbg = "$R1Mod\build\bin\Win32\Release\mods\r1dbg"
-if (-not (Test-Path $r1dbg)) { $r1dbg = "$R1Mod\mods\r1dbg" }
-Copy-Tree $r1dbg "$data\overlays\r1dbg"
+$r1dbg = ''
+if ($R1Mod) {
+    $r1dbg = "$R1Mod\build\bin\Win32\Release\mods\r1dbg"
+    if (-not (Test-Path $r1dbg)) { $r1dbg = "$R1Mod\mods\r1dbg" }
+}
+if ($r1dbg -and (Test-Path $r1dbg)) {
+    Copy-Tree $r1dbg "$data\overlays\r1dbg"
+} else {
+    Write-Host '  r1dbg overlay: not present, skipped'
+}
 $raw319Files = @(
     'mp\playeranim_defines.script', 'mp\playeranim.script', 'mp\playeranimtypes.txt',
     'animtrees\multiplayer.atr', 'animtrees\destructibles.atr', 'animtrees\dog.atr',
@@ -134,37 +147,63 @@ $raw319Files = @(
     'info\bullet_penetration_mp', 'info\mp_lochit_dmgtable',
     'radiant\keys.txt', 'vehicle\default_accel.graph'
 )
-foreach ($rawFile in $raw319Files) {
-    Copy-One "$R1Mod\build\atlas319_data\rawfiles\$rawFile" "$data\rawfiles\$rawFile"
+if ($R1Mod -and (Test-Path "$R1Mod\build\atlas319_data\rawfiles")) {
+    foreach ($rawFile in $raw319Files) {
+        Copy-One "$R1Mod\build\atlas319_data\rawfiles\$rawFile" "$data\rawfiles\$rawFile"
+    }
+    Copy-Tree "$R1Mod\build\atlas319_data\rawfiles\shock" "$data\rawfiles\shock"
+} else {
+    Write-Host '  3.19 Atlas rawfiles: not present, skipped (data\319raw still serves the IIPS-only fallbacks)'
 }
-Copy-Tree "$R1Mod\build\atlas319_data\rawfiles\shock" "$data\rawfiles\shock"
 
 Write-Host 'streamed 3.19 models'
-Copy-Tree "$R1Mod\private\models319" "$data\models"
+if ($R1Mod -and (Test-Path "$R1Mod\private\models319")) {
+    Copy-Tree "$R1Mod\private\models319" "$data\models"
+} else {
+    Write-Host '  not present, skipped (lf_*.ifs decode in memory)'
+}
 
 Write-Host 'server home templates (deduplicated common\main\)'
-$homes = @{ mp = 'sh1x_home_codomp319'; zm = 'sh1x_home_codomp319_zm' }
-Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\sh1x_svr_scripts.iwd') "$data\home-template\common\main\sh1x_svr_scripts.iwd"
-Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\botnames.txt') "$data\home-template\common\main\botnames.txt"
-foreach ($mode in $homes.Keys) {
-    $old = Join-Path $StateDir $homes[$mode]
-    $new = "$data\home-template\$mode"
-    foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
-        if (Test-Path "$old\$sub") { Copy-Tree "$old\$sub" "$new\$sub" }
+if ($StateDir) {
+    $homes = @{ mp = 'sh1x_home_codomp319'; zm = 'sh1x_home_codomp319_zm' }
+    Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\sh1x_svr_scripts.iwd') "$data\home-template\common\main\sh1x_svr_scripts.iwd"
+    Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\botnames.txt') "$data\home-template\common\main\botnames.txt"
+    foreach ($mode in $homes.Keys) {
+        $old = Join-Path $StateDir $homes[$mode]
+        $new = "$data\home-template\$mode"
+        foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
+            if (Test-Path "$old\$sub") { Copy-Tree "$old\$sub" "$new\$sub" }
+        }
     }
+} elseif (-not (Test-Path "$data\home-template\common\main\sh1x_svr_scripts.iwd")) {
+    Write-Host '  home template: no -StateDir and no copy in the compatibility pack; bots lose their script pack'
+} else {
+    Write-Host '  home template: kept from the compatibility pack'
 }
 
 Write-Host 'state (only a newer file replaces player state in data\)'
 # the key the server shares with the login backend; the backend's copy is the original
-Copy-One "$R1Mod\backend\state\securitykey.bin" "$data\state\securitykey.bin"
+if ($R1Mod -and (Test-Path "$R1Mod\backend\state\securitykey.bin")) {
+    Copy-One "$R1Mod\backend\state\securitykey.bin" "$data\state\securitykey.bin"
+} elseif (-not (Test-Path "$data\state\securitykey.bin")) {
+    New-Item -ItemType Directory -Force "$data\state" | Out-Null
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $key = New-Object byte[] 16
+    $rng.GetBytes($key)
+    $rng.Dispose()
+    [IO.File]::WriteAllBytes("$data\state\securitykey.bin", $key)
+    Write-Host '  login key: generated a new 16-byte key (no -R1Mod)'
+}
 New-Item -ItemType Directory -Force "$data\state\profiles" | Out-Null
-if (Test-Path "$StateDir\profiles") {
+if ($StateDir -and (Test-Path "$StateDir\profiles")) {
     Copy-Tree "$StateDir\profiles" "$data\state\profiles" @('/XO', '/XF', 'match_report.*')
 }
 $progress = @{ mp = 'sh1x_home_codomp319'; zm = 'sh1x_home_codomp319_zm'; 'private-28970' = 'sh1x_home_codomp319_private' }
-foreach ($name in $progress.Keys) {
-    $old = Join-Path $StateDir "$($progress[$name])\codol_progress"
-    if (Test-Path $old) { Copy-Tree $old "$data\home\$name\codol_progress" @('/XO') }
+if ($StateDir) {
+    foreach ($name in $progress.Keys) {
+        $old = Join-Path $StateDir "$($progress[$name])\codol_progress"
+        if (Test-Path $old) { Copy-Tree $old "$data\home\$name\codol_progress" @('/XO') }
+    }
 }
 
 # recorded relative to this server folder; a client on another drive has no relative form
