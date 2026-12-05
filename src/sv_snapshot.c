@@ -5654,6 +5654,7 @@ void SV_SendClientMessages(void) {
       snapClients[i] = 0;
       continue; // not connected
     }
+    SV_CodolDebugGamestateTick(c);
 #ifdef CODOL_SERVER
     /* match variables (bg_bounces, bg_weaponSwapStyle, r1_clientMod ...) reach
      * every active client, spawned or not: ClientEndFrame calls this only on
