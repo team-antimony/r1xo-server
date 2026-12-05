@@ -76,6 +76,7 @@ if ($Part -in 'both', 'client') {
     if ($LASTEXITCODE) { throw 'cryptography is not in the local package cache; run once with a network: uv pip download' }
 
     Copy-One "$tree\tools\portable\first_run.py" "$c\tools\first_run.py"
+    Copy-One "$tree\tools\codol_export_c1_keys.py" "$c\tools\codol_export_c1_keys.py"
     Write-Cmd "$tree\tools\portable\play.cmd" "$c\play.cmd"
     Write-Cmd "$tree\tools\portable\stop.cmd" "$c\stop.cmd"
     $clientReadme = @'
@@ -111,9 +112,10 @@ if ($Part -in 'both', 'server') {
     $s = Join-Path $sRoot 'server'
     if ((Test-Path $sRoot) -and (Get-ChildItem $sRoot -Force)) { throw "$sRoot is not empty" }
     $dataSrc = if ($DataRoot) { $DataRoot } else { "$tree\data" }
-    foreach ($need in "$tree\bin\codoMP_319.exe", "$dataSrc\base\c1_keys.bin") {
-        if (-not (Test-Path $need)) { throw "missing source: $need" }
-    }
+    # c1_keys.bin is not shipped: the server reads the two key blocks from the hoster's own 3.19 program
+    # (codoMP_client_shipRetail.exe, packed or unpacked), and tools\codol_export_c1_keys.py writes a byte-identical
+    # file if one is wanted instead.
+    if (-not (Test-Path "$tree\bin\codoMP_319.exe")) { throw "missing source: $tree\bin\codoMP_319.exe" }
 
     Write-Host '=== Staging r1xo-server ==='
     New-Item -ItemType Directory -Force "$s\bin" | Out-Null
@@ -124,9 +126,9 @@ if ($Part -in 'both', 'server') {
         Copy-One "$tree\$file" "$s\$file"
     }
 
-    $skipDataFiles = @('securitykey.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
+    $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                        '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles', 'zones-compat') {
+    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles', '319raw', 'zones-compat') {
         if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
     }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null

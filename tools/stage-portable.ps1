@@ -25,7 +25,7 @@ if ((Test-Path $Out) -and (Get-ChildItem $Out -Force)) { throw "$Out is not empt
 foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Launcher\r1-mod.exe",
                   "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll",
                   "$Python\python.exe", "$tree\bin\codoMP_319.exe",
-                  "$tree\data\local.json", "$tree\data\base\c1_keys.bin",
+                  "$tree\data\local.json",
                   "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv",
                   "$ModRepo\backend\local_auth\server.py", "$ModRepo\backend\publisher\319\configs_s.info") {
     if (-not (Test-Path $need)) { throw "missing source: $need" }
@@ -96,7 +96,8 @@ Copy-Tree "$tree\config" "$s\config"
 Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
 foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
 # Unified server data layout (same in dev and staged builds):
-#   base\          base zones (filtered by portable\server-zones.txt), iw_model_*.iwd, iw_config_00.iwd, c1_keys.bin
+#   base\          base zones (filtered by portable\server-zones.txt), iw_model_*.iwd, iw_config_00.iwd;
+#                  c1_keys.bin is written by first_run.py from game\codoMP_client_shipRetail.exe
 #   scripts\       base server GSC scripts
 #   zones-compat\  fallback common zones (filtered by portable\server-zones.txt)
 #   models\        decoded streamed models (used by both MP and ZM)
@@ -104,9 +105,9 @@ foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copyin
 #   home-template\, overlays\, state\profiles\
 # Left out: server homes, runtime cache (data\cache\zones\ is populated on demand from game\IIPS\IIPSDownload\ff_*.ifs),
 # provenance measurements, player state, and keys of this PC.
-$skipDataFiles = @('securitykey.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
+$skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                    '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-foreach ($sub in 'base', 'scripts', 'zones-compat', 'models', 'rawfiles', 'home-template', 'overlays') {
+foreach ($sub in 'base', 'scripts', 'zones-compat', 'models', 'rawfiles', '319raw', 'home-template', 'overlays') {
     Copy-Tree "$tree\data\$sub" "$s\data\$sub" @() $skipDataFiles
 }
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory
@@ -130,6 +131,7 @@ foreach ($file in 'play.cmd', 'host.cmd', 'stop.cmd') {
     [IO.File]::WriteAllText("$Out\$file", $text, [Text.Encoding]::ASCII)
 }
 Copy-One "$tree\tools\portable\first_run.py" "$Out\tools\first_run.py"
+Copy-One "$tree\tools\codol_export_c1_keys.py" "$Out\tools\codol_export_c1_keys.py"
 Copy-One "$tree\tools\portable\README.md" "$Out\README.md"
 Copy-One "$tree\tools\portable\EXCEPTIONS.md" "$Out\EXCEPTIONS.md"
 $size = (Get-ChildItem $Out -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1GB

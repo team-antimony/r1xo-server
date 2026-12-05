@@ -14,6 +14,21 @@ int CODOL_ReadIwdKey(const char *exe,uint8_t out[24])
     return CODOL_ReadVerifiedClientRegion(exe,CODOL_C1_IWD_BLOB_OFFSET,expected,blob,sizeof(blob)) &&
         CODOL_DecryptClientMaterial(exe,blob,out,24);
 }
+int CODOL_ResolveKeySource(const char *preferred,const char *basepath,
+    char *out,size_t size)
+{
+    char candidate[1024]; uint8_t key[24]; const char *source=NULL; int n=-1;
+    if (!out || !size) return 0;
+    if (preferred && preferred[0] && CODOL_ReadIwdKey(preferred,key))
+        source=preferred;
+    else if (basepath && basepath[0] &&
+             CODOL_DefaultClientKeyPath(basepath,candidate,sizeof(candidate)) &&
+             CODOL_ReadIwdKey(candidate,key))
+        source=candidate;
+    memset(key,0,sizeof(key));
+    if (source) n=snprintf(out,size,"%s",source);
+    return n>0 && (size_t)n<size;
+}
 static void put32(uint8_t *p,uint32_t v)
 { unsigned i; for(i=0;i<4;++i) p[i]=(uint8_t)(v>>(8*i)); }
 static int crypt(const uint8_t key[24],uint32_t a,uint32_t b,uint32_t c,

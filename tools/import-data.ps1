@@ -4,19 +4,29 @@
 
     data\ holds game files, key material and private extracts. It must never be committed or published.
 
-      tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles>
-                            [-QaZones <QA 3.3.3.3 client_shipRetail\chinese>] -R1Mod <r1-mod folder>
+      tools\import-data.ps1 -GameDir <3.19 client> -CompatPack r1xo_c1_compat.zip -R1Mod <r1-mod folder>
                             -StateDir <old server state folder>
+                            [-QaZones <QA 3.3.3.3 client_shipRetail\chinese>]
+
+      tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles>
+                            -R1Mod <r1-mod folder> -StateDir <old server state folder>   (builds the pack instead)
+
+    -CompatPack replaces the 1.1.1.13 install: it holds that client's base zones, model IWDs and GSC baseline,
+    produced once by tools\codol_build_compat_pack.ps1. With it, a 3.19.26.22 install and an r1xo checkout are
+    the only game inputs.
 
     -QaZones is optional: 3.19 zones are read from the client's IIPS set in place, so only the legacy QA
     fallbacks (-QaModels / -QaAnimTrees at run time) ever look at zones-compat\.
+    data\base\c1_keys.bin is copied from the 1.1.1.13 client when present, otherwise exported from the 3.19
+    program (tools\codol_export_c1_keys.py): every 3.19.26.22 build carries the same two key blocks.
     -StateDir is the old codol-dw\state folder: qa_cs_types.bin and the old server homes (sh1x_home_codomp319,
     _zm, _private). Run again to refresh. Player state in data\ (profiles, progress) is only replaced by a newer file.
 #>
 param(
     [Parameter(Mandatory)] [string] $GameDir,
-    [Parameter(Mandatory)] [string] $Client1113,
-    [Parameter(Mandatory)] [string] $Scripts1113,
+    [string] $CompatPack = '',
+    [string] $Client1113 = '',
+    [string] $Scripts1113 = '',
     [string] $QaZones = '',
     [Parameter(Mandatory)] [string] $R1Mod,
     [Parameter(Mandatory)] [string] $StateDir
@@ -24,6 +34,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $data = Join-Path $root 'data'
+if ($CompatPack) {
+    Need $CompatPack | Out-Null
+} elseif (-not $Client1113 -or -not $Scripts1113) {
+    throw 'give -CompatPack <r1xo_c1_compat.zip>, or both -Client1113 and -Scripts1113 for a 1.1.1.13 install'
+}
 
 function Need([string] $path) {
     if (-not (Test-Path -LiteralPath $path)) { throw "missing source: $path" }
@@ -47,45 +62,51 @@ if (-not (Test-Path (Join-Path $GameDir 'client_shipRetail\chinese')) -and
 }
 New-Item -ItemType Directory -Force $data | Out-Null
 
-Write-Host 'base zones, model/config archives, keys, and server scripts'
-$skipBaseFiles = @('*.log', '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-Copy-Tree (Join-Path $Client1113 'client_shipRetail') "$data\base\client_shipRetail"
-Copy-Tree (Join-Path $Client1113 'main') "$data\base\main" (@('/XD', 'video', 'downloaded_video', 'demo', '/XF') + $skipBaseFiles)
-Copy-One (Join-Path $Client1113 'c1_keys.bin') "$data\base\c1_keys.bin"
-Copy-Tree $Scripts1113 "$data\scripts"
-
-# The mounted C1 challenge table ends with zm_* rows. _missions::buildChallegeInfo asserts every
-# row starts ch_/pr_ and dies on the first zm row, which aborts rank/challenge init on every MP
-# map (qconsole 2026-12-03). The zm rows belong to _zombiemode_challenges; skip them here.
-$missions = Join-Path $data 'scripts\maps\mp\gametypes\_missions.gsc'
-if (Test-Path -LiteralPath $missions) {
-    $text = [IO.File]::ReadAllText($missions)
-    $old = 'assertEx( isSubStr( refString, "ch_" ) || isSubStr( refString, "pr_" ), "Invalid challenge name: " + refString + " found in " + tableName );'
-    $loop = $text.IndexOf('for ( index = 1; refString != ""; index++ )')
-    $pos = if ($loop -ge 0) { $text.IndexOf($old, $loop) } else { -1 }
-    if ($pos -ge 0) {
-        $new = "`t`tif ( !isSubStr( refString, `"ch_`" ) && !isSubStr( refString, `"pr_`" ) )`r`n`t`t{`r`n`t`t`trefString = tableLookupByRow( tableName, index, CH_REF_COL );`r`n`t`t`tcontinue;`r`n`t`t}"
-        $text = $text.Substring(0, $pos) + $new + $text.Substring($pos + $old.Length)
-        [IO.File]::WriteAllText($missions, $text)
-        Write-Host '  patched _missions.gsc: skip non-MP challenge rows'
+Write-Host 'base zones, model/config archives, and server scripts'
+if ($CompatPack) {
+    # the pack is a zip written by tools\codol_build_compat_pack.ps1: base\client_shipRetail, base\main, scripts\
+    $expand = Join-Path ([IO.Path]::GetTempPath()) ('r1xo-compat-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::ExtractToDirectory($CompatPack, $expand)
+        foreach ($part in 'base\client_shipRetail', 'base\main', 'scripts', '319raw') {
+            if (-not (Test-Path -LiteralPath "$expand\$part")) { throw "compat pack is missing $part" }
+            Copy-Tree "$expand\$part" "$data\$part"
+        }
+    } finally { Remove-Item -LiteralPath $expand -Recurse -Force -ErrorAction SilentlyContinue }
+} else {
+    Copy-Tree (Join-Path $Client1113 'client_shipRetail') "$data\base\client_shipRetail"
+    # only the archives the server mounts: a client folder also carries other programs' files
+    New-Item -ItemType Directory -Force "$data\base\main" | Out-Null
+    foreach ($pattern in 'iw_config_*.iwd', 'iw_model_*.iwd') {
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Client1113 'main') -File -Filter $pattern) {
+            Copy-One $file.FullName "$data\base\main\$($file.Name)"
+        }
     }
+    $keys = Join-Path $Client1113 'c1_keys.bin'
+    if (Test-Path -LiteralPath $keys) {
+        Copy-One $keys "$data\base\c1_keys.bin"
+    } else {
+        # a 1.1.1.13 install does not ship c1_keys.bin: export it from the 3.19 program, which carries the same two
+        # key blocks (tools\codol_export_c1_keys.py); no manual step and no C1.exe needed for the keys.
+        $carrier = Join-Path $GameDir 'codoMP_client_shipRetail.exe'
+        $py = Get-Command python -ErrorAction SilentlyContinue
+        $pyArgs = @('-E', '-s')
+        if (-not $py) { $py = Get-Command py -ErrorAction SilentlyContinue; $pyArgs = @('-3', '-E', '-s') }
+        if (-not $py) {
+            throw "no c1_keys.bin in $Client1113 and no python on PATH: run tools\codol_export_c1_keys.py `"$carrier`" `"$data\base\c1_keys.bin`""
+        }
+        Write-Host "  $carrier -> $data\base\c1_keys.bin"
+        & $py.Source @pyArgs (Join-Path $PSScriptRoot 'codol_export_c1_keys.py') $carrier "$data\base\c1_keys.bin"
+        if ($LASTEXITCODE) { throw 'c1_keys.bin export failed' }
+    }
+    Copy-Tree $Scripts1113 "$data\scripts"
 }
 
-# _teams.gsc's developer-only playerConnectedTest reads getPlayerData("experience") for every
-# level player. Bots and unbound test clients have no secure profile, so developer 1 floods the
-# log with a script error. Gate the probe behind an opt-in dvar; the function stays available.
-$teams = Join-Path $data 'scripts\maps\mp\gametypes\_teams.gsc'
-if (Test-Path -LiteralPath $teams) {
-    $text = [IO.File]::ReadAllText($teams)
-    if ($text.Contains('thread playerConnectedTest();') -and
-        -not $text.Contains('scr_playerConnectedTest')) {
-        $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-        $old = "`tthread playerConnectedTest();"
-        $new = "`tif ( getdvarint( `"scr_playerConnectedTest`" ) == 1 )${nl}`t`tthread playerConnectedTest();"
-        [IO.File]::WriteAllText($teams, $text.Replace($old, $new))
-        Write-Host '  patched _teams.gsc: playerConnectedTest is opt-in'
-    }
-}
+# The mounted C1 challenge table's zm_* rows and the developer-only playerConnectedTest probe are fixed the same
+# way in a direct compat-pack build; tools\codol_patch_scripts.ps1 is the one copy.
+. (Join-Path $PSScriptRoot 'codol_patch_scripts.ps1')
+Update-ServerScripts (Join-Path $data 'scripts')
 
 if ($QaZones) {
     Write-Host 'legacy QA fallback zones (filtered to portable\server-zones.txt)'

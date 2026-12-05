@@ -5,6 +5,55 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- Archive keys no longer require a separate `c1_keys.bin` or a 1.1.1.13 install. Every 3.19.26.22
+  `codoMP_client_shipRetail.exe` carries the same two key blocks as `C1.exe` — the packed retail
+  program (7.5 MB) and the unpacked image both hold them at other file offsets — and the server
+  already located them by SHA-256. `start-server.ps1` dropped its `>9 MB` unpacked-only gate and now
+  passes the hoster's own 3.19 program as `codol_clientExe`; `CODOL_ResolveKeySource` verifies that
+  path and falls back to `fs_basepath/C1.exe` / `c1_keys.bin` instead of failing the startup mount on
+  a stale one. The new `tools/codol_export_c1_keys.py` writes a byte-identical 1447-byte key file from
+  any carrier (`C1.exe`, packed or unpacked 3.19 program, an existing `c1_keys.bin`), `import-data.ps1`
+  uses it when the 1.1.1.13 folder has no key file, `first_run.py` regenerates a missing
+  `server\data\base\c1_keys.bin` from the configured game folder, and `stage-dropin.ps1` /
+  `stage-portable.ps1` no longer ship the key file at all. Verified: both local 3.19 programs yield the
+  same 24-byte IWD key as `data\base\c1_keys.bin` (release harness), the exporter writes a byte-identical
+  1447-byte file from all three carriers, `start-server.ps1 -DryRun` now passes the packed 7.5 MB program
+  as `codol_clientExe`, and `BUILD-CODOL.ps1 -ObjectsOnly` builds the changed files without warnings.
+  (`start-server.ps1`, `tools/codol_export_c1_keys.py`, `tools/import-data.ps1`,
+  `tools/portable/first_run.py`, `tools/stage-dropin.ps1`, `tools/stage-portable.ps1`,
+  `src/codol/assets/codol_iwd_crypto.c`, `src/codol/assets/codol_asset_commands.c`,
+  `src/codol/assets/v461/v461_ncs.c`, `src/filesystem.c`)
+
+- A 1.1.1.13 install is no longer required to build or run the server. `tools\codol_build_compat_pack.ps1`
+  writes `r1xo_c1_compat.zip` — that client's base zones, `iw_model_*.iwd` archives, GSC baseline and the
+  `319raw` rawfile fallback, with no key material — and
+  `tools\import-data.ps1 -CompatPack <zip>` expands it, so only the 3.19.26.22 install and an r1xo
+  checkout are game inputs. `-Client1113`/`-Scripts1113` remain for the one-time pack build, which is a
+  single command (`tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13> -Scripts <codol_rawfiles>`)
+  and needs no `data\`; `-Data` rebuilds from an already imported tree, and every packed zone is checked
+  for the 1.1.1.13 header (magic `IWff0100`/`IWffu100`, fastfile version 334) before it is written.
+  `PROVENANCE.txt` in the pack records that check, per-zone and per-IWD SHA-256, the script tree's collation
+  roots and one digest over all 1,400 script files. Verified: the pack built from the staged `data\` extracts
+  to 1,420 byte-identical data files (13 zones, 7 model/config archives, 1,400 scripts) plus `PROVENANCE.txt`,
+  the zone and script digests recompute independently, and a direct `-Client1113`/`-Scripts` build and a
+  `-Data` build carry the same 1,420 data entries. (`tools/codol_build_compat_pack.ps1`, `tools/codol_patch_scripts.ps1`,
+  `tools/import-data.ps1`,
+  `tools/stage-dropin.ps1`, `tools/stage-portable.ps1`, `README.md`, `tools/portable/EXCEPTIONS.md`)
+
+- IIPS-only startup now works. `codol_319RawPath` / `codol_319RawFiles` were never registered as cvars
+  (so the config's `set` lines were no-ops) and `codol_clientExe` was registered `CVAR_INIT` (so the
+  command line's `+set` was answered "write protected"); all three are registered writable, the config
+  carries `maps/mp/gametypes/` in the rawfile list, `{RAW}` falls back to `data\319raw` when there is no
+  `data\rawfiles`, and both stagers ship `data\319raw`. Measured with the 1.1.1.13 zone folder **and**
+  `c1_keys.bin` hidden, debug server, `mp_nuked`/war: 5 IIPS startup zones mount, the 3.19 program supplies
+  the archive keys, `info/mp_lochit_dmgtable` and `maps/mp/gametypes/_gametypes.txt` load from `319raw`,
+  map init completes and bots run with zero rawfile errors. The 19 per-gametype `.txt` files were dumped
+  into `data\319raw\maps\mp\gametypes\` with `codol_dumprawfile` (a zones-present run, once). The three C1
+  weapon spellings are not in 3.19 at all (`barrett_mp`, `coltanaconda_mp`, `fal_mp` resolve with status 0);
+  3.19 defines `as50_mp`, `magnumncm_mp` and `ff58_mp`, already published through the shared attachment
+  table, so the 51-definition window loses nothing. Only the four `patch_*` zones are skipped. (`src/filesystem.c`, `config/codomp319.*.cfg.in`,
+  `start-server.ps1`, `tools/stage-dropin.ps1`, `tools/stage-portable.ps1`)
+
 - Legacy product strings are gone from the server: the start-up banner, the Source-query game field and the web
   admin no longer print "Closed Alpha Server", "Call of Duty 4" or "CoD4 X"; `gamename` is
   `Call of Duty Online 3.19.26.22` everywhere (`src/asmsource/_g_main_mp.asm`, `src/sys_cod4defs.h`,

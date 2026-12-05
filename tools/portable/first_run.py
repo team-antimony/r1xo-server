@@ -6,6 +6,7 @@ drop-ins:
   <game>/cacert.pem         the game's trust list: the stock one (cacert.pem.orig) plus this installation's authority
   <game>/dwauth.ini, stun.ini, iips.ini   point the game at the services on this PC (127.0.0.1)
   backend/state/securitykey.bin, server/data/state/securitykey.bin   one shared 16-byte key
+  server/data/base/c1_keys.bin   the game's archive keys, written once from the 3.19 program when absent
   client/r1-mod.ini (game_dir_319) and/or server/data/local.json (GameDir)
 
 Nothing is installed into Windows: no certificate store, registry, hosts file, service or firewall rule.
@@ -134,6 +135,30 @@ def check_folder(game_dir, has_client, has_server):
         fail('server/bin/codoMP_319.exe is missing. Unzip the whole folder again (antivirus may have removed a file).')
 
 
+def ensure_archive_keys(game_dir):
+    """Write server/data/base/c1_keys.bin from the 3.19 program when the package did not ship it.
+
+    Every 3.19.26.22 program carries the two key blocks (packed or unpacked); tools/codol_export_c1_keys.py
+    locates them by SHA-256, so no 1.1.1.13 installation and no manual export step is involved."""
+    keys = ROOT / 'server' / 'data' / 'base' / 'c1_keys.bin'
+    if keys.is_file():
+        return
+    tool = Path(__file__).resolve().parent / 'codol_export_c1_keys.py'
+    if not tool.is_file():
+        fail('server/data/base/c1_keys.bin is missing and tools/codol_export_c1_keys.py was not shipped. '
+             'Unzip the whole folder again.')
+    sys.path.insert(0, str(tool.parent))
+    try:
+        import codol_export_c1_keys
+    finally:
+        sys.path.pop(0)
+    keys.parent.mkdir(parents=True, exist_ok=True)
+    ok, message = codol_export_c1_keys.export(game_dir / 'codoMP_client_shipRetail.exe', keys)
+    if not ok:
+        fail('cannot write server/data/base/c1_keys.bin: ' + message)
+    print(message)
+
+
 def check_build(game_dir):
     """Verify the retail 3.19.26.22 (1649370) client binaries match the expected build."""
     stamp = ROOT / 'client' / 'dumps-build.json'
@@ -240,6 +265,8 @@ def main():
     game_dir = resolve_game_dir(args.game_dir)
     check_folder(game_dir, has_client, has_server)
     check_build(game_dir)
+    if has_server:
+        ensure_archive_keys(game_dir)
 
     if has_client:
         write_ini_game_dir(ROOT / 'client' / 'r1-mod.ini', game_dir)

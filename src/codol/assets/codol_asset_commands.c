@@ -7,6 +7,7 @@
 #include "codol_character_composition.h"
 #include "codol_character_variant.h"
 #include "codol_client_crypto.h"
+#include "codol_iwd_crypto.h"
 #include "codol_collision.h"
 #include "codol_collision_native.h"
 #include "codol_configstrings.h"
@@ -445,12 +446,12 @@ int CODOL_LoadStartupArchives(void) {
    * the server match-record delivery sink now that the path is registered. */
   CODOL_InstallMatchDataSink();
   client_exe = Cvar_FindVar("codol_clientExe");
-  key_path = client_exe ? client_exe->string : "";
-  if (!*key_path) {
+  if (!CODOL_ResolveKeySource(client_exe ? client_exe->string : "",
+                              fs_basepath->string, exe, sizeof(exe))) {
     if (!CODOL_DefaultClientKeyPath(fs_basepath->string, exe, sizeof(exe)))
       return 0;
-    key_path = exe;
   }
+  key_path = exe;
   /* The IIPS resolver must be registered before the startup set is built:
    * codol_ifs_source() consults it for a startup name whose loose .ff is
    * absent. An install with no client_shipRetail keeps the same nine startup
@@ -1047,12 +1048,12 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
     roots = 4;
   }
   client_exe = Cvar_FindVar("codol_clientExe");
-  key_path = client_exe ? client_exe->string : "";
-  if (!*key_path) {
+  if (!CODOL_ResolveKeySource(client_exe ? client_exe->string : "",
+                              fs_basepath->string, exe, sizeof(exe))) {
     if (!CODOL_DefaultClientKeyPath(fs_basepath->string, exe, sizeof(exe)))
       return 0;
-    key_path = exe;
   }
+  key_path = exe;
   for (i = 0; i < roots; ++i) {
     /* the gametype zones (0, 1) come from 1.1.1.13 when present; for non-mp
      * (zm/coop) on 3.19, 3.19's own common_gametype_<category> below can supply

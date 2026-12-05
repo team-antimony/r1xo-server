@@ -73,9 +73,9 @@ Game files are **not** distributed here. To run the server you supply:
 
 | What | Used for |
 |---|---|
-| Call of Duty: Online **3.19.26.22** client install | maps, startup zones and streamed models, read from its IIPS set in place; `usermaps\`; the `r1-mod_*319*` table dumps |
-| **1.1.1.13** client | `c1_keys.bin` and the base zones the import keeps as a fallback (`code_post_gfx_mp`, `common_mp`, `common_gametype_mp` and their localized/patch variants) |
-| **1.1.1.13** `codol_rawfiles` server scripts | the GSC baseline imported into `data\scripts` |
+| Call of Duty: Online **3.19.26.22** client install | maps, startup zones and streamed models, read from its IIPS set in place; `usermaps\`; the `r1-mod_*319*` table dumps; the archive keys, read from its own `codoMP_client_shipRetail.exe` |
+| **`r1xo_c1_compat.zip`** (a separate release asset, not in the repository or the server zip) | the 1.1.1.13-derived data the server still mounts as fallbacks: its base zones, `iw_model_*.iwd` archives, GSC baseline and the `319raw` rawfile fallback, plus a `PROVENANCE.txt` with each zone's magic/version, per-file SHA-256 and the script tree's collation roots. `tools\import-data.ps1 -CompatPack` expands it. Only needed when building data from source — a staged drop-in already contains the same `data\` |
+| **1.1.1.13** client + `codol_rawfiles`, only to build that pack | `tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13 client> -Scripts <codol_rawfiles>`; any 1.1.1.13 install works (zones are accepted by fastfile version 334, not by file hash) |
 | **QA 3.3.3.3** client (`-QaZones`, optional) | only the legacy `-QaModels` / `-QaAnimTrees` fallbacks; a normal 3.19 run reads its zones from IIPS |
 | an **r1xo** (r1-mod) checkout | `tools\import-data.ps1 -R1Mod`: r1dbg overlay, 3.19 rawfiles and models, backend key |
 
@@ -88,10 +88,13 @@ Game files are **not** distributed here. To run the server you supply:
 powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -Jobs 8
 
 # 2. stage game data and scripts into data\ (run again after changing sources)
+#    r1xo_c1_compat.zip is published with the release; no 1.1.1.13 install is needed
 powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 `
-    -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles> `
+    -GameDir <3.19 client> -CompatPack r1xo_c1_compat.zip `
     -R1Mod <r1xo checkout> -StateDir <old server state>
 # -QaZones <QA client_shipRetail\chinese> is optional: legacy QA zone fallbacks only
+# maintaining the pack (one command, no data\ needed):
+#   tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13 client> -Scripts <codol_rawfiles> -Out r1xo_c1_compat.zip
 
 # 3. start it
 .\start-server.ps1                     # multiplayer, UDP 28962, war on mp_nuked, listed on the default master

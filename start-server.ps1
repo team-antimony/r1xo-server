@@ -156,11 +156,17 @@ $serverHome = "$data\home\$name"
 function Q([string] $value) { '"' + $value + '"' }
 $rData = Rel $data
 $rRoot = '..'   # bin\ is directly inside this folder
-foreach ($need in "$data\base\c1_keys.bin", "$data\scripts",
+foreach ($need in "$data\scripts",
                   "$data\home-template\common\main\sh1x_svr_scripts.iwd") {
     if (-not (Test-Path -LiteralPath $need)) {
         throw "missing unified server data: $need (run tools\unify-data.ps1 or tools\import-data.ps1)"
     }
+}
+# archive keys: data\base\c1_keys.bin, or the 3.19 program itself (every 3.19.26.22 build carries both key
+# blocks, packed or unpacked); tools\codol_export_c1_keys.py writes the file from either.
+$keyExe = "$GameDir\codoMP_client_shipRetail.exe"
+if (-not (Test-Path -LiteralPath "$data\base\c1_keys.bin") -and -not (Test-Path -LiteralPath $keyExe)) {
+    throw "missing archive keys: neither $data\base\c1_keys.bin nor $keyExe (run tools\import-data.ps1, or `"tools\codol_export_c1_keys.py`" `"$keyExe`" `"$data\base\c1_keys.bin`")"
 }
 $base = "$rData\base"
 
@@ -184,10 +190,10 @@ $a = @(
     "+set codol_profilePath $(Q "$rData\state\profiles")", "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
 )
 if (Test-Path "$data\zones-compat") { $a += "+set codol_qaZonePath $(Q "$rData\zones-compat")" }
-# the archive keys come from the 3.19 client's own program when it is unpacked (~10.6 MB); the packed retail exe
-# (~7.5 MB, runtime_unpack_319=1) hides the keys until runtime, so fall back to data\base\c1_keys.bin
-$keyExe = "$GameDir\codoMP_client_shipRetail.exe"
-if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe) -and (Get-Item -LiteralPath $keyExe).Length -gt 9MB) {
+# the archive keys are read from the 3.19 client's own program: both the packed retail exe (~7.5 MB) and the
+# unpacked image carry the two key blocks, which the server locates by SHA-256. -OldKeys, or a program that
+# cannot supply them, leaves codol_clientExe unset so the server reads data\base\c1_keys.bin instead.
+if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe)) {
     $a += "+set codol_clientExe $(Q (Rel $keyExe))"
 }
 # streamed models: prefer loose decoded data\models if present; otherwise decode lf_*.ifs in memory
@@ -211,13 +217,6 @@ $a += @(
     "+set codol_usermapsPath $(Q (Rel $usermaps))",
     "+set codol_319IipsPath $(Q (Rel $GameDir))", "+set codol_319CachePath $(Q "$rData\cache\zones")"
 )
-# IIPS-only compatibility: the 1.1.1.13 damage-location and gametype rawfiles
-# the retained engine code and the script compiler read by name. Imported under
-# data\319raw; an install that still has the 1.1.1.13 zones ignores these.
-if (Test-Path "$rData\319raw\info\mp_lochit_dmgtable") {
-    $a += "+set codol_319RawPath $(Q "$rData\319raw")",
-          '+set codol_319RawFiles "info/mp_lochit_dmgtable info/bullet_penetration_mp maps/mp/gametypes/"'
-}
 if ($private) {
     # weapon tracing floods the log on every weapon switch; a release private
     # match leaves it off, the debug build keeps it on by default.
@@ -303,7 +302,7 @@ foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
     }
 }
 $cfg = Get-Content "$root\config\codomp319.$(if ($zm) { 'zm' } else { 'mp' }).cfg.in" -Raw
-$rawDir = if (Test-Path "$data\rawfiles") { "$rData\rawfiles" } else { '' }
+$rawDir = if (Test-Path "$data\rawfiles") { "$rData\rawfiles" } elseif (Test-Path "$data\319raw") { "$rData\319raw" } else { '' }
 $cfg = $cfg.Replace('{DATA}', $rData).Replace('{RAW}', $rawDir).Replace('{GAME}', (Rel $GameDir))
 # g_gametype is latched and the config runs last: the chosen mode goes into the config itself
 $cfg = $cfg -replace '(?m)^set g_gametype .*$', "set g_gametype $Gametype"

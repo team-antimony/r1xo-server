@@ -211,6 +211,7 @@ or configs will never get loaded from disk!
 #include "crc.h"
 #ifdef CODOL_SERVER
 #include "codol_iwd_fs.h"
+#include "codol_iwd_crypto.h"
 #include "codol_client_crypto.h"
 #include "codol_script_source.h"
 #define FS_OpenArchive CODOL_OpenIwdArchive
@@ -3134,10 +3135,19 @@ void FS_Startup(const char *gameName)
     {
         cvar_t *client_exe; char automatic[MAX_OSPATH]; const char *path;
         Com_StartupVariable("codol_clientExe");
-        client_exe=Cvar_RegisterString("codol_clientExe","",16,"Program or c1_keys.bin the archive keys are read from (the 3.19 client's codoMP_client_shipRetail.exe works); empty uses fs_basepath/C1.exe, else fs_basepath/c1_keys.bin");
-        path=client_exe->string;
-        if (!*path)
-            path=CODOL_DefaultClientKeyPath(fs_basepath->string,automatic,sizeof(automatic)) ? automatic : NULL;
+        client_exe=Cvar_RegisterString("codol_clientExe","",0,"Program or c1_keys.bin the archive keys are read from (the 3.19 client's codoMP_client_shipRetail.exe works, packed or unpacked); empty uses fs_basepath/C1.exe, else fs_basepath/c1_keys.bin");
+        /* Read by codol_asset_registry's load_319_rawfile. They were never registered, so every
+         * `set codol_319RawPath/RawFiles` (config and command line) was a no-op and an IIPS-only
+         * install could not supply the rawfiles the retained parsers read by name. */
+        Cvar_RegisterString("codol_319RawPath","",0,"Folder of 3.19 raw files served in place of zone rawfiles (IIPS-only installs)");
+        Cvar_RegisterString("codol_319RawFiles","",0,"Rawfile names, and 'dir/' prefixes, read from codol_319RawPath");
+        if (CODOL_ResolveKeySource(client_exe->string,fs_basepath->string,automatic,sizeof(automatic)))
+            path=automatic;
+        else {
+            path=client_exe->string;
+            if (!*path)
+                path=CODOL_DefaultClientKeyPath(fs_basepath->string,automatic,sizeof(automatic)) ? automatic : NULL;
+        }
         CODOL_SetScriptFsReader(FS_CoDOLScriptRead);
         if (!CODOL_InitIwdFilesystem(path) && client_exe->string[0])
             Com_PrintError(CON_CHANNEL_FILES,"CoDOL archive key initialization failed: %s\n",client_exe->string);
