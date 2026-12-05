@@ -5,6 +5,12 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- New GSC builtin `strICmp( a, b )`: case-insensitive string compare returning
+  the `Q_stricmp` order (0 when equal, negative/positive otherwise), the
+  IW4x/Plutonium helper. Registered with the other string builtins and
+  documented in the `codol_script_strings.c` header
+  (`src/codol/script/codol_script_strings.c`, `src/scr_vm_main.c`).
+
 - A map change (`map <name>` in the console, a rotation, or any `SV_SpawnServer` path) no longer leaves
   a connected client on a black screen with no pause menu. The new gamestate was sent while C1 was
   still loading the map's zones; C1 does not consume a gamestate during its loader, and after the load

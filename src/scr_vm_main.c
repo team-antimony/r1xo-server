@@ -121,6 +121,7 @@ void GScr_TypeOf(void);
 void GScr_StrFind(void);
 void GScr_StrStartsWith(void);
 void GScr_StrEndsWith(void);
+void GScr_StrICmp(void);
 void GScr_StrTrim(void);
 
 void Scr_AddStockFunctions() {
@@ -144,6 +145,7 @@ void Scr_AddStockFunctions() {
   Scr_AddFunction("strfind", GScr_StrFind, 0);
   Scr_AddFunction("strstartswith", GScr_StrStartsWith, 0);
   Scr_AddFunction("strendswith", GScr_StrEndsWith, 0);
+  Scr_AddFunction("stricmp", GScr_StrICmp, 0);
   Scr_AddFunction("strtrim", GScr_StrTrim, 0);
   Scr_AddFunction("iprintln", iprintln, 0);
   Scr_AddFunction("iprintlnbold", iprintlnbold, 0);
