@@ -6547,16 +6547,24 @@ void SV_SpawnServer(const char *mapname)
     Q_strncpyz(codol_loadedMapName, mapname, sizeof(codol_loadedMapName));
     {
         const codol_engine_table_t *constants=NULL;
-        /* Spec Ops Survival keeps the multiplayer constant bank
-         * (survival_category_policy.h: category "survival" uses
-         * mp/constConfigStrings_mp.csv and the MP checksum) even though
-         * its scripts and zones are the coop set. The 3.19 install ships
-         * no mp/constConfigStrings_coop.csv, and the client selects among
-         * mp|coop|zm only, so the coop bank is both unavailable and wrong
-         * for a coop_survival_* session. */
+        /* The 3.19 client selects its inherited constant bank from the
+         * gamestate type, using the same mp|coop|zm arms as C1 0x612850: a
+         * type that starts "coop" loads mp/constConfigStrings_coop.csv, "zm"
+         * loads _zm, and every other type (mp, zarena) loads _mp. The server
+         * sends codol_zoneType as that type, so every coop match -- including
+         * coop_survival_*, whose level zone is mp_* but whose type is
+         * "coop" -- must install the coop bank; the client inherits the coop
+         * table and compares the coop CRC. The old mp substitution for
+         * coop_survival_* was a workaround for the missing retail _coop bank;
+         * it is installed now (data/319ref/mp/constConfigStrings_coop.csv).
+         * (survival_category_policy.h describes 2.6.9.7's separate "survival"
+         * category, which cannot reach codol_zoneType: FS_CoDOLCategoryToken
+         * accepts only mp|coop|zm|zarena, and the map name proves coop.)
+         *
+         * Zarena keeps the mp bank: the client has no zarena constant-bank
+         * arm, and CODOL_ConstConfigChecksum("zarena") reports the mp CRC for
+         * the gamestate. */
         const char *table_category=codol_zoneType->string;
-        if(!Q_stricmpn(SV_CoDOLSessionMapName(),"coop_survival",13))
-            table_category="mp";
         if(!strcmp(codol_zoneType->string,"zarena"))
             table_category="mp";
         const char *table_name=va("mp/constConfigStrings_%s.csv",table_category);
