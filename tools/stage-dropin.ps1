@@ -143,7 +143,8 @@ if ($Part -in 'both', 'server') {
 
     $commit = git -C $tree rev-parse --short HEAD
     if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
-    Set-Content "$s\VERSION.txt" "codoMP_319.exe from r1-server-319 $commit"
+    $serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+    Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (codoMP_319.exe from r1-server-319 $commit)"
 
     Write-Cmd "$tree\tools\portable\host.cmd" "$sRoot\host.cmd"
     Write-Cmd "$tree\tools\portable\stop.cmd" "$sRoot\stop.cmd"

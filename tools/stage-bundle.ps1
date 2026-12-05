@@ -69,7 +69,8 @@ foreach ($server in @(
     @{ GameDir = $server.Game } | ConvertTo-Json | Set-Content "$to\data\local.json"
     $commit = (git -C $server.Tree rev-parse --short HEAD) 2>$null
     if (git -C $server.Tree status --porcelain --untracked-files=no 2>$null) { $commit = "$commit plus uncommitted changes" }
-    Set-Content "$to\VERSION.txt" "$($server.Exe) built from $(Split-Path $server.Tree -Leaf) $commit"
+    $serverVersion = (Select-String -Path "$($server.Tree)\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+    Set-Content "$to\VERSION.txt" "r1xo-server $serverVersion ($($server.Exe) built from $(Split-Path $server.Tree -Leaf) $commit)"
 }
 
 # a double-click keeps its window open to show the result; a call with arguments returns at once

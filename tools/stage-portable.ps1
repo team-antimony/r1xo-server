@@ -123,7 +123,8 @@ foreach ($zone in $zones) { if (-not (Test-Path "$s\data\$zone")) { throw "a nee
 @{ GameDir = '..\game' } | ConvertTo-Json -Compress | Set-Content "$s\data\local.json" -Encoding ascii
 $commit = git -C $tree rev-parse --short HEAD
 if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
-Set-Content "$s\VERSION.txt" "codoMP_319.exe from r1-server-319 $commit"
+$serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (codoMP_319.exe from r1-server-319 $commit)"
 
 Write-Host 'start files'
 foreach ($file in 'play.cmd', 'host.cmd', 'stop.cmd') {

@@ -39,6 +39,8 @@
 
 #define PRODUCT_VERSION "1.0"
 
+#define R1_SERVER_VERSION "0.1.0"
+
 #define Q3_VERSION "-"
 
 #define GAME_STRING "r1xo server - Call of Duty Online 3.19.26.22"
