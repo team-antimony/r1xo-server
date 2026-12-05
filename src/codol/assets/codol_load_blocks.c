@@ -2153,6 +2153,16 @@ int CODOL_ReplayZoneAsset(const codol_zone_t *zone,unsigned index,codol_load_blo
     case 42: loader=replay_addon_map_entities; break;
     case 43: loader=replay_weapon_attachment; break;
     case 44: if (!CODOL_QA_LAYOUT(zone->version)) return 0; loader=replay_net_const_strings; break;
+    /* 3.19 MarketplaceData (type 45) has no load operation in this replay: v461_attach parses it
+     * out-of-band (V461_ASSET_MARKETPLACE). Mounting a 3.19 zone only has to consume the record so
+     * the next asset starts at its directory extent. Top-level records only: a back-reference
+     * carries no payload. */
+    case 45:
+        if (ref<UINT32_MAX-1) return -1;
+        if (stream->source_position>stream->source_size ||
+            extent>stream->source_size-stream->source_position) return -1;
+        stream->source_position+=extent;
+        return 1;
     default: return 0;
     }
     /* CODOL_ReadXModelExtent is an independent 1.1.1.13 parser (fixed material/image sizes); QA zones rely on

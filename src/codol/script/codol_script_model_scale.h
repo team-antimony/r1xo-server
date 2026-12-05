@@ -12,7 +12,11 @@ extern "C" {
 float CODOL_EntityModelScale(int num);
 /* G_FreeEntity: a recycled entity number starts at normal size. */
 void CODOL_EntityModelScaleFreed(int num);
+/* Store a validated per-entity scale (1.0 resets to the default). */
+void CODOL_EntityModelScaleSet(int num, float scale);
 void CODOL_Scr_SetModelScale(scr_entref_t ref);
+/* G_ParseEntityField: map keys the eleven IW3 ent_fields drop. */
+void CODOL_NoteSpawnKey(int entnum, const char *key, const char *value);
 #ifdef __cplusplus
 }
 #endif

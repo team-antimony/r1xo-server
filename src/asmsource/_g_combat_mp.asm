@@ -14,6 +14,7 @@
 	extern CODOL_AddDamageWeaponArgument
 	extern CODOL_NotifyDamageEntity
 	extern CODOL_ReportDeathGateRefusal
+	extern CODOL_DynEntRadiusDamage
 %endif
 	extern BG_AnimScriptEvent
 	extern Scr_PlayerKilled
@@ -818,6 +819,27 @@ G_RadiusDamage_140:
 G_RadiusDamage_10:
 	mov dword [ebp-0x1050], 0x0
 G_RadiusDamage_60:
+%ifdef CODOL_SERVER
+	; G_RadiusDamage only walks gentities. Splash the clipmap's dynamic
+	; destructibles through the server runtime and fold the hit count into the
+	; return value.
+	mov eax, [ebp+0x28]
+	mov [esp+0x18], eax
+	mov eax, [ebp+0x24]
+	mov [esp+0x14], eax
+	mov eax, [ebp+0x1c]
+	mov [esp+0x10], eax
+	mov eax, [ebp+0x18]
+	mov [esp+0xc], eax
+	mov eax, [ebp+0x14]
+	mov [esp+0x8], eax
+	mov eax, [ebp+0x10]
+	mov [esp+0x4], eax
+	mov eax, [ebp+0x8]
+	mov [esp], eax
+	call CODOL_DynEntRadiusDamage
+	add [ebp-0x1050], eax
+%endif
 	mov eax, [ebp-0x1050]
 	add esp, 0x10ac
 	pop ebx

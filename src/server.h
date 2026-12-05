@@ -750,6 +750,9 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd );
 void SV_WriteDownloadToClient( client_t *cl );
 void SV_SendClientGameState( client_t *client );
 
+void SV_CodolDebugHoldGamestate(client_t *cl, int ms);
+void SV_CodolDebugGamestateTick(client_t *cl);
+
 void SV_Netchan_Decode( client_t *client, byte *data, int remaining );
 void SV_Netchan_Encode( client_t *client, byte *data, int cursize );
 qboolean SV_Netchan_Transmit( client_t *client, byte *data, int cursize);

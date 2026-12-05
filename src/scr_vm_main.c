@@ -111,6 +111,9 @@ typedef struct {
 } v_function_t;
 
 void __cdecl GScr_AddFieldsForEntity();
+#ifdef CODOL_SERVER
+void __cdecl CODOL_AddSpawnFieldDefinitions(void);
+#endif
 void GScr_ReplaceFunc(void);
 void GScr_RestoreFunc(void);
 void GScr_IsFuncReplaced(void);
@@ -1886,6 +1889,9 @@ void __cdecl GScr_LoadScripts(void) {
   //    and dup call makes assert fail
   GScr_AddFieldsForHudElems();
   GScr_AddFieldsForRadiant();
+#ifdef CODOL_SERVER
+  CODOL_AddSpawnFieldDefinitions();
+#endif
 #ifdef CODOL_SERVER
   CODOL_InitVehicleNodes();
   CODOL_VehiclePath_Reset();

@@ -2505,20 +2505,33 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
     } else if (!Q_stricmp(c, "getmatchkey")) {
         SVC_MatchKey( from );
     } else if (!Q_stricmp(c, "gamestateupdate")) {
-        // QA client progress notice while loading; no reply is expected.
         { /* codoMP_319: plaintext 3.19 peers too */
             const cvar_t *resend = Cvar_FindVar("codol_qaResendGamestate");
+            static int last_resend[MAX_CLIENTS];
             int i, step = SV_Cmd_Argc() > 1 ? atoi(SV_Cmd_Argv(1)) : 0;
-            Com_Printf(CON_CHANNEL_SERVER,"QA gamestateupdate %s from %s\n",
+            Com_Printf(CON_CHANNEL_SERVER,"CoDOL gamestateupdate %s from %s\n",
                        SV_Cmd_Argc() > 1 ? SV_Cmd_Argv(1) : "?", NET_AdrToString(from));
-            /* Experiment: QA enters the game (state 9, sub_4FA470) only from a gamestate parsed
-             * after its map finished loading (sub_465A30 with byte_1A2E7E0 set), so answer the
-             * last loading step with the gamestate again. */
-            if(step >= 6 && resend && resend->boolean && CODOL_QASnapshotProbeEnabled()) {
+            /* A client that was connected when the map changed is still loading the new map when
+             * its reliable packets make the server send the gamestate. C1 does not consume a
+             * gamestate while its loader runs, and after the load it only sends this notice, so
+             * the stale serverId resend in SV_ExecuteClientMessage never fires. Answer the final
+             * step with the gamestate again.
+             *
+             * The client is still on the old serverId either way: CS_PRIMED when the early send
+             * went out, CS_CONNECTED when its ack was not past the previous gamestate. Both
+             * states need the resend. */
+            if(step >= 6 && resend && resend->boolean) {
                 for(i = 0; i < sv_maxclients->integer; ++i) {
                     client_t *cl = &svs.clients[i];
-                    if(cl->state == CS_PRIMED && NET_CompareAdr(from, &cl->netchan.remoteAddress)) {
-                        Com_Printf(CON_CHANNEL_SERVER, "QA: resending gamestate to %s after load\n", cl->name);
+                    if((cl->state == CS_CONNECTED || cl->state == CS_PRIMED) &&
+                       (cl->serverId & 0xff) != (sv_serverid->integer & 0xff) &&
+                       NET_CompareAdr(from, &cl->netchan.remoteAddress)) {
+                        /* One resend per load; a repeated step 6 must not turn an OOB flood into
+                         * full gamestates. */
+                        if(last_resend[i] && svs.time - last_resend[i] < 1000 && svs.time >= last_resend[i])
+                            break;
+                        last_resend[i] = svs.time;
+                        Com_Printf(CON_CHANNEL_SERVER,"CoDOL: resending gamestate to %s after map load\n", cl->name);
                         SV_SendClientGameState(cl);
                         break;
                     }
@@ -6521,10 +6534,13 @@ void SV_SpawnServer(const char *mapname)
     {
         const codol_engine_table_t *constants=NULL;
         const char *table_name=va("mp/constConfigStrings_%s.csv",codol_zoneType->string);
-        if(!CODOL_SetServerMapIdentity(mapname,codol_zoneType->string) ||
-           CODOL_LoadEngineStringTable(table_name,&constants)!=1 || constants->columnCount!=2 ||
-           !CODOL_SetServerInheritedConfigstrings(codol_zoneType->string,(size_t)constants->rowCount,constants->values)) {
-            Com_Error(ERR_DROP,"CoDOL inherited configstring initialization failed: %s",table_name);
+        int identity_ok=CODOL_SetServerMapIdentity(mapname,codol_zoneType->string);
+        int table_status=identity_ok ? CODOL_LoadEngineStringTable(table_name,&constants) : -1;
+        int configstrings_ok=table_status==1 && constants->columnCount==2 ?
+            CODOL_SetServerInheritedConfigstrings(codol_zoneType->string,(size_t)constants->rowCount,constants->values) : 0;
+        if(!identity_ok || table_status!=1 || !configstrings_ok) {
+            Com_Error(ERR_DROP,"CoDOL inherited configstring initialization failed: %s (identity %d, table %d, columns %d)",
+                table_name,identity_ok,table_status,constants ? constants->columnCount : 0);
             return;
         }
         Com_Printf(CON_CHANNEL_SERVER,"CoDOL inherited configstrings installed: %d (%s)\n",constants->rowCount,codol_zoneType->string);
@@ -6711,6 +6727,7 @@ void SV_SpawnServer(const char *mapname)
             cl->state = CS_CONNECTED;
             cl->gamestateSent = 0;
             cl->receivedstats = 0;
+            SV_CodolDebugHoldGamestate(cl, 0);
         }
     }
 

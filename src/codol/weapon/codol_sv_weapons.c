@@ -40,28 +40,68 @@ static int codol_pool_has(struct WeaponDef **pool, unsigned count, size_t field,
     }
     return 0;
 }
-int CODOL_AdmitWeaponPools(const struct WeaponDef *def)
+static const char *codol_pool_full_reason(const struct WeaponDef *def)
 {
-    const char *why = NULL;
-    if (!def) return 0;
+
+    if (!def) return "definition";
     if (bg_lastParsedWeaponIndex + 1u >= CODOL_WEAPON_SLOTS)
-        why = "weapon table";
-    else if (bg_numAmmoTypes >= CODOL_NATIVE_AMMO_POOL && def->szAmmoName &&
+        return "weapon table";
+     if (bg_numAmmoTypes >= CODOL_NATIVE_AMMO_POOL && def->szAmmoName &&
              !codol_pool_has(bg_weapAmmoTypes, bg_numAmmoTypes,
                              offsetof(struct WeaponDef, szAmmoName), def->szAmmoName, 0))
-        why = "ammo pool";
-    else if (bg_numWeapClips >= CODOL_NATIVE_AMMO_POOL && def->szClipName &&
+        return "ammo pool";
+     if (bg_numWeapClips >= CODOL_NATIVE_AMMO_POOL && def->szClipName &&
              !codol_pool_has(bg_weapClips, bg_numWeapClips,
                              offsetof(struct WeaponDef, szClipName), def->szClipName, 0))
-        why = "clip pool";
-    else if (bg_numSharedAmmoCaps >= CODOL_NATIVE_AMMO_POOL && def->szSharedAmmoCapName &&
+        return "clip pool";
+     if (bg_numSharedAmmoCaps >= CODOL_NATIVE_AMMO_POOL && def->szSharedAmmoCapName &&
              *def->szSharedAmmoCapName &&
              !codol_pool_has(bg_sharedAmmoCaps, bg_numSharedAmmoCaps,
                              offsetof(struct WeaponDef, szSharedAmmoCapName),
                              def->szSharedAmmoCapName, 1))
-        why = "shared ammo cap pool";
+        return "shared ammo cap pool";
+  return NULL;
+}
+int CODOL_AdmitWeaponPools(const struct WeaponDef *def) {
+  const char *why;
+  if (!def)
+    return 0;why = codol_pool_full_reason(def);
     if (!why) return 1;
-    Com_PrintWarning(CON_CHANNEL_SERVER,
+    if (def->szInternalName && !Q_stricmpn(def->szInternalName, "altfire", 7)) {
+    const char *base = def->szInternalName + 7;
+    const struct WeaponDef *parent = NULL;
+    struct WeaponDef *mutable_def = (struct WeaponDef *)def;
+    unsigned i;
+    for (i = 1; i <= bg_lastParsedWeaponIndex && i < CODOL_WEAPON_SLOTS; ++i) {
+      const struct WeaponDef *candidate = bg_weaponDefs[i];
+      if (candidate && candidate->szInternalName &&
+          !strcmp(candidate->szInternalName, base)) {
+        parent = candidate;
+        break;
+      }
+    }
+    if (!parent && bg_numWeapClips)
+      parent = bg_weapClips[0];
+    if (!parent && bg_numAmmoTypes)
+      parent = bg_weapAmmoTypes[0];
+    if (parent) {
+      if (parent->szAmmoName)
+        mutable_def->szAmmoName = parent->szAmmoName;
+      if (parent->szClipName)
+        mutable_def->szClipName = parent->szClipName;
+      if (parent->szSharedAmmoCapName && *parent->szSharedAmmoCapName)
+        mutable_def->szSharedAmmoCapName = parent->szSharedAmmoCapName;
+      why = codol_pool_full_reason(def);
+      if (!why) {
+        Com_PrintWarning(CON_CHANNEL_SERVER,
+                         "CoDOL weapons: '%s' shares ammo/clip pools with "
+                         "'%s' (native pool full)\n",
+                         def->szInternalName,
+                         parent->szInternalName ? parent->szInternalName : "?");
+        return 1;
+      }
+    }
+  }Com_PrintWarning(CON_CHANNEL_SERVER,
         "CoDOL weapons: '%s' refused, native %s is full (defs %u/%u, ammo %u/%u, clip %u/%u, cap %u/%u)\n",
         def->szInternalName ? def->szInternalName : "?", why,
         bg_lastParsedWeaponIndex + 1u, (unsigned)CODOL_WEAPON_SLOTS,
@@ -310,10 +350,31 @@ static int register_stock(codol_weapon_registry_t *r,const char **names,unsigned
     } else for(p=(const unsigned char *)name;*p;++p)
             if(*p<=32 || *p==127 || *p=='"' || *p==';' || *p=='\\') return 0;
     for(i=0;i<*count;++i) if(!strcmp(names[i],name)) return 1;
-    if(*count>=CODOL_WEAPON_SLOTS || !replay_weapon(r,*count,name) ||
-       (name[0]=='*' ? CODOL_ComposedWeaponTail(name,&tail) : CODOL_LoadWeaponTail(name,&tail))!=1 || tail.count>64) {
-        snprintf(error,sizeof(error),"cannot register weapon '%s'",name); return 0;
+    if(*count>=CODOL_WEAPON_SLOTS ) {
+    snprintf(error, sizeof(error),
+             "cannot register weapon '%s': slot budget full", name);
+    return 0;
+  }
+  if ( !replay_weapon(r,*count,name) ) {
+    if
+       (*count == 0 && !strcmp(name, "none") &&
+        CODOL_RegisterWeaponKeys(r, 0, "none", "", "", 0, 0, -1)) {
+      /* 3.19 keeps the implicit empty weapon in the engine, not in its zones:
+       * a totally-IIPS install has no asset for slot 0. */
+      names[(*count)++] = name;
+      return 1;
     }
+    snprintf(
+        error, sizeof(error),
+        "cannot register weapon '%s': no definition in the mounted archives",
+        name);
+    return 0;
+  }
+  {
+    int tail_status =name[0]=='*' ? CODOL_ComposedWeaponTail(name,&tail) : CODOL_LoadWeaponTail(name,&tail);
+    if (tail_status!=1 || tail.count>64) {
+        snprintf(error,sizeof(error),"cannot register weapon '%s': dependency tail %d (%u entries)",name, tail_status, tail.count); return 0;
+    }}
     names[(*count)++]=name;
     /* C1 registrar resolves +b78 then +b88 after appending the current def.
      * Already registered names (including cycles) reuse their original slot. */
@@ -442,8 +503,12 @@ static int append_weapon_set(const char *requested,unsigned *requested_slot)
             name=implicit;
         }
         if(!name || !*name) { gap=1; continue; }
-        if(gap || !replay_weapon(r,i,name)) goto fail;
-        names[count++]=name;
+        if(i == 0 && !strcmp(name, "none")) {
+      if (!replay_weapon(r, i, name) &&
+          !CODOL_RegisterWeaponKeys(r, i, name, "", "", 0, 0, -1))
+        goto fail;
+    } else if (gap || !replay_weapon(r,i,name)) {goto fail;
+        }names[count++]=name;
     }
     first=count;
     for(i=0;i<(unsigned)native_count;++i) {
@@ -614,6 +679,16 @@ int CODOL_PublishComposedWeapon(const char *name,const char *base_name,unsigned 
  * 0x47c1f7 with no NULL check, so the published count must never exceed the
  * contiguous prefix that registered here; truncating costs weapons,
  * overshooting costs the client. Returns 0 on a hard failure. */
+static int weapon_window_warned(const char **seen, unsigned *count,
+                                const char *name) {
+  unsigned i;
+  for (i = 0; i < *count; ++i)
+    if (!strcmp(seen[i], name))
+      return 1;
+  if (*count < 8)
+    seen[(*count)++] = name;
+  return 0;
+}
 static unsigned collect_weapon_window(const codol_engine_table_t *table,
                                       const codol_configstrings_t *inherited,const char **names,
                                       const char **stopped_name,unsigned *stopped_slot)
@@ -625,8 +700,28 @@ static unsigned collect_weapon_window(const codol_engine_table_t *table,
     if(!register_stock(scratch,names,&count,"none") || count!=1 ||
        !register_stock(scratch,names,&count,"defaultweapon_mp") || count!=2) { count=0; goto done; }
     if(table) {
-        for(i=0;i<(unsigned)table->rowCount;++i)
-            if(!register_stock(scratch,names,&count,table->values[(size_t)i*table->columnCount])) { count=0; goto done; }
+        const char *seen[8];
+    unsigned seen_count = 0;for(i=0;i<(unsigned)table->rowCount;++i)
+            {
+      const char *name =table->values[(size_t)i*table->columnCount];
+      if (register_stock(scratch, names, &count, name)) continue;
+      /* The table is shared with the 1.1.1.13 install; a 1.1.1.13-only name
+       * (barrett_mp, fal_mp, coltanaconda_mp) has no definition in the 3.19
+       * archives. Skip it: the 3.19 gun the client builds (as50_mp,
+       * magnumncm_mp, ff58_mp) has its own rows in this same table, so
+       * nothing is lost by ignoring the old spelling. Anything else is still
+       * fatal. */
+      if (name && name[0] != '*'){ codol_mounted_weapon_t probe;
+        if (CODOL_LoadMountedWeapon(name, &probe) != 1) {
+          if (!weapon_window_warned(seen, &seen_count, name))
+            Com_PrintWarning(CON_CHANNEL_SERVER,
+                             "CoDOL weapon window: %s is not defined by the "
+                             "mounted archives; left out\n",
+                             name);
+          error[0] = 0;
+          continue;
+        }
+      }count=0; goto done; }
         goto done;
     }
     for(i=2;i<CODOL_WEAPON_SLOTS;++i) {
@@ -675,8 +770,14 @@ int CODOL_InitializeServerWeaponConfigstrings(const char *zone_type)
     /* Replayed from exactly the names that survived the probe, so the kept
      * registry holds no slot the published window does not name. */
     if(!(r=CODOL_CreateWeaponRegistry())) goto fail;
-    for(i=0;i<count;++i) if(!replay_weapon(r,i,names[i])) goto fail;
-    for(i=0;i<CODOL_MAX_CONFIGSTRINGS;++i)
+    for(i=0;i<count;++i) {
+    if (i == 0 && !strcmp(names[i], "none")) {
+      if (!replay_weapon(r, i, names[i]) &&
+          !CODOL_RegisterWeaponKeys(r, 0, "none", "", "", 0, 0, -1))
+        goto fail;
+      continue;
+    }if(!replay_weapon(r,i,names[i])) goto fail;
+    }for(i=0;i<CODOL_MAX_CONFIGSTRINGS;++i)
         if(published->values[i] && !CODOL_SetConfigstring(&next,i,published->values[i])) goto fail;
     /* The tail is blanked, not left inherited: CODOL_WriteConfigstrings sends
      * every non-NULL value including the empty ones, which is what suppresses

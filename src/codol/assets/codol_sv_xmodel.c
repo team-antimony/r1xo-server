@@ -2,6 +2,7 @@
 #ifdef CODOL_SERVER
 #include "codol_collision.h"
 #include "codol_collision_native.h"
+#include "codol_dynent_runtime.h"
 #include "codol_effects_native.h"
 #include "codol_physics_native.h"
 #include "codol_provenance.h"
@@ -26,6 +27,7 @@ int CODOL_TriggerClipHandle(unsigned index) {
 }
 
 void CODOL_ShutdownEngineClipMap(void) {
+  CODOL_DynEntRuntimeShutdown();
   CODOL_FreeNativeClipMap(&installed_clip);
   CODOL_FreeCollisionMap(&installed_source);
 }
@@ -507,6 +509,12 @@ int CODOL_InstallEngineClipMap(const char *path) {
   installed_source = source;
   installed_clip = native;
   cm = installed_clip.map;
+  if (!CODOL_DynEntRuntimeInit()) {
+    Com_PrintError(CON_CHANNEL_SERVER,
+                   "CoDOL collision %s: dynamic entity runtime could not be "
+                   "initialized; dynamic entities stay non-colliding\n",
+                   name);
+  }
   /* CM_LoadMap initializes trace-thread data and marks cm in use next. */
   return 1;
 fail:

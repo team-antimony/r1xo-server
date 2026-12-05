@@ -38,6 +38,19 @@
 
 #include "codol_entitystate_ext.h"
 #include "codol_playerstate_ext.h"
+
+/* 0xdeadbeef frame markers in the archived snapshot stream were a debug-build
+ * wire addition: a release server never writes them and a client cannot parse
+ * them, so a debug server was not wire-compatible. Keep them behind their own
+ * switch instead of NDEBUG so the debug asserts that ride the same reads stay
+ * available. */
+#ifdef CODOL_DEBUG_WIRE
+#define CODOL_WIRE_MARKER(x) MSG_WriteLong(msg, (x))
+#define CODOL_READ_MARKER(m, x) assert(MSG_ReadLong(m) == (x))
+#else
+#define CODOL_WIRE_MARKER(x) ((void)0)
+#define CODOL_READ_MARKER(m, x) ((void)0)
+#endif
 #include "codol_radar_state.h"
 #include <stdint.h>
 #include <stdlib.h>
@@ -5654,6 +5667,7 @@ void SV_SendClientMessages(void) {
       snapClients[i] = 0;
       continue; // not connected
     }
+    SV_CodolDebugGamestateTick(c);
 #ifdef CODOL_SERVER
     /* match variables (bg_bounces, bg_weaponSwapStyle, r1_clientMod ...) reach
      * every active client, spawned or not: ClientEndFrame calls this only on
@@ -6145,9 +6159,7 @@ void SV_ArchiveSnapshot(msg_t *msg) {
   if (svsHeader.nextCachedSnapshotFrames - 512 < 0) {
     n = 0;
   }
-#ifndef NDEBUG
-  MSG_WriteLong(msg, 0xdeadbeef);
-#endif
+  CODOL_WIRE_MARKER(0xdeadbeef);
   svsHeader.archivedEntityCount = 0;
   for (i = svsHeader.nextCachedSnapshotFrames - 1; i >= n; --i) {
     cachedFrame = &svsHeader.cachedSnapshotFrames[i % 512];
@@ -6161,9 +6173,7 @@ void SV_ArchiveSnapshot(msg_t *msg) {
                                            svsHeader.numCachedSnapshotClients) {
         MSG_WriteBit0(msg);
 
-#ifndef NDEBUG
-        MSG_WriteLong(msg, 0xdeadbee0);
-#endif
+        CODOL_WIRE_MARKER(0xdeadbee0);
 
         MSG_WriteLong(msg, cachedFrame->archivedFrame);
         MSG_WriteLong(msg, svsHeader.time);
@@ -6281,8 +6291,8 @@ void SV_ArchiveSnapshot(msg_t *msg) {
         MSG_WriteBit0(msg);
         MSG_ClearLastReferencedEntity(msg);
 
+        CODOL_WIRE_MARKER(0xdeadbee9);
 #ifndef NDEBUG
-        MSG_WriteLong(msg, 0xdeadbee9);
         lastEntityNum = -1;
 #endif
 
@@ -6318,8 +6328,8 @@ void SV_ArchiveSnapshot(msg_t *msg) {
               assertx(lastEntityNum != gent->s.number,
                       "lastEntityNum is %i, cur entnum is %i", lastEntityNum,
                       gent->s.number);
-              MSG_WriteLong(msg, 0xdeadbee7);
 #endif
+              CODOL_WIRE_MARKER(0xdeadbee7);
 
               MSG_TestDeltaAE(&snapInfo, svsHeader.time, baseline, &to,
                               msg->lastRefEntity);
@@ -6357,9 +6367,7 @@ void SV_ArchiveSnapshot(msg_t *msg) {
 
   // PIXBeginNamedEvent(3158271, "write delta");
   MSG_WriteBit1(msg);
-#ifndef NDEBUG
-  MSG_WriteLong(msg, 0xdeadbee1);
-#endif
+  CODOL_WIRE_MARKER(0xdeadbee1);
   MSG_WriteLong(msg, svsHeader.time);
   //  MSG_WriteLong(msg, svsHeader.physicsTime);
   MSG_ClearLastReferencedEntity(msg);
@@ -6437,9 +6445,7 @@ void SV_ArchiveSnapshot(msg_t *msg) {
 
   MSG_WriteBit0(msg);
 
-#ifndef NDEBUG
-  MSG_WriteLong(msg, 0xdeadbee9);
-#endif
+  CODOL_WIRE_MARKER(0xdeadbee9);
 
   MSG_ClearLastReferencedEntity(msg);
   for (e = 0; e < svsHeader.num_entities; ++e) {
@@ -6480,9 +6486,7 @@ void SV_ArchiveSnapshot(msg_t *msg) {
 
         snapInfo.fromBaseline = 1;
 
-#ifndef NDEBUG
-        MSG_WriteLong(msg, 0xdeadbee7);
-#endif
+        CODOL_WIRE_MARKER(0xdeadbee7);
         MSG_TestDeltaAE(&snapInfo, svsHeader.time, baseline, archEnt,
                         msg->lastRefEntity);
 
@@ -6521,9 +6525,7 @@ skipDelta:
   CODOL_ActorDeliveryArchive(svsHeader.nextArchivedSnapshotFrames,
                              svsHeader.time);
 #endif
-#ifndef NDEBUG
-  MSG_WriteLong(msg, 0xdeadbee7);
-#endif
+  CODOL_WIRE_MARKER(0xdeadbee7);
 
   MSG_WriteEntityIndex(&snapInfo, msg, ENTITYNUM_NONE, GENTITYNUM_BITS);
 }
@@ -6611,11 +6613,11 @@ cachedSnapshot_t *SV_GetCachedSnapshotInternal(int archivedFrame, int depth,
   }
   MSG_BeginReading(&msg);
 
-  assert(MSG_ReadLong(&msg) == 0xdeadbeef);
+  CODOL_READ_MARKER(&msg, 0xdeadbeef);
 
   if (MSG_ReadBit(&msg)) {
     assert(!msg.overflowed);
-    assert(MSG_ReadLong(&msg) == 0xdeadbee1);
+    CODOL_READ_MARKER(&msg, 0xdeadbee1);
 
     cachedFrame = &svs.cachedSnapshotFrames[svs.nextCachedSnapshotFrames % 512];
     cachedFrame->archivedFrame = archivedFrame;
@@ -6679,12 +6681,12 @@ cachedSnapshot_t *SV_GetCachedSnapshotInternal(int archivedFrame, int depth,
       ++cachedFrame->num_clients;
     }
 
-    assert(MSG_ReadLong(&msg) == 0xdeadbee9);
+    CODOL_READ_MARKER(&msg, 0xdeadbee9);
 
     MSG_ClearLastReferencedEntity(&msg);
 
     while (1) {
-      assert(MSG_ReadLong(&msg) == 0xdeadbee7);
+      CODOL_READ_MARKER(&msg, 0xdeadbee7);
 
       newnum = MSG_ReadEntityIndex(&msg, GENTITYNUM_BITS);
       if (newnum == ENTITYNUM_NONE) {
@@ -6718,7 +6720,7 @@ cachedSnapshot_t *SV_GetCachedSnapshotInternal(int archivedFrame, int depth,
     }
   } else {
     assert(!msg.overflowed);
-    assert(MSG_ReadLong(&msg) == 0xdeadbee0);
+    CODOL_READ_MARKER(&msg, 0xdeadbee0);
 
     oldArchivedFrame = MSG_ReadLong(&msg);
     if (oldArchivedFrame <
@@ -6899,12 +6901,12 @@ cachedSnapshot_t *SV_GetCachedSnapshotInternal(int archivedFrame, int depth,
       }
     }
 
-    assert(MSG_ReadLong(&msg) == 0xdeadbee9);
+    CODOL_READ_MARKER(&msg, 0xdeadbee9);
 
     MSG_ClearLastReferencedEntity(&msg);
 
     while (1) {
-      assert(MSG_ReadLong(&msg) == 0xdeadbee7);
+      CODOL_READ_MARKER(&msg, 0xdeadbee7);
 
       newnum = MSG_ReadEntityIndex(&msg, GENTITYNUM_BITS);
       if (newnum == ENTITYNUM_NONE) {

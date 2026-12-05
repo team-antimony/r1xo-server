@@ -5,6 +5,15 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- A map change (`map <name>` in the console, a rotation, or any `SV_SpawnServer` path) no longer leaves
+  a connected client on a black screen with no pause menu. The new gamestate was sent while C1 was
+  still loading the map's zones; C1 does not consume a gamestate during its loader, and after the load
+  it sends only `gamestateupdate`, so the stale-serverId resend never ran. The post-load resend used to
+  be gated to the QA DTLS probe; it now runs for every CoDOL client still on the old serverId, once
+  per load, and `codol_qaResendGamestate` (default 1) is its kill switch. Reproduced in the
+  `private-28971` map-change log (`CS_PRIMED` after `gamestateupdate 6`) and the `zm-28969` debug log.
+  (`src/sv_main.c`, `src/codol/net/codol_network.c`)
+
 - Killstreak activation: `_killstreaks.gsc` called every handler with three arguments, but the UAV,
   airstrike and airdrop handlers declare one or two, so the retained VM refused each use with
   "function called with too many parameters" and the reward was not consumed. The dispatcher now

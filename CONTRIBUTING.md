@@ -11,7 +11,8 @@ This tree is `AGPL-3.0-or-later`; new source files carry `SPDX-License-Identifie
 
 Follow the shared workspace guide at [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md): commit subject/body format,
 `CHANGELOG.md` entries (including the `## Unreleased` section), and which document each kind of text belongs in
-(player, server host, modder, developer). Engineering rules — 32-bit ABI, NASM parity, debug builds, live-server
+(player, server host, modder, developer). Branch, staging, release-candidate tag and revert rules are in
+[`../../AGENTS.md`](../../AGENTS.md) §6. Engineering rules — 32-bit ABI, NASM parity, debug builds, live-server
 safety — are in [../../AGENTS.md](../../AGENTS.md).
 
 The history includes game-derived GSC (`34c848e`; see [Copyright.md](Copyright.md#game-derived-scripts)). A change

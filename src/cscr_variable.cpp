@@ -12,6 +12,9 @@
 #include "xassets/rawfile.h"
 #include "cscr_variable.h"
 #include "codol_script_persist.h"
+#ifdef CODOL_SERVER
+#include "entity.h"
+#endif
 
 #define VAR_STAT_MASK 0x60
 #define VAR_MASK 0x1F
@@ -4902,3 +4905,135 @@ void __cdecl Scr_EvalBinaryOperator(int op, VariableValue *value1, VariableValue
 };
 
 
+#ifdef CODOL_SERVER
+extern "C" {
+/* CoDOL map spawn keys: G_ParseEntityField hands every key outside the eleven
+ * IW3 ent_fields to G_SetEntityScriptVariableInternal, which resolves the field
+ * through Scr_FindField - the radiant/keys.txt table. The server never mounts
+ * radiant/keys.txt, so script_noteworthy/script_label/script_string/role/
+ * spawn_marker/script_index and modelscale were dropped and
+ * getEntArray(name, "script_noteworthy") could not match. Register the missing
+ * definitions in the same field buffer (Scr_AddFieldsForFile layout) and make
+ * getEntArray read the dynamic entity variables for those keys. */
+
+static void CODOL_AddFieldDefinition(const char *name, int type)
+{
+  char lower[64];
+  char *targetPos;
+  unsigned int index;
+  int tempType;
+  int i;
+  int len;
+
+  for ( i = 0; name[i] && i < (int)sizeof(lower) - 1; ++i )
+  {
+    lower[i] = (char)tolower((unsigned char)name[i]);
+  }
+  lower[i] = 0;
+  if ( Scr_FindField(lower, &tempType) )
+  {
+    return;
+  }
+  len = i + 1;
+  index = SL_GetCanonicalString(lower);
+  targetPos = ((char*)TempMalloc(0)) - 1;
+  TempMemorySetPos(targetPos);
+  targetPos = (char*)TempMalloc(len + 4);
+  memcpy(targetPos, lower, len);
+  targetPos += len;
+  *(uint16_t *)targetPos = (uint16_t)index;
+  targetPos += 2;
+  *targetPos++ = (char)type;
+  *targetPos = 0;
+}
+
+void CODOL_AddSpawnFieldDefinitions(void)
+{
+  static const struct
+  {
+    const char *name;
+    int type;
+  } fields[] =
+  {
+    { "modelscale", VAR_FLOAT },
+    { "script_noteworthy", VAR_STRING },
+    { "script_label", VAR_STRING },
+    { "script_string", VAR_STRING },
+    { "script_index", VAR_INTEGER },
+    { "role", VAR_STRING },
+    { "spawn_marker", VAR_STRING },
+  };
+  unsigned int i;
+
+  for ( i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i )
+  {
+    CODOL_AddFieldDefinition(fields[i].name, fields[i].type);
+  }
+}
+
+/* Read a dynamic string variable of class-0 entity <entnum>. */
+static int CODOL_EntityFieldString(int entnum, unsigned int fieldName, unsigned int *out)
+{
+  unsigned int entId;
+  unsigned int index;
+  VariableValueInternal *entryValue;
+
+  entId = FindEntityId(entnum, 0);
+  if ( !entId )
+  {
+    return 0;
+  }
+  index = FindVariableIndexInternal(entId, fieldName);
+  if ( !index )
+  {
+    return 0;
+  }
+  entryValue = &gScrVarGlob.variableList[index + VARIABLELIST_CHILD_BEGIN];
+  if ( (entryValue->w.type & VAR_MASK) != VAR_STRING )
+  {
+    return 0;
+  }
+  *out = entryValue->u.u.stringValue;
+  return 1;
+}
+
+/* getEntArray fallback for a spawn key that is not in ent_fields: build the
+ * array of class-0 entities whose dynamic variable <key> is the canonical
+ * string <wantedString>. Returns 0 when the key is not a registered string
+ * field, leaving the caller's prior (undefined) result in place. */
+int CODOL_GetEntArrayByScriptField(unsigned int wantedString, const char *key)
+{
+  unsigned int fieldName;
+  unsigned int value;
+  int entnum;
+  int type;
+
+  if ( !key )
+  {
+    return 0;
+  }
+  fieldName = Scr_FindField(key, &type);
+  Com_Printf(CON_CHANNEL_SERVER, "CoDOL getentarray: key='%s' field=%u type=%d\n", key, fieldName, type);
+  if ( !fieldName || type != VAR_STRING )
+  {
+    return 0;
+  }
+  Scr_MakeArray();
+  Com_Printf(CON_CHANNEL_SERVER, "CoDOL getentarray: building for %s\n", key);
+  for ( entnum = 0; entnum < MAX_GENTITIES; ++entnum )
+  {
+    if ( !g_entities[entnum].r.inuse )
+    {
+      continue;
+    }
+    if ( !CODOL_EntityFieldString(entnum, fieldName, &value) || value != wantedString )
+    {
+      continue;
+    }
+    Scr_AddEntityNum(entnum, 0);
+    Scr_AddArray();
+  }
+  return 1;
+}
+}
+#endif

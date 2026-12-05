@@ -231,6 +231,10 @@ typedef struct {
 } codol_zone_source_t;
 int CODOL_MountZoneSources(const codol_zone_source_t *, size_t, const char *,
                            size_t *, unsigned *);
+/* Startup set (group 0): same semantics as CODOL_MountRuntimeArchives, but a
+ * source may resolve from an ff_*.ifs member instead of a loose .ff path. */
+int CODOL_MountRuntimeZoneSources(const codol_zone_source_t *, size_t,
+                                  const char *, size_t *, unsigned *);
 int CODOL_Mount319ZoneSources(const codol_zone_source_t *, size_t, const char *,
                               size_t *, unsigned *);
 int CODOL_ReplaceRuntimeZoneSources(const codol_zone_source_t *, size_t,

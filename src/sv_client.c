@@ -60,6 +60,43 @@ static int pmw_trace_flag(void) {
 #include "sapi.h"
 #include "xac_helper.h"
 
+/* DEBUG build only: a debug server is slower than release and the client's
+ * preload/level table is built after its zone loader reports the last step.
+ * Sending the first gamestate during the loader made the client's net-const
+ * table read a stale slot (181 sound_dogstep_run_default ... 1136) and the
+ * connection stayed at EXE_AWAITINGHOST. Hold the first send for a short
+ * grace; the step-6 handler sends it, or the tick/next reliable packet after
+ * the deadline does. Release keeps its original timing. */
+static int codol_debug_hold_gamestate_until[MAX_CLIENTS];
+
+void SV_CodolDebugHoldGamestate(client_t *cl, int ms) {
+#ifdef CODOL_DEBUG_BUILD
+  int slot = cl - svs.clients;
+  if (slot >= 0 && slot < MAX_CLIENTS)
+    codol_debug_hold_gamestate_until[slot] = ms > 0 ? svs.time + ms : 0;
+#else
+  (void)cl;
+  (void)ms;
+#endif
+}
+
+void SV_CodolDebugGamestateTick(client_t *cl) {
+#ifdef CODOL_DEBUG_BUILD
+  int slot = cl - svs.clients;
+  if (slot < 0 || slot >= MAX_CLIENTS)
+    return;
+  if (cl->state < CS_CONNECTED || cl->state == CS_ZOMBIE || cl->gamestateSent)
+    return;
+  if (!codol_debug_hold_gamestate_until[slot] ||
+      svs.time < codol_debug_hold_gamestate_until[slot])
+    return;
+  codol_debug_hold_gamestate_until[slot] = 0;
+  SV_SendClientGameState(cl);
+#else
+  (void)cl;
+#endif
+}
+
 #include <limits.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -896,6 +933,7 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
   newcl->nextSnapshotTime = svs.time;
   newcl->lastPacketTime = svs.time;
   newcl->lastConnectTime = svs.time;
+  SV_CodolDebugHoldGamestate(newcl, 0);
 
   Q_strncpyz(newcl->xversion, Info_ValueForKey(userinfo, "xver"),
              sizeof(newcl->xversion));
@@ -2796,6 +2834,13 @@ static int codol_gamestate_sent_time[MAX_CLIENTS];
 #endif
 
 void SV_SendClientGameState(client_t *client) {
+#ifdef CODOL_DEBUG_BUILD
+  {
+    int slot = client - svs.clients;
+    if (slot >= 0 && slot < MAX_CLIENTS)
+      codol_debug_hold_gamestate_until[slot] = 0;
+  }
+#endif
 #ifdef CODOL_SERVER
   int previousState = client->state, previousGamestate = client->gamestateSent;
   int previousMessageNum = client->gamestateMessageNum,
@@ -3136,6 +3181,14 @@ __optimize3 __regparm2 void SV_ExecuteClientMessage(client_t *cl, msg_t *msg) {
     }
     if (!cl->gamestateSent) {
       /* The first gamestate, as IW4OL sends it. */
+#ifdef CODOL_DEBUG_BUILD
+      if (clnum >= 0 && clnum < MAX_CLIENTS &&
+          codol_debug_hold_gamestate_until[clnum] &&
+          svs.time < codol_debug_hold_gamestate_until[clnum])
+        return;
+      if (clnum >= 0 && clnum < MAX_CLIENTS)
+        codol_debug_hold_gamestate_until[clnum] = 0;
+#endif
       if (cl->messageAcknowledge > cl->gamestateMessageNum) {
         SV_SendClientGameState(cl);
       }

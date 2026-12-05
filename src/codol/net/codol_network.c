@@ -108,8 +108,10 @@ void CODOL_NetworkInit(void) {
                    "QA snapshots: 1 sends entity types the client knows");
   Cvar_RegisterInt("codol_qaDumpMore", 0, 0, 0x7fffffff, 0,
                    "With codol_qaDumpSnapshots: dump this many more messages");
-  Cvar_RegisterInt("codol_qaResendGamestate", 0, 0, 0x7fffffff, 0,
-                   "Experiment: resend the QA gamestate on gamestateupdate");
+  Cvar_RegisterInt(
+      "codol_qaResendGamestate", 1, 0, 0x7fffffff, 0,
+      "Resend the gamestate when a CoDOL client reports its map "
+      "load finished; required to complete a map change (0 = off)");
   Cvar_RegisterInt("codol_traceUsercmdBase", 0, 0, 2, 0,
                    "Trace usercmds: 1 per command, 2 also per pmove substep");
   Cvar_RegisterInt("codol_qaKillcamState", 1, 0, 1, 0,

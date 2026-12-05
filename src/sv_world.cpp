@@ -29,6 +29,7 @@
 #include "dobj.h"
 #include "sv_world.h"
 #ifdef CODOL_SERVER
+#include "codol/collision/codol_dynent_runtime.h"
 #include "codol_movement_dvars.h"
 #endif
 
@@ -1530,6 +1531,14 @@ void __cdecl SV_Trace(trace_t *results, const float *start, const float *mins, c
       CM_ClipMoveToEntities(&clip, results);
 
   }
+
+#ifdef CODOL_SERVER
+  /* Dynamic clipmap entities are not part of cm's static BSP or the server's
+   * gentity list. Compare their swept AABBs against the closest hit found so
+   * far, so players shoot/collide with destructibles instead of passing
+   * through them. */
+  CODOL_DynEntTrace(results, start, end, mins, maxs, contentmask);
+#endif
 
 }
 
