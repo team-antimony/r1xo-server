@@ -240,14 +240,11 @@ if [ ! -f "$cfgTemplate" ]; then
     echo "missing $cfgTemplate" >&2
     exit 1
 fi
-if [ -d "$DATA/rawfiles" ]; then RawDir="$DATA/rawfiles"; else RawDir="$DATA/319raw"; fi
 cfg="$ServerHome/main/codomp319.cfg"
 sed_escape() { printf '%s' "$1" | sed 's/[\\&|]/\\&/g'; }
 cfgData=$(wpath "$DATA")
-cfgRaw=$(wpath "$RawDir")
 cfgGame=$(wpath "$GameDir")
 sed -e "s|{DATA}|$(sed_escape "$cfgData")|g" \
-    -e "s|{RAW}|$(sed_escape "$cfgRaw")|g" \
     -e "s|{GAME}|$(sed_escape "$cfgGame")|g" \
     "$cfgTemplate" > "$cfg"
 sed -i "s|^set g_gametype .*|set g_gametype $Gametype|" "$cfg"

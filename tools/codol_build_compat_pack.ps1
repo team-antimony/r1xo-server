@@ -38,7 +38,6 @@ param(
     [string] $Data = '',
     [string] $Client1113 = '',
     [string] $Scripts = '',
-    [string] $Raw319 = '',
     [string] $HomeTemplate = '',
     [string] $Out = ''
 )

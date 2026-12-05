@@ -4590,87 +4590,76 @@ int CODOL_LoadMountedPhysicsXModel(const char *name,
   *out = &cached->physics_model;
   return 1;
 }
-/* The raw files named in codol_319RawFiles come from 3.19's own raw files
- * (codol_319RawPath, a folder holding them by their asset paths), whatever zone
- * or version is asked for. Names are separated by spaces; one ending in / takes
- * every file of that folder. Add a name only after comparing it with the copy
- * the server read before. 1 found, 0 not listed or not in the folder (the zones
- * answer then), -1 unreadable. Cached for the life of the server. */
 const char *Cvar_VariableStringBuffer(const char *var_name, char *buffer,
                                       int bufsize); /* cvar.h */
-static int load_319_rawfile(const char *name,
-                            const codol_engine_rawfile_t **out) {
-  typedef struct raw319_s {
+/* Rawfiles that belong to the server's script baseline (the
+ * maps/mp/gametypes/*.txt gametype descriptions) live under codol_scriptPath
+ * with the GSC tree. Zones still win; this is the last fallback, so no
+ * 1.1.1.13 rawfile folder is needed. Cached for the life of the server. */
+static int load_script_rawfile(const char *name,
+                               const codol_engine_rawfile_t **out) {
+  typedef struct rawscript_s {
     codol_engine_rawfile_t engine;
-    struct raw319_s *next;
-  } raw319_t;
-  static raw319_t *loaded;
-  char root[260], list[1024], path[1024];
-  const char *p;
-  raw319_t *entry;
-  FILE *file;
-  long length;
-  size_t n, name_length = strlen(name);
-  int listed = 0;
-  Cvar_VariableStringBuffer("codol_319RawPath", root, sizeof(root));
-  if (!root[0] || strstr(name, "..") || strchr(name, ':'))
+    struct rawscript_s *next;
+  } rawscript_t;
+  static rawscript_t *loaded;
+  static char cached_root[260];
+  rawscript_t *entry;
+  cvar_t *root = Cvar_FindVar("codol_scriptPath");
+  char *data = NULL;
+  size_t length = 0, name_length;
+  int status;
+  if (!root || !root->string[0] || !name || !*name || strstr(name, "..") ||
+      strchr(name, ':'))
     return 0;
-  Cvar_VariableStringBuffer("codol_319RawFiles", list, sizeof(list));
-  for (p = list; *p && !listed; p += n) {
-    p += strspn(p, " ");
-    n = strcspn(p, " ");
-    if (!n)
-      break;
-    if (p[n - 1] == '/' ? name_length > n && !_strnicmp(name, p, n)
-                        : name_length == n && !_strnicmp(name, p, n))
-      listed = 1;
+  if (strcmp(cached_root, root->string)) {
+    while (loaded) {
+      entry = loaded;
+      loaded = entry->next;
+      free(entry);
+    }
+    snprintf(cached_root, sizeof(cached_root), "%s", root->string);
   }
-  if (!listed)
-    return 0;
   for (entry = loaded; entry; entry = entry->next)
     if (asset_name_equal(entry->engine.name, name)) {
       *out = &entry->engine;
       return 1;
     }
-  if (snprintf(path, sizeof(path), "%s/%s", root, name) >= (int)sizeof(path) ||
-      !(file = fopen(path, "rb")))
-    return 0;
-  entry = NULL;
-  if (!fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
-      length < (64L << 20) && !fseek(file, 0, SEEK_SET) &&
-      (entry =
-           calloc(1, sizeof(*entry) + name_length + 1 + (size_t)length + 1))) {
+  status = CODOL_ReadScriptSource(root->string, NULL, name, &data, &length);
+  if (status != 1) {
+    free(data);
+    return status < 0 ? -1 : 0;
+  }
+  name_length = strlen(name);
+  entry = calloc(1, sizeof(*entry) + name_length + 1 + length + 1);
+  if (!entry) {
+    free(data);
+    return -1;
+  }
+  {
     char *stored = (char *)(entry + 1), *bytes = stored + name_length + 1;
     memcpy(stored, name, name_length);
-    if (fread(bytes, 1, (size_t)length, file) == (size_t)length) {
-      entry->engine.name = stored;
-      entry->engine.len = (int)length;
-      entry->engine.buffer = bytes;
-      entry->next = loaded;
-      loaded = entry;
-    } else {
-      free(entry);
-      entry = NULL;
-    }
+    memcpy(bytes, data, length);
+    bytes[length] = 0;
+    entry->engine.name = stored;
+    entry->engine.len = (int)length;
+    entry->engine.buffer = bytes;
   }
-  fclose(file);
-  if (!entry)
-    return -1;
-  CODOL_ReportLegacyInput("319raw rawfile fallback", path);
-  CODOL_Provenance("rawfile", CODOL_ASSET_RAWFILE, name, 461, root,
-                   "319-raw-folder");
-  CODOL_DumpRaw(name, 461, entry->engine.buffer, (size_t)entry->engine.len);
+  free(data);
+  entry->next = loaded;
+  loaded = entry;
+  CODOL_Provenance("rawfile", CODOL_ASSET_RAWFILE, name, 0, root->string,
+                   "script-baseline");
+  CODOL_DumpRaw(name, 0, entry->engine.buffer, (size_t)entry->engine.len);
   *out = &entry->engine;
   return 1;
 }
 static int load_engine_rawfile(const char *name, uint32_t version,
                                const codol_engine_rawfile_t **out) {
   archive_t *archive;
-  int from_319;
+  int from_script;
   if (!name || !out)
     return -1;
-  if ((from_319 = load_319_rawfile(name, out)) != 0)
-    return from_319;
   for (archive = archives; archive; archive = archive->next) {
     rawfile_cache_t *cached;
     unsigned index;
@@ -4729,6 +4718,8 @@ static int load_engine_rawfile(const char *name, uint32_t version,
       return 1;
     }
   }
+  if ((from_script = load_script_rawfile(name, out)) != 0)
+    return from_script;
   return 0;
 }
 int CODOL_LoadEngineRawFile(const char *name,

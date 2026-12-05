@@ -305,8 +305,7 @@ foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
     }
 }
 $cfg = Get-Content "$root\config\codomp319.$(if ($zm) { 'zm' } else { 'mp' }).cfg.in" -Raw
-$rawDir = if (Test-Path "$data\rawfiles") { "$rData\rawfiles" } elseif (Test-Path "$data\319raw") { "$rData\319raw" } else { '' }
-$cfg = $cfg.Replace('{DATA}', $rData).Replace('{RAW}', $rawDir).Replace('{GAME}', (Rel $GameDir))
+$cfg = $cfg.Replace('{DATA}', $rData).Replace('{GAME}', (Rel $GameDir))
 # g_gametype is latched and the config runs last: the chosen mode goes into the config itself
 $cfg = $cfg -replace '(?m)^set g_gametype .*$', "set g_gametype $Gametype"
 # multiplayer reads 3.19's animated-prop and vehicle animation trees (the config template; checked with a client on

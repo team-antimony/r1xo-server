@@ -415,7 +415,7 @@ static int codol_safe_zone_name(const char *name) {
   return name && *name && !strpbrk(name, "/\\:") && !strstr(name, "..");
 }
 /* 3.19 is the required installation. The 1.1.1.13-derived data (base zones,
- * scripts, IWDs, 319raw) supplements it and is never a substitute: without a
+ * scripts, IWDs) supplements it and is never a substitute: without a
  * 3.19 client root there is no zone, model or usermap source to serve. The
  * client root is the directory the launchers pass as codol_319IipsPath; a
  * genuine install carries codoMP_client_shipRetail.exe and IIPS\IFS2.dll. */
