@@ -6533,7 +6533,17 @@ void SV_SpawnServer(const char *mapname)
     Q_strncpyz(codol_loadedMapName, mapname, sizeof(codol_loadedMapName));
     {
         const codol_engine_table_t *constants=NULL;
-        const char *table_name=va("mp/constConfigStrings_%s.csv",codol_zoneType->string);
+        /* Spec Ops Survival keeps the multiplayer constant bank
+         * (survival_category_policy.h: category "survival" uses
+         * mp/constConfigStrings_mp.csv and the MP checksum) even though
+         * its scripts and zones are the coop set. The 3.19 install ships
+         * no mp/constConfigStrings_coop.csv, and the client selects among
+         * mp|coop|zm only, so the coop bank is both unavailable and wrong
+         * for a coop_survival_* session. */
+        const char *table_category=codol_zoneType->string;
+        if(!Q_stricmpn(SV_CoDOLSessionMapName(),"coop_survival",13))
+            table_category="mp";
+        const char *table_name=va("mp/constConfigStrings_%s.csv",table_category);
         int identity_ok=CODOL_SetServerMapIdentity(mapname,codol_zoneType->string);
         int table_status=identity_ok ? CODOL_LoadEngineStringTable(table_name,&constants) : -1;
         int configstrings_ok=table_status==1 && constants->columnCount==2 ?
