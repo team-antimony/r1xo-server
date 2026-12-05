@@ -527,12 +527,16 @@ void CODOL_ResetReferenceStringTables(void);
  * whenever the mounted set is torn down behind that cache's back. */
 void CODOL_ForgetMountedMapArchives(void);
 /* Retire every piece of native state that belongs to the asset category
- * `from_type` ("mp", "coop" or "zm"), then free the retired archives, so a
+ * `from_type` ("mp", "coop", "zm" or "zarena"), then free the retired archives, so a
  * handoff into another category leaves nothing of the old one resident or
  * reachable. Safe to call with a NULL/unknown from_type (it then only reports
  * differently). Not a no-op: callers gate it on an actual category change. */
 void CODOL_UnloadCategoryAssets(const char *from_type);
 void CODOL_InitAssetCommands(void);
+/* Report one still-supported 1.1.1.13 or QA 3.3.3.3 input path that was
+ * actually opened. Logs it, counts it, and fails the run when
+ * codol_319OnlyStrict is set. Call only on a real open, not on a probe. */
+void CODOL_ReportLegacyInput(const char *kind, const char *path);
 int CODOL_LoadStartupArchives(void);
 /* The asset category a map name PROVES, or NULL when the name proves nothing.
  * C1 0x612850 derives its own category from a case-insensitive prefix test on
@@ -550,9 +554,11 @@ const char *CODOL_ZoneTypeForMap(const char *map);
  *   session_map  the playlist/session spelling when it differs from `map`
  *                (coop_training_mp_killhouse_sh); NULL or equal to `map` when
  *                there is no separate spelling, which is every mp and zm entry.
- *   zone_type    the asset category carrier ("mp", "coop" or "zm"). This is
- *                the authority; the map name is only used to refuse a
- *                contradiction it can actually prove.
+ *   zone_type    the asset category carrier ("mp", "coop", "zm" or "zarena").
+ *                This is the authority; the map name is only used to refuse a
+ *                contradiction it can actually prove. zarena mounts
+ *                common_gametype_zombie_arena (+localized), zarena_addon_<map>
+ *                and the map's <map>_const/<map>_load/<map> zones.
  * MEASURED (dw-capture.log:2232, the client's own ClientLoadTime telemetry):
  * a coop match loads BOTH spellings -- "2005 common_mp | 1324
  * common_gametype_coop | 1720 coop_training_mp_killhouse_sh | 4956
@@ -563,15 +569,13 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
                             const char *zone_type);
 /* Retained two-argument form: no separate session spelling. */
 int CODOL_LoadMapArchives(const char *map, const char *zone_type);
-int CODOL_BuildZonePath(const char *name, char *out, size_t capacity);
-/* The same for a map zone, falling back to codol_qaZonePath for a map only
- * QA 3.3.3.3 ships. Returns a loose path only: a zone 3.19 keeps solely in
- * IIPS has none (see CODOL_MapZoneExists; it is mounted from memory). */
+/* The same for a map zone, from the 3.19 loose directories or usermaps only.
+ * A zone 3.19 keeps solely in IIPS has no loose path (see CODOL_MapZoneExists;
+ * it is mounted from memory). */
 int CODOL_BuildMapZonePath(const char *name, char *out, size_t capacity);
-/* 1 when the map zone is mountable: its loose file exists or 3.19 IIPS
- * resolves it. */
+/* 1 when the map zone is mountable from the 3.19 loose directories, usermaps,
+ * or IIPS. */
 int CODOL_MapZoneExists(const char *name);
-int CODOL_MapZoneIsQA(const char *name);
 
 /* Bounded zlib stream helper shared with the fastfile reader. */
 int CODOL_Inflate(const uint8_t *in, size_t input_size, uint8_t **out,

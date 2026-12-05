@@ -2,11 +2,13 @@
 #define CODOL_MATCHDATA_SERVER_H
 #include "codol_structured_schema.h"
 #pragma pack(push, 8)
-/* Server match record. C1 keeps it in a 0xf800-byte buffer behind a 64-byte
- * definition name (Scr_SetMatchDataDef 0x553bf0, Scr_SetMatchData 0x553600,
- * Scr_GetMatchData 0x551cd0, Scr_ClearMatchData 0x551e00). It is separate from
- * the 0x400-byte client match record and is never cleared by the map change. */
-#define CODOL_SERVER_MATCHDATA_CAPACITY 0xf800u
+/* Server match record behind a 64-byte definition name (Scr_SetMatchDataDef
+ * 0x553bf0, Scr_SetMatchData 0x553600, Scr_GetMatchData 0x551cd0,
+ * Scr_ClearMatchData 0x551e00). The 1.1.1.13-era 0xf800 buffer cannot hold the
+ * 3.19 mp/matchdata.def, whose record is 93396 bytes (0x16cd4); 0x18000 covers
+ * it. It is separate from the 0x400-byte client match record and is never
+ * cleared by the map change. */
+#define CODOL_SERVER_MATCHDATA_CAPACITY 0x18000u
 #define CODOL_SERVER_MATCHDATA_NAME 64u
 typedef enum {
     CODOL_MATCHDATA_DEF_LOADED=0,

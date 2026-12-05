@@ -3818,37 +3818,11 @@ XAssetHeader __cdecl DB_FindXAssetHeader(XAssetType type, const char *name, bool
       translated.data = (void *)material;
     } else if (type == ASSET_TYPE_RAWFILE) {
       const codol_engine_rawfile_t *raw = NULL;
-      /* The QA 3.3.3.3 client selects player animations with its own script and anim types (QA common_mp);
-       * with the QA zones mounted the server runs the same ones, so its choices are the client's. */
+      /* 3.19's own player animation script/types (CODOL_319PlayerAnimFile);
+       * the QA 3.3.3.3 copy and its injected DEFINES block are retired. */
       if (name && (!Q_stricmp(name, "mp/playeranim.script") || !Q_stricmp(name, "mp/playeranimtypes.txt")) &&
           CODOL_319PlayerAnimFile(name, &raw)) {
         status = 1;
-      } else if (name && (!Q_stricmp(name, "mp/playeranim.script") || !Q_stricmp(name, "mp/playeranimtypes.txt")) &&
-          CODOL_LoadEngineRawFileFromVersion(name, 423u, &raw) == 1) {
-        status = 1;
-        /* QA's script has no DEFINES section: qa3333's parser carries the seven aliases built in (the string run
-         * autofire, grenadeonly, moving, crouching, prone, backstep, laststand). They are the ones 1.1.1.13's
-         * script declares, so the retained parser gets them as that DEFINES block ahead of QA's text. */
-        if (!Q_stricmp(name, "mp/playeranim.script") && raw && raw->buffer && raw->len > 0) {
-          static const char defines[] =
-            "DEFINES\n"
-            "set weaponclass autofire = mg AND smg\n"
-            "set playerAnimType grenadeonly = all NOT m203 NOT briefcase\n"
-            "set movetype moving = walk AND walkcr AND walkcrbk AND walkbk AND run AND runbk AND runcr AND runcrbk AND walkprone AND walkpronebk\n"
-            "set movetype crouching = idlecr AND runcr AND runcrbk AND walkcr AND walkcrbk\n"
-            "set movetype prone = idleprone AND walkprone AND walkpronebk\n"
-            "set movetype backstep = walkbk AND runbk AND walkcrbk AND walkpronebk\n"
-            "set movetype laststand = idlelaststand AND crawllaststand AND crawllaststandbk\n\n";
-          static codol_engine_rawfile_t script;
-          static char *text;
-          if (!text && (text = (char *)malloc(sizeof(defines) - 1 + (size_t)raw->len + 1)) != NULL) {
-            memcpy(text, defines, sizeof(defines) - 1);
-            memcpy(text + sizeof(defines) - 1, raw->buffer, (size_t)raw->len);
-            text[sizeof(defines) - 1 + raw->len] = 0;
-            script.name = raw->name; script.len = (int)(sizeof(defines) - 1 + raw->len); script.buffer = text;
-          }
-          if (text) raw = &script;
-        }
       } else
         status = CODOL_LoadEngineRawFile(name, &raw);
       /* C1 names the dvars in shock/*.shock by registration number; the

@@ -401,6 +401,10 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
                   const char *mapname) {
   const char *cat = (zone_type && zone_type[0]) ? zone_type : "mp";
   const char *map = (mapname && mapname[0]) ? mapname : "";
+  /* zarena's gametype fastfile is common_gametype_zombie_arena; the category
+   * token itself names the map family (za_*), not the zone. */
+  const char *cat_zone = !strcmp(cat, "zarena") ? "zombie_arena" : cat;
+  int zarena = !strcmp(cat, "zarena");
   char zname[128];
 
   if (!paths || !V461_PathsHaveZones(paths))
@@ -423,13 +427,13 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
 
   {
     codol_zone_t z;
-    snprintf(zname, sizeof(zname), "localized_common_gametype_%s", cat);
+    snprintf(zname, sizeof(zname), "localized_common_gametype_%s", cat_zone);
     memset(&z, 0, sizeof(z));
     if (V461_OpenZone(paths, zname, 1, &z)) {
       apply_zone_ncs(&g_live_state, &z);
       CODOL_CloseZone(&z);
     }
-    snprintf(zname, sizeof(zname), "common_gametype_%s", cat);
+    snprintf(zname, sizeof(zname), "common_gametype_%s", cat_zone);
     memset(&z, 0, sizeof(z));
     if (V461_OpenZone(paths, zname, 1, &z)) {
       apply_zone_ncs(&g_live_state, &z);
@@ -444,6 +448,23 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
     if (V461_OpenZone(paths, zname, 1, &z)) {
       apply_zone_ncs(&g_live_state, &z);
       CODOL_CloseZone(&z);
+    }
+    /* The zarena map's content and baseline zones are part of the client's
+     * load list, so their net-const entries must be in the same numbering. */
+    if (zarena) {
+      static const char *const suffix[] = {"zarena_addon_", "const", "load"};
+      unsigned i;
+      for (i = 0; i < 3; ++i) {
+        if (i == 0)
+          snprintf(zname, sizeof(zname), "zarena_addon_%s", map);
+        else
+          snprintf(zname, sizeof(zname), "%s_%s", map, suffix[i]);
+        memset(&z, 0, sizeof(z));
+        if (V461_OpenZone(paths, zname, 1, &z)) {
+          apply_zone_ncs(&g_live_state, &z);
+          CODOL_CloseZone(&z);
+        }
+      }
     }
     memset(&z, 0, sizeof(z));
     if (V461_OpenZone(paths, map, 1, &z)) {

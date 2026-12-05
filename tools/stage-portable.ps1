@@ -16,16 +16,18 @@ param(
     [string] $Game = $(if ($env:R1_GAME_DIR) { $env:R1_GAME_DIR } else { 'D:\CODOL_v3.19.26.22' }),
     [string] $Launcher = $(if ($env:R1_LAUNCHER) { $env:R1_LAUNCHER } else { 'D:\r1-files' }),  # a working launcher folder: programs and the client's table dumps
     [string] $ModRepo = $(if ($env:R1_CLIENT_REPO) { $env:R1_CLIENT_REPO } else { Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'r1xo-client' }),
-    [string] $Python = "$env:USERPROFILE\tools\uv-python\cpython-3.14-windows-x86_64-none"   # a relocatable build
+    [string] $Python = "$env:USERPROFILE\tools\uv-python\cpython-3.14-windows-x86_64-none",   # a relocatable build
+    [string] $DataRoot = ''   # server data source; defaults to <repo>\data
 )
 $ErrorActionPreference = 'Stop'
 $tree = Split-Path $PSScriptRoot -Parent
+$dataSrc = if ($DataRoot) { $DataRoot } else { "$tree\data" }
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 if ((Test-Path $Out) -and (Get-ChildItem $Out -Force)) { throw "$Out is not empty: give a new or empty folder" }
 foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Launcher\r1xo.exe",
                   "$Launcher\r1xo.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-version.dll",
                   "$Python\python.exe", "$tree\bin\codoMP_319.exe",
-                  "$tree\data\local.json",
+                  "$dataSrc\local.json",
                   "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv",
                   "$ModRepo\backend\local_auth\server.py", "$ModRepo\backend\publisher\319\configs_s.info") {
     if (-not (Test-Path $need)) { throw "missing source: $need" }
@@ -89,37 +91,31 @@ if (Test-Path "$Out\python\Lib\EXTERNALLY-MANAGED") { Remove-Item "$Out\python\L
 if ($LASTEXITCODE) { throw 'cryptography is not in the local package cache; run once with a network: uv pip download' }
 
 Write-Host 'server'
+foreach ($need in "$dataSrc\319ref", "$dataSrc\scripts", "$dataSrc\home-template") {
+    if (-not (Test-Path -LiteralPath $need)) { throw "missing staging data: $need (use the release checkout or pass -DataRoot)" }
+}
 $s = "$Out\server"
 New-Item -ItemType Directory -Force "$s\bin" | Out-Null
 Copy-One "$tree\bin\codoMP_319.exe" "$s\bin\codoMP_319.exe"
 Copy-Tree "$tree\config" "$s\config"
 Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
-foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
+foreach ($file in 'start-server.ps1', 'start-server.sh', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
 # Unified server data layout (same in dev and staged builds):
-#   base\          base zones (filtered by portable\server-zones.txt), iw_model_*.iwd, iw_config_00.iwd;
-#                  c1_keys.bin is written by first_run.py from game\codoMP_client_shipRetail.exe
+#   base\          optional c1_keys.bin only; the 3.19 IIPS set supplies every zone and
+#                  streamed model, and first_run.py exports the keys from the host's own program
 #   scripts\       base server GSC scripts
-#   zones-compat\  fallback common zones (filtered by portable\server-zones.txt)
 #   models\        decoded streamed models (used by both MP and ZM)
 #   rawfiles\      the 40 server rawfiles actually read
-#   home-template\, overlays\, state\profiles\
+#   home-template\, state\profiles\
 # Left out: server homes, runtime cache (data\cache\zones\ is populated on demand from game\IIPS\IIPSDownload\ff_*.ifs),
 # provenance measurements, player state, and keys of this PC.
 $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                    '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-foreach ($sub in 'base', 'scripts', 'zones-compat', 'models', 'rawfiles', '319raw', 'home-template', 'overlays') {
-    Copy-Tree "$tree\data\$sub" "$s\data\$sub" @() $skipDataFiles
+foreach ($sub in '319ref', 'scripts', 'models', 'rawfiles', 'home-template') {
+    Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles
 }
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory
 New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
-# Verify and enforce the exact base\ and zones-compat\ .ff files listed in portable\server-zones.txt
-$zones = @(Get-Content "$tree\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
-foreach ($old in 'base', 'zones-compat') {
-    Get-ChildItem "$s\data\$old" -Recurse -File -Filter *.ff |
-        Where-Object { ($_.FullName.Substring("$s\data\".Length).Replace('\', '/')) -notin $zones } |
-        ForEach-Object { Remove-Item -LiteralPath $_.FullName }
-}
-foreach ($zone in $zones) { if (-not (Test-Path "$s\data\$zone")) { throw "a needed zone is missing: $zone" } }
 @{ GameDir = '..\game' } | ConvertTo-Json -Compress | Set-Content "$s\data\local.json" -Encoding ascii
 $commit = git -C $tree rev-parse --short HEAD
 if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }

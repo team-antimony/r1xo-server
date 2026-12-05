@@ -1,5 +1,5 @@
 // codoMP_319 zombies settings past the 63 command-line "+" limit. start-server.ps1 writes <home>\main\codomp319.cfg
-// from this template on every start: edit this file, not the copy. {RAW} = data\rawfiles.
+// from this template on every start: edit this file, not the copy.
 set g_gametype zm
 set codol_qaComposeWeapons all
 set codol_qaWeaponParts 5:3048
@@ -24,9 +24,8 @@ set bg_legacyDoubleTap 0 // 0 = retail raise (default); 1 = MW2 switch-back canc
 
 // raw files read from 3.19 instead of the older zones. Listed only after comparing them: these are the same
 // bytes as the copies the server read before. shock/ is the exception: 3.19's screen-shock files add nine sound
-// volume settings and change a few values; they are what the 3.19 client itself runs
-set codol_319RawPath "{RAW}"
-set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph shock/ maps/mp/gametypes/"
+// volume settings and change a few values; they are what the 3.19 client itself runs.
+// info/mp_lochit_dmgtable and info/bullet_penetration_mp come from the 3.19 common_mp_reload zone.
 
 // tables compared cell by cell with the older copy the server loaded before (2026-11-29): identical, so read from 3.19
 set codol_319Tables "mp/camoTable.csv mp/coChestRigs.csv mp/coWeapModels/at4_mp.csv mp/factionTable.csv"

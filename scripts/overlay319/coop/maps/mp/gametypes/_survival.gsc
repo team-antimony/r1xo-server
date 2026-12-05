@@ -104,6 +104,71 @@ classForToken( token )
 	return undefined;
 }
 
+// The shipped 3.19 survival aitypes call this contract (aitype/enemy_so_*.gsc
+// main()/precache()); the imported script tree has them, so the functions must
+// exist here or every one of those aitypes fails to link:
+//
+//   main()     -> _survival::setupActor( <ai_types token>, <body model> )
+//                 self attach( <head alias>, "", true )
+//   precache() -> _survival::precacheActor( <ai_types token>, <body model> )
+//
+// The token is column 0 of mp/survival_ai_types.csv, which the mounted
+// common_gametype_survival zone ships (MEASURED 2026-12-05: easy/regular/...
+// rows map the token to actor_enemy_so_*, a weapon, health, speed, accuracy and
+// score). The engagement bands are the coop soldier's default branch; the
+// animtree declaration is what registers the server's generic_human tree (the
+// species row binds selector 0 / animlists/common_human).
+setupActor( type, body )
+{
+	self.animTree = "generic_human.atr";
+	self.team = "axis";
+	self.type = "soldier";
+	self.csvInclude = "";
+
+	health = tableLookup( "mp/survival_ai_types.csv", 0, type, 6 );
+	speed = tableLookup( "mp/survival_ai_types.csv", 0, type, 7 );
+	accuracy = tableLookup( "mp/survival_ai_types.csv", 0, type, 9 );
+
+	if ( isDefined( health ) && health != "" )
+		self.health = int( health );
+	else
+		self.health = 100;
+	if ( isDefined( accuracy ) && accuracy != "" )
+		self.accuracy = float( accuracy );
+	else
+		self.accuracy = 1;
+	if ( isDefined( speed ) && speed != "" )
+		self.survival_speed = float( speed );
+
+	// The dog and wolf variants share the dog species: their aitypes call this
+	// same contract with dog_reg / dog_splode / wolf_reg / wolf_splode and the
+	// model they want. animlists/common_dog (bit 0x02) is the coop dog's
+	// binding; the coop dog state machine owns the rest.
+	if ( type == "dog_reg" || type == "dog_splode" || type == "wolf_reg" || type == "wolf_splode" )
+	{
+		self.animTree = "dog.atr";
+		self.team = "axis";
+		self.type = "dog";
+		self.voice = "american";
+		self.skeleton = "base";
+		self setModel( body );
+		self setEngagementMinDist( 0, 0 );
+		self setEngagementMaxDist( 100, 300 );
+		self.meleeattackdist = 100;
+		return;
+	}
+
+	self setModel( body );
+	self setEngagementMinDist( 128, 0 );
+	self setEngagementMaxDist( 1200, 1600 );
+	self.meleeattackdist = 1400;
+}
+
+precacheActor( type, body )
+{
+	precacheModel( body );
+}
+
 // The map authors exactly one template per class; a class missing from the
 // mounted zone simply does not spawn (and says so once per wave).
 templateFor( classname )

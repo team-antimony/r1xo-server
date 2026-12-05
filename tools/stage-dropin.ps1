@@ -112,6 +112,9 @@ if ($Part -in 'both', 'server') {
     $s = Join-Path $sRoot 'server'
     if ((Test-Path $sRoot) -and (Get-ChildItem $sRoot -Force)) { throw "$sRoot is not empty" }
     $dataSrc = if ($DataRoot) { $DataRoot } else { "$tree\data" }
+    foreach ($need in "$dataSrc\319ref", "$dataSrc\scripts", "$dataSrc\home-template", "$tree\scripts\overlay319") {
+        if (-not (Test-Path -LiteralPath $need)) { throw "missing staging data: $need (use the release checkout or pass -DataRoot)" }
+    }
     # c1_keys.bin is not shipped: the server reads the two key blocks from the hoster's own 3.19 program
     # (codoMP_client_shipRetail.exe, packed or unpacked), and tools\codol_export_c1_keys.py writes a byte-identical
     # file if one is wanted instead.
@@ -122,30 +125,27 @@ if ($Part -in 'both', 'server') {
     Copy-One "$tree\bin\codoMP_319.exe" "$s\bin\codoMP_319.exe"
     Copy-Tree "$tree\config" "$s\config"
     Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
+    Copy-One "$tree\start-server.sh" "$s\start-server.sh"
     foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') {
         Copy-One "$tree\$file" "$s\$file"
     }
 
     $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                        '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles', '319raw', 'zones-compat') {
+    foreach ($sub in '319ref', 'scripts', 'models', 'home-template', 'rawfiles') {
         if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
     }
+    if (Test-Path "$s\data\base\client_shipRetail") { Remove-Item -LiteralPath "$s\data\base\client_shipRetail" -Recurse -Force }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
 
-    $zones = @(Get-Content "$tree\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
-    foreach ($old in 'base') {
-        Get-ChildItem "$s\data\$old" -Recurse -File -Filter *.ff |
-            Where-Object { ($_.FullName.Substring("$s\data\".Length).Replace('\', '/')) -notin $zones } |
-            ForEach-Object { Remove-Item -LiteralPath $_.FullName }
-    }
-    foreach ($zone in $zones) { if (-not (Test-Path "$s\data\$zone")) { throw "a needed zone is missing: $zone" } }
 
     $commit = git -C $tree rev-parse --short HEAD
     if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
     $serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
     Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (codoMP_319.exe from r1-server-319 $commit)"
 
+    Copy-One "$tree\tools\portable\host.sh" "$sRoot\host.sh"
+    Copy-One "$tree\tools\portable\stop.sh" "$sRoot\stop.sh"
     Write-Cmd "$tree\tools\portable\host.cmd" "$sRoot\host.cmd"
     Write-Cmd "$tree\tools\portable\stop.cmd" "$sRoot\stop.cmd"
     Copy-One "$tree\tools\portable\EXCEPTIONS.md" "$sRoot\EXCEPTIONS.md"
@@ -166,7 +166,7 @@ zones it needs on demand into `server\data\cache\zones\`. No Python required.
 3. Subsequent launches:
    - `host.cmd` (multiplayer, `war` on `mp_nuked`, UDP 28962)
    - `host.cmd -Map mp_raid -Gametype dm`
-   - `host.cmd -Mode zm` (zombies on `zm_asylum_sh`, UDP 28966)
+   - Zombies (`-Mode zm`) is not supported yet: the ZM constant-configstring set is not shipped.
 4. Use `stop.cmd` to stop all servers started from this folder.
 '@
     [IO.File]::WriteAllText("$sRoot\README.md", ($serverReadme -replace "`r?`n", "`r`n"), [Text.Encoding]::UTF8)

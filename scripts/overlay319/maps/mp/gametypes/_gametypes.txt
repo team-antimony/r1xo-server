@@ -12,6 +12,7 @@ ctf
 gtnw
 coop
 zm
+zarena
 conf
 infect
 hp

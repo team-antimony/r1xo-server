@@ -1036,8 +1036,7 @@ Scr_GetEntArray_60:
 	mov edx, [ebp-0x24]
 	jmp Scr_GetEntArray_50
 Scr_GetEntArray_80:
-	movzx eax, word [ebp-0x1a]
-	mov [esp], eax
+	mov dword [esp], 0x1
 	mov dword [esp+0x4], 0x1
 	call Scr_GetString
 	mov [esp+0x4], eax

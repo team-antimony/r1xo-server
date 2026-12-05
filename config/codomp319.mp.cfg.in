@@ -1,5 +1,5 @@
 // codoMP_319 multiplayer settings past the 63 command-line "+" limit. start-server.ps1 writes <home>\main\codomp319.cfg
-// from this template on every start: edit this file, not the copy. {RAW} = data\rawfiles.
+// from this template on every start: edit this file, not the copy.
 set g_gametype dm
 set codol_qaComposeWeapons all
 set codol_qaWeaponParts 5:3048
@@ -26,12 +26,9 @@ set bg_legacyDoubleTap 0 // 0 = retail raise (default); 1 = MW2 switch-back canc
 set codol_319Tables "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv mp/coKillstreakStatsTable.csv mp/coKnifeStatsTable.csv mp/camoTable.csv mp/coChestRigs.csv mp/coWeapModels/at4_mp.csv mp/factionTable.csv"
 
 // 3.19's own player animation script / tree / types (Atlas --exportdata rawfiles)
-set codol_319PlayerAnimDir "{RAW}"
 
 // raw files read from 3.19 instead of the older zones. Listed only after comparing them: these are the same
 // bytes as the copies the server read before. shock/ is the exception: 3.19's screen-shock files add nine sound
 // volume settings and change a few values; they are what the 3.19 client itself runs
-// animtrees/: 3.19's animated-prop and vehicle trees differ from QA's; checked with the 3.19 client on mp_highrise.
-// start-server.ps1 -QaAnimTrees takes them out
-set codol_319RawPath "{RAW}"
-set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph shock/ animtrees/animated_props.atr animtrees/vehicles.atr maps/mp/gametypes/"
+// animtrees/: 3.19's animated-prop and vehicle trees; checked with the 3.19 client on mp_highrise.
+// info/mp_lochit_dmgtable and info/bullet_penetration_mp now come from the 3.19 common_mp_reload zone.

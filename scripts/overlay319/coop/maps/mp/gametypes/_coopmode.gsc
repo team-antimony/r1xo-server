@@ -45,6 +45,13 @@ init()
 {
 	level.isSP = false;
 
+	// IW5 _globallogic::init sets the platform flag every shared gametype
+	// script tests. Coop maps run _load -> _tweakables::init, which aborts on
+	// `if ( level.console )` when the flag was never defined.
+	level.ps3 = getDvar( "ps3Game" ) == "true";
+	level.xenon = getDvar( "xenonGame" ) == "true";
+	level.console = level.ps3 || level.xenon;
+
 	// mp_playlists' `gametype coop` block carries no `teambased` line and
 	// mp/gametypescptable.csv lists coop in its non-team half.  The engine
 	// still needs a session team per player (allies; basemaps.arena gives

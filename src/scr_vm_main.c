@@ -53,6 +53,7 @@
 #include "codol_script_radar.h"
 #include "codol_script_rank_experience.h"
 #include "codol_script_sound.h"
+#include "codol_script_host.h"
 #include "codol_script_startup_extra.h"
 #include "codol_script_vehicle_builtins.h"
 #include "codol_spectate_defaults.h"
@@ -135,6 +136,52 @@ void Scr_AddStockFunctions() {
    * RuntimeError is silent there too.  codolprintln is the always-on
    * counterpart for stage reporting that must survive a production boot. */
   Scr_AddFunction("codolprintln", GScr_CoDOLPrintLn, 0);
+#ifdef CODOL_SERVER
+  /* codol_script_host.c: the shipped zarena package calls these as bare
+   * functions; _zarena_host.gsc reads the recorded schedule back through the
+   * codol_host_* accessors. */
+  Scr_AddFunction("campaignwaves", CODOL_Scr_HostCampaignWaves, 0);
+  Scr_AddFunction("validationroster", CODOL_Scr_HostValidationRoster, 0);
+  Scr_AddFunction("beachwave", CODOL_Scr_HostBeachWave, 0);
+  Scr_AddFunction("beachspecial", CODOL_Scr_HostBeachSpecial, 0);
+  Scr_AddFunction("playbossidle", CODOL_Scr_HostPlayBossIdle, 0);
+  Scr_AddFunction("codol_host_wave_total", CODOL_Scr_HostWaveTotal, 0);
+  Scr_AddFunction("codol_host_wave_count", CODOL_Scr_HostWaveCount, 0);
+  Scr_AddFunction("codol_host_wave_interval", CODOL_Scr_HostWaveInterval, 0);
+  Scr_AddFunction("codol_host_wave_health", CODOL_Scr_HostWaveHealth, 0);
+  Scr_AddFunction("codol_host_special_count", CODOL_Scr_HostSpecialCount, 0);
+  Scr_AddFunction("codol_host_special_species", CODOL_Scr_HostSpecialSpecies, 0);
+  Scr_AddFunction("codol_host_bossidle_count", CODOL_Scr_HostBossIdleCount, 0);
+  Scr_AddFunction("codol_host_bossidle_kind", CODOL_Scr_HostBossIdleKind, 0);
+  Scr_AddFunction("codol_host_bossidle_anim", CODOL_Scr_HostBossIdleAnim, 0);
+  Scr_AddFunction("codol_gbkText", CODOL_Scr_HostGbkText, 0);
+  Scr_AddFunction("codol_getActorWeaponRecipe", CODOL_Scr_HostActorWeaponRecipe, 0);
+  Scr_AddFunction("codol_groundMaterial", CODOL_Scr_HostGroundMaterial, 0);
+  Scr_AddFunction("codol_navnode", CODOL_Scr_HostNavNode, 0);
+  Scr_AddFunction("codol_clearActorCorpses", CODOL_Scr_HostClearActorCorpses, 0);
+  Scr_AddFunction("codol_zarenaGoldChestStatus", CODOL_Scr_HostGoldChestStatus, 0);
+  Scr_AddFunction("codol_zarenaGoldChestOutcome", CODOL_Scr_HostGoldChestOutcome, 0);
+  Scr_AddMethod("codol_absorbarmor", CODOL_Scr_HostAbsorbArmor, 0);
+  Scr_AddMethod("codol_actorHullTrace", CODOL_Scr_HostActorHullTrace, 0);
+  Scr_AddMethod("codol_applyLoadoutMelee", CODOL_Scr_HostApplyLoadoutMelee, 0);
+  Scr_AddMethod("codol_applyLoadoutSword", CODOL_Scr_HostApplyLoadoutSword, 0);
+  Scr_AddMethod("codol_cameraQuake", CODOL_Scr_HostCameraQuake, 0);
+  Scr_AddMethod("codol_clearLoadoutSword", CODOL_Scr_HostClearLoadoutSword, 0);
+  Scr_AddMethod("codol_getLoadoutSwordWeapon", CODOL_Scr_HostGetLoadoutSwordWeapon, 0);
+  Scr_AddMethod("codol_getLoadoutWeaponGroup", CODOL_Scr_HostGetLoadoutWeaponGroup, 0);
+  Scr_AddMethod("codol_getOwnedMeleeWeapon", CODOL_Scr_HostGetOwnedMeleeWeapon, 0);
+  Scr_AddMethod("codol_getarmor", CODOL_Scr_HostGetArmor, 0);
+  Scr_AddMethod("codol_setCarriedKnife", CODOL_Scr_HostSetCarriedKnife, 0);
+  Scr_AddMethod("codol_setarmor", CODOL_Scr_HostSetArmor, 0);
+  Scr_AddMethod("codol_zarenaBuggerMissile", CODOL_Scr_HostBuggerMissile, 0);
+  Scr_AddMethod("codol_zarenaGoldChest", CODOL_Scr_HostGoldChest, 0);
+  Scr_AddMethod("codol_zarenaQuad", CODOL_Scr_HostQuad, 0);
+  Scr_AddMethod("codol_zarenaSplashReceived", CODOL_Scr_HostSplashReceived, 0);
+  Scr_AddMethod("codol_zarenaVisualOwner", CODOL_Scr_HostVisualOwner, 0);
+  Scr_AddMethod("codol_zarenaVisualReady", CODOL_Scr_HostVisualReady, 0);
+  Scr_AddMethod("codol_zarenadogfireball", CODOL_Scr_HostDogFireball, 0);
+  Scr_AddMethod("setzarenaskill", CODOL_Scr_HostSetZarenaSkill, 0);
+#endif
   /* codol_script_replacefunc.c: replaceFunc( old, new ), restoreFunc( f ),
    * isFuncReplaced( f ) */
   Scr_AddFunction("replacefunc", GScr_ReplaceFunc, 0);
@@ -1309,6 +1356,7 @@ void Scr_AddStockMethods() {
   Scr_AddFunction("playsoundatposition", CODOL_Scr_PlaySoundAtPosition, 0);
   Scr_AddMethod("stopsounds", CODOL_Scr_StopSounds, 0);
   Scr_AddFunction("soundaliassubtitle", CODOL_Scr_SoundAliasSubtitle, 0);
+  Scr_AddFunction("codol_soundlength", CODOL_Scr_SoundLength, 0);
   /* Drafts that existed without registration, plus the player-link
    * registrar that was never invoked. */
   Scr_AddMethod("ishost", CODOL_Scr_IsHost, 0);
@@ -1549,7 +1597,7 @@ int script_CallBacks_new[8];
  *
  * The category is the mounted map's own (CODOL_ServerZoneType), not a dvar a
  * later command could relatch, so this table decides the script set from what
- * is actually resident.  It exists because the three categories do not share
+ * is actually resident.  It exists because the categories do not share
  * scripts: the multiplayer gametype chain precaches multiplayer-only assets
  * (the killstreak xmodels that warn "not in any mounted zone" under zm) and
  * reaches subsystems whose zone content is simply absent.  A zm match falling
@@ -1569,6 +1617,9 @@ static const struct {
     {"mp", NULL, "dm"},
     {"coop", NULL, "coop"},
     {"zm", "zm", "zm"},
+    /* zarena ships exactly one rules script; falling back to a multiplayer
+     * gametype would compile the mp chain against the zarena zones. */
+    {"zarena", "zarena", "zarena"},
 };
 static const char *CODOL_ScriptZoneType(void) {
   /* No identity yet means no map is mounted (script tooling, early init);
@@ -1623,6 +1674,14 @@ void GScr_LoadGameTypeScript(void) {
   else if (!strcmp(zone, "mp") && (!Q_stricmp(script_gametype, "combat") ||
                                    !Q_stricmp(script_gametype, "tdm")))
     script_gametype = "war";
+  /* The survival playlist is a category name, not a script gametype: 3.19
+   * mp_playlists gives every coop_survival_* map the `coop` gametype, and
+   * mp/cogametypestable.csv labels that row MPUI_SURVIVAL. Keep the public
+   * g_gametype (`survival`) for matchmaking, but load the coop rules script;
+   * _coopmode::levelMain starts _survival from codol_sessionMap. No category
+   * ships survival.gsc, so the old path always fell back to coop anyway. */
+  else if (!strcmp(zone, "coop") && !Q_stricmp(script_gametype, "survival"))
+    script_gametype = "coop";
 #endif
   Com_sprintf(gametype_path, sizeof(gametype_path), "maps/mp/gametypes/%s",
               script_gametype);

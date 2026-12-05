@@ -165,8 +165,6 @@ static int ps_mantle_reset[MAX_CLIENTS];
  * path) */
 static unsigned qa_ps_last_gun[MAX_CLIENTS];
 
-int CODOL_MapZoneIsQA(const char *name); /* codol_asset_commands.c */
-
 /* a flag dvar read on every snapshot or entity: the pointer kept, read by its
  * type (Cvar_VariableIntegerValue looked it up by name and took the cvar lock
  * each time) */
@@ -207,11 +205,13 @@ static int SV_QABrushModelsMatch(void) {
   const char *current = sv_mapname ? sv_mapname->string : "";
   if (SV_QA_FLAG("codol_qaNoBrushModels"))
     return 0;
+  /* Every server map is now mounted from the 3.19 zone the client loads, so
+   * the inline (brush) model numbering is the client's own. */
   if (strcmp(map, current)) {
     Q_strncpyz(map, current, sizeof(map));
-    match = CODOL_MapZoneIsQA(current);
-    Com_Printf(CON_CHANNEL_SERVER, "QA brush models on %s: %s\n", current,
-               match ? "sent (QA zone)" : "origin only (1.1.1.13 zone)");
+    match = 1;
+    Com_Printf(CON_CHANNEL_SERVER, "QA brush models on %s: sent (3.19 zone)\n",
+               current);
   }
   return match;
 }

@@ -3448,11 +3448,13 @@ those bytes, and the archive registry mounts them through
 `CODOL_Mount319ZoneSources` / `CODOL_ReplaceRuntimeZoneSources`: a
 `codol_zone_source_t` is either a loose path or `{name, open, context}`.
 
-Precedence is unchanged: `codol_usermapsPath`, then `codol_319ZonePath` /
-`codol_319MapZonePath` loose files, then IIPS, then QA / 1.1.1.13 for the map
-category; the start-up modules come from `codol_319ZonePath` when present, else
-IIPS. The NCS, table, weapon and attachment readers open zones through
-`V461_OpenZone` with the same precedence and the same IIPS fallback, so
+Precedence: `codol_usermapsPath`, then `codol_319ZonePath` /
+`codol_319MapZonePath` loose files, then IIPS — for map zones and for the
+per-category gametype zones alike. The nine start-up modules are always the
+3.19 IIPS group. QA 3.3.3.3 (`codol_qaZonePath`, `zones-compat`) and the
+1.1.1.13 map/startup fallback (`codol_zonePath`, `codol_c1MapZones`) are
+retired. The NCS, table, weapon and attachment readers open zones through
+`V461_OpenZone` with the same 3.19 precedence and the same IIPS fallback, so
 `codol_319CachePath` is no longer consulted by any runtime path. The path
 wrappers `V461_IfsEnsureZone` / `V461_IfsEnsureModel` remain available for an
 explicit extraction (`ifs319_get`-style debugging); nothing calls them.

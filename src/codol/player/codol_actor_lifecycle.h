@@ -62,6 +62,8 @@ void CODOL_ActorRelease(gentity_s *entity);
 /* Same reset epoch as Sentient_ResetAll; do not release old EntHandles after
  * the shared handle registry has already been reset. */
 void CODOL_ActorLifetimeReset(void);
+/* Free every actor corpse the match is still holding; returns how many. */
+int CODOL_ActorClearCorpses(void);
 }
 #endif
 #endif

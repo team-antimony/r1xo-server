@@ -203,19 +203,6 @@ int CODOL_MountRuntimeArchives(const char *const *, size_t, const char *,
  */
 int CODOL_ReplaceRuntimeArchives(const char *const *, size_t, const char *,
                                  unsigned, size_t *, unsigned *);
-/* QA 3.3.3.3 zones mounted at the LOWEST precedence (appended after every
- * archive, group CODOL_QA_ARCHIVE_GROUP): names the 1.1.1.13 zones define keep
- * resolving to them, so scripts, tables and stock weapons are unchanged; names
- * only QA ships (csg12ss_mp ...) resolve to QA. Same validation and atomicity
- * as MountRuntimeArchives. */
-#define CODOL_QA_ARCHIVE_GROUP 2u
-/* CoD Online 3.19.26.22 zones (version 461), mounted ahead of QA's group
- * (CODOL_Mount319Archives) */
-#define CODOL_319_ARCHIVE_GROUP 3u
-int CODOL_Mount319Archives(const char *const *, size_t, const char *, size_t *,
-                           unsigned *);
-int CODOL_MountQAArchives(const char *const *, size_t, const char *, size_t *,
-                          unsigned *);
 /* A mount input that is not necessarily a loose file: either `path` (loose
  * .ff) or `open` producing the archive image in memory from `name` (an IIPS
  * member). `label` is the provenance/log string; NULL derives from path/name.

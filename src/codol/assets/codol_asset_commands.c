@@ -33,7 +33,6 @@
 #include "codol_weapon_native.h"
 #include "codol_xanim_native.h"
 #include "codol_xmodel_native.h"
-#include "codol_zone_path.h"
 #include "cvar.h"
 #include "filesystem.h"
 #include "qcommon.h"
@@ -44,6 +43,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* 3.19-only input audit (ROADMAP 0.7, item 1). Any 1.1.1.13 or QA 3.3.3.3
+ * input that is still reached is reported the moment it is opened; with
+ * codol_319OnlyStrict 1 the first hit is fatal, so a host that has finished
+ * the migration can prove from the log that no legacy input was read. */
+static unsigned legacy_input_count;
+void CODOL_ReportLegacyInput(const char *kind, const char *path) {
+  cvar_t *strict;
+  ++legacy_input_count;
+  Com_PrintWarning(CON_CHANNEL_SYSTEM, "CoDOL legacy input opened [%s]: %s\n",
+                   kind, path && *path ? path : "<unset>");
+  strict = Cvar_FindVar("codol_319OnlyStrict");
+  if (strict && strict->integer)
+    Com_Error(ERR_FATAL, "CoDOL 3.19-only: legacy input %s opened (%s)", kind,
+              path && *path ? path : "<unset>");
+}
 
 /* Bounded source-graph audit; names borrow the mounted archives. */
 static void audit_effect_graph(const char *root) {
@@ -349,12 +364,6 @@ static void CODOL_CheckCollision_f(void) {
   CODOL_FreeNativeCollisionBrushes(&brushes);
   CODOL_FreeCollisionMap(&map);
 }
-int CODOL_BuildZonePath(const char *name, char *out, size_t capacity) {
-  cvar_t *directory = Cvar_FindVar("codol_zonePath");
-  return CODOL_ZoneFilePath(
-      fs_basepath->string, SEH_GetLanguageName(SEH_GetCurrentLanguage()),
-      directory ? directory->string : NULL, name, out, capacity);
-}
 /* Mount a 3.19 zone straight from an ff_*.ifs member: read the stored .ff
  * bytes, decode the IWff0100 container with the client key, publish. No cache
  * file is written. `context` is the client key path. */
@@ -405,19 +414,8 @@ static int codol_ifs_source(codol_zone_source_t *src, const char *name,
 static int codol_safe_zone_name(const char *name) {
   return name && *name && !strpbrk(name, "/\\:") && !strstr(name, "..");
 }
-/* True when the run has the 3.19 IIPS archives but none of the loose 1.1.1.13
- * startup zones: the 3.19 build folds the patch_* zones into its base zones
- * and keeps common_gametype_* in the startup group, so callers that expect the
- * 1.1.1.13 spelling may fall back to what the 3.19 group already mounted. */
-static int codol_iips_only_install(void) {
-  char probe[MAX_OSPATH];
-  return V461_IfsIsConfigured() &&
-         CODOL_BuildZonePath("code_post_gfx_default_mp", probe,
-                             sizeof(probe)) &&
-         !FS_FileExistsOSPath(probe);
-}
 /* 3.19 is the required installation. The 1.1.1.13-derived data (base zones,
- * scripts, IWDs, 319raw) supplements it and is never a substitute: without a
+ * scripts, IWDs) supplements it and is never a substitute: without a
  * 3.19 client root there is no zone, model or usermap source to serve. The
  * client root is the directory the launchers pass as codol_319IipsPath; a
  * genuine install carries codoMP_client_shipRetail.exe and IIPS\IFS2.dll. */
@@ -435,27 +433,33 @@ static int codol_319_install_present(void) {
   return n > 0 && (size_t)n < sizeof(probe) && FS_FileExistsOSPath(probe);
 }
 int CODOL_LoadStartupArchives(void) {
-  static const char *const names[] = {"code_post_gfx_default_mp",
-                                      "code_post_gfx_mp",
-                                      "patch_code_post_gfx_mp",
-                                      "localized_code_post_gfx_mp",
-                                      "patch_localized_code_post_gfx_mp",
-                                      "common_mp",
-                                      "patch_common_mp",
-                                      "localized_common_mp",
-                                      "patch_localized_common_mp"};
-  char exe[MAX_OSPATH], storage[9][MAX_OSPATH];
-  char labels[9][MAX_OSPATH];
-  const char *paths[9], *key_path;
-  codol_zone_source_t sources[9];
+  /* The client's own 3.19 start-up group. The 1.1.1.13 spelling mounted these
+   * as two overlapping sets (five loose base zones plus a 3.19 group that
+   * repeated common_mp/localized_common_mp); 3.19 folds the patch_* zones into
+   * their base zones and keeps common_gametype_mp in this group. Marketplace
+   * first, then common, so a later mount wins as on the client.
+   * common_mp_reload is the first zone the client's own start-up group loads
+   * (3.19 sub_49E600); it carries info/mp_lochit_dmgtable,
+   * info/bullet_penetration_mp, mp/botdifficultytable.csv and an empty
+   * placeholder, byte-identical to the 1.1.1.13 tables the server used. */
+  static const char *const names[] = {
+      "code_post_gfx_default_mp", "code_post_gfx_mp",
+      "localized_code_post_gfx_mp", "common_marketplace_lite",
+      "common_marketplace_lite1", "common_mp", "localized_common_mp",
+      "common_gametype_mp", "localized_common_gametype_mp",
+      "common_mp_reload"};
+  enum { STARTUP_ZONES = sizeof(names) / sizeof(names[0]) };
+  char exe[MAX_OSPATH];
+  char labels[STARTUP_ZONES][192];
+  const char *paths[STARTUP_ZONES], *key_path;
+  codol_zone_source_t sources[STARTUP_ZONES];
   cvar_t *client_exe;
-  int iips_only;
-  size_t i, failed = 0, ifs_zones = 0;
+  size_t i, failed = 0;
   unsigned asset = UINT32_MAX;
-  Com_StartupVariable("codol_zonePath");
-  Cvar_RegisterString("codol_zonePath", "", CVAR_INIT,
-                      "CoDOL fastfile directory; empty uses "
-                      "fs_basepath/client_shipRetail/<language>");
+  Com_StartupVariable("codol_319OnlyStrict");
+  Cvar_RegisterBool("codol_319OnlyStrict", qfalse, 0,
+                    "Fail the run when any 1.1.1.13 or QA 3.3.3.3 input is "
+                    "opened (3.19-only migration guard)");
   Com_StartupVariable("codol_profilePath");
   Cvar_RegisterString("codol_profilePath", "", 0,
                       "Directory holding the lobby's mpdata_s secure profiles "
@@ -489,217 +493,74 @@ int CODOL_LoadStartupArchives(void) {
               "(see the log for codol_319IipsPath)");
     return 0;
   }
-  /* IIPS-only install: none of the loose startup .ff files exist. The 3.19
-   * build folds the patch_* zones into the base zones, so a name the 3.19
-   * archives do not ship is optional there. With a 1.1.1.13 zone directory
-   * present a missing name stays fatal, as before. */
-  iips_only = codol_iips_only_install();
+  /* 3.19 path cvars, read from the command line before the first asset lookup
+   * (codol_asset_registry.c prefers_319). Registered here even though the
+   * startup group is IIPS-only: map zones and per-category gametype zones use
+   * them. */
+  Com_StartupVariable("codol_319FirstTypes");
+  Com_StartupVariable("codol_319ZonePath");
+  Cvar_RegisterString(
+      "codol_319ZonePath", "", CVAR_INIT,
+      "3.19.26.22 fastfile directory (client_shipRetail/<language>); empty "
+      "mounts no 3.19 zones");
+  Com_StartupVariable("codol_319MapZonePath");
+  Cvar_RegisterString("codol_319MapZonePath", "", CVAR_INIT,
+                      "More 3.19.26.22 map zone directories (semicolon "
+                      "list), searched after codol_319ZonePath");
+  Com_StartupVariable("codol_usermapsPath");
+  Cvar_RegisterString(
+      "codol_usermapsPath", "", CVAR_INIT,
+      "Usermaps roots (semicolon list): <root>/<map>/<map>.ff is the map's "
+      "zone, found before any other");
+  Com_StartupVariable("codol_319ReferencePath");
+  Cvar_RegisterString(
+      "codol_319ReferencePath", "", 0,
+      "Folder of loose 3.19 engine CSV tables (mp/constConfigStrings_*.csv, "
+      "mp/coWeaponAttachmentTable.csv); empty uses fs_basepath");
+  Com_StartupVariable("codol_319MapZones");
+  Cvar_RegisterBool("codol_319MapZones", qtrue, 0,
+                    "Load each map from its 3.19.26.22 zone when one is "
+                    "found (0: usermaps only)");
   {
     size_t count = 0;
-    for (i = 0; i < 9; ++i) {
-      if (!CODOL_BuildZonePath(names[i], storage[i], sizeof(storage[i])))
+    for (i = 0; i < STARTUP_ZONES; ++i) {
+      if (!codol_ifs_source(&sources[count], names[i], key_path,
+                            labels[count], sizeof(labels[count]))) {
+        Com_PrintError(CON_CHANNEL_SYSTEM,
+                       "CoDOL startup zone %s is not in the 3.19 IIPS "
+                       "archives named by codol_319IipsPath\n",
+                       names[i]);
+        Com_Error(ERR_FATAL,
+                  "r1xo-server requires the 3.19 startup zone %s in the "
+                  "client's IIPS archives",
+                  names[i]);
         return 0;
-      if (FS_FileExistsOSPath(storage[i])) {
-        codol_path_source(&sources[count], storage[i], labels[count],
-                          sizeof(labels[count]));
-        paths[count] = storage[i];
-        ++count;
-      } else if (codol_ifs_source(&sources[count], names[i], key_path,
-                                  labels[count], sizeof(labels[count]))) {
-        paths[count] = storage[i];
-        ++ifs_zones;
-        ++count;
-      } else if (iips_only) {
-        Com_PrintWarning(CON_CHANNEL_SYSTEM,
-                         "CoDOL startup zone %s: no loose .ff and not in "
-                         "IIPS; skipped\n",
-                         names[i]);
-      } else {
-        /* Keep the path source so the failure names the .ff it looked for. */
-        codol_path_source(&sources[count], storage[i], labels[count],
-                          sizeof(labels[count]));
-        paths[count] = storage[i];
-        ++count;
       }
+      paths[count] = names[i];
+      ++count;
     }
     if (!CODOL_MountRuntimeZoneSources(sources, count, key_path, &failed,
                                        &asset)) {
-      cvar_t *zone = Cvar_FindVar("codol_zonePath");
-      /* Overwhelmingly this is a bare launch: the executable was started
-       * without the launcher, so fs_basepath is the exe directory and the
-       * language is the default instead of the installation's. Name both,
-       * and the launcher, so the message diagnoses itself rather than
-       * printing an absolute path nobody can place. */
       Com_PrintError(CON_CHANNEL_SYSTEM,
                      "CoDOL startup mount failed: %s (asset %u)\n",
-                     paths[failed], asset);
-      Com_PrintError(CON_CHANNEL_SYSTEM, "  fs_basepath    %s\n",
-                     fs_basepath && fs_basepath->string ? fs_basepath->string
-                                                        : "<unset>");
-      Com_PrintError(CON_CHANNEL_SYSTEM, "  language       %s\n",
-                     SEH_GetLanguageName(SEH_GetCurrentLanguage()));
-      Com_PrintError(CON_CHANNEL_SYSTEM, "  codol_zonePath %s\n",
-                     zone && *zone->string
-                         ? zone->string
-                         : "<empty; derived from "
-                           "fs_basepath/client_shipRetail/<language>>");
-      Com_PrintError(
-          CON_CHANNEL_SYSTEM,
-          "  The CoDOL zones live under the game installation, not beside "
-          "this\n"
-          "  executable. Start the server through bin/START-CODOL-SERVER.cmd, "
-          "which\n"
-          "  sets fs_basepath and the language, or pass them yourself.\n");
+                     count && failed < count ? sources[failed].label
+                                             : "<no zones>",
+                     asset);
       return 0;
     }
-    if (!count)
-      Com_PrintWarning(CON_CHANNEL_SYSTEM,
-                       "CoDOL startup archives: none resolved\n");
-    else if (ifs_zones)
-      Com_Printf(CON_CHANNEL_SYSTEM,
-                 "CoDOL startup archives mounted: %u (%u from IIPS, first: "
-                 "%s)\n",
-                 (unsigned)count, (unsigned)ifs_zones, paths[0]);
-    else
-      Com_Printf(CON_CHANNEL_SYSTEM,
-                 "CoDOL native startup archives mounted: %u (first: %s)\n",
-                 (unsigned)count, paths[0]);
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "CoDOL startup archives mounted: %u (all from IIPS, first: "
+               "%s)\n",
+               (unsigned)count, paths[0]);
   }
-  {
-    /* QA 3.3.3.3 common zones at the lowest precedence (CODOL_MountQAArchives):
-     * weapons only QA ships, such as csg12ss_mp, become loadable while
-     * every 1.1.1.13 name resolves as before. Optional: a failure is reported
-     * and the server continues without them. code_post_gfx_mp waits for
-     * marketplacedata (asset type 45). */
-    {
-      /* codoMP_319: the 3.19.26.22 common zones first, so every 3.19 weapon
-       * (1,221 of the client's 1,222 network weapons build) is defined
-       * by 3.19's own data rather than a QA namesake or a stand-in. The
-       * marketplace zones come first (lowest precedence within the group: a
-       * later path wins), as in the client's own start-up order: 3.19 map zones
-       * name models only they define (mp_cargoship's GfxWorld references
-       * ",com_bunker_table", which common_marketplace_lite carries). The
-       * localized zones carry the announcer and player voice aliases
-       * (ab_1mc_use_moab ...): without them the sound-slot check in
-       * codol_qa_csmap.c took every voice line for a missing alias and dropped
-       * it (2026-11-20) */
-      static const char *const v319_names[] = {"common_marketplace_lite",
-                                               "common_marketplace_lite1",
-                                               "common_mp",
-                                               "common_gametype_mp",
-                                               "localized_common_mp",
-                                               "localized_common_gametype_mp"};
-      enum { V319_ZONES = sizeof(v319_names) / sizeof(v319_names[0]) };
-      char v319_storage[V319_ZONES][MAX_OSPATH];
-      char v319_labels[V319_ZONES][192];
-      codol_zone_source_t v319_sources[V319_ZONES];
-      cvar_t *v319_dir;
-      /* read from the command line before the first asset lookup
-       * (codol_asset_registry.c prefers_319) */
-      Com_StartupVariable("codol_319FirstTypes");
-      Com_StartupVariable("codol_319ZonePath");
-      v319_dir = Cvar_RegisterString(
-          "codol_319ZonePath", "", CVAR_INIT,
-          "3.19.26.22 fastfile directory (client_shipRetail/<language>); empty "
-          "mounts no 3.19 zones");
-      Com_StartupVariable("codol_319MapZonePath");
-      Cvar_RegisterString("codol_319MapZonePath", "", CVAR_INIT,
-                          "More 3.19.26.22 map zone directories (semicolon "
-                          "list), searched after codol_319ZonePath");
-      Com_StartupVariable("codol_usermapsPath");
-      Cvar_RegisterString(
-          "codol_usermapsPath", "", CVAR_INIT,
-          "Usermaps roots (semicolon list): <root>/<map>/<map>.ff is the map's "
-          "zone, found before any other");
-      Com_StartupVariable("codol_319MapZones");
-      Cvar_RegisterBool("codol_319MapZones", qtrue, 0,
-                        "Load each map from its 3.19.26.22 zone when one is "
-                        "found (0: the QA / 1.1.1.13 zone)");
-      Com_StartupVariable("codol_319MarketplaceZones");
-      Cvar_RegisterBool("codol_319MarketplaceZones", qtrue, CVAR_INIT,
-                        "Mount 3.19's common_marketplace_lite(1) zones too "
-                        "(models some 3.19 maps reference, e.g. mp_cargoship)");
-      if ((v319_dir && *v319_dir->string) || V461_IfsIsConfigured()) {
-        cvar_t *market = Cvar_FindVar("codol_319MarketplaceZones");
-        size_t v_failed = 0, first = (market && !market->boolean) ? 2 : 0;
-        unsigned v_asset = UINT32_MAX;
-        size_t v_count = 0;
-        int n, any_ifs = 0;
-        for (i = first; i < V319_ZONES; ++i) {
-          int ok = 0;
-          if (v319_dir && *v319_dir->string) {
-            n = snprintf(v319_storage[v_count], sizeof(v319_storage[v_count]),
-                         "%s/%s.ff", v319_dir->string, v319_names[i]);
-            if (n > 0 && (size_t)n < sizeof(v319_storage[v_count]) &&
-                FS_FileExistsOSPath(v319_storage[v_count])) {
-              codol_path_source(&v319_sources[v_count], v319_storage[v_count],
-                                v319_labels[v_count],
-                                sizeof(v319_labels[v_count]));
-              ok = 1;
-            }
-          }
-          if (!ok && codol_ifs_source(&v319_sources[v_count], v319_names[i],
-                                      key_path, v319_labels[v_count],
-                                      sizeof(v319_labels[v_count]))) {
-            ok = 1;
-            any_ifs = 1;
-          }
-          if (!ok)
-            break;
-          ++v_count;
-        }
-        if (i == V319_ZONES &&
-            CODOL_Mount319ZoneSources(v319_sources, v_count, key_path,
-                                      &v_failed, &v_asset))
-          Com_Printf(CON_CHANNEL_SYSTEM,
-                     "CoDOL 3.19 archives mounted (before QA): %u from %s\n",
-                     (unsigned)v_count,
-                     any_ifs ? "IIPS archives (in memory)" : v319_dir->string);
-        else
-          Com_PrintWarning(CON_CHANNEL_SYSTEM,
-                           "CoDOL 3.19 archive mount failed: %s (asset %u); "
-                           "continuing without them\n",
-                           i == V319_ZONES && v_failed < v_count
-                               ? v319_sources[v_failed].label
-                               : (i < V319_ZONES ? v319_names[i] : "?"),
-                           v_asset);
-      }
-    }
-    static const char *const qa_names[] = {"common_mp", "localized_common_mp",
-                                           "common_gametype_mp",
-                                           "localized_common_gametype_mp"};
-    char qa_storage[4][MAX_OSPATH];
-    const char *qa_paths[4];
-    cvar_t *qa_dir;
-    Com_StartupVariable("codol_qaZonePath");
-    qa_dir = Cvar_RegisterString(
-        "codol_qaZonePath", "", CVAR_INIT,
-        "QA 3.3.3.3 fastfile directory (client_shipRetail/<language>); empty "
-        "mounts no QA zones");
-    if (qa_dir && *qa_dir->string) {
-      size_t qa_failed = 0;
-      unsigned qa_asset = UINT32_MAX;
-      int n;
-      for (i = 0; i < 4; ++i) {
-        n = snprintf(qa_storage[i], sizeof(qa_storage[i]), "%s/%s.ff",
-                     qa_dir->string, qa_names[i]);
-        if (n < 0 || (size_t)n >= sizeof(qa_storage[i]))
-          break;
-        qa_paths[i] = qa_storage[i];
-      }
-      if (i == 4 &&
-          CODOL_MountQAArchives(qa_paths, 4, key_path, &qa_failed, &qa_asset))
-        Com_Printf(CON_CHANNEL_SYSTEM,
-                   "CoDOL QA archives mounted (lowest precedence): 4 from %s\n",
-                   qa_dir->string);
-      else
-        Com_PrintWarning(CON_CHANNEL_SYSTEM,
-                         "CoDOL QA archive mount failed: %s (asset %u); "
-                         "continuing without QA zones\n",
-                         i == 4 ? qa_paths[qa_failed] : qa_dir->string,
-                         qa_asset);
-    }
-  }
+  if (legacy_input_count)
+    Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                     "CoDOL 3.19-only input audit: %u legacy input(s) opened\n",
+                     legacy_input_count);
+  else
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "CoDOL 3.19-only input audit: no 1.1.1.13/QA input opened at "
+               "startup\n");
   return 1;
 }
 
@@ -845,6 +706,11 @@ const char *CODOL_SessionMapName(void) { return session_map_name; }
  * client actually loads, and the lobby sends the base spelling. So an mp_* name
  * is genuinely ambiguous between "mp" and "coop" and this returns NULL for it
  * -- treating that NULL as "mp" is what made every co-op match refuse to mount.
+ *
+ * The zarena maps are the shipped za_* levels (za_island, za_coliseum; their
+ * baseline table maps both to zarena), and the lobby may hand the playlist
+ * spelling zarena_addon_za_island. Both prove zarena; no other shipped family
+ * uses either prefix.
  */
 const char *CODOL_ZoneTypeForMap(const char *map) {
   if (!map || !*map)
@@ -853,23 +719,19 @@ const char *CODOL_ZoneTypeForMap(const char *map) {
     return "zm";
   if (!Q_stricmpn(map, "coop", 4))
     return "coop";
+  if (!Q_stricmpn(map, "zarena_addon_", 13))
+    return "zarena";
+  if (!Q_stricmpn(map, "za_", 3))
+    return "zarena";
   return NULL;
 }
 
-/* A map zone path: the QA 3.3.3.3 directory (codol_qaZonePath) for every map QA
- * ships, else the 1.1.1.13 install. The QA client draws, traces and breaks
- * glass on its own zone of a map; ten maps both builds ship (mp_afghan,
- * mp_crash_tropical, mp_nuked, ...) number brush models and glass differently
- * in their 1.1.1.13 zone, so the server loads the same zone the client does.
- * codol_c1MapZones 1 keeps the 1.1.1.13 zone of a map both ship, as before. */
-/* codoMP_319: a map zone source from the 3.19.26.22 client's own files first --
- * codol_319ZonePath (its client_shipRetail/<language>), then each directory of
- * codol_319MapZonePath (semicolon list), then the ff_*.ifs archive in memory
- * (mp_hardhat_sh and every other zone 3.19 keeps only inside IIPS). The client
- * predicts and traces against its own clipMap, inline (brush) model numbering
- * included, so the server has to load that same zone; QA's zone of a map both
- * ship numbers brush models differently (mp_terminal_cls). codol_319MapZones 0
- * goes back to the QA / 1.1.1.13 choice below. */
+/* A map zone source from the 3.19.26.22 client's own files: usermaps first,
+ * then codol_319ZonePath (its client_shipRetail/<language>), then each
+ * directory of codol_319MapZonePath (semicolon list), then the ff_*.ifs archive
+ * in memory (mp_hardhat_sh and every other zone 3.19 keeps only inside IIPS).
+ * The client predicts and traces against its own clipMap, inline (brush) model
+ * numbering included, so the server has to load that same zone. */
 static int map_zone_source_319(const char *name, const char *client_exe,
                                codol_zone_source_t *src, char *path,
                                size_t path_sz, char *label, size_t label_sz) {
@@ -921,36 +783,9 @@ static int map_zone_source_319(const char *name, const char *client_exe,
   }
   return codol_ifs_source(src, name, client_exe, label, label_sz);
 }
-/* Full map-zone choice: 3.19 (usermaps, loose dirs, or IIPS) first, then the QA
- * directory for a map only QA ships, else the 1.1.1.13 path. */
-static int map_zone_source(const char *name, const char *client_exe,
-                           codol_zone_source_t *src, char *path, size_t path_sz,
-                           char *label, size_t label_sz) {
-  cvar_t *qa = Cvar_FindVar("codol_qaZonePath");
-  cvar_t *c1_first = Cvar_FindVar("codol_c1MapZones");
-  char c1[MAX_OSPATH];
-  int n;
-  if (!codol_safe_zone_name(name))
-    return 0;
-  if (map_zone_source_319(name, client_exe, src, path, path_sz, label,
-                          label_sz))
-    return 1;
-  if (!CODOL_BuildZonePath(name, c1, sizeof(c1)))
-    return 0;
-  if (qa && *qa->string &&
-      !(c1_first && c1_first->integer && FS_FileExistsOSPath(c1))) {
-    n = snprintf(path, path_sz, "%s/%s.ff", qa->string, name);
-    if (n > 0 && (size_t)n < path_sz && FS_FileExistsOSPath(path)) {
-      codol_path_source(src, path, label, label_sz);
-      return 1;
-    }
-  }
-  n = snprintf(path, path_sz, "%s", c1);
-  if (n < 0 || (size_t)n >= path_sz)
-    return 0;
-  codol_path_source(src, path, label, label_sz);
-  return 1;
-}
+/* Map-zone choice is 3.19 only: usermaps, the 3.19 loose directories, or the
+ * IIPS archives. The QA 3.3.3.3 directory, codol_c1MapZones and the 1.1.1.13
+ * fallback are retired with the QA inputs. */
 /* A map zone path for callers that need a loose file. IIPS-only zones have no
  * such path: CODOL_MapZoneExists reports them, the mount reads them in memory.
  */
@@ -959,10 +794,11 @@ int CODOL_BuildMapZonePath(const char *name, char *out, size_t capacity) {
   char label[192];
   if (!name || !*name || !out)
     return 0;
-  if (map_zone_source(name, "", &src, out, capacity, label, sizeof(label)) &&
-      !src.open)
-    return 1;
-  return CODOL_BuildZonePath(name, out, capacity);
+  if (!map_zone_source_319(name, "", &src, out, capacity, label,
+                           sizeof(label)) ||
+      src.open)
+    return 0;
+  return 1;
 }
 /* 1 when the zone is mountable: a loose path exists or IIPS resolves it. */
 int CODOL_MapZoneExists(const char *name) {
@@ -970,27 +806,14 @@ int CODOL_MapZoneExists(const char *name) {
   char path[MAX_OSPATH], label[192];
   if (!name || !*name)
     return 0;
-  if (!map_zone_source(name, "", &src, path, sizeof(path), label,
-                       sizeof(label)))
+  if (!map_zone_source_319(name, "", &src, path, sizeof(path), label,
+                           sizeof(label)))
     return 0;
   return src.open ? 1 : FS_FileExistsOSPath(src.path);
 }
-/* 1 when the map zone comes from the QA directory rather than 3.19 or the
- * 1.1.1.13 install: the server's collision is then the QA client's own,
- * inline-model (brush model) numbering included. */
-int CODOL_MapZoneIsQA(const char *name) {
-  codol_zone_source_t src;
-  char c1[MAX_OSPATH], path[MAX_OSPATH], label[192];
-  if (!name || !*name || !CODOL_BuildZonePath(name, c1, sizeof(c1)))
-    return 0;
-  if (!map_zone_source(name, "", &src, path, sizeof(path), label,
-                       sizeof(label)))
-    return 0;
-  return !src.open && strcmp(src.path, c1) != 0;
-}
 int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
                             const char *zone_type) {
-  char names[6][MAX_QPATH], paths[16][MAX_OSPATH], patch[MAX_QPATH],
+  char names[8][MAX_QPATH], paths[16][MAX_OSPATH], patch[MAX_QPATH],
       exe[MAX_OSPATH], labels[16][192];
   char previous_zone[16];
   codol_zone_source_t sources[16];
@@ -998,11 +821,12 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   cvar_t *client_exe;
   size_t roots, count = 0, i, failed = 0;
   unsigned asset = UINT32_MAX;
-  int n, category_changed;
+  int n, category_changed, zarena;
   if (!map || !*map || !zone_type ||
       (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
-       strcmp(zone_type, "zm")))
+       strcmp(zone_type, "zm") && strcmp(zone_type, "zarena")))
     return 0;
+  zarena = !strcmp(zone_type, "zarena");
   if (session_map && !*session_map)
     session_map = NULL;
   level = map;
@@ -1019,6 +843,17 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
       session = map;
     level = tail + 1;
   }
+  /* A zarena playlist entry names zarena_addon_<level>; the level zone the
+   * client loads last is the tail. The addon itself is derived from `level`
+   * below, so remember the spelling only when it is a different zone. */
+  if (!strncmp(map, "zarena_addon_", 13)) {
+    const char *tail = map + 13;
+    if (!tail[0])
+      return 0;
+    if (!session)
+      session = map;
+    level = tail;
+  }
   if (session && !strcmp(session, level))
     session = NULL;
   /* Refuse only a contradiction the names can actually prove. The category
@@ -1030,7 +865,8 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   proven = CODOL_ZoneTypeForMap(level);
   if (!proven)
     proven = CODOL_ZoneTypeForMap(session);
-  if (proven ? strcmp(proven, zone_type) != 0 : !strcmp(zone_type, "zm")) {
+  if (proven ? strcmp(proven, zone_type) != 0
+             : (!strcmp(zone_type, "zm") || zarena)) {
     Com_PrintError(CON_CHANNEL_SYSTEM,
                    "CoDOL map archives: level '%s' (session '%s') is a '%s' "
                    "match but the category "
@@ -1054,17 +890,50 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
       return 1;
     }
   }
-  n = snprintf(names[0], sizeof(names[0]), "common_gametype_%s", zone_type);
-  if (n < 0 || (size_t)n >= sizeof(names[0]))
-    return 0;
-  n = snprintf(names[1], sizeof(names[1]), "localized_common_gametype_%s",
-               zone_type);
-  if (n < 0 || (size_t)n >= sizeof(names[1]))
-    return 0;
-  n = snprintf(names[2], sizeof(names[2]), "%s", level);
-  if (n < 0 || (size_t)n >= sizeof(names[2]))
-    return 0;
-  roots = 3;
+  if (zarena) {
+    /* The zarena policy's zone set: the gametype pair under the shipped name
+     * common_gametype_zombie_arena (not common_gametype_zarena, which no
+     * fastfile carries), the map's addon, and the level's const/load/level
+     * zones. mount_sources prepends its argument list, so the last source
+     * wins; the level is last and the whole group is mounted over the already
+     * resident mp startup set. MEASURED zones (work/dump/scan/all-assets.tsv):
+     * common_gametype_zombie_arena, zarena_addon_za_island, za_island_const,
+     * za_island_load, za_island (and the za_coliseum row). The _const zone
+     * carries the map's own mp/constbaselines/bl_pc_<map>_zarena.bin. */
+    n = snprintf(names[0], sizeof(names[0]),
+                 "common_gametype_zombie_arena");
+    if (n < 0 || (size_t)n >= sizeof(names[0]))
+      return 0;
+    n = snprintf(names[1], sizeof(names[1]),
+                 "localized_common_gametype_zombie_arena");
+    if (n < 0 || (size_t)n >= sizeof(names[1]))
+      return 0;
+    n = snprintf(names[2], sizeof(names[2]), "zarena_addon_%s", level);
+    if (n < 0 || (size_t)n >= sizeof(names[2]))
+      return 0;
+    n = snprintf(names[3], sizeof(names[3]), "%s_const", level);
+    if (n < 0 || (size_t)n >= sizeof(names[3]))
+      return 0;
+    n = snprintf(names[4], sizeof(names[4]), "%s_load", level);
+    if (n < 0 || (size_t)n >= sizeof(names[4]))
+      return 0;
+    n = snprintf(names[5], sizeof(names[5]), "%s", level);
+    if (n < 0 || (size_t)n >= sizeof(names[5]))
+      return 0;
+    roots = 6;
+  } else {
+    n = snprintf(names[0], sizeof(names[0]), "common_gametype_%s", zone_type);
+    if (n < 0 || (size_t)n >= sizeof(names[0]))
+      return 0;
+    n = snprintf(names[1], sizeof(names[1]), "localized_common_gametype_%s",
+                 zone_type);
+    if (n < 0 || (size_t)n >= sizeof(names[1]))
+      return 0;
+    n = snprintf(names[2], sizeof(names[2]), "%s", level);
+    if (n < 0 || (size_t)n >= sizeof(names[2]))
+      return 0;
+    roots = 3;
+  }
   /* MEASURED (dw-capture.log:2232, the client's own ClientLoadTime line):
    *   "2005 common_mp| 1324 common_gametype_coop| 1720
    * coop_training_mp_killhouse_sh| 4956 mp_killhouse_sh|NONE" A co-op match
@@ -1072,11 +941,11 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
    * coop_training_mp_killhouse_sh.ff is 41,861,397 bytes carrying 44 weapon
    * assets of its own (docs/zone_assets/ALL_weapon.txt), so it is mission
    * content, not the 24,853-byte loadscreen stub its _load sibling is. */
-  if (session) {
-    n = snprintf(names[3], sizeof(names[3]), "%s", session);
-    if (n < 0 || (size_t)n >= sizeof(names[3]))
+  if (session && !(zarena && !strcmp(session, names[2]))) {
+    n = snprintf(names[roots], sizeof(names[0]), "%s", session);
+    if (n < 0 || (size_t)n >= sizeof(names[0]))
       return 0;
-    roots = 4;
+    ++roots;
   }
   client_exe = Cvar_FindVar("codol_clientExe");
   if (!CODOL_ResolveKeySource(client_exe ? client_exe->string : "",
@@ -1086,60 +955,44 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   }
   key_path = exe;
   for (i = 0; i < roots; ++i) {
-    /* the gametype zones (0, 1) come from 1.1.1.13 when present; for non-mp
-     * (zm/coop) on 3.19, 3.19's own common_gametype_<category> below can supply
-     * them when the 1.1.1.13 copy is absent. */
     if (i < 2) {
-      if (!CODOL_BuildZonePath(names[i], paths[count], sizeof(paths[count])))
+      /* The gametype zones are 3.19's own from the loose 3.19 directories or
+       * the IIPS archives; the 1.1.1.13 copies and their patch_* siblings are
+       * retired with the start-up group. */
+      if (!map_zone_source_319(names[i], key_path, &sources[count], paths[count],
+                               sizeof(paths[count]), labels[count],
+                               sizeof(labels[count]))) {
+        Com_PrintError(CON_CHANNEL_SYSTEM,
+                       "CoDOL map archives: 3.19 gametype zone %s is missing "
+                       "from codol_319ZonePath and IIPS\n",
+                       names[i]);
         return 0;
-      if (FS_FileExistsOSPath(paths[count]) || !codol_iips_only_install()) {
-        codol_path_source(&sources[count], paths[count], labels[count],
-                          sizeof(labels[count]));
-        ++count;
-      } else if (!codol_ifs_source(&sources[count], names[i], key_path,
-                                   labels[count], sizeof(labels[count]))) {
-        /* Not in the 3.19 archives either: keep the fatal path source. */
-        codol_path_source(&sources[count], paths[count], labels[count],
-                          sizeof(labels[count]));
-        ++count;
       }
-      /* Otherwise the 3.19 startup group already mounted this gametype zone
-       * from IIPS; adding the loose path would only fail. */
+      ++count;
     } else {
-      if (!map_zone_source(names[i], key_path, &sources[count], paths[count],
-                           sizeof(paths[count]), labels[count],
-                           sizeof(labels[count])))
-        return 0;
+      if (!map_zone_source_319(names[i], key_path, &sources[count],
+                               paths[count], sizeof(paths[count]),
+                               labels[count], sizeof(labels[count]))) {
+        /* The level itself (names[5]) is mandatory; the addon, _const and
+         * _load siblings are part of the shipped map content but a usermap
+         * named za_* need not carry them. */
+        if (!zarena || i == 5)
+          return 0;
+        continue;
+      }
       ++count;
     }
+    if (i < 2)
+      continue;
+    if (zarena)
+      continue; /* the zarena zones ship without patch_ siblings */
     n = snprintf(patch, sizeof(patch), "patch_%s", names[i]);
     if (n < 0 || (size_t)n >= sizeof(patch))
       return 0;
-    if (i < 2) {
-      if (!CODOL_BuildZonePath(patch, paths[count], sizeof(paths[count])))
-        return 0;
-      if (FS_FileExistsOSPath(paths[count])) {
-        codol_path_source(&sources[count], paths[count], labels[count],
-                          sizeof(labels[count]));
-        ++count;
-      }
-    } else if (map_zone_source(patch, key_path, &sources[count], paths[count],
-                               sizeof(paths[count]), labels[count],
-                               sizeof(labels[count])) &&
-               !(CODOL_MapZoneIsQA(names[i]) && !CODOL_MapZoneIsQA(patch)) &&
-               (sources[count].open ||
-                FS_FileExistsOSPath(sources[count].path)))
-      ++count;
-    /* codoMP_319, coop / zm: the 3.19 client loads ITS
-     * common_gametype_<category> (3.19 sub_49E600), which 3.19 keeps inside its
-     * .ifs archives (ff_dlc1_common: common_gametype_zm). Mount it after
-     * the 1.1.1.13 zone, so a name both ship resolves to 3.19's data (a later
-     * path wins) and 1.1.1.13-only names the category's scripts use still load.
-     * mp keeps its start-up 3.19 common_gametype_mp unchanged. */
-    if (i < 2 && strcmp(zone_type, "mp") &&
-        map_zone_source_319(names[i], key_path, &sources[count], paths[count],
+    if (map_zone_source_319(patch, key_path, &sources[count], paths[count],
                             sizeof(paths[count]), labels[count],
-                            sizeof(labels[count])))
+                            sizeof(labels[count])) &&
+        (sources[count].open || FS_FileExistsOSPath(sources[count].path)))
       ++count;
   }
   /* MEASURED 2026-12-02: a coop_survival_* session's addon_map_ents names
@@ -1190,12 +1043,13 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   return 1;
 }
 int CODOL_LoadMapArchives(const char *map, const char *zone_type) {
-  /* A session zone is a coop-match concept only (playlist zone beside the
-   * mp_* level zone).  Do not let a session map set by an earlier match leak
+  /* A session zone is a coop- or zarena-match concept (playlist zone beside
+   * the level zone).  Do not let a session map set by an earlier match leak
    * into an mp/zm mount. */
   return CODOL_LoadMapArchivesEx(map,
                                  session_map_name[0] && zone_type &&
-                                         !strcmp(zone_type, "coop")
+                                         (!strcmp(zone_type, "coop") ||
+                                          !strcmp(zone_type, "zarena"))
                                      ? session_map_name
                                      : NULL,
                                  zone_type);
@@ -1919,6 +1773,22 @@ static void CODOL_DumpRawFile_f(void) {
   fclose(f);
   Com_Printf(CON_CHANNEL_SYSTEM, "codol_dumprawfile: %s, %d bytes -> %s\n",
              Cmd_Argv(1), raw->len, Cmd_Argv(2));
+}
+/* codol_ifsget <zone>: extract one 3.19 IIPS member .ff into codol_319CachePath
+ * (inspection aid; runtime mounts read it in memory). */
+static void CODOL_IfsGet_f(void) {
+  char path[MAX_OSPATH];
+  if (Cmd_Argc() < 2) {
+    Com_Printf(CON_CHANNEL_SYSTEM, "Usage: codol_ifsget <zone>\n");
+    return;
+  }
+  if (!V461_IfsEnsureZone(Cmd_Argv(1), path, sizeof(path))) {
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "codol_ifsget: %s not extracted (no IIPS resolver/cache)\n",
+               Cmd_Argv(1));
+    return;
+  }
+  Com_Printf(CON_CHANNEL_SYSTEM, "codol_ifsget: %s\n", path);
 }
 static void CODOL_DumpLocalize_f(void) {
   const char *file = Cmd_Argc() > 1 ? Cmd_Argv(1) : "codol_localize.tsv";
@@ -2780,6 +2650,7 @@ void CODOL_InitAssetCommands(void) {
   Cmd_AddCommand("codol_checkweaponregistry", CODOL_CheckWeaponRegistry_f);
   Cmd_AddCommand("codol_dumplocalize", CODOL_DumpLocalize_f);
   Cmd_AddCommand("codol_dumprawfile", CODOL_DumpRawFile_f);
+  Cmd_AddCommand("codol_ifsget", CODOL_IfsGet_f);
   Cmd_AddCommand("codol_checkxanim", CODOL_CheckXAnim_f);
   Cmd_AddCommand("codol_checkmodel", CODOL_CheckModel_f);
   Cmd_AddCommand("codol_checkconstants", CODOL_CheckConstants_f);

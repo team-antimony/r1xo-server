@@ -414,7 +414,7 @@ static int translate(int qa)
     }
     if ((id = c1_id(item->name))) return id;
     /* A weapon or equipment only QA ships (csg12ss_mp, the holiday grenades), defined by a mounted QA zone
-     * (codol_qaZonePath): give it by its own name. */
+     * (mounted 3.19 zone): give it by its own name. */
     if ((item->weapon || item->equipment) && qa_mounted_weapon((qa_item_t *)item)) {
         if (!warned(item->name))
             Com_Printf(CON_CHANNEL_SERVER, "QA loadout: %s has no C1 row; giving the QA definition\n", item->name);

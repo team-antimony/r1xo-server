@@ -7,7 +7,7 @@ The game, launcher, login service and server in one folder. Private: it holds ga
 1. Unzip the whole folder to a short path with plain English characters, for example `C:\Games\codol`.
    Not under Program Files.
 2. **Play:** double-click `play.cmd`. In the launcher, start the game. A custom game starts its own server.
-3. **Dedicated server:** `host.cmd` (multiplayer, UDP 28962), `host.cmd -Mode zm` (zombies, UDP 28966),
+3. **Dedicated server:** `host.cmd` (multiplayer, UDP 28962); ZM is reserved until its configstrings ship,
    `host.cmd -Map mp_raid -Gametype dm`.
 4. **Stop everything from this folder:** `stop.cmd`.
 

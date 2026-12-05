@@ -656,12 +656,6 @@ int CODOL_MountRuntimeZoneSources(const codol_zone_source_t *sources,
   return mount_sources(sources, count, client_exe, failed_index, failed_asset,
                        1, 0, 0);
 }
-int CODOL_Mount319ZoneSources(const codol_zone_source_t *sources, size_t count,
-                              const char *client_exe, size_t *failed_index,
-                              unsigned *failed_asset) {
-  return mount_sources(sources, count, client_exe, failed_index, failed_asset,
-                       1, CODOL_319_ARCHIVE_GROUP, 1);
-}
 int CODOL_ReplaceRuntimeZoneSources(const codol_zone_source_t *sources,
                                     size_t count, const char *client_exe,
                                     unsigned group, size_t *failed_index,
@@ -688,21 +682,6 @@ int CODOL_ReplaceRuntimeArchives(const char *const *paths, size_t count,
     return 0;
   return mount_archives(paths, count, client_exe, failed_index, failed_asset, 1,
                         group, 0);
-}
-int CODOL_MountQAArchives(const char *const *paths, size_t count,
-                          const char *client_exe, size_t *failed_index,
-                          unsigned *failed_asset) {
-  return mount_archives(paths, count, client_exe, failed_index, failed_asset, 1,
-                        CODOL_QA_ARCHIVE_GROUP, 1);
-}
-/* CoD Online 3.19.26.22 zones (version 461), appended like QA's but mounted
- * before them, so a name both ship resolves to 3.19's definition (codoMP_319:
- * every 3.19 weapon by its own data, CODOL_LoadMountedQAWeapon). */
-int CODOL_Mount319Archives(const char *const *paths, size_t count,
-                           const char *client_exe, size_t *failed_index,
-                           unsigned *failed_asset) {
-  return mount_archives(paths, count, client_exe, failed_index, failed_asset, 1,
-                        CODOL_319_ARCHIVE_GROUP, 1);
 }
 /* How many archives of a mount group are currently live. A restart of the
  * same map can reuse them instead of re-opening, decrypting and replaying
@@ -4526,7 +4505,7 @@ int CODOL_LoadMountedCollisionXModel(const char *name,
   }
   for (i = 0; i < pending->mesh.count; ++i) {
     unsigned slot = pending->mesh.material_indices[i];
-    codol_mounted_model_material_t source;
+    codol_mounted_model_material_t source = {0};
     const Material_t *material;
     int found;
     if (slot >= slots->count)
@@ -4539,9 +4518,34 @@ int CODOL_LoadMountedCollisionXModel(const char *name,
         goto fail;
       continue;
     }
-    if (found != 1 || CODOL_LoadEngineMaterial(source.name, &material) != 1) {
-      model_stage_failed(name, source.name ? source.name : "material");
-      goto fail;
+    if (found != 1) {
+      /* The model's material table points at an asset its archive cannot
+       * resolve (weapon_minigun slot 1 on cross_fire and overgrown). The
+       * server only binds a material pointer for the mesh; the client draws
+       * its own material, so give the slot a named stub instead of failing
+       * the whole map. */
+      char fallback[128];
+      Com_sprintf(fallback, sizeof(fallback), "%s_material_%u",
+                  name ? name : "model", slot);
+      Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                       "CoDOL model %s: material %u could not be resolved; "
+                       "using a named stub\n",
+                       name ? name : "<null>", slot);
+      if (!(materials[slot] = missing_material(name, fallback)))
+        goto fail;
+      continue;
+    }
+    if (CODOL_LoadEngineMaterial(source.name, &material) != 1) {
+      /* The material exists but cannot become a native material. The server
+       * needs only a named pointer for the mesh, so stub it as well. */
+      Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                       "CoDOL model %s: material %s could not be built; "
+                       "using a named stub\n",
+                       name ? name : "<null>",
+                       source.name ? source.name : "<null>");
+      if (!(materials[slot] = missing_material(name, source.name)))
+        goto fail;
+      continue;
     }
     materials[slot] = (xMaterial_t *)material;
   }
@@ -4611,86 +4615,76 @@ int CODOL_LoadMountedPhysicsXModel(const char *name,
   *out = &cached->physics_model;
   return 1;
 }
-/* The raw files named in codol_319RawFiles come from 3.19's own raw files
- * (codol_319RawPath, a folder holding them by their asset paths), whatever zone
- * or version is asked for. Names are separated by spaces; one ending in / takes
- * every file of that folder. Add a name only after comparing it with the copy
- * the server read before. 1 found, 0 not listed or not in the folder (the zones
- * answer then), -1 unreadable. Cached for the life of the server. */
 const char *Cvar_VariableStringBuffer(const char *var_name, char *buffer,
                                       int bufsize); /* cvar.h */
-static int load_319_rawfile(const char *name,
-                            const codol_engine_rawfile_t **out) {
-  typedef struct raw319_s {
+/* Rawfiles that belong to the server's script baseline (the
+ * maps/mp/gametypes/*.txt gametype descriptions) live under codol_scriptPath
+ * with the GSC tree. Zones still win; this is the last fallback, so no
+ * 1.1.1.13 rawfile folder is needed. Cached for the life of the server. */
+static int load_script_rawfile(const char *name,
+                               const codol_engine_rawfile_t **out) {
+  typedef struct rawscript_s {
     codol_engine_rawfile_t engine;
-    struct raw319_s *next;
-  } raw319_t;
-  static raw319_t *loaded;
-  char root[260], list[1024], path[1024];
-  const char *p;
-  raw319_t *entry;
-  FILE *file;
-  long length;
-  size_t n, name_length = strlen(name);
-  int listed = 0;
-  Cvar_VariableStringBuffer("codol_319RawPath", root, sizeof(root));
-  if (!root[0] || strstr(name, "..") || strchr(name, ':'))
+    struct rawscript_s *next;
+  } rawscript_t;
+  static rawscript_t *loaded;
+  static char cached_root[260];
+  rawscript_t *entry;
+  cvar_t *root = Cvar_FindVar("codol_scriptPath");
+  char *data = NULL;
+  size_t length = 0, name_length;
+  int status;
+  if (!root || !root->string[0] || !name || !*name || strstr(name, "..") ||
+      strchr(name, ':'))
     return 0;
-  Cvar_VariableStringBuffer("codol_319RawFiles", list, sizeof(list));
-  for (p = list; *p && !listed; p += n) {
-    p += strspn(p, " ");
-    n = strcspn(p, " ");
-    if (!n)
-      break;
-    if (p[n - 1] == '/' ? name_length > n && !_strnicmp(name, p, n)
-                        : name_length == n && !_strnicmp(name, p, n))
-      listed = 1;
+  if (strcmp(cached_root, root->string)) {
+    while (loaded) {
+      entry = loaded;
+      loaded = entry->next;
+      free(entry);
+    }
+    snprintf(cached_root, sizeof(cached_root), "%s", root->string);
   }
-  if (!listed)
-    return 0;
   for (entry = loaded; entry; entry = entry->next)
     if (asset_name_equal(entry->engine.name, name)) {
       *out = &entry->engine;
       return 1;
     }
-  if (snprintf(path, sizeof(path), "%s/%s", root, name) >= (int)sizeof(path) ||
-      !(file = fopen(path, "rb")))
-    return 0;
-  entry = NULL;
-  if (!fseek(file, 0, SEEK_END) && (length = ftell(file)) >= 0 &&
-      length < (64L << 20) && !fseek(file, 0, SEEK_SET) &&
-      (entry =
-           calloc(1, sizeof(*entry) + name_length + 1 + (size_t)length + 1))) {
+  status = CODOL_ReadScriptSource(root->string, NULL, name, &data, &length);
+  if (status != 1) {
+    free(data);
+    return status < 0 ? -1 : 0;
+  }
+  name_length = strlen(name);
+  entry = calloc(1, sizeof(*entry) + name_length + 1 + length + 1);
+  if (!entry) {
+    free(data);
+    return -1;
+  }
+  {
     char *stored = (char *)(entry + 1), *bytes = stored + name_length + 1;
     memcpy(stored, name, name_length);
-    if (fread(bytes, 1, (size_t)length, file) == (size_t)length) {
-      entry->engine.name = stored;
-      entry->engine.len = (int)length;
-      entry->engine.buffer = bytes;
-      entry->next = loaded;
-      loaded = entry;
-    } else {
-      free(entry);
-      entry = NULL;
-    }
+    memcpy(bytes, data, length);
+    bytes[length] = 0;
+    entry->engine.name = stored;
+    entry->engine.len = (int)length;
+    entry->engine.buffer = bytes;
   }
-  fclose(file);
-  if (!entry)
-    return -1;
-  CODOL_Provenance("rawfile", CODOL_ASSET_RAWFILE, name, 461, root,
-                   "319-raw-folder");
-  CODOL_DumpRaw(name, 461, entry->engine.buffer, (size_t)entry->engine.len);
+  free(data);
+  entry->next = loaded;
+  loaded = entry;
+  CODOL_Provenance("rawfile", CODOL_ASSET_RAWFILE, name, 0, root->string,
+                   "script-baseline");
+  CODOL_DumpRaw(name, 0, entry->engine.buffer, (size_t)entry->engine.len);
   *out = &entry->engine;
   return 1;
 }
 static int load_engine_rawfile(const char *name, uint32_t version,
                                const codol_engine_rawfile_t **out) {
   archive_t *archive;
-  int from_319;
+  int from_script;
   if (!name || !out)
     return -1;
-  if ((from_319 = load_319_rawfile(name, out)) != 0)
-    return from_319;
   for (archive = archives; archive; archive = archive->next) {
     rawfile_cache_t *cached;
     unsigned index;
@@ -4749,6 +4743,8 @@ static int load_engine_rawfile(const char *name, uint32_t version,
       return 1;
     }
   }
+  if ((from_script = load_script_rawfile(name, out)) != 0)
+    return from_script;
   return 0;
 }
 int CODOL_LoadEngineRawFile(const char *name,
@@ -4878,12 +4874,18 @@ static int load_engine_string_table(const char *name, uint32_t version,
   archive_t *archive;
   if (!name || !out)
     return -1;
-  /* A loose engine table under fs_basepath/mp/... is an explicit data import
-   * (the constant configstrings and attachment table the 1.1.1.13 zones
-   * carry); prefer it over a 3.19 zone's differently-scoped namesake, so an
-   * IIPS-only install publishes the same window as a 1.1.1.13 one. */
+  /* Loose 3.19 engine CSV tables (the constant configstrings and attachment
+   * table) live under codol_319ReferencePath; base remains a fallback so an
+   * older tree still works. Prefer them over a 3.19 zone's differently-scoped
+   * namesake, so the published window matches the client's. */
   if (!version) {
+    cvar_t *ref = Cvar_FindVar("codol_319ReferencePath");
     cvar_t *base = Cvar_FindVar("fs_basepath");
+    if (ref && *ref->string) {
+      int loose = CODOL_LoadReferenceStringTable(ref->string, name, out);
+      if (loose)
+        return loose;
+    }
     if (base && *base->string) {
       int loose = CODOL_LoadReferenceStringTable(base->string, name, out);
       if (loose)
@@ -4952,15 +4954,15 @@ static int load_engine_string_table(const char *name, uint32_t version,
         /* C1 4c5b41..4c5b43 leaves a zero cell pointer untouched.
          * Retained table queries skip NULL search cells and return
          * an empty string when selecting one; do not turn it into
-         * a searchable empty-string key or an invalid relocation. */
-        if (!cell->text && cell->reference) {
+         * a searchable empty-string key or an invalid relocation.
+         * 3.19's own StringTable parser (v461_tables.c skip_ptr_str)
+         * resolves a pooled cell reference as a block string without
+         * validating the separate hash word; do the same so shipped
+         * tables whose hash word is not the string hash still load. */
+        if (!cell->text && cell->reference)
           cell->text = CODOL_LoadBlockString(&archive->blocks, cell->reference);
-          if (!cell->text || CODOL_StringTableHash(cell->text) != cell->hash)
-            goto fail;
-        }
         cached->engine.values[i] = cell->text;
       }
-      cached->source.unresolved = 0;
       cached->engine.name = cached->source.name;
       cached->engine.rowCount = cached->source.rows;
       cached->engine.columnCount = cached->source.columns;

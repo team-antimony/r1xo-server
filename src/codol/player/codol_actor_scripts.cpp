@@ -72,6 +72,63 @@ static const codol_actor_species_t species_table[] = {
     /* animscript  */ "maps/mp/animscripts/zombie",
     /* perfectInfo */ 1,
     NULL, NULL, NULL
+},
+{
+    /* The coop (Spec Ops) human soldier.
+     *
+     * MEASURED 2026-10-07 (docs/CAMPAIGN_MODE.md, carried into this port):
+     * every enemy a coop addon authors is an IW4 SP
+     * actor_enemy_<faction>_<role>_so spawner, and common_gametype_coop --
+     * mounted for every coop match and for no mp or zm match -- carries
+     * animlists/common_human, the animlist C1 loads for serverinfo-2482 bit
+     * 0x01 and binds to generic_human at composition tree selector 0
+     * (C1.exe 0x40840b..0x40847a). common_gametype_survival ships the same
+     * animlist for survival sessions. Its xanims are nodes of the
+     * generic_human tree that common_mp ships.
+     *
+     * The classname is this server's own template: the map's authored spawners
+     * are many classnames whose per-class aitype scripts may not exist, so the
+     * survival layer spawns through this template and the authored classname's
+     * own aitype where one does (authored_families below). The category column
+     * keeps its scripts out of every non-coop match.
+     *
+     * stateApply is NULL for the same reason as the zombie row: humanoid AI
+     * animation is GSC %anim, and that surface is not registered yet. */
+    /* name        */ "soldier",
+    /* animtree    */ "generic_human",
+    /* treeSelector*/ 0,
+    /* animlistMask*/ 0x01u,
+    /* talkBit     */ 0x04u,
+    /* category    */ "coop",
+    /* classname   */ "actor_enemy_coop_soldier",
+    /* animscript  */ "animscripts/coop_soldier",
+    /* perfectInfo */ 0,
+    NULL, NULL, NULL
+},
+{
+    /* The coop (Spec Ops) dog: Survival's dog_reg / dog_splode and the
+     * actor_enemy_dog_so / actor_enemy_wolf_so spawners the coop addons author.
+     *
+     * It is the mp dog's binding moved to the coop category: selector 1 /
+     * serverinfo-2482 bit 0x02 is "dog" on C1, and bit 0x02 loads
+     * animlists/common_dog, which common_gametype_coop ships; animtrees/dog.atr
+     * is common_mp's. The native T5 dog state machine is the mp dog's; the
+     * animscripts are animscripts/coop_dog_*, the category-clean dog set.
+     *
+     * Its name is "dog", the same as the mp row's: the aitype's self.type =
+     * "dog", setTalkToSpecies("dog") and the native dog checks all name the
+     * species, and the category-aware lookups below answer the row of the
+     * mounted category. */
+    /* name        */ "dog",
+    /* animtree    */ "dog",
+    /* treeSelector*/ 1,
+    /* animlistMask*/ 0x02u,
+    /* talkBit     */ 0x01u,
+    /* category    */ "coop",
+    /* classname   */ "actor_enemy_dog_so",
+    /* animscript  */ "animscripts/coop_dog",
+    /* perfectInfo */ 1,
+    CODOL_DogStateIndex, CODOL_DogStateName, CODOL_DogStateApply
 }
 };
 #define SPECIES_COUNT ((unsigned)(sizeof(species_table)/sizeof(species_table[0])))
@@ -81,19 +138,35 @@ const codol_actor_species_t *CODOL_ActorSpecies(unsigned index)
 {
     return index < SPECIES_COUNT ? &species_table[index] : NULL;
 }
+/* Two rows may share a name across categories (the mp and coop "dog"): the
+ * row of the mounted asset category wins, else the first row of that name. */
+static bool SpeciesServes(const codol_actor_species_t *row, const char *category)
+{
+    return row && category && !strcmp(category, row->category);
+}
 const codol_actor_species_t *CODOL_ActorSpeciesByName(const char *name)
 {
     if (!name) return NULL;
-    for (unsigned i = 0; i < SPECIES_COUNT; ++i)
-        if (!strcmp(name, species_table[i].name)) return &species_table[i];
-    return NULL;
+    const char *zone = CODOL_ServerZoneType();
+    const codol_actor_species_t *first = NULL;
+    for (unsigned i = 0; i < SPECIES_COUNT; ++i) {
+        if (strcmp(name, species_table[i].name)) continue;
+        if (SpeciesServes(&species_table[i], zone)) return &species_table[i];
+        if (!first) first = &species_table[i];
+    }
+    return first;
 }
 const codol_actor_species_t *CODOL_ActorSpeciesByClassname(const char *classname)
 {
     if (!classname) return NULL;
-    for (unsigned i = 0; i < SPECIES_COUNT; ++i)
-        if (!strcmp(classname, species_table[i].classname)) return &species_table[i];
-    return NULL;
+    const char *zone = CODOL_ServerZoneType();
+    const codol_actor_species_t *first = NULL;
+    for (unsigned i = 0; i < SPECIES_COUNT; ++i) {
+        if (strcmp(classname, species_table[i].classname)) continue;
+        if (SpeciesServes(&species_table[i], zone)) return &species_table[i];
+        if (!first) first = &species_table[i];
+    }
+    return first;
 }
 unsigned CODOL_ActorSpeciesAnimListMask(const char *category)
 {
@@ -104,13 +177,58 @@ unsigned CODOL_ActorSpeciesAnimListMask(const char *category)
     return mask;
 }
 
+/* IW4 SP binds every authored spawner classname actor_<name> to its own
+ * aitype\<name>.gsc: main() sets the actor's fields, precache() precaches the
+ * models, spawner() runs on the spawner. The coop addons author IW4 SP
+ * classnames (actor_enemy_so_regular, actor_enemy_hazmat_ar_so, ...), so in a
+ * coop match an actor_ classname whose aitype exists is a soldier of that
+ * classname: the species row decides the animtree and the animscripts, the
+ * aitype file decides the actor. A classname with no aitype stays an inert
+ * spawner. */
+static const struct { const char *category; const char *species; } authored_families[] = {
+    { "coop", "soldier" }
+};
+#define AUTHORED_FAMILY_COUNT ((unsigned)(sizeof(authored_families)/sizeof(authored_families[0])))
+
+/* Classname prefixes that belong to a species other than the category's
+ * default. The shipped survival set authors dog and wolf variants
+ * (actor_enemy_dog_so_martyrdom, actor_enemy_wolf_so*) whose aitypes call
+ * _survival::setupActor with dog_reg/dog_splode/wolf_reg/wolf_splode; they are
+ * dogs, not soldiers. Checked before authored_families. */
+static const struct { const char *prefix; const char *species; } authored_prefixes[] = {
+    { "actor_enemy_dog_so", "dog" },
+    { "actor_enemy_wolf_so", "dog" }
+};
+#define AUTHORED_PREFIX_COUNT ((unsigned)(sizeof(authored_prefixes)/sizeof(authored_prefixes[0])))
+
+/* The species an authored actor_ classname of the mounted category belongs to,
+ * or NULL. Says nothing about whether its aitype script exists. */
+static const codol_actor_species_t *AuthoredSpecies(const char *classname)
+{
+    if (!classname || Q_stricmpn(classname, "actor_", 6) || !classname[6]) return NULL;
+    const char *zone = CODOL_ServerZoneType();
+    if (!zone) return NULL;
+    for (unsigned i = 0; i < AUTHORED_PREFIX_COUNT; ++i) {
+        size_t length = strlen(authored_prefixes[i].prefix);
+        if (!Q_stricmpn(classname, authored_prefixes[i].prefix, length))
+            return CODOL_ActorSpeciesByName(authored_prefixes[i].species);
+    }
+    for (unsigned i = 0; i < AUTHORED_FAMILY_COUNT; ++i)
+        if (!strcmp(zone, authored_families[i].category))
+            return CODOL_ActorSpeciesByName(authored_families[i].species);
+    return NULL;
+}
+
 struct actor_script_type {
     char classname[64];
     int main, precache, spawner;
     unsigned species;
     bool loaded, precached;
 };
-static actor_script_type types[32];
+/* A coop map authors up to a dozen distinct classnames besides the species
+ * templates; survival addons author more (22 in coop_survival_*). */
+#define ACTOR_TYPE_SLOTS 64
+static actor_script_type types[ACTOR_TYPE_SLOTS];
 /* One animscript set per species, loaded at most once per map. */
 static codol_actor_script_table_t speciesScripts[SPECIES_COUNT];
 static bool speciesLoaded[SPECIES_COUNT];
@@ -160,7 +278,11 @@ static int LoadSpeciesScripts(unsigned index)
     return 1;
 }
 
-int CODOL_ActorScriptsLoadType(const char *classname)
+/* A species row's own template classname, or an authored classname of the
+ * mounted category (AuthoredSpecies). Returns 1 loaded, 0 a real failure, and
+ * -1 when an authored classname has no aitype script (not an error: its
+ * spawners stay inert, as every actor_ entity did before). */
+static int LoadType(const char *classname)
 {
     if (!classname || strncmp(classname, "actor_", 6) || !classname[6] ||
         strlen(classname) >= sizeof(types[0].classname)) return 0;
@@ -168,23 +290,31 @@ int CODOL_ActorScriptsLoadType(const char *classname)
     for (const char *c = classname + 6; *c; ++c)
         if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') ||
               (*c >= '0' && *c <= '9') || *c == '_')) return 0;
-    /* Only a classname this build has a species row for: an unknown actor_*
-     * must not be given some other species' animscripts. */
+    /* Only a classname this build has a species for: an unknown actor_* must
+     * not be given some other species' animscripts. */
     const codol_actor_species_t *row = CODOL_ActorSpeciesByClassname(classname);
+    bool authored = false;
+    if (!row) { row = AuthoredSpecies(classname); authored = true; }
     if (!row) return 0;
     unsigned index = (unsigned)(row - species_table);
     actor_script_type *slot = NULL;
-    for (unsigned i = 0; i < 32; ++i) {
-        if (types[i].loaded && !strcmp(types[i].classname, classname)) return 1;
+    for (unsigned i = 0; i < ACTOR_TYPE_SLOTS; ++i) {
+        if (types[i].loaded && !Q_stricmp(types[i].classname, classname)) return 1;
         if (!slot && !types[i].loaded) slot = &types[i];
     }
-    if (!slot) return 0;
+    if (!slot) {
+        Com_PrintWarning(CON_CHANNEL_SERVER,
+            "CoDOL actor: no free aitype slot for '%s' (%d in use)\n",
+            classname, ACTOR_TYPE_SLOTS);
+        return 0;
+    }
     if (!LoadSpeciesScripts(index)) return 0;
     char file[80];
     snprintf(file, sizeof(file), "aitype/%s", classname + 6);
+    Q_strlwr(file);
     actor_script_type pending = {};
     pending.main = LoadMain(file);
-    if (!pending.main) return 0;
+    if (!pending.main) return authored ? -1 : 0;
     pending.precache = Scr_GetFunctionHandle(file, "precache");
     pending.spawner = Scr_GetFunctionHandle(file, "spawner");
     if (!pending.precache || !pending.spawner) return 0;
@@ -193,6 +323,11 @@ int CODOL_ActorScriptsLoadType(const char *classname)
     pending.loaded = true;
     *slot = pending;
     return 1;
+}
+
+int CODOL_ActorScriptsLoadType(const char *classname)
+{
+    return LoadType(classname) != 0;
 }
 
 /* The retained tree declares COM_Parse but never defines it; the live parser
@@ -217,6 +352,8 @@ static void ActorScriptsLoadMapTypes(void)
 {
     // Read a private cursor; never advance the spawn parser's global cursor.
     char *cursor = CM_EntityString();
+    static char missing[32][64];
+    unsigned missingCount = 0;
     if (!cursor) return;
     while (cursor) {
         const char *token = actor_parse(&cursor);
@@ -240,10 +377,34 @@ static void ActorScriptsLoadMapTypes(void)
         // is left alone rather than given a species implementation guessed
         // from a substring in its name.
         if (CODOL_ActorSpeciesByClassname(classname) &&
-            !CODOL_ActorScriptsLoadType(classname)) {
+            LoadType(classname) != 1) {
             Com_Error(ERR_DROP, "actor preload: incomplete aitype or animscripts for '%s'",
                       classname);
             return;
+        }
+        // An authored classname (AuthoredSpecies): its aitype is loaded here
+        // and precached the IW4 way, so spawnactor on it runs
+        // aitype/<name>::main(). One with no aitype script is reported once
+        // and left inert; one whose aitype exists but does not load is fatal.
+        if (classname[0] && !CODOL_ActorSpeciesByClassname(classname) &&
+            AuthoredSpecies(classname)) {
+            int status = LoadType(classname);
+            if (status == 0) {
+                Com_Error(ERR_DROP, "actor preload: incomplete aitype or animscripts for '%s'",
+                          classname);
+                return;
+            }
+            if (status < 0) {
+                bool seen = false;
+                for (unsigned i = 0; i < missingCount; ++i)
+                    if (!Q_stricmp(missing[i], classname)) { seen = true; break; }
+                if (!seen && missingCount < 32) {
+                    Q_strncpyz(missing[missingCount++], classname, sizeof(missing[0]));
+                    Com_Printf(CON_CHANNEL_SERVER,
+                        "CoDOL actor: authored '%s' has no aitype script; its spawners stay inert\n",
+                        classname);
+                }
+            }
         }
     }
     /* Species preload. A species' aitype is loaded on every map of its asset
@@ -299,7 +460,7 @@ static actor_script_type *FindType(gentity_s *entity)
 {
     if (!entity || !entity->r.inuse || !entity->classname) return NULL;
     const char *name = SL_ConvertToString(entity->classname);
-    for (unsigned i = 0; i < 32; ++i)
+    for (unsigned i = 0; i < ACTOR_TYPE_SLOTS; ++i)
         if (types[i].loaded && !strcmp(types[i].classname, name)) return &types[i];
     return NULL;
 }
@@ -329,7 +490,7 @@ static void ConvertMapActorSpawners(void)
 
 int CODOL_ActorScriptsPrecache(void)
 {
-    for (unsigned i = 0; i < 32; ++i) {
+    for (unsigned i = 0; i < ACTOR_TYPE_SLOTS; ++i) {
         actor_script_type *type = &types[i];
         if (!type->loaded || type->precached) continue;
         /* Called in level initialization while assets can be precached, before

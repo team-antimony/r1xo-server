@@ -440,33 +440,7 @@ int CODOL_ParseAnimListClientTrees(const char *text, int length)
 /* The rawfile bodies live in the mounted client zones, which is where the
  * client reads them from too (C1 0x4080cc looks the path up with
  * DB_FindXAssetHeader for rawfile, not through the filesystem). */
-/* QA 3.3.3.3 lists. The client reads its own: QA's common.animlist registers
- * nine trees (destructibles, animated_props, vehicles, player_3rd_person, ac130,
- * script_model, sentry_gun, player, zombie_dog) where 1.1.1.13's registers six in
- * another order, so the 1.1.1.13 list gave animated_props id 7 - QA's
- * sentry_gun - and the client read a 2-entry tree past its end (crash at
- * 0x64BB12 on mp_highrise). A list a mounted QA zone holds (the map's) comes from
- * there; common lives in QA's code_post_gfx_mp.ff, which is not mounted, so it is
- * read from that zone directly. */
-#define QA_ZONE_VERSION 423u
-static const char *qa_zone_dir(void)
-{
-    const cvar_t *qa = Cvar_FindVar("codol_qaZonePath");
-    return qa && qa->string[0] ? qa->string : NULL;
-}
-
-/* 1 with the list, 0 when no mounted QA zone holds it, -1 on a damaged rawfile. Only mounted zones are read. This
- * also opened unmounted QA zones itself, with the key path taken straight from codol_clientExe; the launchers never
- * set that, so it never opened anything. Once they did (Phase 3, keys from the 3.19 client), QA lists the server had
- * never used came in and mp_abandon_sh_mk stopped at mp_abandon_firecracker_top_fire, so it is gone. */
 #define V461_ZONE_VERSION 461u
-
-static int has_v461_zones(void)
-{
-    const cvar_t *z319 = Cvar_FindVar("codol_319ZonePath");
-    const cvar_t *iips = Cvar_FindVar("codol_319IipsPath");
-    return (z319 && z319->string[0]) || (iips && iips->string[0]);
-}
 
 static int version_animlist(const char *path, unsigned version, const char **text, int *length)
 {
@@ -491,7 +465,7 @@ static int animlist_load_one(const char *list_name, int mode)
     memcpy(path, "animlists/", 10);
     memcpy(path + 10, list_name, len);
     memcpy(path + 10 + len, ".animlist", sizeof(".animlist"));
-    if(mode == 461 || mode == 423) {
+    if(mode == 461) {
         const char *text;
         int length;
         status = version_animlist(path, (unsigned)mode, &text, &length);
@@ -512,17 +486,9 @@ static int animlist_load_one(const char *list_name, int mode)
 int CODOL_LoadClientAnimTrees(const char *map_name, unsigned anim_flags,
                               unsigned *tree_count)
 {
-    static const char *const names[] = {
-        "common", "common_actor_shared", "common_human", "common_dog",
-        "common_civilian", "common_zombie"
-    };
-    static const unsigned masks[] = {
-        0, CODOL_ANIMLIST_ACTOR_SHARED_MASK, CODOL_ANIMLIST_HUMAN,
-        CODOL_ANIMLIST_DOG, CODOL_ANIMLIST_CIVILIAN, CODOL_ANIMLIST_ZOMBIE
-    };
-    /* QA 3.3.3.3 sub_40BF00 order: common, common_robot on asym/borg maps,
-     * then with any actor bit common_actor_shared and common_human_traverse,
-     * then human, dog, civilian, zombie and (0x20) zombie_flier, then the map. */
+    /* 3.19 sub_40BF00 order: common, common_robot on asym/borg maps, then with
+     * any actor bit common_actor_shared and common_human_traverse, then human,
+     * dog, civilian, zombie and (0x20) zombie_flier, then the map. */
     static const char *const qa_names[] = {
         "common", "common_robot", "common_actor_shared", "common_human_traverse", "common_human",
         "common_dog", "common_civilian", "common_zombie", "common_zombie_flier"
@@ -532,16 +498,15 @@ int CODOL_LoadClientAnimTrees(const char *map_name, unsigned anim_flags,
         CODOL_ANIMLIST_DOG, CODOL_ANIMLIST_CIVILIAN, CODOL_ANIMLIST_ZOMBIE, CODOL_ANIMLIST_ZOMBIE_FLIER
     };
     int loaded = 0, status;
-    int mode = has_v461_zones() ? 461 : (qa_zone_dir() != NULL ? 423 : 334);
     unsigned i;
 
     memset(s_client_trees, 0, sizeof(s_client_trees));
     s_client_tree_count = 0;
     s_animlist_entries = 0;
     memset(s_animlist_refs, 0, sizeof(s_animlist_refs));
-    s_register_directives = (mode != 334);
+    s_register_directives = 1;
 
-    if(mode == 461 && V461_NcsCategoryCount(V461_CAT_ATR) > 0) {
+    if(V461_NcsCategoryCount(V461_CAT_ATR) > 0) {
         /* 3.19 replaced .animlist rawfiles with NetConstStrings category 19 ("atr",
          * cs 11765+, up to 32 entries). sub_785C20 -> sub_7859F0 -> sub_661B80(19,
          * "animtrees/%s.atr") stores the 0-based V461_CAT_ATR index in *(u8*)(xanim+10),
@@ -571,33 +536,17 @@ int CODOL_LoadClientAnimTrees(const char *map_name, unsigned anim_flags,
                 s_client_tree_count = (unsigned)idx;
             ++loaded;
         }
-    } else if(mode != 334) {
+    } else {
         for(i=0;i<sizeof(qa_names)/sizeof(qa_names[0]);i++) {
             if(qa_masks[i] && !(anim_flags & qa_masks[i])) continue;
             if(i == 1 && (!map_name || (Q_stricmpn(map_name, "asym", 4) && Q_stricmpn(map_name, "borg", 4))))
                 continue;
-            status = animlist_load_one(qa_names[i], mode);
+            status = animlist_load_one(qa_names[i], V461_ZONE_VERSION);
             if(status < 0) goto invalid;
             loaded += status;
         }
         if(map_name && *map_name) {
-            status = animlist_load_one(map_name, mode);
-            if(status < 0) goto invalid;
-            loaded += status;
-        }
-        if(!client_tree_register("multiplayer")) goto invalid;
-    } else {
-        /* C1 40831e..4083e3 order. Missing class lists clear their own bit in
-         * C1, which cannot affect any later list's different bit. This registry
-         * builder does not publish an effective actor-availability mask. */
-        for(i=0;i<sizeof(names)/sizeof(names[0]);i++) {
-            if(masks[i] && !(anim_flags & masks[i])) continue;
-            status = animlist_load_one(names[i], mode);
-            if(status < 0) goto invalid;
-            loaded += status;
-        }
-        if(map_name && *map_name) {
-            status = animlist_load_one(map_name, mode);
+            status = animlist_load_one(map_name, V461_ZONE_VERSION);
             if(status < 0) goto invalid;
             loaded += status;
         }
@@ -614,8 +563,8 @@ int CODOL_LoadClientAnimTrees(const char *map_name, unsigned anim_flags,
             Com_sprintf(line + used, sizeof(line) - used, " %u=%s", i + 1, s_client_trees[i].name);
             used = strlen(line);
         }
-        Com_Printf(CON_CHANNEL_SERVER, "CoDOL client animtrees (%s, %d loaded):%s\n",
-                   mode == 461 ? "3.19 ncs_atr" : (mode == 423 ? "QA 3.3.3.3 lists" : "1.1.1.13 lists"), loaded, line);
+        Com_Printf(CON_CHANNEL_SERVER, "CoDOL client animtrees (3.19%s, %d loaded):%s\n",
+                   V461_NcsCategoryCount(V461_CAT_ATR) > 0 ? " ncs_atr" : " lists", loaded, line);
     }
     if(tree_count) *tree_count = s_client_tree_count;
     return loaded;
@@ -780,7 +729,7 @@ int CODOL_ResolveMpAnim(const char *name, unsigned server_tree, codol_model_anim
          * that holds the animation (e.g. destructibles vs animated_props for
          * chicken_cage_loop_01) plays the exact same asset. */
         unsigned count = CODOL_ServerAnimTreeCount();
-        int v461_mode = has_v461_zones() && V461_NcsCategoryCount(V461_CAT_ANI) > 0;
+        int v461_mode = V461_NcsCategoryCount(V461_CAT_ANI) > 0;
         for(tree = 1; tree <= count; tree++) {
             if(!CODOL_ClientAnimTreeForServerTree(tree, &client)) continue;
             if(!CODOL_FindAnimInServerTree(tree, name, &index)) continue;
@@ -799,7 +748,7 @@ int CODOL_ResolveMpAnim(const char *name, unsigned server_tree, codol_model_anim
     memset(out, 0, sizeof(*out));
     out->server_tree = found_tree;
     out->client_tree = found_client;
-    if(has_v461_zones() && V461_NcsCategoryCount(V461_CAT_ANI) > 0) {
+    if(V461_NcsCategoryCount(V461_CAT_ANI) > 0) {
         /* 3.19 CG_ScriptMover (sub_522040 -> sub_785870) looks up es+96 & 0xfff
          * in the tree's V461_CAT_ANI BST, not as a tree-local XAnim index. */
         int ani319 = CODOL_319AnimId(name);

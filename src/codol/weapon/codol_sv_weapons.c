@@ -753,9 +753,13 @@ int CODOL_InitializeServerWeaponConfigstrings(const char *zone_type)
      * latches belong to the match that set them. */
     CODOL_ResetServerWeaponRegistry();
     memset(codol_ammo_binding_refused,0,sizeof(codol_ammo_binding_refused));
-    if(!zone_type || (strcmp(zone_type,"mp") && strcmp(zone_type,"coop") && strcmp(zone_type,"zm")) ||
+    if(!zone_type || (strcmp(zone_type,"mp") && strcmp(zone_type,"coop") &&
+                      strcmp(zone_type,"zm") && strcmp(zone_type,"zarena")) ||
        !inherited) { strcpy(error,"invalid zone type or missing constants"); return 0; }
-    if(!strcmp(zone_type,"mp") && (CODOL_LoadEngineStringTable("mp/coWeaponAttachmentTable.csv",&table)!=1 ||
+    /* zarena inherits the mp constant bank (see CODOL_ConstConfigChecksum), so
+     * its weapon window is built with the same attachment table as mp. */
+    if((!strcmp(zone_type,"mp") || !strcmp(zone_type,"zarena")) &&
+       (CODOL_LoadEngineStringTable("mp/coWeaponAttachmentTable.csv",&table)!=1 ||
        !table || table->columnCount<=0 || table->rowCount<0 || (table->rowCount && !table->values))) {
         strcpy(error,"MP weapon attachment table unavailable"); return 0;
     }
