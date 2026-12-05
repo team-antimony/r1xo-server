@@ -5,9 +5,14 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.2.0 - 2026-12-05
+
+- Unified version with `r1xo-client` 0.2.0. No gameplay, protocol or data behaviour change since
+  0.1.0; this tag is the 0.1.0 server plus the terminology and documentation cleanup (`f6c3da2`).
+
 ## 0.1.0 - 2026-12-05
 
-- First unified `r1xo-client` / `r1xo-server` release, published as **v0.1.0 (beta 1)**; both
+- First unified `r1xo-client` / `r1xo-server` version, tagged **v0.1.0 (beta 1)**; both
   repositories carry the same `v0.1.0` tag.
 
 - `gamedate` now reports the server build date (`2026-12-05`) instead of the CoD4x constant
