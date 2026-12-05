@@ -200,6 +200,10 @@ set -- \
     +set codol_securityKeyPath "$(wpath "$SecurityKey")" \
     +set codol_admissionPath "$(wpath "$DATA/state/game_admissions.txt")" \
     +set codol_zoneType mp
+case "$Map:$Gametype" in
+    zm_*|za_*|*:zm|*:zarena) ;;
+    *) set -- "$@" +set sv_maxclients 18 ;;
+esac
 [ -d "$DATA/overlays/r1dbg" ] && set -- "$@" +set codol_scriptOverlay "$(wpath "$DATA/overlays/r1dbg")"
 [ -d "$DATA/models" ] && set -- "$@" +set codol_319ModelPath "$(wpath "$DATA/models")"
 if [ "$private" = 1 ]; then

@@ -167,6 +167,9 @@ $a = @(
     "+set codol_admissionPath $(Q "$rData\state\game_admissions.txt")",
     '+set codol_zoneType mp'
 )
+# 3.19 multiplayer is 18 slots: the Advanced Options odd bot counts leave the
+# last slot for the host (17 bots + host = 18). Zombies keeps its own limit.
+if ($Map -notmatch '^(zm_|za_)' -and $Gametype -notmatch '^(zm|zarena)$') { $a += '+set sv_maxclients 18' }
 if (Test-Path -LiteralPath "$data\overlays\r1dbg") { $a += "+set codol_scriptOverlay $(Q "$rData\overlays\r1dbg")" }
 if (Test-Path -LiteralPath "$data\models") { $a += "+set codol_319ModelPath $(Q "$rData\models")" }
 if ($private) { $a = @("+set sv_hostname $(Q $(if ($Cheats) { 'r1xo private match' } else { 'r1xo hosted match' }))") + $a }
