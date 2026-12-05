@@ -31,6 +31,14 @@ void CODOL_EntityModelScaleFreed(int num)
     if (num >= 0 && num < MAX_GENTITIES) s_modelScale[num] = 0.0f;
 }
 
+void CODOL_EntityModelScaleSet(int num, float scale) {
+  if (num < 0 || num >= MAX_GENTITIES)
+    return;
+  if (!(scale >= 0.01f && scale <= 100.0f))
+    return;
+  s_modelScale[num] = scale == 1.0f ? 0.0f : scale;
+}
+
 void CODOL_Scr_SetModelScale(scr_entref_t ref)
 {
     float scale;
@@ -43,5 +51,5 @@ void CODOL_Scr_SetModelScale(scr_entref_t ref)
         Scr_ParamError(0, va("setModelScale: scale %g outside 0.01..100", scale));
         return;
     }
-    s_modelScale[ref.entnum] = scale == 1.0f ? 0.0f : scale;
+    CODOL_EntityModelScaleSet(ref.entnum, scale );
 }

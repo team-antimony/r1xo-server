@@ -1,6 +1,8 @@
 %ifdef CODOL_SERVER
 extern CODOL_ActorGetField
 extern CODOL_ActorSetField
+extern CODOL_NoteSpawnKey
+extern CODOL_GetEntArrayByScriptField
 %endif
 ;Imports of g_spawn_mp:
 %ifdef CODOL_SERVER
@@ -251,6 +253,12 @@ G_ParseEntityField_30:
 	test eax, eax
 	jnz G_ParseEntityField_30
 G_ParseEntityField_10:
+	mov eax, [ebp-0x34]
+	mov eax, [eax]
+	mov [esp+0x8], edi
+	mov [esp+0x4], esi
+	mov [esp], eax
+	call CODOL_NoteSpawnKey
 	mov edx, edi
 	mov eax, esi
 	call G_SetEntityScriptVariableInternal
@@ -986,7 +994,7 @@ Scr_GetEntArray_10:
 	mov dword [esp], 0x0
 	call Scr_GetOffset
 	test eax, eax
-	js Scr_GetEntArray_20
+	js Scr_GetEntArray_80
 	shl eax, 0x4
 	add eax, ent_fields
 	mov [ebp-0x20], eax
@@ -1027,6 +1035,16 @@ Scr_GetEntArray_60:
 	call Scr_AddArray
 	mov edx, [ebp-0x24]
 	jmp Scr_GetEntArray_50
+Scr_GetEntArray_80:
+	movzx eax, word [ebp-0x1a]
+	mov [esp], eax
+	mov dword [esp+0x4], 0x1
+	call Scr_GetString
+	mov [esp+0x4], eax
+	movzx eax, word [ebp-0x1a]
+	mov [esp], eax
+	call CODOL_GetEntArrayByScriptField
+	jmp Scr_GetEntArray_20
 	nop
 
 
