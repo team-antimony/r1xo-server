@@ -1,6 +1,6 @@
-# The 1.1.1.13 and QA zones the 3.19 server needs: every one of them mounted by some run of 222 test cases (84 maps,
-# 40 modes, 4 zombies maps, 2026-11-29). Left out and tested without on all 84 maps and 14 map / mode / zombies
-# cases: the other zones, 1.1.1.13's videos, and its image and sound archives. Regenerate: tools\shrink-analyze.py.
+# Legacy 1.1.1.13 base zones still carried by the compatibility pack: no runtime path mounts them after
+# the 2026-12-05 3.19-only change (startup and map zones come from the 3.19 client's IIPS set). The filter
+# stays until the pack is reduced; do not add a zone here because a run fails — fix the 3.19 mount instead.
 # stage-portable.ps1 copies exactly these .ff files from base\ and zones-compat\.
 base/client_shipRetail/chinese/code_post_gfx_default_mp.ff
 base/client_shipRetail/chinese/code_post_gfx_mp.ff
