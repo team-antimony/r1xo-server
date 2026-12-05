@@ -39,6 +39,38 @@
 #include <shlobj.h>
 
 void Sys_ShowErrorDialog(const char* functionName);
+
+/* CODOL_HEADLESS=1: no Win32 console window and no modal boxes. Output goes to
+ * stdout, console commands come from stdin, and errors go to stderr. Set by the
+ * Wine launcher and usable on Windows for service/wrapper deployments. */
+static int sys_headless;
+int Sys_IsHeadless( void )
+{
+	return sys_headless;
+}
+
+static void Sys_InitHeadless( void )
+{
+	char headless[8];
+	DWORD n = GetEnvironmentVariableA( "CODOL_HEADLESS", headless, sizeof( headless ) );
+	if ( n > 0 && n < sizeof( headless ) && headless[0] == '1' )
+	{
+		sys_headless = 1;
+		setvbuf( stdout, NULL, _IOLBF, 0 );
+		setvbuf( stderr, NULL, _IONBF, 0 );
+	}
+}
+
+static void Sys_StartupError( const char *message )
+{
+	if ( Sys_IsHeadless() )
+	{
+		fprintf( stderr, "%s\n", message );
+		fflush( stderr );
+		return;
+	}
+	MessageBoxA( NULL, message, CLIENT_WINDOW_TITLE " Error", MB_OK | MB_ICONERROR );
+}
 void Sys_InitThreadContext();
 
 WinVars_t g_wv;
@@ -242,6 +274,12 @@ void Sys_ShowErrorDialog(const char* functionName)
 
 	Com_sprintf(displayMessageBuf, sizeof(displayMessageBuf), "Error in function: %s\nThe error is: %s", functionName, errMessageBuf);
 
+	if ( Sys_IsHeadless() )
+	{
+		fprintf( stderr, "%s\n", displayMessageBuf );
+		fflush( stderr );
+		return;
+	}
 	MessageBoxA(HWND, displayMessageBuf, "System Error", MB_OK | MB_ICONERROR);
 }
 
@@ -841,7 +879,7 @@ void* Sys_EventLoopThread(void* nullarg){
 	 * Say so in the logfile before taking the server down with it; the
 	 * MessageBox alone is invisible on a headless box. */
 	Com_LogLifecycleEvent("win32 message loop exited", "GetMessageA returned <= 0");
-	MessageBoxA(NULL, "GetMessageA has failed", "GetMessageA has failed", MB_OK);
+	Sys_StartupError("GetMessageA has failed");
 	Com_Quit_f();
 	return NULL;
 }
@@ -855,6 +893,12 @@ void CON_Init()
 {
 	static qboolean messageThreadActive = 0;
 	threadid_t tid;
+
+	if ( Sys_IsHeadless() )
+	{
+		g_wv.windowsCreated = qtrue;
+		return;
+	}
 
 	if(messageThreadActive)
 	{
@@ -880,6 +924,9 @@ void Sys_WaitForErrorConfirmation(const char* error)
 	MSG msg;
 	unsigned int maxwait;
 	threadid_t tid;
+
+	if ( Sys_IsHeadless() )
+		return;
 
 	/* CODOL_NO_ERROR_BOX=1: a background test instance exits without the topmost crash box or console window,
 	 * which would take focus from whoever is at the machine. The error is in the log either way. */
@@ -919,6 +966,9 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	char *lastSep;
 	DWORD copylen;
 
+	/* Read CODOL_HEADLESS before any startup error can open a box. */
+	Sys_InitHeadless();
+
 	/* sh1x: install the top level fault handler before anything else runs.
 	 * Without it an access violation kills the dedicated server with no
 	 * console line, no sys_error.txt and no dialog. */
@@ -926,8 +976,7 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 
 	if(lpCmdLine != NULL) {
 		if(strlen(lpCmdLine) >= sizeof(sys_cmdline)) {
-			MessageBoxA(NULL, "Startup command line exceeds the server limit",
-				CLIENT_WINDOW_TITLE " Error", MB_OK | MB_ICONERROR);
+			Sys_StartupError("Startup command line exceeds the server limit");
 			return 1;
 		}
 		Q_strncpyz( sys_cmdline, lpCmdLine, sizeof( sys_cmdline ) );
@@ -943,7 +992,7 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 		Sys_SetExeFile( "" );
 		Sys_SetExeFileShort( "" );
 		Sys_SetBinaryPath( "" );
-		MessageBoxA(NULL, "Path is too long. The whole path to location of this .exe file must not exceed 254 characters", CLIENT_WINDOW_TITLE " Error", MB_OK | MB_ICONERROR);
+		Sys_StartupError("Path is too long. The whole path to this .exe file must not exceed 254 characters");
 		return 1;
 	}else{
 		Sys_SetExeFile( lpFilename );
@@ -954,13 +1003,13 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 			*lastSep = '\0';
 			if(strlen(lastSep +1) > MAX_QPATH)
 			{
-				MessageBoxA(NULL, ".EXE filename exceeds " "64" " characters.", CLIENT_WINDOW_TITLE " Error", MB_OK | MB_ICONERROR);
+				Sys_StartupError(".EXE filename exceeds 64 characters.");
 				return 1;
 			}
 			Sys_SetBinaryPath( lpFilename );
 			Sys_SetExeFileShort( lastSep +1 );
 		}else{
-			MessageBoxA(NULL, "GetModuleFileName() returned an unexpected filepath.", CLIENT_WINDOW_TITLE " Error", MB_OK | MB_ICONERROR);
+			Sys_StartupError("GetModuleFileName() returned an unexpected filepath.");
 			return 1;
 		}
 	}

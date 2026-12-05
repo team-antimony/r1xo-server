@@ -116,6 +116,12 @@ The switches are documented in the script's header: `-Map`, `-Gametype`, `-Port`
 `-BindIp`, `-Master` / `-NoMaster`, `-JoinPassword`, `-Mod`, `-FastDl`, `-Motd`, `-Cheats`, `-Hidden`, `-Exe`.
 A 3.19 client connects with `+connect <host>:<port>` or through the r1xo launcher.
 
+Headless/service mode: set `CODOL_HEADLESS=1` before starting the server to skip the Win32 console
+window and its message pump. Server output goes to stdout, console commands are read from stdin, and
+startup/fatal errors go to stderr plus `qconsole.log` instead of opening a MessageBox. Intended for
+Wine, systemd and IW4MAdmin-style wrappers; without the variable the normal Windows console window is
+unchanged.
+
 ## Build
 
 | Command | Result |

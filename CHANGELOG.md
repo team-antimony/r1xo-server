@@ -5,6 +5,14 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- Headless console mode (`CODOL_HEADLESS=1`): no Win32 console window or message pump,
+  `Com_Printf` output on stdout, console commands drained from a stdin reader thread (pipe, file or
+  console) and fatal/startup paths writing to stderr or the log instead of opening a blocking
+  MessageBox. Without the variable the normal console window is unchanged. Verified on Windows and
+  Wine 11.23 WoW64: 5 IIPS startup zones mounted, Common Initialization reached, `status`/`quit`
+  processed from a stdin pipe and exit 0 with no window. (`src/win32/sys_win32.c`, `sys_win32.h`,
+  `win_syscon.c`, `README.md`)
+
 - The server refuses to start without a Call of Duty: Online 3.19.26.22 installation.
   `CODOL_LoadStartupArchives` checks `codol_319IipsPath` for `codoMP_client_shipRetail.exe` or
   `IIPS/IFS2.dll` and exits with a fatal error naming `-GameDir` when neither is present, even with the
