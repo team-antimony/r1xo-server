@@ -3135,7 +3135,7 @@ void FS_Startup(const char *gameName)
     {
         cvar_t *client_exe; char automatic[MAX_OSPATH]; const char *path;
         Com_StartupVariable("codol_clientExe");
-        client_exe=Cvar_RegisterString("codol_clientExe","",0,"Program or c1_keys.bin the archive keys are read from (the 3.19 client's codoMP_client_shipRetail.exe works, packed or unpacked); empty uses fs_basepath/C1.exe, else fs_basepath/c1_keys.bin");
+        client_exe=Cvar_RegisterString("codol_clientExe","",0,"Program or c1_keys.bin the archive keys are read from (the 3.19 client's codoMP_client_shipRetail.exe works, packed or unpacked); empty uses fs_basepath/c1_keys.bin");
         /* Read by codol_asset_registry's load_319_rawfile. They were never registered, so every
          * `set codol_319RawPath/RawFiles` (config and command line) was a no-op and an IIPS-only
          * install could not supply the rawfiles the retained parsers read by name. */

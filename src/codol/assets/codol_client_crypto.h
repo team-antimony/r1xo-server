@@ -23,6 +23,7 @@ int CODOL_ReadClientRegion(const char *path,unsigned long exe_offset,uint8_t *ou
  * other offsets. 1 only when the bytes returned have that digest; failure leaves out unchanged. */
 int CODOL_ReadVerifiedClientRegion(const char *path,unsigned long c1_offset,const uint8_t digest[32],uint8_t *out,
                                    size_t size);
-/* <basepath>/C1.exe when it exists, otherwise <basepath>/c1_keys.bin. */
+/* <basepath>/c1_keys.bin. The launcher passes the 3.19 client program through
+ * codol_clientExe; there is no C1.exe fallback. */
 int CODOL_DefaultClientKeyPath(const char *basepath,char *out,size_t size);
 #endif

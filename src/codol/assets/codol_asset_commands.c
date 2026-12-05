@@ -416,6 +416,24 @@ static int codol_iips_only_install(void) {
                              sizeof(probe)) &&
          !FS_FileExistsOSPath(probe);
 }
+/* 3.19 is the required installation. The 1.1.1.13-derived data (base zones,
+ * scripts, IWDs, 319raw) supplements it and is never a substitute: without a
+ * 3.19 client root there is no zone, model or usermap source to serve. The
+ * client root is the directory the launchers pass as codol_319IipsPath; a
+ * genuine install carries codoMP_client_shipRetail.exe and IIPS\IFS2.dll. */
+static int codol_319_install_present(void) {
+  const cvar_t *iips = Cvar_FindVar("codol_319IipsPath");
+  char probe[MAX_OSPATH];
+  int n;
+  if (!iips || !iips->string[0])
+    return 0;
+  n = snprintf(probe, sizeof(probe), "%s/codoMP_client_shipRetail.exe",
+               iips->string);
+  if (n > 0 && (size_t)n < sizeof(probe) && FS_FileExistsOSPath(probe))
+    return 1;
+  n = snprintf(probe, sizeof(probe), "%s/IIPS/IFS2.dll", iips->string);
+  return n > 0 && (size_t)n < sizeof(probe) && FS_FileExistsOSPath(probe);
+}
 int CODOL_LoadStartupArchives(void) {
   static const char *const names[] = {"code_post_gfx_default_mp",
                                       "code_post_gfx_mp",
@@ -458,6 +476,19 @@ int CODOL_LoadStartupArchives(void) {
    * zones in ff_*.ifs, so the mount no longer hard-requires the 1.1.1.13
    * client's base zones. */
   V461_IfsRegisterCvars();
+  if (!codol_319_install_present()) {
+    Com_PrintError(
+        CON_CHANNEL_SYSTEM,
+        "r1xo-server requires a Call of Duty: Online 3.19.26.22 install: "
+        "codol_319IipsPath is unset or names no 3.19 client root "
+        "(codoMP_client_shipRetail.exe / IIPS/IFS2.dll). The 1.1.1.13 "
+        "compatibility data is a supplement, not a substitute. Start through "
+        "the launcher with -GameDir <3.19 client>.\n");
+    Com_Error(ERR_FATAL,
+              "r1xo-server requires a Call of Duty: Online 3.19.26.22 install "
+              "(see the log for codol_319IipsPath)");
+    return 0;
+  }
   /* IIPS-only install: none of the loose startup .ff files exist. The 3.19
    * build folds the patch_* zones into the base zones, so a name the 3.19
    * archives do not ship is optional there. With a 1.1.1.13 zone directory

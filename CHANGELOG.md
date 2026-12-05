@@ -5,12 +5,22 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- The server refuses to start without a Call of Duty: Online 3.19.26.22 installation.
+  `CODOL_LoadStartupArchives` checks `codol_319IipsPath` for `codoMP_client_shipRetail.exe` or
+  `IIPS/IFS2.dll` and exits with a fatal error naming `-GameDir` when neither is present, even with the
+  1.1.1.13 compatibility zones and scripts staged: that pack supplements a 3.19 install and is never a
+  substitute for one. The `fs_basepath/C1.exe` key fallback was removed; keys come from
+  `codol_clientExe` (the 3.19 client program) or `fs_basepath/c1_keys.bin`. Verified under Wine 11.23
+  WoW64: a C1-only tree exits at startup, and the same tree with `codol_319IipsPath` set mounts the 3.19
+  IIPS startup zones and reaches Common Initialization. (`src/codol/assets/codol_asset_commands.c`,
+  `src/codol/assets/codol_client_crypto.c`, `src/filesystem.c`)
+
 - Archive keys no longer require a separate `c1_keys.bin` or a 1.1.1.13 install. Every 3.19.26.22
   `codoMP_client_shipRetail.exe` carries the same two key blocks as `C1.exe` — the packed retail
   program (7.5 MB) and the unpacked image both hold them at other file offsets — and the server
   already located them by SHA-256. `start-server.ps1` dropped its `>9 MB` unpacked-only gate and now
   passes the hoster's own 3.19 program as `codol_clientExe`; `CODOL_ResolveKeySource` verifies that
-  path and falls back to `fs_basepath/C1.exe` / `c1_keys.bin` instead of failing the startup mount on
+  path and falls back to `c1_keys.bin` instead of failing the startup mount on
   a stale one. The new `tools/codol_export_c1_keys.py` writes a byte-identical 1447-byte key file from
   any carrier (`C1.exe`, packed or unpacked 3.19 program, an existing `c1_keys.bin`), `import-data.ps1`
   uses it when the 1.1.1.13 folder has no key file, `first_run.py` regenerates a missing
