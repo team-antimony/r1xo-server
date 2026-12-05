@@ -626,7 +626,7 @@ DynEnt_LoadEntities_400:
 	jz DynEnt_LoadEntities_390
 	add edi, 0x1
 	add esi, 0x8
-	cmp edi, 0x3
+	cmp edi, 0x4
 	jnz DynEnt_LoadEntities_400
 	xor eax, eax
 DynEnt_LoadEntities_520:
@@ -955,7 +955,7 @@ dynEntClassNames: dd _cstring_dyn_brushmodel, _cstring_dyn_model, 0x0, 0x0, 0x0,
 
 ;Initialized constant data of DynEntity_load_obj:
 SECTION .rdata
-dynEntProps: dd _cstring_invalid, 0x0, _cstring_clutter, 0x10001, _cstring_destruct, 0x1010001, 0x0, 0x0
+dynEntProps: dd _cstring_invalid, 0x0, _cstring_clutter, 0x10001, _cstring_destruct, 0x1010001, _cstring_destruct_immobile, 0x1000001
 
 
 ;All cstrings:
@@ -988,6 +988,7 @@ _cstring_dyn_model:		db "dyn_model",0
 _cstring_invalid:		db "invalid",0
 _cstring_clutter:		db "clutter",0
 _cstring_destruct:		db "destruct",0
+_cstring_destruct_immobile:	db "destruct_immobile",0
 
 
 

@@ -11,6 +11,9 @@
 	extern DirToByte
 	extern G_CheckHitTriggerDamage
 	extern Trace_GetDynEntHitId
+%ifdef CODOL_SERVER
+	extern CODOL_DynEntBulletDamage
+%endif
 	extern g_debugLocDamage
 	extern level
 	extern G_Damage
@@ -335,6 +338,14 @@ Bullet_Process_110:
 	mov [esp+0x4], eax
 	mov [esp], ebx
 	call Trace_GetDynEntHitId
+%ifdef CODOL_SERVER
+	; The engine hit routine only records the dynent hit. Consume the bullet's
+	; damage against the server runtime so destructibles actually break.
+	mov eax, [ebp-0x2c]
+	mov [esp+0x4], eax
+	mov [esp], ebx
+	call CODOL_DynEntBulletDamage
+%endif
 	mov edx, [ebx+0x2c]
 	test edx, edx
 	jz Bullet_Process_40

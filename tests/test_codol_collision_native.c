@@ -246,7 +246,8 @@ static void test_dynamic_definitions(void)
     assert(CODOL_BuildNativeDynamicEntities(&source,bindings,&native));
     assert(!native.definitions[0]->destroyFx); saved=native;
     bound[0].effect=(struct FxEffectDef *)&effect; rows[1].type=3;
-    assert(!CODOL_BuildNativeDynamicEntities(&source,bindings,&native) && !memcmp(&native,&saved,sizeof(saved)));
+    assert(CODOL_BuildNativeDynamicEntities(&source,bindings,&native));
+    assert(native.definitions[1]->type==3); saved=native;
     rows[1].type=1; source.count[1]=65536;
     assert(!CODOL_BuildNativeDynamicEntities(&source,bindings,&native) && !memcmp(&native,&saved,sizeof(saved)));
     source.count[1]=1; bound[1].preset=(struct PhysPreset *)&preset;
