@@ -59,12 +59,9 @@ Game files are **not** distributed here. To run the server you supply:
 | What | Used for |
 |---|---|
 | Call of Duty: Online **3.19.26.22** client install | maps, startup zones and streamed models, read from its IIPS set in place; `usermaps\`; the `r1-mod_*319*` table dumps; the archive keys, read from its own `codoMP_client_shipRetail.exe`. The server refuses to start without it |
-| **`r1xo_c1_compat.zip`** (a separate release asset, not in the repository or the server zip) | the remaining 1.1.1.13-derived data the server still needs while the 3.19-only migration finishes: GSC baseline `scripts/` (including `maps/mp/gametypes/*.txt`), the `home-template`, plus `319ref` (curated constant configstrings/attachment table), with a `PROVENANCE.txt` of per-file SHA-256. It carries no zones. `tools\import-data.ps1 -CompatPack` expands it. Startup zones, map zones and streamed models no longer come from it: all ten startup zones, every map zone and every streamed model are mounted from the 3.19 client's IIPS set. Only needed when building data from source — a staged drop-in already contains the same `data\` |
-| **1.1.1.13** client + `codol_rawfiles`, only to build that pack | `tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13 client> -Scripts <codol_rawfiles>`; any 1.1.1.13 install works (zones are accepted by fastfile version 334, not by file hash) |
-| an **r1xo** checkout (`-R1xo`, optional; old `-R1Mod` alias) | the r1dbg overlay, 3.19 Atlas rawfiles and models, backend key; without it the server still starts (models decode from `lf_*.ifs`) |
-| an old server `state` folder (`-StateDir`, optional) | migrates player profiles/progress and the legacy script IWD/bot names; the compat pack already supplies the home template |
+| the package's **`data\`** folder | the mandatory GSC baseline (`scripts\`), the home template and `319ref`; shipped inside `r1xo-server.zip` and never committed. Producing it from 3.19 assets alone is not supported yet: the GSC baseline is still the 1.1.1.13 tree |
 
-`tools\import-data.ps1` copies everything into `data\`, which is git-ignored and never committed.
+Every other game input — startup zones, map zones, streamed models, keys, tables — is read from the 3.19 install's own IIPS set and program. A host needs only a clean 3.19.26.22 installation plus the release package.
 
 ## Quick start
 
@@ -72,18 +69,13 @@ Game files are **not** distributed here. To run the server you supply:
 # 1. build the release server (bin\codoMP_319.exe)
 powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -Jobs 8
 
-# 2. stage game data and scripts into data\ (run again after changing sources)
-#    r1xo_c1_compat.zip is published with the release; no 1.1.1.13 install is needed
-powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 `
-    -GameDir <3.19 client> -CompatPack r1xo_c1_compat.zip
-# -R1xo <r1xo client checkout> (alias -R1Mod) and -StateDir <old server state> are optional: they add the r1dbg overlay,
-# 3.19 Atlas rawfiles/models, a shared login key, and migrate player state
-# maintaining the pack (one command, no data\ needed):
-#   tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13 client> -Scripts <codol_rawfiles> -Out r1xo_c1_compat.zip
+# 2. data\ ships in r1xo-server.zip; the release tree already carries it.
+#    A clean clone cannot rebuild it: the GSC baseline is still the 1.1.1.13 tree
+#    and no importer is shipped. Use the package's data\ as-is.
 
 # 3. start it
 .\start-server.ps1                     # multiplayer, UDP 28962, war on mp_nuked, listed on the default master
-.\start-server.ps1 -Mode zm            # zombies, UDP 28966
+# .\start-server.ps1 -Mode zm          # reserved; ZM configstrings not shipped
 .\start-server.ps1 -Mode private       # private match with cheats, UDP 28970
 .\start-server.ps1 -DryRun             # print the command line, start nothing
 ```
@@ -93,7 +85,7 @@ build is not required. A recent Wine with 32-bit PE support is enough (`wine --v
 
 ```sh
 ./start-server.sh -GameDir /games/CODOL_3.19.26.22
-./start-server.sh -Mode zm -BindIp 0.0.0.0 -Rcon 'change-me'
+# ./start-server.sh -Mode zm -BindIp 0.0.0.0 -Rcon 'change-me'   # ZM not shipped yet
 ```
 
 The launcher sets `CODOL_HEADLESS=1`, passes every argument and `codomp319.cfg` path as a `Z:`-mapped

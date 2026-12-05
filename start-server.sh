@@ -7,7 +7,7 @@
 #   ./start-server.sh -GameDir /games/CODOL_3.19.26.22     first time (saved in data/local.json)
 #   ./start-server.sh                                      mp, war on mp_nuked, UDP 28962
 #   ./start-server.sh -Map mp_raid -Gametype dm
-#   ./start-server.sh -Mode zm                             UDP 28966
+#   ./start-server.sh -Mode zm                             reserved; ZM configstrings not shipped
 #   ./start-server.sh -Mode private                        UDP 28970
 #   ./start-server.sh -BindIp 0.0.0.0 -Rcon 'change-me'    public listing on the default master
 #   ./start-server.sh -NoMaster                            no master listing
@@ -207,7 +207,7 @@ if [ -e "$DATA/home-template/common/main/sh1x_svr_scripts.iwd" ] && [ ! -e "$DAT
 fi
 for need in "$DATA/scripts" "$DATA/home-template/common/main/r1xo_svr_scripts.iwd"; do
     if [ ! -e "$need" ]; then
-        echo "missing unified server data: $need (run tools/import-data.ps1)" >&2
+        echo "missing server data: $need (use the release package, or tools/unify-data.ps1 for a legacy tree)" >&2
         exit 1
     fi
 done

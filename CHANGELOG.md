@@ -5,6 +5,37 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.2.0 - 2026-12-05
+
+- The server runs from the 3.19.26.22 installation alone: startup zones, map zones, streamed
+  models, archive keys, configstrings and tables all come from the host's IIPS set and program.
+  The 1.1.1.13 `base/main` archives are gone; `mp_killhouse_sh`, `mp_nuked` and `mp_raid` pass
+  spec QA with them absent (214-217 model lookups, 0 misses). (`codol_sv_xmodel.c`,
+  `stage-*.ps1`)
+
+- The package ships only runtime-necessary files: `319ref` (two curated tables), the GSC
+  baseline, the home template and the launchers. The 1,111-file 3.19 table dump and the debug
+  `overlays` are no longer packaged; the dump lives outside the distribution. (`stage-*.ps1`,
+  `EXCEPTIONS.md`)
+
+- Fixed `getentarray` for spawn keys outside `ent_fields` (`script_noteworthy`): the asm fallback
+  passed a string index as the parameter number, so `mp_raid`'s `_explosive_barrels.gsc` aborted
+  with `parameter 9961 does not exist`. (`src/asmsource/_g_spawn_mp.asm`)
+
+- Fixed the server matchdata record size for the 3.19 definition (0x18000 instead of 0xf800),
+  removing the `_matchdata` script errors. (`codol_matchdata_server.h`)
+
+- POSIX launchers ship with the server: `start-server.sh`, `host.sh` and `stop.sh`, executable
+  in the zip, for Wine hosts. `start-server.sh` no longer advertises the unsupported ZM mode.
+  (`tools/portable/*.sh`, `zip_folder.py`, `.gitattributes`)
+
+- Source-build tooling for 1.1.1.13/QA data is removed (`tools/import-data.ps1`,
+  `tools/codol_build_compat_pack.ps1`, `tools/codol_patch_scripts.ps1`). The release package
+  ships the mandatory GSC baseline; deriving it from 3.19 assets alone is still an open port.
+
+- ZM (`-Mode zm`) is reserved: the ZM constant-configstring set is not shipped, so the mode stops
+  at inherited configstrings. README and launcher help say so.
+
 ## 0.1.0 - 2026-12-05
 
 - First unified `r1xo-client` / `r1xo-server` release, published as **v0.1.0 (beta 1)**; both

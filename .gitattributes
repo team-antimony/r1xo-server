@@ -7,3 +7,5 @@
 *.ico binary
 *.res binary
 *.a binary
+
+*.sh text eol=lf

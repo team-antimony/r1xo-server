@@ -1,12 +1,12 @@
 <#
     Starts codoMP_319 (r1-server for CoD Online 3.19 clients). Every path is inside this directory, except the
-    3.19 client itself. Fill data\ first with tools\import-data.ps1.
+    3.19 client itself. data\ is shipped in the release package.
 
       start-server.ps1                         multiplayer, UDP 28962, war on mp_nuked, listed with the default master
       start-server.ps1 -Map mp_raid -Gametype dm
       start-server.ps1 -BindIp 0.0.0.0 -Master master.example.com:20810   public server listed on a remote master
       start-server.ps1 -NoMaster               dedicated server not listed with any master
-      start-server.ps1 -Mode zm                zombies, UDP 28966, zm_asylum_sh
+      start-server.ps1 -Mode zm                reserved; ZM configstrings are not shipped yet
       start-server.ps1 -Mode private           private match, UDP 28970, devmap (sv_cheats 1), hidden window is -Hidden
       start-server.ps1 -DryRun                 print the executable and arguments, start nothing
 
@@ -165,14 +165,14 @@ if ((Test-Path -LiteralPath $oldPack) -and -not (Test-Path -LiteralPath $newPack
 foreach ($need in "$data\scripts",
                   "$data\home-template\common\main\r1xo_svr_scripts.iwd") {
     if (-not (Test-Path -LiteralPath $need)) {
-        throw "missing unified server data: $need (run tools\unify-data.ps1 or tools\import-data.ps1)"
+        throw "missing unified server data: $need (use the release package, or tools\unify-data.ps1 for a legacy tree)"
     }
 }
 # archive keys: data\base\c1_keys.bin, or the 3.19 program itself (every 3.19.26.22 build carries both key
 # blocks, packed or unpacked); tools\codol_export_c1_keys.py writes the file from either.
 $keyExe = "$GameDir\codoMP_client_shipRetail.exe"
 if (-not (Test-Path -LiteralPath "$data\base\c1_keys.bin") -and -not (Test-Path -LiteralPath $keyExe)) {
-    throw "missing archive keys: neither $data\base\c1_keys.bin nor $keyExe (run tools\import-data.ps1, or `"tools\codol_export_c1_keys.py`" `"$keyExe`" `"$data\base\c1_keys.bin`")"
+    throw "missing archive keys: neither $data\base\c1_keys.bin nor $keyExe (run `"tools\codol_export_c1_keys.py`" `"$keyExe`" `"$data\base\c1_keys.bin`")"
 }
 $a = @(
     '+set codol_qaGamestateProbe 1', '+set codol_qaSnapshotProbe 1', '+set codol_qaUsermoveProbe 1',
@@ -185,13 +185,16 @@ $a = @(
     '+set net_enabled 1', "+set net_ip $BindIp",
     "+set net_port $Port", '+set logfile 1', '+set developer 0',
     "+set sv_fps $(if ($zm) { 20 } else { 30 })",
-    "+set codol_scriptPath $(Q "$rData\scripts")", "+set codol_scriptOverlay $(Q "$rData\overlays\r1dbg")",
+    "+set codol_scriptPath $(Q "$rData\scripts")",
     "+set codol_scriptNativeOverlay $(Q "$rRoot\scripts\overlay319")",
     "+set codol_scriptR1Path $(Q "$rRoot\scripts\r1")",
     "+set codol_securityKeyPath $(Q (Rel $securityKey))",
     "+set codol_admissionPath $(Q "$rData\state\game_admissions.txt")", '+set codol_admissionRequired 0',
     "+set codol_profilePath $(Q "$rData\state\profiles")", "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
 )
+if (Test-Path -LiteralPath "$rData\overlays\r1dbg") {
+    $a += "+set codol_scriptOverlay $(Q "$rData\overlays\r1dbg")"
+}
 # the archive keys are read from the 3.19 client's own program: both the packed retail exe (~7.5 MB) and the
 # unpacked image carry the two key blocks, which the server locates by SHA-256. -OldKeys, or a program that
 # cannot supply them, leaves codol_clientExe unset so the server reads data\base\c1_keys.bin instead.

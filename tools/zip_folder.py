@@ -18,6 +18,10 @@ with zipfile.ZipFile(target, 'x', allowZip64=True) as z:
             z.writestr(prefix + '/', b'')  # keep empty folders (state\profiles)
         for name in sorted(files):
             method = zipfile.ZIP_STORED if name.lower().endswith(STORED) else zipfile.ZIP_DEFLATED
-            z.write(os.path.join(root, name), f'{prefix}/{name}', compress_type=method, compresslevel=5)
+            arcname = f'{prefix}/{name}'
+            z.write(os.path.join(root, name), arcname, compress_type=method, compresslevel=5)
+            if name.lower().endswith('.sh'):
+                # Windows hosts store no POSIX mode; mark launchers executable for unpackers
+                z.getinfo(arcname).external_attr = (0o100755 << 16)
             count += 1
 print(f'  {count} files zipped')
