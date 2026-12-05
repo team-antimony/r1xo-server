@@ -32,48 +32,6 @@ void CODOL_ShutdownEngineClipMap(void) {
   CODOL_FreeCollisionMap(&installed_source);
 }
 
-/* QA 3.3.3.3 streams the geometry of its own models (weapon_power_drill, the zm
- * cowboy, ...) from loose files in <game>/main/models, which the 1.1.1.13
- * filesystem does not see. codol_qaModelPath names that directory; empty
- * derives it from codol_qaZonePath (<game>/client_shipRetail/<language>). 0
- * when absent. */
-static int load_qa_stream_model(const char *name, codol_stream_model_t *out) {
-  cvar_t *models = Cvar_RegisterString(
-      "codol_qaModelPath", "", 0,
-      "QA 3.3.3.3 streamed model directory (<game>/main/models); empty derives "
-      "it from codol_qaZonePath");
-  cvar_t *zones = Cvar_FindVar("codol_qaZonePath");
-  char path[MAX_OSPATH];
-  uint8_t *data;
-  FILE *f;
-  long size;
-  int status;
-  if (*models->string)
-    Com_sprintf(path, sizeof(path), "%s/%s", models->string, name);
-  else if (zones && *zones->string)
-    Com_sprintf(path, sizeof(path), "%s/../../main/models/%s", zones->string,
-                name);
-  else
-    return 0;
-  if (CODOL_Without("CODOL_WITHOUT_STREAM", "qa"))
-    return 0;
-  if (!(f = fopen(path, "rb")))
-    return 0;
-  CODOL_Provenance("stream", 0, name, 423, path, "qa");
-  if (fseek(f, 0, SEEK_END) || (size = ftell(f)) < 0 ||
-      size > 64 * 1024 * 1024 || fseek(f, 0, SEEK_SET) ||
-      !(data = malloc((size_t)size + 1))) {
-    fclose(f);
-    return -1;
-  }
-  status = fread(data, 1, (size_t)size, f) == (size_t)size &&
-                   CODOL_ReadStreamModel(data, (size_t)size, out)
-               ? 1
-               : -1;
-  fclose(f);
-  free(data);
-  return status;
-}
 /* 3.19.26.22 streams model geometry from main\models\<name> inside its lf_*.ifs
  * archives, encrypted with the IIPS file cipher (AES-192-CTR per 0x8000-byte
  * chunk, then zlib). Prefer loose decoded files in codol_319ModelPath when
@@ -135,13 +93,9 @@ static int load_stream_model(void *context, const char *name,
                : FS_ReadFile(path, &data);
   if (length >= 0)
     CODOL_Provenance("stream", 0, name, 334, "fs_basepath iwd", "iwd");
-  /* the 3.19 files last: a name 1.1.1.13 or QA also streams keeps their
-   * geometry (taking 3.19's first broke flash_grenade_mp at start-up); only
-   * geometry neither has comes from 3.19 (mp_raid's mp_vehicle_hummv) */
-  if (length < 0) {
-    status = load_qa_stream_model(name, out);
-    return status ? status : load_319_stream_model(name, out);
-  }
+  /* 3.19 streamed geometry (mp_raid's mp_vehicle_hummv, ...). */
+  if (length < 0)
+    return load_319_stream_model(name, out);
   status = CODOL_ReadStreamModel(data, (size_t)length, out) ? 1 : -1;
   if (data)
     FS_FreeFile(data);

@@ -567,15 +567,13 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
                             const char *zone_type);
 /* Retained two-argument form: no separate session spelling. */
 int CODOL_LoadMapArchives(const char *map, const char *zone_type);
-int CODOL_BuildZonePath(const char *name, char *out, size_t capacity);
-/* The same for a map zone, falling back to codol_qaZonePath for a map only
- * QA 3.3.3.3 ships. Returns a loose path only: a zone 3.19 keeps solely in
- * IIPS has none (see CODOL_MapZoneExists; it is mounted from memory). */
+/* The same for a map zone, from the 3.19 loose directories or usermaps only.
+ * A zone 3.19 keeps solely in IIPS has no loose path (see CODOL_MapZoneExists;
+ * it is mounted from memory). */
 int CODOL_BuildMapZonePath(const char *name, char *out, size_t capacity);
-/* 1 when the map zone is mountable: its loose file exists or 3.19 IIPS
- * resolves it. */
+/* 1 when the map zone is mountable from the 3.19 loose directories, usermaps,
+ * or IIPS. */
 int CODOL_MapZoneExists(const char *name);
-int CODOL_MapZoneIsQA(const char *name);
 
 /* Bounded zlib stream helper shared with the fastfile reader. */
 int CODOL_Inflate(const uint8_t *in, size_t input_size, uint8_t **out,

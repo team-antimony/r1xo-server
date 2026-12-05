@@ -6,7 +6,6 @@
 
       tools\import-data.ps1 -GameDir <3.19 client> -CompatPack r1xo_c1_compat.zip -R1xo <r1xo client folder>
                             -StateDir <old server state folder>
-                            [-QaZones <QA 3.3.3.3 client_shipRetail\chinese>]
 
       tools\import-data.ps1 -GameDir <3.19 client> -Client1113 <1.1.1.13 client> -Scripts1113 <codol_rawfiles>
                             -R1xo <r1xo client folder> (alias -R1Mod) -StateDir <old server state folder>   (builds the pack instead)
@@ -16,8 +15,7 @@
     3.19.26.22 install is the only game input. -R1xo (alias -R1Mod) and -StateDir are optional: they add the r1dbg overlay,
     the 3.19 Atlas rawfiles/models, a shared login key, and migrate player state from an old server folder.
 
-    -QaZones is optional: 3.19 zones are read from the client's IIPS set in place, so only the legacy QA
-    fallbacks (-QaModels / -QaAnimTrees at run time) ever look at zones-compat\.
+    3.19 zones are read from the client's IIPS set in place; no QA zone directory is imported.
     data\base\c1_keys.bin is copied from the 1.1.1.13 client when present, otherwise exported from the 3.19
     program (tools\codol_export_c1_keys.py): every 3.19.26.22 build carries the same two key blocks.
     -StateDir is the old codol-dw\state folder: qa_cs_types.bin and the old server homes (sh1x_home_codomp319,
@@ -28,7 +26,6 @@ param(
     [string] $CompatPack = '',
     [string] $Client1113 = '',
     [string] $Scripts1113 = '',
-    [string] $QaZones = '',
     [Alias('R1Mod')]
     [string] $R1xo = '',
     [string] $StateDir = ''
@@ -115,14 +112,9 @@ if ($CompatPack) {
 . (Join-Path $PSScriptRoot 'codol_patch_scripts.ps1')
 Update-ServerScripts (Join-Path $data 'scripts')
 
-if ($QaZones) {
-    Write-Host 'legacy QA fallback zones (filtered to portable\server-zones.txt)'
-    Copy-Tree $QaZones "$data\zones-compat" @('*.ff')
-} else {
-    Write-Host 'legacy QA fallback zones: skipped (3.19 IIPS zones are read in place)'
-}
+Write-Host 'legacy QA fallback zones: skipped (3.19 IIPS zones are read in place)'
 $zones = @(Get-Content "$root\tools\portable\server-zones.txt" | Where-Object { $_ -and $_ -notmatch '^#' })
-foreach ($dir in 'base', 'zones-compat') {
+foreach ($dir in 'base') {
     if (-not (Test-Path "$data\$dir")) { continue }
     Get-ChildItem "$data\$dir" -Recurse -File -Filter *.ff |
         Where-Object { ($_.FullName.Substring("$data\".Length).Replace('\', '/')) -notin $zones } |

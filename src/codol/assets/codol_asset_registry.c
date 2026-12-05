@@ -656,12 +656,6 @@ int CODOL_MountRuntimeZoneSources(const codol_zone_source_t *sources,
   return mount_sources(sources, count, client_exe, failed_index, failed_asset,
                        1, 0, 0);
 }
-int CODOL_Mount319ZoneSources(const codol_zone_source_t *sources, size_t count,
-                              const char *client_exe, size_t *failed_index,
-                              unsigned *failed_asset) {
-  return mount_sources(sources, count, client_exe, failed_index, failed_asset,
-                       1, CODOL_319_ARCHIVE_GROUP, 1);
-}
 int CODOL_ReplaceRuntimeZoneSources(const codol_zone_source_t *sources,
                                     size_t count, const char *client_exe,
                                     unsigned group, size_t *failed_index,
@@ -688,21 +682,6 @@ int CODOL_ReplaceRuntimeArchives(const char *const *paths, size_t count,
     return 0;
   return mount_archives(paths, count, client_exe, failed_index, failed_asset, 1,
                         group, 0);
-}
-int CODOL_MountQAArchives(const char *const *paths, size_t count,
-                          const char *client_exe, size_t *failed_index,
-                          unsigned *failed_asset) {
-  return mount_archives(paths, count, client_exe, failed_index, failed_asset, 1,
-                        CODOL_QA_ARCHIVE_GROUP, 1);
-}
-/* CoD Online 3.19.26.22 zones (version 461), appended like QA's but mounted
- * before them, so a name both ship resolves to 3.19's definition (codoMP_319:
- * every 3.19 weapon by its own data, CODOL_LoadMountedQAWeapon). */
-int CODOL_Mount319Archives(const char *const *paths, size_t count,
-                           const char *client_exe, size_t *failed_index,
-                           unsigned *failed_asset) {
-  return mount_archives(paths, count, client_exe, failed_index, failed_asset, 1,
-                        CODOL_319_ARCHIVE_GROUP, 1);
 }
 /* How many archives of a mount group are currently live. A restart of the
  * same map can reuse them instead of re-opening, decrypting and replaying

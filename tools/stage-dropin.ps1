@@ -128,7 +128,7 @@ if ($Part -in 'both', 'server') {
 
     $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                        '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles', '319raw', 'zones-compat') {
+    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles', '319raw') {
         if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
     }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null

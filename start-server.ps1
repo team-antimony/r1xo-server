@@ -44,8 +44,6 @@ param(
     [string] $GameDir = '',
     [string] $Exe = '',
     [switch] $OldKeys,      # read the archive keys from 1.1.1.13's c1_keys.bin instead of the 3.19 client
-    [switch] $QaModels,     # read streamed models from QA's folder before the 3.19 set, as before Phase 3
-    [switch] $QaAnimTrees,  # multiplayer: QA's animated-prop and vehicle animation trees instead of 3.19's
     [switch] $First319,     # kept for compatibility (3.19-first is now the default)
     [switch] $LegacyAssetOrder, # revert to pre-3.19 asset search order instead of codol_319FirstTypes
     [switch] $PrepareOnly,      # prepare home/config and return exe + args without starting the process
@@ -176,8 +174,6 @@ $keyExe = "$GameDir\codoMP_client_shipRetail.exe"
 if (-not (Test-Path -LiteralPath "$data\base\c1_keys.bin") -and -not (Test-Path -LiteralPath $keyExe)) {
     throw "missing archive keys: neither $data\base\c1_keys.bin nor $keyExe (run tools\import-data.ps1, or `"tools\codol_export_c1_keys.py`" `"$keyExe`" `"$data\base\c1_keys.bin`")"
 }
-$base = "$rData\base"
-
 $a = @(
     '+set codol_qaGamestateProbe 1', '+set codol_qaSnapshotProbe 1', '+set codol_qaUsermoveProbe 1',
     '+set codol_qaConstChecksum 4290080126', '+set codol_pushSecureProfile 0',
@@ -186,7 +182,6 @@ $a = @(
     # these two must be full paths: with a relative one the server exits at once (code 3) before opening its log.
     # They are worked out here from this folder, so no config file holds them
     "+set fs_basepath $(Q "$data\base")", "+set fs_homepath $(Q $serverHome)",
-    "+set codol_zonePath $(Q "$base\client_shipRetail\chinese")",
     '+set net_enabled 1', "+set net_ip $BindIp",
     "+set net_port $Port", '+set logfile 1', '+set developer 0',
     "+set sv_fps $(if ($zm) { 20 } else { 30 })",
@@ -197,7 +192,6 @@ $a = @(
     "+set codol_admissionPath $(Q "$rData\state\game_admissions.txt")", '+set codol_admissionRequired 0',
     "+set codol_profilePath $(Q "$rData\state\profiles")", "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
 )
-if (Test-Path "$data\zones-compat") { $a += "+set codol_qaZonePath $(Q "$rData\zones-compat")" }
 # the archive keys are read from the 3.19 client's own program: both the packed retail exe (~7.5 MB) and the
 # unpacked image carry the two key blocks, which the server locates by SHA-256. -OldKeys, or a program that
 # cannot supply them, leaves codol_clientExe unset so the server reads data\base\c1_keys.bin instead.
@@ -207,7 +201,6 @@ if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe)) {
 # streamed models: prefer loose decoded data\models if present; otherwise decode lf_*.ifs in memory
 if (Test-Path "$data\models") { $a += "+set codol_319ModelPath $(Q "$rData\models")" }
 $a += "+set codol_319ModelCachePath $(Q "$rData\cache\models")"
-if ($QaModels -and (Test-Path "$data\models-qa-3.3.3.3")) { $a += "+set codol_qaModelPath $(Q "$rData\models-qa-3.3.3.3")" }
 if ($private) { $a = @("+set sv_hostname $(Q $(if ($Cheats) { 'r1xo private match' } else { 'r1xo hosted match' }))") + $a }
 # the level is the map, or the mp_* level behind a coop_survival_<level> mission zone; the playlist may name
 # either the mission zone (coop_survival_mp_x) or the level (mp_x), so normalize both for every mode.
@@ -318,7 +311,6 @@ $cfg = $cfg.Replace('{DATA}', $rData).Replace('{RAW}', $rawDir).Replace('{GAME}'
 $cfg = $cfg -replace '(?m)^set g_gametype .*$', "set g_gametype $Gametype"
 # multiplayer reads 3.19's animated-prop and vehicle animation trees (the config template; checked with a client on
 # mp_highrise). Published animation numbers point into the client's own trees
-if ($QaAnimTrees) { $cfg = $cfg.Replace(' animtrees/animated_props.atr animtrees/vehicles.atr', '') }
 if ($private -and -not $PSBoundParameters.ContainsKey('Motd')) {
     # ^: = rainbow, ^< = server custom colour (sv_customTextColor; safe alias for ^; in getinfo and cfg)
     $Motd = '^:r1xo ^<Custom Game ^7| Press ^5~ ^7console, ^5F6 ^7browser, ^5F8 ^7DevGui'

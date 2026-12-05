@@ -42,8 +42,6 @@ WineBin=${R1_WINE:-wine}
 OldKeys=0
 Mod=
 FastDl=
-QaModels=0
-QaAnimTrees=0
 PrepareOnly=0
 DryRun=0
 
@@ -71,8 +69,6 @@ while [ $# -gt 0 ]; do
         -OldKeys|--oldkeys) OldKeys=1; shift ;;
         -Mod|--mod) Mod=${2:-}; shift 2 ;;
         -FastDl|--fastdl) FastDl=${2:-}; shift 2 ;;
-        -QaModels|--qamodels) QaModels=1; shift ;;
-        -QaAnimTrees|--qaanimtrees) QaAnimTrees=1; shift ;;
         -PrepareOnly|--prepareonly) PrepareOnly=1; shift ;;
         -DryRun|--dryrun) DryRun=1; shift ;;
         -h|-help|--help) usage; exit 0 ;;
@@ -255,9 +251,6 @@ sed -e "s|{DATA}|$(sed_escape "$cfgData")|g" \
     -e "s|{GAME}|$(sed_escape "$cfgGame")|g" \
     "$cfgTemplate" > "$cfg"
 sed -i "s|^set g_gametype .*|set g_gametype $Gametype|" "$cfg"
-if [ "$QaAnimTrees" = 1 ]; then
-    sed -i 's| animtrees/animated_props.atr animtrees/vehicles.atr||' "$cfg"
-fi
 if [ -n "$Motd" ]; then
     printf 'set sv_motd "%s"\n' "$(printf '%s' "$Motd" | sed 's/"/'"'"'/g')" >> "$cfg"
 fi
@@ -270,7 +263,6 @@ set -- \
     +set codol_scriptErrorsFatal 0 +set codol_dtlsQa 1 \
     +set rcon_password "$Rcon" +set dedicated 1 \
     +set fs_basepath "$(wpath "$DATA/base")" +set fs_homepath "$(wpath "$ServerHome")" \
-    +set codol_zonePath "$(wpath "$DATA/base/client_shipRetail/chinese")" \
     +set net_enabled 1 +set net_ip "$BindIp" +set net_port "$Port" \
     +set logfile 1 +set developer 0 \
     +set sv_fps "$([ "$zm" = 1 ] && echo 20 || echo 30)" \
@@ -282,9 +274,6 @@ set -- \
     +set codol_admissionPath "$(wpath "$DATA/state/game_admissions.txt")" +set codol_admissionRequired 0 \
     +set codol_profilePath "$(wpath "$DATA/state/profiles")" \
     +set codol_zoneType "$([ "$zm" = 1 ] && echo zm || echo mp)"
-if [ -d "$DATA/zones-compat" ]; then
-    set -- "$@" +set codol_qaZonePath "$(wpath "$DATA/zones-compat")"
-fi
 if [ "$OldKeys" = 0 ] && [ -f "$KeyExe" ]; then
     set -- "$@" +set codol_clientExe "$(wpath "$KeyExe")"
 fi
@@ -292,9 +281,6 @@ if [ -d "$DATA/models" ]; then
     set -- "$@" +set codol_319ModelPath "$(wpath "$DATA/models")"
 fi
 set -- "$@" +set codol_319ModelCachePath "$(wpath "$DATA/cache/models")"
-if [ "$QaModels" = 1 ] && [ -d "$DATA/models-qa-3.3.3.3" ]; then
-    set -- "$@" +set codol_qaModelPath "$(wpath "$DATA/models-qa-3.3.3.3")"
-fi
 if [ "$private" = 1 ]; then
     if [ "$Cheats" = 1 ]; then hostname='r1xo private match'; else hostname='r1xo hosted match'; fi
     set -- +set sv_hostname "$hostname" "$@"
