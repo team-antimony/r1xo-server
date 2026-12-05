@@ -437,12 +437,17 @@ int CODOL_LoadStartupArchives(void) {
    * as two overlapping sets (five loose base zones plus a 3.19 group that
    * repeated common_mp/localized_common_mp); 3.19 folds the patch_* zones into
    * their base zones and keeps common_gametype_mp in this group. Marketplace
-   * first, then common, so a later mount wins as on the client. */
+   * first, then common, so a later mount wins as on the client.
+   * common_mp_reload is the first zone the client's own start-up group loads
+   * (3.19 sub_49E600); it carries info/mp_lochit_dmgtable,
+   * info/bullet_penetration_mp, mp/botdifficultytable.csv and an empty
+   * placeholder, byte-identical to the 1.1.1.13 tables the server used. */
   static const char *const names[] = {
       "code_post_gfx_default_mp", "code_post_gfx_mp",
       "localized_code_post_gfx_mp", "common_marketplace_lite",
       "common_marketplace_lite1", "common_mp", "localized_common_mp",
-      "common_gametype_mp", "localized_common_gametype_mp"};
+      "common_gametype_mp", "localized_common_gametype_mp",
+      "common_mp_reload"};
   enum { STARTUP_ZONES = sizeof(names) / sizeof(names[0]) };
   char exe[MAX_OSPATH];
   char labels[STARTUP_ZONES][192];
@@ -1700,6 +1705,22 @@ static void CODOL_DumpRawFile_f(void) {
   Com_Printf(CON_CHANNEL_SYSTEM, "codol_dumprawfile: %s, %d bytes -> %s\n",
              Cmd_Argv(1), raw->len, Cmd_Argv(2));
 }
+/* codol_ifsget <zone>: extract one 3.19 IIPS member .ff into codol_319CachePath
+ * (inspection aid; runtime mounts read it in memory). */
+static void CODOL_IfsGet_f(void) {
+  char path[MAX_OSPATH];
+  if (Cmd_Argc() < 2) {
+    Com_Printf(CON_CHANNEL_SYSTEM, "Usage: codol_ifsget <zone>\n");
+    return;
+  }
+  if (!V461_IfsEnsureZone(Cmd_Argv(1), path, sizeof(path))) {
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "codol_ifsget: %s not extracted (no IIPS resolver/cache)\n",
+               Cmd_Argv(1));
+    return;
+  }
+  Com_Printf(CON_CHANNEL_SYSTEM, "codol_ifsget: %s\n", path);
+}
 static void CODOL_DumpLocalize_f(void) {
   const char *file = Cmd_Argc() > 1 ? Cmd_Argv(1) : "codol_localize.tsv";
   localize_dump_t dump = {0};
@@ -2560,6 +2581,7 @@ void CODOL_InitAssetCommands(void) {
   Cmd_AddCommand("codol_checkweaponregistry", CODOL_CheckWeaponRegistry_f);
   Cmd_AddCommand("codol_dumplocalize", CODOL_DumpLocalize_f);
   Cmd_AddCommand("codol_dumprawfile", CODOL_DumpRawFile_f);
+  Cmd_AddCommand("codol_ifsget", CODOL_IfsGet_f);
   Cmd_AddCommand("codol_checkxanim", CODOL_CheckXAnim_f);
   Cmd_AddCommand("codol_checkmodel", CODOL_CheckModel_f);
   Cmd_AddCommand("codol_checkconstants", CODOL_CheckConstants_f);

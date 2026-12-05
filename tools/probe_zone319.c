@@ -158,26 +158,53 @@ int main(int argc, char **argv) {
         const char *name = CODOL_RawFileName(&asset);
         uint8_t *data = NULL;
         size_t size = 0;
-        if (name && CODOL_ReadRawFile(&asset, &data, &size)) {
+        if (CODOL_ReadRawFile(&asset, &data, &size)) {
+          const char *label = name ? name : "<block-name>";
           ++raw_ok;
-          if (find && strstr(name, find)) {
-            printf("  rawfile %s: %u bytes\n", name, (unsigned)size);
-            if (dump) { /* --dump <dir>: the file as "<dir>/<name with / as _>"
-                         */
-              char out[512], *c;
-              FILE *f;
-              snprintf(out, sizeof(out), "%s/%s", dump, name);
-              for (c = out + strlen(dump) + 1; *c; ++c)
-                if (*c == '/' || *c == 92)
-                  *c = '_';
-              if ((f = fopen(out, "wb"))) {
-                fwrite(data, 1, size, f);
-                fclose(f);
+          if (grep && grep[0] && size) {
+            size_t gl = strlen(grep), o;
+            for (o = 0; o + gl <= size; ++o)
+              if (data[o] == (uint8_t)grep[0] &&
+                  !memcmp(data + o, grep, gl)) {
+                printf("  rawfile %s: contains %s (asset %d)\n", label, grep,
+                       a);
+                break;
               }
+          }
+          if ((find && name && strstr(name, find)) || (dump && !name)) {
+            if (name) {
+              printf("  rawfile %s: %u bytes\n", name, (unsigned)size);
+            } else {
+              printf("  rawfile <block-name>: %u bytes (asset %d)\n",
+                     (unsigned)size, a);
             }
           }
-        } else
+          if (dump && (!name || (find && strstr(name, find)))) {
+            char out[512], *c;
+            FILE *f;
+            if (name)
+              snprintf(out, sizeof(out), "%s/%s", dump, name);
+            else
+              snprintf(out, sizeof(out), "%s/raw_%d.bin", dump, a);
+            for (c = out + strlen(dump) + 1; *c; ++c)
+              if (*c == '/' || *c == 92 || *c == ':')
+                *c = '_';
+            if ((f = fopen(out, "wb"))) {
+              fwrite(data, 1, size, f);
+              fclose(f);
+            }
+          }
+        } else {
           ++raw_bad;
+          {
+            unsigned k;
+            printf("  rawfile %s: NOT READ (asset %d, %u bytes) head",
+                   name ? name : "<unnamed>", a, (unsigned)asset.size);
+            for (k = 0; k < 24 && k < asset.size; ++k)
+              printf(" %02x", asset.data[k]);
+            printf("\n");
+          }
+        }
         free(data);
       } else if (asset.type == CODOL_ASSET_STRINGTABLE) {
         codol_stringtable_t table;
