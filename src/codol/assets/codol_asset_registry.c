@@ -4883,7 +4883,13 @@ static int load_engine_string_table(const char *name, uint32_t version,
    * carry); prefer it over a 3.19 zone's differently-scoped namesake, so an
    * IIPS-only install publishes the same window as a 1.1.1.13 one. */
   if (!version) {
+    cvar_t *ref = Cvar_FindVar("codol_319ReferencePath");
     cvar_t *base = Cvar_FindVar("fs_basepath");
+    if (ref && *ref->string) {
+      int loose = CODOL_LoadReferenceStringTable(ref->string, name, out);
+      if (loose)
+        return loose;
+    }
     if (base && *base->string) {
       int loose = CODOL_LoadReferenceStringTable(base->string, name, out);
       if (loose)

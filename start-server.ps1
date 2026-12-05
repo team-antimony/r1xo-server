@@ -221,9 +221,10 @@ if (-not $zm) {
 $usermaps = if ($env:R1_USERMAPS) { $env:R1_USERMAPS } else { "$GameDir\usermaps" }
 $usermaps = Resolve-From $usermaps $root
 $a += @(
-    '+exec codomp319.cfg', "+set codol_319ZonePath $(Q "$(Rel $GameDir)\client_shipRetail\chinese")",
-    "+set codol_usermapsPath $(Q (Rel $usermaps))",
-    "+set codol_319IipsPath $(Q (Rel $GameDir))", "+set codol_319CachePath $(Q "$rData\cache\zones")"
+    '+exec codomp319.cfg', "+set codol_319ZonePath $(Q "$GameDir\client_shipRetail\chinese")",
+    "+set codol_usermapsPath $(Q "$usermaps")",
+    "+set codol_319IipsPath $(Q "$GameDir")", "+set codol_319CachePath $(Q "$rData\cache\zones")",
+    "+set codol_319ReferencePath $(Q "$rData\319ref")"
 )
 if ($private) {
     # weapon tracing floods the log on every weapon switch; a release private
