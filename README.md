@@ -105,12 +105,17 @@ powershell -ExecutionPolicy Bypass -File tools\import-data.ps1 `
 .\start-server.ps1 -DryRun             # print the command line, start nothing
 ```
 
-On Linux (launcher only for now; the Linux server build has not been exercised yet):
+On Linux the launcher runs the Windows `bin/codoMP_319.exe` through Wine (WoW64); a native Linux
+build is not required. A recent Wine with 32-bit PE support is enough (`wine --version`):
 
 ```sh
 ./start-server.sh -GameDir /games/CODOL_3.19.26.22
 ./start-server.sh -Mode zm -BindIp 0.0.0.0 -Rcon 'change-me'
 ```
+
+The launcher sets `CODOL_HEADLESS=1`, passes every argument and `codomp319.cfg` path as a `Z:`-mapped
+Windows path, and defaults `WINEDEBUG=-all` / `WINEDLLOVERRIDES=mscoree,mshtml=`. A native
+`bin/codoMP_319` still takes precedence when one exists.
 
 The switches are documented in the script's header: `-Map`, `-Gametype`, `-Port`,
 `-BindIp`, `-Master` / `-NoMaster`, `-JoinPassword`, `-Mod`, `-FastDl`, `-Motd`, `-Cheats`, `-Hidden`, `-Exe`.

@@ -5,6 +5,13 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- POSIX launcher on Wine: `start-server.sh` selects `bin/codoMP_319.exe` when no native binary
+  exists, launches it with `wine` and `CODOL_HEADLESS=1`, converts every argument and
+  `codomp319.cfg` path to Wine's `Z:` form, and defaults `WINEDEBUG=-all` /
+  `WINEDLLOVERRIDES=mscoree,mshtml=`. A native `bin/codoMP_319` keeps the old path. Verified
+  end-to-end under Wine 11.23 WoW64: 9 startup zones, Common Initialization, `mp_nuked` collision
+  installed, no console window. (`start-server.sh`, `README.md`)
+
 - Headless console mode (`CODOL_HEADLESS=1`): no Win32 console window or message pump,
   `Com_Printf` output on stdout, console commands drained from a stdin reader thread (pipe, file or
   console) and fatal/startup paths writing to stderr or the log instead of opening a blocking
@@ -51,8 +58,8 @@ fork started from follows the releases.
 
 - POSIX launchers: `start-server.sh` mirrors `start-server.ps1` (same defaults, preflight, config and
   argument list; absolute POSIX paths, foreground by default, `-Background`, `-DryRun`, `-PrepareOnly`), and
-  `host.sh` is the wrapper. Not yet exercised against a Linux server binary; `start-server.ps1` remains the
-  tested path. (`start-server.sh`, `host.sh`, `README.md`)
+  `host.sh` is the wrapper. The Windows binary runs under Wine; a native Linux build is not required.
+  (`start-server.sh`, `host.sh`, `README.md`)
 
 - A 1.1.1.13 install is no longer required to build or run the server. `tools\codol_build_compat_pack.ps1`
   writes `r1xo_c1_compat.zip` — that client's base zones, `iw_model_*.iwd` archives, GSC baseline and the

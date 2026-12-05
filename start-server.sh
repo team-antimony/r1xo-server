@@ -14,8 +14,8 @@
 #   ./start-server.sh -DryRun                              print the command line, start nothing
 #   ./start-server.sh -PrepareOnly                         write home/config, print exe and arguments
 #
-# This launcher is new and has not been run against a Linux server build yet; the Windows start-server.ps1
-# remains the tested path. Report differences rather than working around them locally.
+# A native bin/codoMP_319 is used when present. Otherwise bin/codoMP_319.exe is run through Wine
+# (WoW64) with CODOL_HEADLESS=1 and Z:-mapped paths; no native Linux build is required.
 
 set -u
 
@@ -37,6 +37,8 @@ Cheats=0
 Background=0
 GameDir=
 Exe=
+Runner=
+WineBin=${R1_WINE:-wine}
 OldKeys=0
 Mod=
 FastDl=
@@ -155,10 +157,12 @@ fi
 if [ -z "$Exe" ]; then
     if [ -x "$BIN/codoMP_319" ]; then
         Exe="$BIN/codoMP_319"
-    elif [ -x "$BIN/codoMP_319.exe" ]; then
+        Runner=native
+    elif [ -f "$BIN/codoMP_319.exe" ]; then
         Exe="$BIN/codoMP_319.exe"
+        Runner=wine
     else
-        echo "not built: $BIN/codoMP_319 (run tools/build_codol_linux.sh or copy bin/)" >&2
+        echo "not built: $BIN/codoMP_319 or $BIN/codoMP_319.exe (run tools/BUILD-CODOL.ps1 or copy bin/)" >&2
         exit 1
     fi
 elif [ "${Exe#/}" = "$Exe" ] && [ -f "$BIN/$Exe" ]; then
@@ -168,6 +172,29 @@ if [ ! -f "$Exe" ]; then
     echo "not built: $Exe" >&2
     exit 1
 fi
+if [ -z "$Runner" ]; then
+    case "$Exe" in
+        *.exe|*.EXE) Runner=wine ;;
+        *) Runner=native ;;
+    esac
+fi
+if [ "$Runner" = wine ] && ! command -v "$WineBin" >/dev/null 2>&1; then
+    echo "$Exe needs Wine: '$WineBin' is not in PATH (install wine, or set R1_WINE)" >&2
+    exit 1
+fi
+
+# A Wine program cannot use POSIX paths. Wine's Z: drive maps the POSIX root, so every path that
+# reaches argv or codomp319.cfg is converted when the Windows binary is selected.
+wpath() {
+    if [ "$Runner" = wine ]; then
+        case "$1" in
+            [A-Za-z]:*) printf '%s' "$1" ;;
+            *) printf 'Z:%s' "$1" | tr '/' '\\' ;;
+        esac
+    else
+        printf '%s' "$1"
+    fi
+}
 
 if [ "$private" = 1 ]; then
     name="private-$Port"
@@ -216,9 +243,12 @@ fi
 if [ -d "$DATA/rawfiles" ]; then RawDir="$DATA/rawfiles"; else RawDir="$DATA/319raw"; fi
 cfg="$ServerHome/main/codomp319.cfg"
 sed_escape() { printf '%s' "$1" | sed 's/[\\&|]/\\&/g'; }
-sed -e "s|{DATA}|$(sed_escape "$DATA")|g" \
-    -e "s|{RAW}|$(sed_escape "$RawDir")|g" \
-    -e "s|{GAME}|$(sed_escape "$GameDir")|g" \
+cfgData=$(wpath "$DATA")
+cfgRaw=$(wpath "$RawDir")
+cfgGame=$(wpath "$GameDir")
+sed -e "s|{DATA}|$(sed_escape "$cfgData")|g" \
+    -e "s|{RAW}|$(sed_escape "$cfgRaw")|g" \
+    -e "s|{GAME}|$(sed_escape "$cfgGame")|g" \
     "$cfgTemplate" > "$cfg"
 sed -i "s|^set g_gametype .*|set g_gametype $Gametype|" "$cfg"
 if [ "$QaAnimTrees" = 1 ]; then
@@ -235,31 +265,31 @@ set -- \
     +set codol_qaEntityTypes 1 +set codol_qaHud 1 \
     +set codol_scriptErrorsFatal 0 +set codol_dtlsQa 1 \
     +set rcon_password "$Rcon" +set dedicated 1 \
-    +set fs_basepath "$DATA/base" +set fs_homepath "$ServerHome" \
-    +set codol_zonePath "$DATA/base/client_shipRetail/chinese" \
+    +set fs_basepath "$(wpath "$DATA/base")" +set fs_homepath "$(wpath "$ServerHome")" \
+    +set codol_zonePath "$(wpath "$DATA/base/client_shipRetail/chinese")" \
     +set net_enabled 1 +set net_ip "$BindIp" +set net_port "$Port" \
     +set logfile 1 +set developer 0 \
     +set sv_fps "$([ "$zm" = 1 ] && echo 20 || echo 30)" \
-    +set codol_scriptPath "$DATA/scripts" \
-    +set codol_scriptOverlay "$DATA/overlays/r1dbg" \
-    +set codol_scriptNativeOverlay "$ROOT/scripts/overlay319" \
-    +set codol_scriptR1Path "$ROOT/scripts/r1" \
-    +set codol_securityKeyPath "$SecurityKey" \
-    +set codol_admissionPath "$DATA/state/game_admissions.txt" +set codol_admissionRequired 0 \
-    +set codol_profilePath "$DATA/state/profiles" \
+    +set codol_scriptPath "$(wpath "$DATA/scripts")" \
+    +set codol_scriptOverlay "$(wpath "$DATA/overlays/r1dbg")" \
+    +set codol_scriptNativeOverlay "$(wpath "$ROOT/scripts/overlay319")" \
+    +set codol_scriptR1Path "$(wpath "$ROOT/scripts/r1")" \
+    +set codol_securityKeyPath "$(wpath "$SecurityKey")" \
+    +set codol_admissionPath "$(wpath "$DATA/state/game_admissions.txt")" +set codol_admissionRequired 0 \
+    +set codol_profilePath "$(wpath "$DATA/state/profiles")" \
     +set codol_zoneType "$([ "$zm" = 1 ] && echo zm || echo mp)"
 if [ -d "$DATA/zones-compat" ]; then
-    set -- "$@" +set codol_qaZonePath "$DATA/zones-compat"
+    set -- "$@" +set codol_qaZonePath "$(wpath "$DATA/zones-compat")"
 fi
 if [ "$OldKeys" = 0 ] && [ -f "$KeyExe" ]; then
-    set -- "$@" +set codol_clientExe "$KeyExe"
+    set -- "$@" +set codol_clientExe "$(wpath "$KeyExe")"
 fi
 if [ -d "$DATA/models" ]; then
-    set -- "$@" +set codol_319ModelPath "$DATA/models"
+    set -- "$@" +set codol_319ModelPath "$(wpath "$DATA/models")"
 fi
-set -- "$@" +set codol_319ModelCachePath "$DATA/cache/models"
+set -- "$@" +set codol_319ModelCachePath "$(wpath "$DATA/cache/models")"
 if [ "$QaModels" = 1 ] && [ -d "$DATA/models-qa-3.3.3.3" ]; then
-    set -- "$@" +set codol_qaModelPath "$DATA/models-qa-3.3.3.3"
+    set -- "$@" +set codol_qaModelPath "$(wpath "$DATA/models-qa-3.3.3.3")"
 fi
 if [ "$private" = 1 ]; then
     if [ "$Cheats" = 1 ]; then hostname='r1xo private match'; else hostname='r1xo hosted match'; fi
@@ -285,10 +315,10 @@ case "$usermaps" in
 esac
 set -- "$@" \
     +exec codomp319.cfg \
-    +set codol_319ZonePath "$GameDir/client_shipRetail/chinese" \
-    +set codol_usermapsPath "$usermaps" \
-    +set codol_319IipsPath "$GameDir" \
-    +set codol_319CachePath "$DATA/cache/zones"
+    +set codol_319ZonePath "$(wpath "$GameDir/client_shipRetail/chinese")" \
+    +set codol_usermapsPath "$(wpath "$usermaps")" \
+    +set codol_319IipsPath "$(wpath "$GameDir")" \
+    +set codol_319CachePath "$(wpath "$DATA/cache/zones")"
 
 if [ "$private" = 1 ]; then
     trace=${R1_PRIVATE_TRACE:-0}
@@ -314,7 +344,7 @@ if [ -n "$Mod" ]; then
         if [ -d "$candidate" ]; then modDir=$candidate; break; fi
     done
     if [ -n "$modDir" ]; then
-        set -- "$@" +set codol_scriptOverlay "$modDir"
+        set -- "$@" +set codol_scriptOverlay "$(wpath "$modDir")"
     fi
     set -- "$@" +set r1_clientMod "$Mod"
 fi
@@ -340,7 +370,11 @@ if [ "$PrepareOnly" = 1 ]; then
     exit 0
 fi
 if [ "$DryRun" = 1 ]; then
-    printf 'cd %s && exec' "$BIN"
+    if [ "$Runner" = wine ]; then
+        printf 'cd %s && exec env CODOL_HEADLESS=1 WINEDEBUG=%s %s' "$BIN" "${WINEDEBUG:--all}" "$WineBin"
+    else
+        printf 'cd %s && exec' "$BIN"
+    fi
     printf ' %s' "$Exe"
     for arg in "$@"; do printf ' %s' "$arg"; done
     printf '\n'
@@ -356,7 +390,19 @@ if command -v ss >/dev/null 2>&1; then
 fi
 
 cd "$BIN" || exit 1
-if [ "$Background" = 1 ]; then
+if [ "$Runner" = wine ]; then
+    if [ "$Background" = 1 ]; then
+        nohup env CODOL_HEADLESS=1 WINEDEBUG="${WINEDEBUG:--all}" \
+            WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}" \
+            "$WineBin" "$Exe" "$@" >/dev/null 2>&1 &
+        echo "codoMP_319 ($Mode, wine) pid $! on $BindIp:$Port, $Gametype on $Map. Log: $ServerHome/main/qconsole.log"
+    else
+        echo "codoMP_319 ($Mode, wine) on $BindIp:$Port, $Gametype on $Map. Log: $ServerHome/main/qconsole.log"
+        exec env CODOL_HEADLESS=1 WINEDEBUG="${WINEDEBUG:--all}" \
+            WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}" \
+            "$WineBin" "$Exe" "$@"
+    fi
+elif [ "$Background" = 1 ]; then
     nohup "$Exe" "$@" >/dev/null 2>&1 &
     echo "codoMP_319 ($Mode) pid $! on $BindIp:$Port, $Gametype on $Map. Log: $ServerHome/main/qconsole.log"
 else
