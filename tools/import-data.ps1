@@ -71,6 +71,22 @@ if (Test-Path -LiteralPath $missions) {
     }
 }
 
+# _teams.gsc's developer-only playerConnectedTest reads getPlayerData("experience") for every
+# level player. Bots and unbound test clients have no secure profile, so developer 1 floods the
+# log with a script error. Gate the probe behind an opt-in dvar; the function stays available.
+$teams = Join-Path $data 'scripts\maps\mp\gametypes\_teams.gsc'
+if (Test-Path -LiteralPath $teams) {
+    $text = [IO.File]::ReadAllText($teams)
+    if ($text.Contains('thread playerConnectedTest();') -and
+        -not $text.Contains('scr_playerConnectedTest')) {
+        $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+        $old = "`tthread playerConnectedTest();"
+        $new = "`tif ( getdvarint( `"scr_playerConnectedTest`" ) == 1 )${nl}`t`tthread playerConnectedTest();"
+        [IO.File]::WriteAllText($teams, $text.Replace($old, $new))
+        Write-Host '  patched _teams.gsc: playerConnectedTest is opt-in'
+    }
+}
+
 if ($QaZones) {
     Write-Host 'legacy QA fallback zones (filtered to portable\server-zones.txt)'
     Copy-Tree $QaZones "$data\zones-compat" @('*.ff')
