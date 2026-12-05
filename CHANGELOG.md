@@ -5,6 +5,12 @@ fork started from follows the releases.
 
 ## Unreleased
 
+- `gamedate` now reports the server build date (`2026-12-05`) instead of the CoD4x constant
+  `Feb 12 2009`, and the server-only script pack is `r1xo_svr_scripts.iwd` (an existing
+  `sh1x_svr_scripts.iwd` is migrated on server start). Verified from a live `mp_nuked` log:
+  `gamedate: 2026-12-05` and `r1xo_svr_scripts.iwd (1355 files)`. (`src/asmsource/_g_main_mp.asm`,
+  `src/g_sv_main.c`, `start-server.ps1`, `start-server.sh`, `tools/unify-data.ps1`)
+
 - Portable/drop-in packaging follows the renamed client: `play.cmd` and `first_run.py` start and
   validate `client\r1xo.exe`, read `client\r1xo.ini` (`game_dir`; legacy `r1-mod.ini` /
   `game_dir_319` still accepted), and the stagers copy `r1xo.exe`, `r1xo.dll`, `r1-version.dll`

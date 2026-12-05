@@ -1,4 +1,4 @@
-// codoMP_319 overlay of sh1x_svr_scripts.iwd's maps/mp/gametypes/_class.gsc (2026-11-18): the 3.19 / QA Pick 10
+// codoMP_319 overlay of r1xo_svr_scripts.iwd's maps/mp/gametypes/_class.gsc (2026-11-18): the 3.19 / QA Pick 10
 // wildcards. Perk Greed's second perk of a colour (perks[3..5]) and Danger Close / Tactician's second lethal /
 // tactical are given; codol_qa_loadout.c only reports them when the class has that wildcard equipped.
 // Everything else is the iwd's file unchanged.

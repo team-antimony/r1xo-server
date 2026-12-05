@@ -543,7 +543,7 @@ G_InitGame:
 	mov dword [esp+0x4], _cstring_gamename_s
 	mov dword [esp], 0xf
 	call Com_Printf
-	mov dword [esp+0x8], _cstring_feb_12_2009
+	mov dword [esp+0x8], _cstring_build_date
 	mov dword [esp+0x4], _cstring_gamedate_s
 	mov dword [esp], 0xf
 	call Com_Printf
@@ -1888,7 +1888,7 @@ _cstring_the_name_of_the_:		db "The name of the game",0
 _cstring_call_of_duty_4:		db "Call of Duty Online 3.19.26.22",0
 _cstring_gamename:		db "gamename",0
 _cstring_the_date_compile:		db "The date compiled",0
-_cstring_feb_12_2009:		db "Feb 12 2009",0
+_cstring_build_date:		db __DATE__,0
 _cstring_gamedate:		db "gamedate",0
 _cstring_the_current_map_:		db "The current map name",0
 _cstring_null:		db 0

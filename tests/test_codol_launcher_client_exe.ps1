@@ -75,7 +75,7 @@ try {
         -not [System.IO.File]::Exists($rconFile)) {
         throw ('Launcher did not accept split asset and client paths: ' + ($output -join "`n"))
     }
-    if (-not [System.IO.File]::Exists((Join-Path $env:CODOL_HOME 'main\sh1x_svr_scripts.iwd'))) {
+    if (-not [System.IO.File]::Exists((Join-Path $env:CODOL_HOME 'main\r1xo_svr_scripts.iwd'))) {
         throw 'Launcher did not stage the server-only IWD into the active filesystem home.'
     }
 

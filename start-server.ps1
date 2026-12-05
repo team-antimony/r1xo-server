@@ -159,8 +159,13 @@ $serverHome = "$data\home\$name"
 function Q([string] $value) { '"' + $value + '"' }
 $rData = Rel $data
 $rRoot = '..'   # bin\ is directly inside this folder
+$oldPack = "$data\home-template\common\main\sh1x_svr_scripts.iwd"
+$newPack = "$data\home-template\common\main\r1xo_svr_scripts.iwd"
+if ((Test-Path -LiteralPath $oldPack) -and -not (Test-Path -LiteralPath $newPack)) {
+    Move-Item -LiteralPath $oldPack -Destination $newPack
+}
 foreach ($need in "$data\scripts",
-                  "$data\home-template\common\main\sh1x_svr_scripts.iwd") {
+                  "$data\home-template\common\main\r1xo_svr_scripts.iwd") {
     if (-not (Test-Path -LiteralPath $need)) {
         throw "missing unified server data: $need (run tools\unify-data.ps1 or tools\import-data.ps1)"
     }
@@ -292,7 +297,9 @@ if (Test-UdpPortInUse $Port) {
 # the home: scripts archive, bot names, anim trees and raw files from the template, config written fresh
 New-Item -ItemType Directory -Force "$serverHome\main" | Out-Null
 $mainSrc = "$data\home-template\common\main"
-foreach ($file in 'sh1x_svr_scripts.iwd', 'botnames.txt') {
+$stalePack = "$serverHome\main\sh1x_svr_scripts.iwd"
+if (Test-Path -LiteralPath $stalePack) { Remove-Item -LiteralPath $stalePack -Force }
+foreach ($file in 'r1xo_svr_scripts.iwd', 'botnames.txt') {
     $src = Get-Item "$mainSrc\$file"
     $dstPath = "$serverHome\main\$file"
     if (-not (Test-Path $dstPath) -or (Get-Item $dstPath).Length -ne $src.Length -or (Get-Item $dstPath).LastWriteTimeUtc -ne $src.LastWriteTimeUtc) {

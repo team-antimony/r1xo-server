@@ -9,7 +9,7 @@
 static codol_script_fs_reader_t fs_reader;
 void CODOL_SetScriptFsReader(codol_script_fs_reader_t reader) { fs_reader=reader; }
 /* A root spelled "fs:<dir>" reads <dir>/<prefix><name> through the host's
- * search path -- the server's own archive, main/sh1x_svr_scripts.iwd -- with
+ * search path -- the server's own archive, main/r1xo_svr_scripts.iwd -- with
  * exactly the validation applied to a loose file. */
 static int read_fs_source(const char *root,const char *prefix,const char *name,char **out,size_t *length)
 {

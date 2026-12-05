@@ -1078,7 +1078,7 @@ void __cdecl G_RegisterCvars() {
   g_cheats = Cvar_RegisterBool("sv_cheats", 0, 0, "Enable cheats");
   Cvar_RegisterString("gamename", "Call of Duty Online 3.19.26.22", 0x44u,
                       "The name of the game");
-  Cvar_RegisterString("gamedate", "Feb 12 2009", 0x40u, "The date compiled");
+  Cvar_RegisterString("gamedate", __DATE__, 0x40u, "The date compiled");
   Cvar_RegisterString("sv_mapname", "", 0x44u, "The current map name");
   g_gametype =
       Cvar_RegisterString("g_gametype", "war", 0x24u, "The current campaign");

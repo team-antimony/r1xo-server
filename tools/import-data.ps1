@@ -166,7 +166,7 @@ if ($R1Mod -and (Test-Path "$R1Mod\private\models319")) {
 Write-Host 'server home templates (deduplicated common\main\)'
 if ($StateDir) {
     $homes = @{ mp = 'sh1x_home_codomp319'; zm = 'sh1x_home_codomp319_zm' }
-    Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\sh1x_svr_scripts.iwd') "$data\home-template\common\main\sh1x_svr_scripts.iwd"
+    Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\sh1x_svr_scripts.iwd') "$data\home-template\common\main\r1xo_svr_scripts.iwd"
     Copy-One (Join-Path $StateDir 'sh1x_home_codomp319\main\botnames.txt') "$data\home-template\common\main\botnames.txt"
     foreach ($mode in $homes.Keys) {
         $old = Join-Path $StateDir $homes[$mode]
@@ -175,7 +175,7 @@ if ($StateDir) {
             if (Test-Path "$old\$sub") { Copy-Tree "$old\$sub" "$new\$sub" }
         }
     }
-} elseif (-not (Test-Path "$data\home-template\common\main\sh1x_svr_scripts.iwd")) {
+} elseif (-not (Test-Path "$data\home-template\common\main\r1xo_svr_scripts.iwd")) {
     Write-Host '  home template: no -StateDir and no copy in the compatibility pack; bots lose their script pack'
 } else {
     Write-Host '  home template: kept from the compatibility pack'

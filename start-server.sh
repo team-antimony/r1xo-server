@@ -206,7 +206,10 @@ fi
 ServerHome="$DATA/home/$name"
 Template="$DATA/home-template/$([ "$zm" = 1 ] && echo zm || echo mp)"
 
-for need in "$DATA/scripts" "$DATA/home-template/common/main/sh1x_svr_scripts.iwd"; do
+if [ -e "$DATA/home-template/common/main/sh1x_svr_scripts.iwd" ] && [ ! -e "$DATA/home-template/common/main/r1xo_svr_scripts.iwd" ]; then
+    mv "$DATA/home-template/common/main/sh1x_svr_scripts.iwd" "$DATA/home-template/common/main/r1xo_svr_scripts.iwd"
+fi
+for need in "$DATA/scripts" "$DATA/home-template/common/main/r1xo_svr_scripts.iwd"; do
     if [ ! -e "$need" ]; then
         echo "missing unified server data: $need (run tools/import-data.ps1)" >&2
         exit 1
@@ -220,7 +223,8 @@ fi
 
 # home: copy the template main pack and mode extras, then write the config
 mkdir -p "$ServerHome/main"
-for f in sh1x_svr_scripts.iwd botnames.txt; do
+rm -f "$ServerHome/main/sh1x_svr_scripts.iwd"
+for f in r1xo_svr_scripts.iwd botnames.txt; do
     src="$DATA/home-template/common/main/$f"
     dst="$ServerHome/main/$f"
     if [ -f "$src" ] && { [ ! -f "$dst" ] || ! cmp -s "$src" "$dst"; }; then
