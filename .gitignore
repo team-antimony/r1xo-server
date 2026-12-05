@@ -46,8 +46,6 @@ __pycache__/
 src/steam_api/
 lib/*.a
 
-plugins/libcom_plugin.a
-
 #T-Max: ignore Qt Creator files to keep project clean
 IW4OL_Server.config
 IW4OL_Server.creator
@@ -58,9 +56,6 @@ build_linux32_ELF_nopause.sh
 
 #fraggy: ignore .vscode
 .vscode/
-
-#T-Max: I don't want to have this plugin inside main project.
-plugins/mysql
 
 # Wth this is here?
 sys_error.txt

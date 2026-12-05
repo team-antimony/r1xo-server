@@ -46,7 +46,7 @@ Write-Host '3.19 game'
 Copy-Tree $Game319 "$Out\games\3.19" `
     @('players', 'profiles', 'playerdata_backups', 'Logs', 'minidumps', 'TimeLog', 'backend', 'build', 'mods', 'skins',
       'usermaps', 'IIPS\vodcache') `
-    ($personal + @('r1-mod.ini', 'r1-mod.ini.*', 'r1-mod_binds.txt', 'r1-mod_gamebinds.txt', 'r1-mod_history.txt',
+    ($personal + @('r1xo.ini', 'r1xo.ini.*', 'r1-mod.ini', 'r1-mod.ini.*', 'r1-mod_binds.txt', 'r1-mod_gamebinds.txt', 'r1-mod_history.txt',
                    'r1-mod_in.txt', 'r1-mod_servers.txt', 'r1-mod_stats.txt', 'r1-mod_playerdata*', 'r1-mod_wlog*',
                    'r1-mod_entlog*', 'cx_*', 'HostPid'))
 Write-Host 'QA game'
@@ -69,7 +69,8 @@ foreach ($server in @(
     @{ GameDir = $server.Game } | ConvertTo-Json | Set-Content "$to\data\local.json"
     $commit = (git -C $server.Tree rev-parse --short HEAD) 2>$null
     if (git -C $server.Tree status --porcelain --untracked-files=no 2>$null) { $commit = "$commit plus uncommitted changes" }
-    Set-Content "$to\VERSION.txt" "$($server.Exe) built from $(Split-Path $server.Tree -Leaf) $commit"
+    $serverVersion = (Select-String -Path "$($server.Tree)\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+    Set-Content "$to\VERSION.txt" "r1xo-server $serverVersion ($($server.Exe) built from $(Split-Path $server.Tree -Leaf) $commit)"
 }
 
 # a double-click keeps its window open to show the result; a call with arguments returns at once

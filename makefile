@@ -86,7 +86,6 @@ IW4OL_DEFINES+=CODOL_SERVER
 ########################
 # Setup directory names.
 SRC_DIR=src
-PLUGIN_DIR=plugins
 BIN_DIR=bin
 LIB_DIR=lib
 ifeq ($(DEBUG), true)
@@ -94,7 +93,6 @@ OBJ_DIR=obj/$(GAME)-debug
 else
 OBJ_DIR=obj/$(GAME)
 endif
-PLUGINS_DIR=plugins
 ZLIB_DIR=$(SRC_DIR)/zlib
 WIN_DIR=$(SRC_DIR)/win32
 LINUX_DIR=$(SRC_DIR)/unix
@@ -145,10 +143,7 @@ LLIBS=-L$(LIB_DIR)/ $(addprefix -l,$(WIN_LLIBS))
 # the plain name resolves to the 32-bit one (tools/BUILD-CODOL.ps1 does).
 WINDRES?=$(shell command -v windres >/dev/null 2>&1 && echo windres || echo i686-w64-mingw32-windres)
 RESOURCE_FILE=$(OBJ_DIR)/win_codol.res
-DEF_FILE=$(BIN_DIR)/$(TARGETNAME).def
-INTERFACE_LIB=$(PLUGINS_DIR)/libcom_plugin.a
-ADDITIONAL_OBJ=$(INTERFACE_LIB)
-CLEAN=-del $(subst /,\\,$(OBJ_DIR)/*.o $(DEF_FILE) $(INTERFACE_LIB))
+CLEAN=-del $(subst /,\\,$(OBJ_DIR)/*.o)
 else
 #################
 # LINUX variables.
@@ -168,7 +163,7 @@ endif
 
 RESOURCE_FILE=
 ADDITIONAL_OBJ=
-CLEAN=-rm $(OBJ_DIR)/*.o $(DEF_FILE) $(INTERFACE_LIB)
+CLEAN=-rm $(OBJ_DIR)/*.o
 
 endif
 
@@ -199,7 +194,7 @@ ASSETS_OBJ=$(patsubst $(ASSETS_DIR)/%.c,$(OBJ_DIR)/%.o,$(ASSETS_SOURCES))
 
 ###############################
 # Default rule: rebuild server.
-all: notify $(EXTERNAL) $(TARGET) $(ADDITIONAL_OBJ)
+all: notify $(EXTERNAL) $(TARGET)
 	@echo Server done
 
 notify:
@@ -355,36 +350,6 @@ $(OBJ_DIR)/%.o: $(LINUX_DIR)/%.c
 	@echo   $(CC)  $@
 	@$(CC) -c $(CFLAGS) $(DCFLAGS) $(C_DEFINES) -o $@ $<
 
-########################################################
-# A rule for Windows to create server interface library.
-# Skip an empty .def: without pexports there is no export list to import from,
-# and handing dlltool a zero-byte file only prints "Syntax error in def file".
-# The plugin import library is not needed to run the server.
-$(INTERFACE_LIB): $(DEF_FILE) $(TARGET)
-	@echo   dlltool  $@
-	@if [ -s $(DEF_FILE) ]; then \
-		dlltool -D $(TARGET) -d $(DEF_FILE) -l $@; \
-	else \
-		echo "  $(DEF_FILE) is empty - skipping the plugin import library"; \
-	fi
-
-####################################################################
-# A rule for Windows to create server module definition file (.def).
-# pexports is optional and is NOT part of a default msys2 install. It only
-# generates the export list the plugin interface uses, so a missing one must
-# not fail a build whose executable already linked: the link runs first, and
-# failing here left `make` at exit 2 with a perfectly good bin/codol_dedrun.exe
-# sitting next to it, which reads as "the build is broken".
-# Guarded before the redirect so a missing tool cannot leave a truncated .def.
-$(DEF_FILE): $(TARGET)
-	@echo   pexports  $@
-	@if command -v pexports >/dev/null 2>&1; then \
-		pexports $^ > $@; \
-	else \
-		echo "  pexports not installed - keeping the existing $@ (only the plugin interface needs it)"; \
-		[ -f $@ ] || : > $@; \
-	fi
-
 ############################
 # Delete built object files. (Server only)
 clean:
@@ -400,22 +365,6 @@ clean_all:
 	@$(MAKE) -C $(SRC_DIR)/mbedtls clean
 	@echo   clean Tomcrypt
 	@$(MAKE) -C $(SRC_DIR)/tomcrypt clean
-
-plugins: 
-	@$(MAKE) -C $(PLUGIN_DIR)/screenshotsender
-	#@$(MAKE) -C $(PLUGIN_DIR)/antispam
-	@$(MAKE) -C $(PLUGIN_DIR)/censor
-	@$(MAKE) -C $(PLUGIN_DIR)/iw4ol_b3hide
-	@$(MAKE) -C $(PLUGIN_DIR)/simplebanlist
-	@$(MAKE) -C $(PLUGIN_DIR)/example_cpp_plugin
-	@$(MAKE) -C $(PLUGIN_DIR)/pchat
-	@$(MAKE) -C $(PLUGIN_DIR)/sourcebansplugin
-	@$(MAKE) -C $(PLUGIN_DIR)/warn
-	#@$(MAKE) -C $(PLUGIN_DIR)/julia
-	@$(MAKE) -C $(PLUGIN_DIR)/legacybanlist
-
-
-.PHONY: plugins
 
 CODOL_INFLATE_SOURCES=src/zlib/inflate.c src/zlib/inffast.c src/zlib/inftrees.c src/zlib/adler32.c src/zlib/crc32.c
 .PHONY: codol-archive

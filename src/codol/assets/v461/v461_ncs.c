@@ -11,6 +11,7 @@
 
 #ifdef CODOL_SERVER
 #include "codol_client_crypto.h"
+#include "codol_iwd_crypto.h"
 #include "cvar.h"
 #include "qcommon_io.h"
 #include "v461_ifs_cache.h"
@@ -472,7 +473,11 @@ int V461_FillPathsFromCvars(v461_ncs_paths_t *out, char *exe_buf,
   out->zone_dir = (zdir && zdir->string[0]) ? zdir->string : "";
   out->map_zone_dirs = mdir ? mdir->string : "";
   out->usermap_dirs = udir ? udir->string : "";
-  if (cexe && cexe->string[0]) {
+  if (CODOL_ResolveKeySource(cexe && cexe->string[0] ? cexe->string : "",
+                             base && base->string[0] ? base->string : "",
+                             exe_buf, exe_buf_sz)) {
+    out->client_exe = exe_buf;
+  } else if (cexe && cexe->string[0]) {
     out->client_exe = cexe->string;
   } else if (base && base->string[0] && exe_buf && exe_buf_sz &&
              CODOL_DefaultClientKeyPath(base->string, exe_buf, exe_buf_sz)) {

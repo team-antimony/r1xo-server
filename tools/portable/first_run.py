@@ -6,7 +6,8 @@ drop-ins:
   <game>/cacert.pem         the game's trust list: the stock one (cacert.pem.orig) plus this installation's authority
   <game>/dwauth.ini, stun.ini, iips.ini   point the game at the services on this PC (127.0.0.1)
   backend/state/securitykey.bin, server/data/state/securitykey.bin   one shared 16-byte key
-  client/r1-mod.ini (game_dir_319) and/or server/data/local.json (GameDir)
+  server/data/base/c1_keys.bin   the game's archive keys, written once from the 3.19 program when absent
+  client/r1xo.ini (game_dir, old r1-mod.ini/game_dir_319 still read) and/or server/data/local.json (GameDir)
 
 Nothing is installed into Windows: no certificate store, registry, hosts file, service or firewall rule.
 """
@@ -42,7 +43,7 @@ def read_ini_game_dir(ini_path):
     if not ini_path.is_file():
         return None
     for line in ini_path.read_text(encoding='utf-8-sig', errors='replace').splitlines():
-        m = re.match(r'^\s*game_dir_319\s*=\s*(.*?)\s*$', line, re.IGNORECASE)
+        m = re.match(r'^\s*(?:game_dir|game_dir_319)\s*=\s*(.*?)\s*$', line, re.IGNORECASE)
         if m and m.group(1):
             raw = m.group(1).strip('"')
             p = Path(raw)
@@ -60,15 +61,16 @@ def write_ini_game_dir(ini_path, game_dir):
         value = str(game_dir)
     lines = ini_path.read_text(encoding='utf-8-sig', errors='replace').splitlines()
     replaced = False
+    key = 'game_dir' if ini_path.name.lower() == 'r1xo.ini' else 'game_dir_319'
     out = []
     for line in lines:
-        if re.match(r'^\s*game_dir_319\s*=', line, re.IGNORECASE):
-            out.append(f'game_dir_319={value}')
+        if re.match(r'^\s*(?:game_dir|game_dir_319)\s*=', line, re.IGNORECASE):
+            out.append(f'{key}={value}')
             replaced = True
         else:
             out.append(line)
     if not replaced:
-        out.append(f'game_dir_319={value}')
+        out.append(f'{key}={value}')
     write_if_changed(ini_path, ('\r\n'.join(out) + '\r\n').encode('ascii', errors='replace'))
 
 
@@ -91,6 +93,7 @@ def resolve_game_dir(cli_game_dir):
         candidates.append(Path(cli_game_dir).resolve())
     if os.environ.get('R1_GAME_DIR'):
         candidates.append(Path(os.environ['R1_GAME_DIR']).resolve())
+    candidates.append(read_ini_game_dir(ROOT / 'client' / 'r1xo.ini'))
     candidates.append(read_ini_game_dir(ROOT / 'client' / 'r1-mod.ini'))
     candidates.append(read_server_game_dir(ROOT / 'server' / 'data' / 'local.json'))
     candidates.append(ROOT / 'game')
@@ -105,7 +108,7 @@ def resolve_game_dir(cli_game_dir):
             if is_valid_game_dir(cand):
                 return cand
             fail(f'codoMP_client_shipRetail.exe not found in {cand}')
-    fail('3.19.26.22 game folder not found. Pass --game-dir <path>, set R1_GAME_DIR, or set game_dir_319= in client\\r1-mod.ini.')
+    fail('3.19.26.22 game folder not found. Pass --game-dir <path>, set R1_GAME_DIR, or set game_dir= in client\\r1xo.ini.')
 
 
 def check_folder(game_dir, has_client, has_server):
@@ -125,13 +128,37 @@ def check_folder(game_dir, has_client, has_server):
     if not is_valid_game_dir(game_dir):
         fail(f'codoMP_client_shipRetail.exe is missing in {game_dir}.')
     if has_client:
-        for need in ('client/r1-mod.exe', 'backend/local_auth/server.py'):
+        for need in ('client/r1xo.exe', 'backend/local_auth/server.py'):
             if not (ROOT / need).is_file():
                 fail(f'{need} is missing. Unzip the whole folder again (antivirus may have removed a file).')
         if not (game_dir / 'cacert.pem.orig').is_file() and not (game_dir / 'cacert.pem').is_file():
             fail(f'cacert.pem is missing in {game_dir}. Restore your clean 3.19.26.22 game folder.')
     if has_server and not (ROOT / 'server' / 'bin' / 'codoMP_319.exe').is_file():
         fail('server/bin/codoMP_319.exe is missing. Unzip the whole folder again (antivirus may have removed a file).')
+
+
+def ensure_archive_keys(game_dir):
+    """Write server/data/base/c1_keys.bin from the 3.19 program when the package did not ship it.
+
+    Every 3.19.26.22 program carries the two key blocks (packed or unpacked); tools/codol_export_c1_keys.py
+    locates them by SHA-256, so no 1.1.1.13 installation and no manual export step is involved."""
+    keys = ROOT / 'server' / 'data' / 'base' / 'c1_keys.bin'
+    if keys.is_file():
+        return
+    tool = Path(__file__).resolve().parent / 'codol_export_c1_keys.py'
+    if not tool.is_file():
+        fail('server/data/base/c1_keys.bin is missing and tools/codol_export_c1_keys.py was not shipped. '
+             'Unzip the whole folder again.')
+    sys.path.insert(0, str(tool.parent))
+    try:
+        import codol_export_c1_keys
+    finally:
+        sys.path.pop(0)
+    keys.parent.mkdir(parents=True, exist_ok=True)
+    ok, message = codol_export_c1_keys.export(game_dir / 'codoMP_client_shipRetail.exe', keys)
+    if not ok:
+        fail('cannot write server/data/base/c1_keys.bin: ' + message)
+    print(message)
 
 
 def check_build(game_dir):
@@ -240,9 +267,14 @@ def main():
     game_dir = resolve_game_dir(args.game_dir)
     check_folder(game_dir, has_client, has_server)
     check_build(game_dir)
+    if has_server:
+        ensure_archive_keys(game_dir)
 
     if has_client:
-        write_ini_game_dir(ROOT / 'client' / 'r1-mod.ini', game_dir)
+        ini = ROOT / 'client' / 'r1xo.ini'
+        if not ini.is_file():
+            ini = ROOT / 'client' / 'r1-mod.ini'
+        write_ini_game_dir(ini, game_dir)
         pki = ROOT / 'build' / 'pki319' / 'pki'
         if not (pki / 'server.pem').is_file() or not (pki / 'ca.pem').is_file():
             make_certificates(pki)

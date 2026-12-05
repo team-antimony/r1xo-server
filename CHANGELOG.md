@@ -1,9 +1,121 @@
 # Changelog
 
-Versions are release dates: `YYYY.MM.DD`, tagged `vYYYY.MM.DD`, like r1-mod's. The history of the CoD4x server this
-fork started from follows the releases.
+Versions are SemVer 2.0.0 (`0.x.y`), with the same annotated `vX.Y.Z` tag as `r1xo-client`. PATCH for beta
+iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps close. A beta is a label in the
+release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
+history from the previous scheme; the CoD4x server history follows them.
 
-## Unreleased
+## 0.1.0 - 2026-12-05
+
+- First unified `r1xo-client` / `r1xo-server` release, published as **v0.1.0 (beta 1)**; both
+  repositories carry the same `v0.1.0` tag.
+
+- `gamedate` now reports the server build date (`2026-12-05`) instead of the CoD4x constant
+  `Feb 12 2009`, and the server-only script pack is `r1xo_svr_scripts.iwd` (an existing
+  `sh1x_svr_scripts.iwd` is migrated on server start). Verified from a live `mp_nuked` log:
+  `gamedate: 2026-12-05` and `r1xo_svr_scripts.iwd (1355 files)`. (`src/asmsource/_g_main_mp.asm`,
+  `src/g_sv_main.c`, `start-server.ps1`, `start-server.sh`, `tools/unify-data.ps1`)
+
+- Portable/drop-in packaging follows the renamed client: `play.cmd` and `first_run.py` start and
+  validate `client\r1xo.exe`, read `client\r1xo.ini` (`game_dir`; legacy `r1-mod.ini` /
+  `game_dir_319` still accepted), and the stagers copy `r1xo.exe`, `r1xo.dll`, `r1-version.dll`
+  and the `r1xo.ini` template. `start-server.ps1` finds the launcher through `r1xo.dll` /
+  `r1xo.ini` with a legacy fallback, so `play.cmd` no longer stops at
+  "client/r1-mod.exe is missing".
+
+- POSIX launcher on Wine: `start-server.sh` selects `bin/codoMP_319.exe` when no native binary
+  exists, launches it with `wine` and `CODOL_HEADLESS=1`, converts every argument and
+  `codomp319.cfg` path to Wine's `Z:` form, and defaults `WINEDEBUG=-all` /
+  `WINEDLLOVERRIDES=mscoree,mshtml=`. A native `bin/codoMP_319` keeps the old path. Verified
+  end-to-end under Wine 11.23 WoW64: 9 startup zones, Common Initialization, `mp_nuked` collision
+  installed, no console window. (`start-server.sh`, `README.md`)
+
+- Headless console mode (`CODOL_HEADLESS=1`): no Win32 console window or message pump,
+  `Com_Printf` output on stdout, console commands drained from a stdin reader thread (pipe, file or
+  console) and fatal/startup paths writing to stderr or the log instead of opening a blocking
+  MessageBox. Without the variable the normal console window is unchanged. Verified on Windows and
+  Wine 11.23 WoW64: 5 IIPS startup zones mounted, Common Initialization reached, `status`/`quit`
+  processed from a stdin pipe and exit 0 with no window. (`src/win32/sys_win32.c`, `sys_win32.h`,
+  `win_syscon.c`, `README.md`)
+
+- The server refuses to start without a Call of Duty: Online 3.19.26.22 installation.
+  `CODOL_LoadStartupArchives` checks `codol_319IipsPath` for `codoMP_client_shipRetail.exe` or
+  `IIPS/IFS2.dll` and exits with a fatal error naming `-GameDir` when neither is present, even with the
+  1.1.1.13 compatibility zones and scripts staged: that pack supplements a 3.19 install and is never a
+  substitute for one. The `fs_basepath/C1.exe` key fallback was removed; keys come from
+  `codol_clientExe` (the 3.19 client program) or `fs_basepath/c1_keys.bin`. Verified under Wine 11.23
+  WoW64: a C1-only tree exits at startup, and the same tree with `codol_319IipsPath` set mounts the 3.19
+  IIPS startup zones and reaches Common Initialization. (`src/codol/assets/codol_asset_commands.c`,
+  `src/codol/assets/codol_client_crypto.c`, `src/filesystem.c`)
+
+- Archive keys no longer require a separate `c1_keys.bin` or a 1.1.1.13 install. Every 3.19.26.22
+  `codoMP_client_shipRetail.exe` carries the same two key blocks as `C1.exe` — the packed retail
+  program (7.5 MB) and the unpacked image both hold them at other file offsets — and the server
+  already located them by SHA-256. `start-server.ps1` dropped its `>9 MB` unpacked-only gate and now
+  passes the hoster's own 3.19 program as `codol_clientExe`; `CODOL_ResolveKeySource` verifies that
+  path and falls back to `c1_keys.bin` instead of failing the startup mount on
+  a stale one. The new `tools/codol_export_c1_keys.py` writes a byte-identical 1447-byte key file from
+  any carrier (`C1.exe`, packed or unpacked 3.19 program, an existing `c1_keys.bin`), `import-data.ps1`
+  uses it when the 1.1.1.13 folder has no key file, `first_run.py` regenerates a missing
+  `server\data\base\c1_keys.bin` from the configured game folder, and `stage-dropin.ps1` /
+  `stage-portable.ps1` no longer ship the key file at all. Verified: both local 3.19 programs yield the
+  same 24-byte IWD key as `data\base\c1_keys.bin` (release harness), the exporter writes a byte-identical
+  1447-byte file from all three carriers, `start-server.ps1 -DryRun` now passes the packed 7.5 MB program
+  as `codol_clientExe`, and `BUILD-CODOL.ps1 -ObjectsOnly` builds the changed files without warnings.
+  (`start-server.ps1`, `tools/codol_export_c1_keys.py`, `tools/import-data.ps1`,
+  `tools/portable/first_run.py`, `tools/stage-dropin.ps1`, `tools/stage-portable.ps1`,
+  `src/codol/assets/codol_iwd_crypto.c`, `src/codol/assets/codol_asset_commands.c`,
+  `src/codol/assets/v461/v461_ncs.c`, `src/filesystem.c`)
+
+- Source builds no longer require `-R1Mod` or `-StateDir`: `tools\import-data.ps1` makes both optional
+  (the r1dbg overlay, 3.19 Atlas rawfiles/models and player-state migration are skipped when absent, a
+  login key is generated), and the compatibility pack now carries `home-template\` (script IWD, bot names,
+  anim trees, rawfiles), so `-GameDir <3.19> -CompatPack r1xo_c1_compat.zip` is a complete import.
+  Verified: a direct `-Client1113` build and a `-Data` build both produce 1,517 identical data entries,
+  including the 75 home-template files. (`tools/import-data.ps1`, `tools/codol_build_compat_pack.ps1`)
+
+- POSIX launchers: `start-server.sh` mirrors `start-server.ps1` (same defaults, preflight, config and
+  argument list; absolute POSIX paths, foreground by default, `-Background`, `-DryRun`, `-PrepareOnly`), and
+  `host.sh` is the wrapper. The Windows binary runs under Wine; a native Linux build is not required.
+  (`start-server.sh`, `host.sh`, `README.md`)
+
+- A 1.1.1.13 install is no longer required to build or run the server. `tools\codol_build_compat_pack.ps1`
+  writes `r1xo_c1_compat.zip` — that client's base zones, `iw_model_*.iwd` archives, GSC baseline and the
+  `319raw` rawfile fallback, with no key material — and
+  `tools\import-data.ps1 -CompatPack <zip>` expands it, so only the 3.19.26.22 install and an r1xo
+  checkout are game inputs. `-Client1113`/`-Scripts1113` remain for the one-time pack build, which is a
+  single command (`tools\codol_build_compat_pack.ps1 -Client1113 <1.1.1.13> -Scripts <codol_rawfiles>`)
+  and needs no `data\`; `-Data` rebuilds from an already imported tree, and every packed zone is checked
+  for the 1.1.1.13 header (magic `IWff0100`/`IWffu100`, fastfile version 334) before it is written.
+  `PROVENANCE.txt` in the pack records that check, per-zone and per-IWD SHA-256, the script tree's collation
+  roots and one digest over all 1,400 script files. Verified: the pack built from the staged `data\` extracts
+  to 1,420 byte-identical data files (13 zones, 7 model/config archives, 1,400 scripts) plus `PROVENANCE.txt`,
+  the zone and script digests recompute independently, and a direct `-Client1113`/`-Scripts` build and a
+  `-Data` build carry the same 1,420 data entries. (`tools/codol_build_compat_pack.ps1`, `tools/codol_patch_scripts.ps1`,
+  `tools/import-data.ps1`,
+  `tools/stage-dropin.ps1`, `tools/stage-portable.ps1`, `README.md`, `tools/portable/EXCEPTIONS.md`)
+
+- IIPS-only startup now works. `codol_319RawPath` / `codol_319RawFiles` were never registered as cvars
+  (so the config's `set` lines were no-ops) and `codol_clientExe` was registered `CVAR_INIT` (so the
+  command line's `+set` was answered "write protected"); all three are registered writable, the config
+  carries `maps/mp/gametypes/` in the rawfile list, `{RAW}` falls back to `data\319raw` when there is no
+  `data\rawfiles`, and both stagers ship `data\319raw`. Measured with the 1.1.1.13 zone folder **and**
+  `c1_keys.bin` hidden, debug server, `mp_nuked`/war: 5 IIPS startup zones mount, the 3.19 program supplies
+  the archive keys, `info/mp_lochit_dmgtable` and `maps/mp/gametypes/_gametypes.txt` load from `319raw`,
+  map init completes and bots run with zero rawfile errors. The 19 per-gametype `.txt` files were dumped
+  into `data\319raw\maps\mp\gametypes\` with `codol_dumprawfile` (a zones-present run, once). The three C1
+  weapon spellings are not in 3.19 at all (`barrett_mp`, `coltanaconda_mp`, `fal_mp` resolve with status 0);
+  3.19 defines `as50_mp`, `magnumncm_mp` and `ff58_mp`, already published through the shared attachment
+  table, so the 51-definition window loses nothing. Only the four `patch_*` zones are skipped. (`src/filesystem.c`, `config/codomp319.*.cfg.in`,
+  `start-server.ps1`, `tools/stage-dropin.ps1`, `tools/stage-portable.ps1`)
+
+- Legacy product strings are gone from the server: the start-up banner, the Source-query game field and the web
+  admin no longer print "Closed Alpha Server", "Call of Duty 4" or "CoD4 X"; `gamename` is
+  `Call of Duty Online 3.19.26.22` everywhere (`src/asmsource/_g_main_mp.asm`, `src/sys_cod4defs.h`,
+  `src/g_sv_main.c`, `src/sv_main.c`, `src/webadmin.c`).
+
+- The bundled CoD4x plugin sources and the `make plugins` target were removed; the server no longer ships or
+  supports third-party plugins (`plugins/`, `makefile`).
 
 - New GSC builtin `strICmp( a, b )`: case-insensitive string compare returning
   the `Q_stricmp` order (0 when equal, negative/positive otherwise), the
@@ -42,6 +154,71 @@ fork started from follows the releases.
   same reliable/QA-rewrite path as a game command; it is compiled out of release builds. Used to A/B the
   3.19 text server-command vocabulary (`C`/`D`/`E`/`b`) on a live client without a retail server
   (`src/sv_cmds.c`).
+
+- 3.19 composed guns after a map change (found 2026-11-21: a CheyTac turned into a full-auto UMP45 on Skidrow after the same
+  server process had run Mogadishu): a composed gun's number is the first composed slot (one past the client's last
+  net-const weapon, which the map's level weapons move) plus its place in `composed319`, and the table, the per-gun slot
+  cache in `CODOL_319WeaponForClient`, the announcement marks and the built 3.19 records (`defs319`) were all kept when
+  that first slot changed, so a held gun's number named another gun's text. `CODOL_319ComposedFirst` now clears the table
+  when the first slot changes (log: `3.19 composed weapons: first slot A -> B, table cleared`); the slot cache, the
+  announcement marks of composed guns and the composed records follow `CODOL_319ComposedGeneration`. Built as
+  `bin/codoMP_319_ks1.exe`, which also carries every killstreak change listed below (one shared tree).
+- 3.19: the server also mounts `localized_common_mp` and `localized_common_gametype_mp`. They define the announcer and
+  player voice aliases (`ab_1mc_use_moab`, `uk_1mc_enemy_uav`, ...); the sound-slot check took all of them for
+  missing and dropped every announcer line. The Nuke countdown (`ui_mp_nukebomb_timer`) is now a local sound to each
+  player (an entity sound at (0,0,0) never reached the client), and a team match shows `MP_FRIENDLY_TACTICAL_NUKE`
+  to the caller's team (the 3.19 splash table has no text for `used_nuke`).
+- Nuke (`scripts/overlay319/maps/mp/killstreaks/_nuke.gsc`, new): the game-over text used `MP_TACTICAL_NUKE`, a key the
+  3.19 client does not have, so it printed the raw key. It now uses `KILLSTREAKS_TACTICAL_NUKE`, which 3.19 holds.
+- Killstreaks (`scripts/overlay319/maps/mp/killstreaks`): the Nuke no longer raises a script error when it is granted
+  (its d-pad material was never precached); the Attack Helicopter, Pavelow and Harrier no longer raise "Entity N is not
+  locked on to anything" when they fire a missile (the target is set before the flight mode, as the lock state
+  requires) and the Harrier no longer indexes `level.airPlane[-1]` when it leaves. `getKillstreakBaseRef` names the base
+  of 3.19's variant rows (`uav_pro`, `dogs_mp_pro`, `helicopter_shark`, ...), which the 3.19 table has no column for.
+  codoMP_319 can read 3.19's own `mp/coKillstreakStatsTable.csv` (`codol_319Tables`, set in the live `codomp319.cfg`):
+  costs now match the client (Chopper Gunner 8, AC-130 12, Dogs 10, RC-XD 25) and the rows 23 and up carry 3.19's ids.
+  Juggernaut, which 3.19 offers, is handled by the entry below.
+- Juggernaut look on the 3.19 client: the client dresses a player from the operator and the worn-items mask, not from the entity model a script sets, so `CODOL_319CharacterLook` (sv_snapshot.c) now swaps the mask of a player whose model is `mp_fullbody_juggernaut_*`: per jacket / pants / hands / head-gear type the operator's own wargod piece (wargodjugg1, else s11wargod1, mr17wargod, mr18wargodhelmet1, esportsbundle_wargod) replaces the other items. Seen in killcam and by other players. Logs `3.19 juggernaut look: operator ...` once per change.
+- AC-130 view on 3.19: the ps writer sent linkWeaponEnt (68) as none and no link flags / angles (154, 155, 156, 166, 164, 153, 165), so `playerLinkWeaponViewToDelta` left the view on the player. They are published from the captured links as the QA path does (codol_qa_playerstate.c, sv_snapshot.c).
+- Known gap: the 3.19 snapshot sends no objectives, so crate / flag minimap icons (care package) do not show.
+- Juggernaut (`killstreaks/_juggernaut.gsc`, new, structure from the Ghosts / Advanced Warfare `_juggernaut.gsc`; all four
+  rows `juggernaut`, `_kingpin`, `_pro`, `_wargod` run it): the player gets 3.19's own description, "heavy armour, a
+  light machine gun and a Desert Eagle": his weapons are replaced by `mg4juggernaut_mp` and `deserteagle_mp` (streak
+  items on the d-pad stay), the body and arms become `mp_fullbody_juggernaut_wargod_{tf,sc}_s` / `viewhands_juggernaut_ally_wargod_{tf,sc}_s`
+  (net-const models of the client's zones), health 500 (`scr_juggernaut_health`; 300 fell to 8 rifle bullets, 3.19 hits are about 50 before the perk), speed 80 % (`scr_juggernaut_speed`), and the
+  `specialty_armorvest` perk, which `_damage.gsc` / `_perks.gsc` already treat as the Juggernaut (bullet damage x0.75, "hit
+  Juggernaut" feedback). Death, team change or `lost_juggernaut` ends it. After the old weapons go the engine does not take
+  `switchToWeapon` at once, so the machine gun is re-requested and then set with `setSpawnWeapon`, as `giveLoadout` does.
+  Checked on the spare server with a bot; not yet seen from a 3.19 client. The Pro (melee only) and Kingpin variants are not
+  told apart yet.
+- Missile Drone (3.19's Hunter-Killer, `killstreaks/_missile_drone.gsc`, adapted from BO2's `_missile_drone.gsc`): thrown
+  like a care-package marker, it climbs to the map's air height, looks for an enemy player, aircraft, sentry, RC-XD or
+  dog in widening cones (measured on its horizontal heading) and dives on it; it is lost when line of sight breaks three
+  checks in a row, or when the target dies. It needs the
+  guided-missile fix below, so it registers only when the server sets `codol_missileSteering`.
+- 3.19 held grenade-type rewards (care-package markers, the Missile Drone) no longer crash the server on the throw:
+  the bridge passed `EV_PULLBACK_WEAPON`'s raw 3.19 weapon number on to the engine, whose `grenade_pullback` notify then
+  read the name of a weapon that does not exist (`HandleClientEvent` now also drops an event naming no weapon). Pressing
+  an action slot on a 3.19 server raises the reward's weapon from the script, since the 3.19 client gets no slot.
+- 3.19 loadouts read the killstreaks from the class record the 3.19 class editor writes (weaponClasses[class number]) when the operator's own record names none, and a reward only 3.19 ships (Missile Drone, Juggernaut) keeps
+  its own name instead of becoming an empty slot. Before, every streak slot read as none and nothing could be earned.
+- Sidewinder-guided missiles steer (`src/codol/weapon/codol_guided_missile.cpp`): the weapon loaders copied a weapon's
+  guidance type but not the two fields after it, so every guided weapon had a steering acceleration of 0 and an ignition
+  delay of 0 (`maxSteeringAccel`, `projIgnitionDelay`: QA +0xa50 / +0xa54, C1 +0x8e4 / +0x8e8) and flew straight.
+  The retained guided branch of `MissileTrajectory` cannot be used once they are set: it assumes a thrust phase
+  (`timeToAccelerate` > 0) that no 3.19 homing weapon has, and bleeds the missile's speed (the drone climbed straight
+  up and hovered). `G_FireRocket` now leaves such a missile on TR_LINEAR and `CODOL_GuidedMissileTrajectory` turns its
+  velocity toward the target at `maxSteeringAccel` after the ignition delay, keeping the speed. Affects every
+  guidance-1 weapon (Stinger, AT4, the SAM turret, Harrier and helicopter rockets, the Missile Drone). Built as
+  `bin/codoMP_319_drone2.exe`.
+
+- GSC: a preprocessor (`#define` with object- and function-like macros, `#undef`, `#if` / `#elif` / `#else` /
+  `#endif` over C expressions, `#ifdef` / `#ifndef`, `#insert "header"`, `#error`), the ternary `cond ? a : b`
+  (only the branch taken is evaluated), paths written with `/` (`common_scripts/utility::flag_set`),
+  `replaceFunc( old, new )` / `restoreFunc` / `isFuncReplaced` (every call of
+  a script function runs another one; VM opcode 0x8B), the builtins `typeOf`, `strFind`, `strStartsWith`,
+  `strEndsWith`, `strTrim`, and the `r1\util` library of array and string helpers. Line numbers in errors stay the
+  ones you wrote. Reference: `scripts/r1/README-gsc.md`; the lowering test covers the ternary, macro and `#if` cases.
 
 ## 2026.12.04
 
@@ -166,73 +343,6 @@ fork started from follows the releases.
   zombie/actor anim commands on by default (`codol_319ActorAnims 1`); default `sv_hostname "r1xo server"`;
   `sv_motd` shown on each player's first spawn. (`src/sv_main.c`,
   `scripts/r1/maps/mp/gametypes/_r1_motd.gsc`)
-
-## Unreleased
-
-- 3.19 composed guns after a map change (found 2026-11-21: a CheyTac turned into a full-auto UMP45 on Skidrow after the same
-  server process had run Mogadishu): a composed gun's number is the first composed slot (one past the client's last
-  net-const weapon, which the map's level weapons move) plus its place in `composed319`, and the table, the per-gun slot
-  cache in `CODOL_319WeaponForClient`, the announcement marks and the built 3.19 records (`defs319`) were all kept when
-  that first slot changed, so a held gun's number named another gun's text. `CODOL_319ComposedFirst` now clears the table
-  when the first slot changes (log: `3.19 composed weapons: first slot A -> B, table cleared`); the slot cache, the
-  announcement marks of composed guns and the composed records follow `CODOL_319ComposedGeneration`. Built as
-  `bin/codoMP_319_ks1.exe`, which also carries every killstreak change listed below (one shared tree).
-- 3.19: the server also mounts `localized_common_mp` and `localized_common_gametype_mp`. They define the announcer and
-  player voice aliases (`ab_1mc_use_moab`, `uk_1mc_enemy_uav`, ...); the sound-slot check took all of them for
-  missing and dropped every announcer line. The Nuke countdown (`ui_mp_nukebomb_timer`) is now a local sound to each
-  player (an entity sound at (0,0,0) never reached the client), and a team match shows `MP_FRIENDLY_TACTICAL_NUKE`
-  to the caller's team (the 3.19 splash table has no text for `used_nuke`).
-- Nuke (`scripts/overlay319/maps/mp/killstreaks/_nuke.gsc`, new): the game-over text used `MP_TACTICAL_NUKE`, a key the
-  3.19 client does not have, so it printed the raw key. It now uses `KILLSTREAKS_TACTICAL_NUKE`, which 3.19 holds.
-- Killstreaks (`scripts/overlay319/maps/mp/killstreaks`): the Nuke no longer raises a script error when it is granted
-  (its d-pad material was never precached); the Attack Helicopter, Pavelow and Harrier no longer raise "Entity N is not
-  locked on to anything" when they fire a missile (the target is set before the flight mode, as the lock state
-  requires) and the Harrier no longer indexes `level.airPlane[-1]` when it leaves. `getKillstreakBaseRef` names the base
-  of 3.19's variant rows (`uav_pro`, `dogs_mp_pro`, `helicopter_shark`, ...), which the 3.19 table has no column for.
-  codoMP_319 can read 3.19's own `mp/coKillstreakStatsTable.csv` (`codol_319Tables`, set in the live `codomp319.cfg`):
-  costs now match the client (Chopper Gunner 8, AC-130 12, Dogs 10, RC-XD 25) and the rows 23 and up carry 3.19's ids.
-  Juggernaut, which 3.19 offers, is handled by the entry below.
-- Juggernaut look on the 3.19 client: the client dresses a player from the operator and the worn-items mask, not from the entity model a script sets, so `CODOL_319CharacterLook` (sv_snapshot.c) now swaps the mask of a player whose model is `mp_fullbody_juggernaut_*`: per jacket / pants / hands / head-gear type the operator's own wargod piece (wargodjugg1, else s11wargod1, mr17wargod, mr18wargodhelmet1, esportsbundle_wargod) replaces the other items. Seen in killcam and by other players. Logs `3.19 juggernaut look: operator ...` once per change.
-- AC-130 view on 3.19: the ps writer sent linkWeaponEnt (68) as none and no link flags / angles (154, 155, 156, 166, 164, 153, 165), so `playerLinkWeaponViewToDelta` left the view on the player. They are published from the captured links as the QA path does (codol_qa_playerstate.c, sv_snapshot.c).
-- Known gap: the 3.19 snapshot sends no objectives, so crate / flag minimap icons (care package) do not show.
-- Juggernaut (`killstreaks/_juggernaut.gsc`, new, structure from the Ghosts / Advanced Warfare `_juggernaut.gsc`; all four
-  rows `juggernaut`, `_kingpin`, `_pro`, `_wargod` run it): the player gets 3.19's own description, "heavy armour, a
-  light machine gun and a Desert Eagle": his weapons are replaced by `mg4juggernaut_mp` and `deserteagle_mp` (streak
-  items on the d-pad stay), the body and arms become `mp_fullbody_juggernaut_wargod_{tf,sc}_s` / `viewhands_juggernaut_ally_wargod_{tf,sc}_s`
-  (net-const models of the client's zones), health 500 (`scr_juggernaut_health`; 300 fell to 8 rifle bullets, 3.19 hits are about 50 before the perk), speed 80 % (`scr_juggernaut_speed`), and the
-  `specialty_armorvest` perk, which `_damage.gsc` / `_perks.gsc` already treat as the Juggernaut (bullet damage x0.75, "hit
-  Juggernaut" feedback). Death, team change or `lost_juggernaut` ends it. After the old weapons go the engine does not take
-  `switchToWeapon` at once, so the machine gun is re-requested and then set with `setSpawnWeapon`, as `giveLoadout` does.
-  Checked on the spare server with a bot; not yet seen from a 3.19 client. The Pro (melee only) and Kingpin variants are not
-  told apart yet.
-- Missile Drone (3.19's Hunter-Killer, `killstreaks/_missile_drone.gsc`, adapted from BO2's `_missile_drone.gsc`): thrown
-  like a care-package marker, it climbs to the map's air height, looks for an enemy player, aircraft, sentry, RC-XD or
-  dog in widening cones (measured on its horizontal heading) and dives on it; it is lost when line of sight breaks three
-  checks in a row, or when the target dies. It needs the
-  guided-missile fix below, so it registers only when the server sets `codol_missileSteering`.
-- 3.19 held grenade-type rewards (care-package markers, the Missile Drone) no longer crash the server on the throw:
-  the bridge passed `EV_PULLBACK_WEAPON`'s raw 3.19 weapon number on to the engine, whose `grenade_pullback` notify then
-  read the name of a weapon that does not exist (`HandleClientEvent` now also drops an event naming no weapon). Pressing
-  an action slot on a 3.19 server raises the reward's weapon from the script, since the 3.19 client gets no slot.
-- 3.19 loadouts read the killstreaks from the class record the 3.19 class editor writes (weaponClasses[class number]) when the operator's own record names none, and a reward only 3.19 ships (Missile Drone, Juggernaut) keeps
-  its own name instead of becoming an empty slot. Before, every streak slot read as none and nothing could be earned.
-- Sidewinder-guided missiles steer (`src/codol/weapon/codol_guided_missile.cpp`): the weapon loaders copied a weapon's
-  guidance type but not the two fields after it, so every guided weapon had a steering acceleration of 0 and an ignition
-  delay of 0 (`maxSteeringAccel`, `projIgnitionDelay`: QA +0xa50 / +0xa54, C1 +0x8e4 / +0x8e8) and flew straight.
-  The retained guided branch of `MissileTrajectory` cannot be used once they are set: it assumes a thrust phase
-  (`timeToAccelerate` > 0) that no 3.19 homing weapon has, and bleeds the missile's speed (the drone climbed straight
-  up and hovered). `G_FireRocket` now leaves such a missile on TR_LINEAR and `CODOL_GuidedMissileTrajectory` turns its
-  velocity toward the target at `maxSteeringAccel` after the ignition delay, keeping the speed. Affects every
-  guidance-1 weapon (Stinger, AT4, the SAM turret, Harrier and helicopter rockets, the Missile Drone). Built as
-  `bin/codoMP_319_drone2.exe`.
-
-- GSC: a preprocessor (`#define` with object- and function-like macros, `#undef`, `#if` / `#elif` / `#else` /
-  `#endif` over C expressions, `#ifdef` / `#ifndef`, `#insert "header"`, `#error`), the ternary `cond ? a : b`
-  (only the branch taken is evaluated), paths written with `/` (`common_scripts/utility::flag_set`),
-  `replaceFunc( old, new )` / `restoreFunc` / `isFuncReplaced` (every call of
-  a script function runs another one; VM opcode 0x8B), the builtins `typeOf`, `strFind`, `strStartsWith`,
-  `strEndsWith`, `strTrim`, and the `r1\util` library of array and string helpers. Line numbers in errors stay the
-  ones you wrote. Reference: `scripts/r1/README-gsc.md`; the lowering test covers the ternary, macro and `#if` cases.
 
 ## 2026.11.11
 

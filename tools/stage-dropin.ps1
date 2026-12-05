@@ -44,20 +44,20 @@ function Write-Cmd([string] $from, [string] $to) {
 if ($Part -in 'both', 'client') {
     $c = Join-Path $Out 'r1xo-client'
     if ((Test-Path $c) -and (Get-ChildItem $c -Force)) { throw "$c is not empty" }
-    foreach ($need in "$Launcher\r1-mod.exe", "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll",
+    foreach ($need in "$Launcher\r1xo.exe", "$Launcher\r1xo.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-version.dll",
                       "$Python\python.exe", "$ModRepo\backend\local_auth\server.py") {
         if (-not (Test-Path $need)) { throw "missing source: $need" }
     }
 
     Write-Host '=== Staging r1xo-client ==='
-    foreach ($file in 'r1-mod.exe', 'r1-mod.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$c\client\$file" }
+    foreach ($file in 'r1xo.exe', 'r1xo.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$c\client\$file" }
     if (Test-Path "$Launcher\mods\r1dbg") { Copy-Tree "$Launcher\mods\r1dbg" "$c\mods\r1dbg" }
     foreach ($file in 'r1_english_319.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
         if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$c\client\$file" }
     }
-    # Leave game_dir_319 blank so first_run.py prompts for the user's 3.19.26.22 folder (or uses --game-dir / R1_GAME_DIR)
-    $ini = (Get-Content "$tree\tools\portable\r1-mod.ini" -Raw) -replace '(?m)^game_dir_319=.*$', 'game_dir_319='
-    [IO.File]::WriteAllText("$c\client\r1-mod.ini", ($ini -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+    # Leave game_dir blank so first_run.py prompts for the user's 3.19.26.22 folder (or uses --game-dir / R1_GAME_DIR)
+    $ini = (Get-Content "$tree\tools\portable\r1xo.ini" -Raw) -replace '(?m)^game_dir=.*$', 'game_dir='
+    [IO.File]::WriteAllText("$c\client\r1xo.ini", ($ini -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 
     if ((Test-Path "$GameRef\codoMP_client_shipRetail.exe") -and (Test-Path "$GameRef\codoMP_client_shipRetailBase.dll")) {
         $buildFiles = [ordered]@{}
@@ -76,6 +76,7 @@ if ($Part -in 'both', 'client') {
     if ($LASTEXITCODE) { throw 'cryptography is not in the local package cache; run once with a network: uv pip download' }
 
     Copy-One "$tree\tools\portable\first_run.py" "$c\tools\first_run.py"
+    Copy-One "$tree\tools\codol_export_c1_keys.py" "$c\tools\codol_export_c1_keys.py"
     Write-Cmd "$tree\tools\portable\play.cmd" "$c\play.cmd"
     Write-Cmd "$tree\tools\portable\stop.cmd" "$c\stop.cmd"
     $clientReadme = @'
@@ -111,9 +112,10 @@ if ($Part -in 'both', 'server') {
     $s = Join-Path $sRoot 'server'
     if ((Test-Path $sRoot) -and (Get-ChildItem $sRoot -Force)) { throw "$sRoot is not empty" }
     $dataSrc = if ($DataRoot) { $DataRoot } else { "$tree\data" }
-    foreach ($need in "$tree\bin\codoMP_319.exe", "$dataSrc\base\c1_keys.bin") {
-        if (-not (Test-Path $need)) { throw "missing source: $need" }
-    }
+    # c1_keys.bin is not shipped: the server reads the two key blocks from the hoster's own 3.19 program
+    # (codoMP_client_shipRetail.exe, packed or unpacked), and tools\codol_export_c1_keys.py writes a byte-identical
+    # file if one is wanted instead.
+    if (-not (Test-Path "$tree\bin\codoMP_319.exe")) { throw "missing source: $tree\bin\codoMP_319.exe" }
 
     Write-Host '=== Staging r1xo-server ==='
     New-Item -ItemType Directory -Force "$s\bin" | Out-Null
@@ -124,9 +126,9 @@ if ($Part -in 'both', 'server') {
         Copy-One "$tree\$file" "$s\$file"
     }
 
-    $skipDataFiles = @('securitykey.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
+    $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                        '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles', 'zones-compat') {
+    foreach ($sub in 'base', 'scripts', 'home-template', 'overlays', 'rawfiles', '319raw', 'zones-compat') {
         if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
     }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
@@ -141,7 +143,8 @@ if ($Part -in 'both', 'server') {
 
     $commit = git -C $tree rev-parse --short HEAD
     if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
-    Set-Content "$s\VERSION.txt" "codoMP_319.exe from r1-server-319 $commit"
+    $serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+    Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (codoMP_319.exe from r1-server-319 $commit)"
 
     Write-Cmd "$tree\tools\portable\host.cmd" "$sRoot\host.cmd"
     Write-Cmd "$tree\tools\portable\stop.cmd" "$sRoot\stop.cmd"

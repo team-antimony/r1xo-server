@@ -25,18 +25,10 @@
 #define __SYS_COD4DEFS_H__
 
 
-#ifdef CODOL_SERVER
 #define EXECUTABLE_NAME "codoMP_319"
 #define PRODUCT_NAME "r1xo - Call of Duty Online 3.19.26.22 Server"
 #define CLIENT_WINDOW_TITLE "r1xo server - Call of Duty Online 3.19.26.22"
 #define CLIENT_WINDOW_MIN_TITLE "r1xo server"
-#else
-#define EXECUTABLE_NAME "iw4ol_dedrun"
-
-#define PRODUCT_NAME				"Call of Duty 4 - Modern Warfare Dedicated Server"
-#define CLIENT_WINDOW_TITLE     	"Call of Duty 4 - Modern Warfare Dedicated Server"
-#define CLIENT_WINDOW_MIN_TITLE 	"CoD4 MW"
-#endif
 #define BASEGAME "main"
 
 #define PORT_MASTER 20810
@@ -47,13 +39,11 @@
 
 #define PRODUCT_VERSION "1.0"
 
+#define R1_SERVER_VERSION "0.1.0"
+
 #define Q3_VERSION "-"
 
-#ifdef CODOL_SERVER
 #define GAME_STRING "r1xo server - Call of Duty Online 3.19.26.22"
-#else
-#define GAME_STRING "CoD4 X"
-#endif
 
 #include "version/version.h"
 

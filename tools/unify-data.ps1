@@ -6,7 +6,7 @@
       data\zones-compat\         4 fallback common zones (was zones-qa-3.3.3.3\)
       data\models\               decoded 3.19 streamed models (was zm\models-319\)
       data\rawfiles\             40 server rawfiles (was playeranim-319\)
-      data\home-template\common\main\  deduplicated sh1x_svr_scripts.iwd & botnames.txt
+      data\home-template\common\main\  deduplicated r1xo_svr_scripts.iwd & botnames.txt
       data\home-template\{mp,zm}\      mode-specific animtrees / rawfiles
       data\overlays\r1dbg\       debug GSC overlay
       data\cache\zones\          runtime on-demand IIPS .ff cache
@@ -92,8 +92,13 @@ if ((Test-Path "$data\playeranim-319") -and -not (Test-Path "$data\rawfiles\mp\p
     Copy-Tree "$data\playeranim-319\shock" "$data\rawfiles\shock"
 }
 
-# 6. Deduplicate home-template\common\main\
-if ((Test-Path "$data\home-template\mp\main\sh1x_svr_scripts.iwd") -and -not (Test-Path "$data\home-template\common\main\sh1x_svr_scripts.iwd")) {
+# 6. Deduplicate home-template\common\main\ (and migrate the old compat pack name)
+foreach ($d in "$data\home-template\common\main", "$data\home-template\mp\main", "$data\home-template\zm\main") {
+    $old = Join-Path $d 'sh1x_svr_scripts.iwd'
+    $new = Join-Path $d 'r1xo_svr_scripts.iwd'
+    if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $new)) { Move-Item -LiteralPath $old -Destination $new }
+}
+if ((Test-Path "$data\home-template\mp\main\r1xo_svr_scripts.iwd") -and -not (Test-Path "$data\home-template\common\main\r1xo_svr_scripts.iwd")) {
     Write-Host 'Deduplicating home-template\common\main'
     Copy-Tree "$data\home-template\mp\main" "$data\home-template\common\main"
 }
@@ -106,7 +111,7 @@ foreach ($rf in $raw319Files) {
     if (-not (Test-Path -LiteralPath "$data\rawfiles\$rf")) { throw "verification failed: missing $data\rawfiles\$rf" }
 }
 foreach ($req in "$data\base\c1_keys.bin", "$data\scripts", "$data\models",
-                 "$data\rawfiles\shock", "$data\home-template\common\main\sh1x_svr_scripts.iwd") {
+                 "$data\rawfiles\shock", "$data\home-template\common\main\r1xo_svr_scripts.iwd") {
     if (-not (Test-Path -LiteralPath $req)) { throw "verification failed: missing $req" }
 }
 Write-Host 'Verified unified data\ layout.'

@@ -88,11 +88,8 @@ int CODOL_ReadVerifiedClientRegion(const char *path, unsigned long c1_offset, co
 
 int CODOL_DefaultClientKeyPath(const char *basepath, char *out, size_t size)
 {
-    FILE *file; int n;
+    int n;
     if (!basepath || !out || !size) return 0;
-    n = snprintf(out, size, "%s/C1.exe", basepath);
-    if (n < 0 || (size_t)n >= size) return 0;
-    if ((file = fopen(out, "rb"))) { fclose(file); return 1; }
     n = snprintf(out, size, "%s/c1_keys.bin", basepath);
     return n >= 0 && (size_t)n < size;
 }

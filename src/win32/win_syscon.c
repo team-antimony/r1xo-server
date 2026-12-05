@@ -619,9 +619,101 @@ void CON_Show(int visLevel, qboolean quitOnClose) {
 }
 
 /*
+** Headless console input: a reader thread turns stdin (pipe, file or console)
+** into lines, and CON_Input drains one line per call without ever blocking the
+** frame. Polling was not reliable under Wine, where stdin's file type varies.
+*/
+static CRITICAL_SECTION s_headlessLock;
+static HANDLE s_headlessThread;
+static char s_headlessQueue[8192];
+static size_t s_headlessQueueLen;
+static char s_headlessLine[1024];
+
+static DWORD WINAPI CON_HeadlessReader(LPVOID unused)
+{
+  char buf[512];
+  DWORD got;
+  HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+  (void)unused;
+
+  for (;;)
+  {
+    if (h == NULL || h == INVALID_HANDLE_VALUE)
+      break;
+    if (!ReadFile(h, buf, sizeof(buf), &got, NULL) || got == 0)
+      break;
+
+    EnterCriticalSection(&s_headlessLock);
+    if (s_headlessQueueLen + got > sizeof(s_headlessQueue))
+    {
+      size_t drop = s_headlessQueueLen + got - sizeof(s_headlessQueue);
+      if (drop >= s_headlessQueueLen)
+        s_headlessQueueLen = 0;
+      else
+      {
+        memmove(s_headlessQueue, s_headlessQueue + drop,
+                s_headlessQueueLen - drop);
+        s_headlessQueueLen -= drop;
+      }
+    }
+    memcpy(s_headlessQueue + s_headlessQueueLen, buf, got);
+    s_headlessQueueLen += got;
+    LeaveCriticalSection(&s_headlessLock);
+  }
+  return 0;
+}
+
+static char *CON_HeadlessInput(void)
+{
+  size_t i, skip;
+  int eof;
+
+  if (!s_headlessThread)
+  {
+    InitializeCriticalSection(&s_headlessLock);
+    s_headlessThread = CreateThread(NULL, 0, CON_HeadlessReader, NULL, 0, NULL);
+  }
+
+  EnterCriticalSection(&s_headlessLock);
+  for (i = 0; i < s_headlessQueueLen; i++)
+  {
+    if (s_headlessQueue[i] == '\n' || s_headlessQueue[i] == '\r')
+      break;
+  }
+  if (i < s_headlessQueueLen)
+  {
+    memcpy(s_headlessLine, s_headlessQueue, i);
+    s_headlessLine[i] = 0;
+    skip = i + 1;
+    if (s_headlessQueue[i] == '\r' && skip < s_headlessQueueLen &&
+        s_headlessQueue[skip] == '\n')
+      skip++;
+    memmove(s_headlessQueue, s_headlessQueue + skip,
+            s_headlessQueueLen - skip);
+    s_headlessQueueLen -= skip;
+    LeaveCriticalSection(&s_headlessLock);
+    return s_headlessLine;
+  }
+  eof = s_headlessThread &&
+        WaitForSingleObject(s_headlessThread, 0) == WAIT_OBJECT_0;
+  if (eof && s_headlessQueueLen)
+  {
+    memcpy(s_headlessLine, s_headlessQueue, s_headlessQueueLen);
+    s_headlessLine[s_headlessQueueLen] = 0;
+    s_headlessQueueLen = 0;
+    LeaveCriticalSection(&s_headlessLock);
+    return s_headlessLine;
+  }
+  LeaveCriticalSection(&s_headlessLock);
+  return NULL;
+}
+
+/*
 ** Sys_ConsoleInput
 */
 char *CON_Input(void) {
+  if (Sys_IsHeadless())
+    return CON_HeadlessInput();
 
   if (s_wcd.consoleText[0] == 0) {
     return NULL;
@@ -680,6 +772,14 @@ void CON_Print(const char *pMsg) {
   *b = 0;
   bufLen = b - buffer;
 
+  /* Headless servers feed a wrapper (or systemd) through stdout. The buffer is
+     already colour-stripped and newline-normalised above. */
+  if (Sys_IsHeadless()) {
+    fwrite(buffer, 1, (size_t)bufLen, stdout);
+    fflush(stdout);
+    return;
+  }
+
   //
   // queue it for the window thread (CON_FlushPending); when the queue is full
   // the oldest text goes
@@ -696,9 +796,13 @@ void CON_Print(const char *pMsg) {
 }
 
 void CON_DisableDraw() {
+  if (!s_wcd.hwndBuffer)
+    return;
   SendMessage(s_wcd.hwndBuffer, WM_SETREDRAW, (WPARAM)FALSE, 0);
 }
 
 void CON_EnableDraw() {
+  if (!s_wcd.hwndBuffer)
+    return;
   SendMessageA(s_wcd.hwndBuffer, WM_SETREDRAW, (WPARAM)TRUE, 0);
 }

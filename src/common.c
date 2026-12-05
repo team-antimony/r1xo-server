@@ -535,7 +535,7 @@ static void Com_InitCvars(void) {
   com_version = Cvar_RegisterString("version", s, CVAR_ROM | CVAR_SERVERINFO,
                                     "Game version");
   com_shortversion =
-      Cvar_RegisterString("shortversion", Q3_VERSION,
+      Cvar_RegisterString("shortversion", R1_SERVER_VERSION,
                           CVAR_ROM | CVAR_SERVERINFO, "Short game version");
 
   Cvar_RegisterInt("build", Sys_GetBuild(), Sys_GetBuild(), Sys_GetBuild(),

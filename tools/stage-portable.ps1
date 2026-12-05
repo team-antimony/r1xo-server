@@ -1,5 +1,5 @@
 <#
-    Stages ONE folder that runs the CoD Online 3.19.26.22 game, the r1-mod launcher, the local login service and
+    Stages ONE folder that runs the CoD Online 3.19.26.22 game, the r1xo launcher, the local login service and
     the dedicated server on another Windows PC: no Python, uv, compilers or other folders needed there.
 
       <Out>\play.cmd, host.cmd, stop.cmd, README.md
@@ -22,10 +22,10 @@ $ErrorActionPreference = 'Stop'
 $tree = Split-Path $PSScriptRoot -Parent
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 if ((Test-Path $Out) -and (Get-ChildItem $Out -Force)) { throw "$Out is not empty: give a new or empty folder" }
-foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Launcher\r1-mod.exe",
-                  "$Launcher\r1-mod.dll", "$Launcher\r1-iips.dll",
+foreach ($need in "$Game\codoMP_client_shipRetail.exe", "$Launcher\r1xo.exe",
+                  "$Launcher\r1xo.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-version.dll",
                   "$Python\python.exe", "$tree\bin\codoMP_319.exe",
-                  "$tree\data\local.json", "$tree\data\base\c1_keys.bin",
+                  "$tree\data\local.json",
                   "$ModRepo\data\319\tables\mp_coMarketplaceItems.csv",
                   "$ModRepo\backend\local_auth\server.py", "$ModRepo\backend\publisher\319\configs_s.info") {
     if (-not (Test-Path $need)) { throw "missing source: $need" }
@@ -59,7 +59,7 @@ Copy-One $stockCa "$Out\game\cacert.pem.orig"
 Copy-One $stockCa "$Out\game\cacert.pem"
 
 Write-Host 'client (launcher, DLLs, and skins)'
-foreach ($file in 'r1-mod.exe', 'r1-mod.dll', 'r1-iips.dll') { Copy-One "$Launcher\$file" "$Out\client\$file" }
+foreach ($file in 'r1xo.exe', 'r1xo.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$Out\client\$file" }
 $skinDir = if (Test-Path "$Launcher\skins") { "$Launcher\skins" } else { "$ModRepo\assets\launcher" }
 if (-not (Test-Path $skinDir)) { throw "missing launcher skin assets: $skinDir" }
 Copy-Tree $skinDir "$Out\client\skins"
@@ -67,7 +67,7 @@ Copy-Tree "$ModRepo\mods\r1dbg" "$Out\client\mods\r1dbg"
 foreach ($file in 'r1_english_319.txt', 'r1_english.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
     if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$Out\client\$file" }
 }
-Copy-One "$tree\tools\portable\r1-mod.ini" "$Out\client\r1-mod.ini"
+Copy-One "$tree\tools\portable\r1xo.ini" "$Out\client\r1xo.ini"
 
 # the game build stamp first_run.py verifies against accidental binary mix-ups
 $buildFiles = [ordered]@{}
@@ -96,7 +96,8 @@ Copy-Tree "$tree\config" "$s\config"
 Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
 foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
 # Unified server data layout (same in dev and staged builds):
-#   base\          base zones (filtered by portable\server-zones.txt), iw_model_*.iwd, iw_config_00.iwd, c1_keys.bin
+#   base\          base zones (filtered by portable\server-zones.txt), iw_model_*.iwd, iw_config_00.iwd;
+#                  c1_keys.bin is written by first_run.py from game\codoMP_client_shipRetail.exe
 #   scripts\       base server GSC scripts
 #   zones-compat\  fallback common zones (filtered by portable\server-zones.txt)
 #   models\        decoded streamed models (used by both MP and ZM)
@@ -104,9 +105,9 @@ foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copyin
 #   home-template\, overlays\, state\profiles\
 # Left out: server homes, runtime cache (data\cache\zones\ is populated on demand from game\IIPS\IIPSDownload\ff_*.ifs),
 # provenance measurements, player state, and keys of this PC.
-$skipDataFiles = @('securitykey.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
+$skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                    '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-foreach ($sub in 'base', 'scripts', 'zones-compat', 'models', 'rawfiles', 'home-template', 'overlays') {
+foreach ($sub in 'base', 'scripts', 'zones-compat', 'models', 'rawfiles', '319raw', 'home-template', 'overlays') {
     Copy-Tree "$tree\data\$sub" "$s\data\$sub" @() $skipDataFiles
 }
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory
@@ -122,7 +123,8 @@ foreach ($zone in $zones) { if (-not (Test-Path "$s\data\$zone")) { throw "a nee
 @{ GameDir = '..\game' } | ConvertTo-Json -Compress | Set-Content "$s\data\local.json" -Encoding ascii
 $commit = git -C $tree rev-parse --short HEAD
 if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
-Set-Content "$s\VERSION.txt" "codoMP_319.exe from r1-server-319 $commit"
+$serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (codoMP_319.exe from r1-server-319 $commit)"
 
 Write-Host 'start files'
 foreach ($file in 'play.cmd', 'host.cmd', 'stop.cmd') {
@@ -130,6 +132,7 @@ foreach ($file in 'play.cmd', 'host.cmd', 'stop.cmd') {
     [IO.File]::WriteAllText("$Out\$file", $text, [Text.Encoding]::ASCII)
 }
 Copy-One "$tree\tools\portable\first_run.py" "$Out\tools\first_run.py"
+Copy-One "$tree\tools\codol_export_c1_keys.py" "$Out\tools\codol_export_c1_keys.py"
 Copy-One "$tree\tools\portable\README.md" "$Out\README.md"
 Copy-One "$tree\tools\portable\EXCEPTIONS.md" "$Out\EXCEPTIONS.md"
 $size = (Get-ChildItem $Out -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1GB

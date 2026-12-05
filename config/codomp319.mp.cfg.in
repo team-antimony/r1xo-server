@@ -34,4 +34,4 @@ set codol_319PlayerAnimDir "{RAW}"
 // animtrees/: 3.19's animated-prop and vehicle trees differ from QA's; checked with the 3.19 client on mp_highrise.
 // start-server.ps1 -QaAnimTrees takes them out
 set codol_319RawPath "{RAW}"
-set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph shock/ animtrees/animated_props.atr animtrees/vehicles.atr"
+set codol_319RawFiles "animtrees/destructibles.atr animtrees/dog.atr animtrees/fxanim_props.atr info/bullet_penetration_mp info/mp_lochit_dmgtable radiant/keys.txt vehicle/default_accel.graph shock/ animtrees/animated_props.atr animtrees/vehicles.atr maps/mp/gametypes/"

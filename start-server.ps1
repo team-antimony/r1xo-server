@@ -14,16 +14,16 @@
     private_server= launcher (-Port -Map -Gametype -Rcon -BindIp -Master -JoinPassword -Cheats -Hidden).
     Works with Windows PowerShell 5.1.
 
-    The 3.19 client folder is, in order: -GameDir, the R1_GAME_DIR variable, the launcher's game_dir_319,
-    data\local.json. A relative path in r1-mod.ini is relative to the ini's folder, one in data\local.json to this
+    The 3.19 client folder is, in order: -GameDir, the R1_GAME_DIR variable, the launcher's game_dir (r1xo.ini; old game_dir_319),
+    data\local.json. A relative path in r1xo.ini is relative to the ini's folder, one in data\local.json to this
     folder, and -GameDir / R1_GAME_DIR to the current folder.
 
     The server runs in bin\ and is given paths relative to it, in its arguments and in the config written to its home.
     A path on another drive stays absolute, and so do fs_basepath and fs_homepath (the server requires it).
 
-    Launcher folder: when the folder above this one holds r1-mod.dll, the server is the launcher's. A client the
+    Launcher folder: when the folder above this one holds r1xo.dll, the server is the launcher's. A client the
     launcher starts writes its table dumps beside the launcher, so they are read from there, as are the 3.19 folder
-    picked in its settings (r1-mod.ini) and the login backend's security key.
+    picked in its settings (r1xo.ini) and the login backend's security key.
 #>
 param(
     [ValidateSet('mp', 'zm', 'private')] [string] $Mode = 'mp',
@@ -70,15 +70,18 @@ function Rel([string] $path) {
 
 $above = Split-Path $root -Parent
 $launcher = $above
-if (-not $launcher -or -not (Test-Path (Join-Path $launcher 'r1-mod.dll'))) { $launcher = '' }
+if (-not $launcher -or -not (Test-Path (Join-Path $launcher 'r1xo.dll'))) { $launcher = '' }
 # the portable folder keeps the launcher beside the server, in client\, and the login service beside both
-if (-not $launcher -and $above -and (Test-Path (Join-Path $above 'client\r1-mod.dll'))) {
+if (-not $launcher -and $above -and (Test-Path (Join-Path $above 'client\r1xo.dll'))) {
     $launcher = Join-Path $above 'client'
 }
 if (-not $GameDir) { $GameDir = $env:R1_GAME_DIR }
 if ($GameDir) { $GameDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($GameDir) }
-if (-not $GameDir -and $launcher -and (Test-Path "$launcher\r1-mod.ini")) {
-    $line = Select-String -Path "$launcher\r1-mod.ini" -Pattern '^\s*game_dir_319\s*=\s*(.*?)\s*$' | Select-Object -First 1
+$launcherIni = ''
+if ($launcher -and (Test-Path "$launcher\r1xo.ini")) { $launcherIni = "$launcher\r1xo.ini" }
+elseif ($launcher -and (Test-Path "$launcher\r1-mod.ini")) { $launcherIni = "$launcher\r1-mod.ini" }
+if (-not $GameDir -and $launcherIni) {
+    $line = Select-String -Path $launcherIni -Pattern '^\s*(?:game_dir|game_dir_319)\s*=\s*(.*?)\s*$' | Select-Object -First 1
     if ($line) { $GameDir = Resolve-From $line.Matches[0].Groups[1].Value $launcher }
 }
 if (-not $GameDir -and (Test-Path "$data\local.json")) {
@@ -119,13 +122,13 @@ $defaultPort = @{ mp = 28962; zm = 28966; private = 28970 }[$Mode]
 if (-not $Port) { $Port = $defaultPort }
 if (-not $Map) { $Map = if ($zm) { 'zm_asylum_sh' } else { 'mp_nuked' } }
 if (-not $Gametype) { $Gametype = if ($zm) { 'zm' } else { 'war' } }
-# Dedicated servers list with -Master, R1_MASTER, the launcher's r1-mod.ini master=, or master.imaginary.network:20810;
+# Dedicated servers list with -Master, R1_MASTER, the launcher's r1xo.ini net_master=, or master.imaginary.network:20810;
 # private matches list only when explicitly passed -Master (e.g. from `host`).
 if (-not $Master -and -not $private -and -not $NoMaster) {
     if ($env:R1_MASTER) {
         $Master = $env:R1_MASTER
-    } elseif ($launcher -and (Test-Path "$launcher\r1-mod.ini")) {
-        $mLine = Select-String -Path "$launcher\r1-mod.ini" -Pattern '^\s*master\s*=\s*(.*?)\s*$' | Select-Object -First 1
+    } elseif ($launcherIni) {
+        $mLine = Select-String -Path $launcherIni -Pattern '^\s*(?:net_master|master)\s*=\s*(.*?)\s*$' | Select-Object -First 1
         if ($mLine -and $mLine.Matches[0].Groups[1].Value) { $Master = $mLine.Matches[0].Groups[1].Value }
     }
     if (-not $Master) { $Master = 'master.imaginary.network:20810' }
@@ -156,11 +159,22 @@ $serverHome = "$data\home\$name"
 function Q([string] $value) { '"' + $value + '"' }
 $rData = Rel $data
 $rRoot = '..'   # bin\ is directly inside this folder
-foreach ($need in "$data\base\c1_keys.bin", "$data\scripts",
-                  "$data\home-template\common\main\sh1x_svr_scripts.iwd") {
+$oldPack = "$data\home-template\common\main\sh1x_svr_scripts.iwd"
+$newPack = "$data\home-template\common\main\r1xo_svr_scripts.iwd"
+if ((Test-Path -LiteralPath $oldPack) -and -not (Test-Path -LiteralPath $newPack)) {
+    Move-Item -LiteralPath $oldPack -Destination $newPack
+}
+foreach ($need in "$data\scripts",
+                  "$data\home-template\common\main\r1xo_svr_scripts.iwd") {
     if (-not (Test-Path -LiteralPath $need)) {
         throw "missing unified server data: $need (run tools\unify-data.ps1 or tools\import-data.ps1)"
     }
+}
+# archive keys: data\base\c1_keys.bin, or the 3.19 program itself (every 3.19.26.22 build carries both key
+# blocks, packed or unpacked); tools\codol_export_c1_keys.py writes the file from either.
+$keyExe = "$GameDir\codoMP_client_shipRetail.exe"
+if (-not (Test-Path -LiteralPath "$data\base\c1_keys.bin") -and -not (Test-Path -LiteralPath $keyExe)) {
+    throw "missing archive keys: neither $data\base\c1_keys.bin nor $keyExe (run tools\import-data.ps1, or `"tools\codol_export_c1_keys.py`" `"$keyExe`" `"$data\base\c1_keys.bin`")"
 }
 $base = "$rData\base"
 
@@ -184,10 +198,10 @@ $a = @(
     "+set codol_profilePath $(Q "$rData\state\profiles")", "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
 )
 if (Test-Path "$data\zones-compat") { $a += "+set codol_qaZonePath $(Q "$rData\zones-compat")" }
-# the archive keys come from the 3.19 client's own program when it is unpacked (~10.6 MB); the packed retail exe
-# (~7.5 MB, runtime_unpack_319=1) hides the keys until runtime, so fall back to data\base\c1_keys.bin
-$keyExe = "$GameDir\codoMP_client_shipRetail.exe"
-if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe) -and (Get-Item -LiteralPath $keyExe).Length -gt 9MB) {
+# the archive keys are read from the 3.19 client's own program: both the packed retail exe (~7.5 MB) and the
+# unpacked image carry the two key blocks, which the server locates by SHA-256. -OldKeys, or a program that
+# cannot supply them, leaves codol_clientExe unset so the server reads data\base\c1_keys.bin instead.
+if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe)) {
     $a += "+set codol_clientExe $(Q (Rel $keyExe))"
 }
 # streamed models: prefer loose decoded data\models if present; otherwise decode lf_*.ifs in memory
@@ -211,13 +225,6 @@ $a += @(
     "+set codol_usermapsPath $(Q (Rel $usermaps))",
     "+set codol_319IipsPath $(Q (Rel $GameDir))", "+set codol_319CachePath $(Q "$rData\cache\zones")"
 )
-# IIPS-only compatibility: the 1.1.1.13 damage-location and gametype rawfiles
-# the retained engine code and the script compiler read by name. Imported under
-# data\319raw; an install that still has the 1.1.1.13 zones ignores these.
-if (Test-Path "$rData\319raw\info\mp_lochit_dmgtable") {
-    $a += "+set codol_319RawPath $(Q "$rData\319raw")",
-          '+set codol_319RawFiles "info/mp_lochit_dmgtable info/bullet_penetration_mp maps/mp/gametypes/"'
-}
 if ($private) {
     # weapon tracing floods the log on every weapon switch; a release private
     # match leaves it off, the debug build keeps it on by default.
@@ -290,7 +297,9 @@ if (Test-UdpPortInUse $Port) {
 # the home: scripts archive, bot names, anim trees and raw files from the template, config written fresh
 New-Item -ItemType Directory -Force "$serverHome\main" | Out-Null
 $mainSrc = "$data\home-template\common\main"
-foreach ($file in 'sh1x_svr_scripts.iwd', 'botnames.txt') {
+$stalePack = "$serverHome\main\sh1x_svr_scripts.iwd"
+if (Test-Path -LiteralPath $stalePack) { Remove-Item -LiteralPath $stalePack -Force }
+foreach ($file in 'r1xo_svr_scripts.iwd', 'botnames.txt') {
     $src = Get-Item "$mainSrc\$file"
     $dstPath = "$serverHome\main\$file"
     if (-not (Test-Path $dstPath) -or (Get-Item $dstPath).Length -ne $src.Length -or (Get-Item $dstPath).LastWriteTimeUtc -ne $src.LastWriteTimeUtc) {
@@ -303,7 +312,7 @@ foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
     }
 }
 $cfg = Get-Content "$root\config\codomp319.$(if ($zm) { 'zm' } else { 'mp' }).cfg.in" -Raw
-$rawDir = if (Test-Path "$data\rawfiles") { "$rData\rawfiles" } else { '' }
+$rawDir = if (Test-Path "$data\rawfiles") { "$rData\rawfiles" } elseif (Test-Path "$data\319raw") { "$rData\319raw" } else { '' }
 $cfg = $cfg.Replace('{DATA}', $rData).Replace('{RAW}', $rawDir).Replace('{GAME}', (Rel $GameDir))
 # g_gametype is latched and the config runs last: the chosen mode goes into the config itself
 $cfg = $cfg -replace '(?m)^set g_gametype .*$', "set g_gametype $Gametype"
