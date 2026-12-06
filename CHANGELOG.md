@@ -19,6 +19,11 @@ history from the previous scheme; the CoD4x server history follows them.
   copy `319ref\`, and `EXCEPTIONS.md` records the per-file provenance.
   (`tools/portable/EXCEPTIONS.md`)
 
+- Non-preloaded private-match joins no longer loop on "waiting for player data":
+  `gamestateupdate 6` now resends the gamestate only for map-change clients
+  (`cl->serverId != 0`) and at most once per `(client, sv_serverid, challenge)`,
+  instead of re-sending on every >1 s initial zone load. (`src/sv_main.c`)
+
 ## 0.3.0 - 2026-12-05
 
 - Unified release with `r1xo-client` 0.3.0; supersedes the `v0.2.0` version-alignment tag. The
