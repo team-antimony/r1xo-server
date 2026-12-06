@@ -2507,7 +2507,8 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
     } else if (!Q_stricmp(c, "gamestateupdate")) {
         { /* codoMP_319: plaintext 3.19 peers too */
             const cvar_t *resend = Cvar_FindVar("codol_qaResendGamestate");
-            static int last_resend[MAX_CLIENTS];
+            static int last_resend_sid[MAX_CLIENTS];
+            static int last_resend_chal[MAX_CLIENTS];
             int i, step = SV_Cmd_Argc() > 1 ? atoi(SV_Cmd_Argv(1)) : 0;
             Com_Printf(CON_CHANNEL_SERVER,"CoDOL gamestateupdate %s from %s\n",
                        SV_Cmd_Argc() > 1 ? SV_Cmd_Argv(1) : "?", NET_AdrToString(from));
@@ -2519,18 +2520,23 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
              *
              * The client is still on the old serverId either way: CS_PRIMED when the early send
              * went out, CS_CONNECTED when its ack was not past the previous gamestate. Both
-             * states need the resend. */
+             * states need the resend. An initial connect has cl->serverId == 0 and already holds
+             * the current gamestate; resending on its step-6 notice traps non-preloaded joins
+             * (>1 s zone load) in a waiting-for-player-data loop. */
             if(step >= 6 && resend && resend->boolean) {
                 for(i = 0; i < sv_maxclients->integer; ++i) {
                     client_t *cl = &svs.clients[i];
                     if((cl->state == CS_CONNECTED || cl->state == CS_PRIMED) &&
+                       cl->serverId != 0 &&
                        (cl->serverId & 0xff) != (sv_serverid->integer & 0xff) &&
                        NET_CompareAdr(from, &cl->netchan.remoteAddress)) {
-                        /* One resend per load; a repeated step 6 must not turn an OOB flood into
-                         * full gamestates. */
-                        if(last_resend[i] && svs.time - last_resend[i] < 1000 && svs.time >= last_resend[i])
+                        /* One resend per (client, sv_serverid, challenge); a slow map load or
+                         * repeated step 6 must not loop full gamestates. */
+                        if(last_resend_sid[i] == sv_serverid->integer &&
+                           last_resend_chal[i] == cl->challenge)
                             break;
-                        last_resend[i] = svs.time;
+                        last_resend_sid[i] = sv_serverid->integer;
+                        last_resend_chal[i] = cl->challenge;
                         Com_Printf(CON_CHANNEL_SERVER,"CoDOL: resending gamestate to %s after map load\n", cl->name);
                         SV_SendClientGameState(cl);
                         break;
