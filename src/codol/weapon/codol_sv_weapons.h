@@ -22,6 +22,11 @@ const codol_weapon_registry_t *CODOL_ServerWeaponRegistry(void);
 void CODOL_ResetServerWeaponRegistry(void);
 const char *CODOL_ServerWeaponRegistryError(void);
 int CODOL_RefreshServerWeaponMappings(void);
+/* On 3.19-only servers (no 1.1.1.13 archives), GSC-precached 1.1.1.13-only
+ * weapons (e.g. tow_turret_mp) sit in bg_weaponDefs as defaultweapon_mp
+ * fallbacks. Allow append_native_weapons() to stub them in the wire registry
+ * instead of failing every SV_UserMove and re-scanning archives per packet. */
+void CODOL_SetAllowMissingNativeWeapons(int allow);
 /* Register a canonical composed definition in the retained native weapon table,
  * then publish its adjusted name/partners and rebuild engine/wire mappings.
  * Configstring and registry changes commit together; native registration is

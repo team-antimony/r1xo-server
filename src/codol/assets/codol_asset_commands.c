@@ -1838,10 +1838,12 @@ static void CODOL_CheckWeaponRegistry_f(void) {
              "CoDOL weapon registry ready: %u definitions from "
              "published/inherited names\n",
              count);
-  Com_Printf(CON_CHANNEL_SYSTEM, "CoDOL native weapon mapping: %s\n",
-             CODOL_RefreshServerWeaponMappings()
-                 ? "ready"
-                 : "unresolved native definitions");
+  if (CODOL_RefreshServerWeaponMappings())
+    Com_Printf(CON_CHANNEL_SYSTEM, "CoDOL native weapon mapping: ready\n");
+  else
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "CoDOL native weapon mapping: unresolved native definitions (%s)\n",
+               CODOL_ServerWeaponRegistryError());
 }
 static void CODOL_CheckStructured_f(void) {
   codol_structured_schema_t schema = {0};
