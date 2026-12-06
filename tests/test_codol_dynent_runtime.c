@@ -223,6 +223,59 @@ int main(void) {
   check(CODOL_DynEntRadiusDamage(side_blast, NULL, 40.0f, 10.0f, 60.0f, NULL,
                                  0) == 1,
         "splash damages through visible space");
+
+  /* Regression checks for retail 3.19 dynent trace semantics:
+   * 1. Box/capsule traces (e.g. PM_UpdateStance) ignore category-0 models. */
+  {
+    const float pmin[3] = {-15.0f, -15.0f, 0.0f};
+    const float pmax[3] = {15.0f, 15.0f, 70.0f};
+    const float pos[3] = {0.0f, 0.0f, 5.0f};
+    reset_world(1, 0);
+    memset(&trace, 0, sizeof(trace));
+    trace.fraction = 1.0f;
+    CODOL_DynEntTrace(&trace, pos, pos, pmin, pmax, CONTENTS_SOLID);
+    check(trace.fraction == 1.0f && !trace.startsolid,
+          "box trace ignores category-0 dynent models");
+  }
+
+  /* 2. def->contents == 0 is non-solid (never synthesized as CONTENTS_SOLID). */
+  {
+    reset_world(2, 20);
+    cm.dynEntDefList[0][0].contents = 0;
+    memset(&trace, 0, sizeof(trace));
+    trace.fraction = 1.0f;
+    CODOL_DynEntTrace(&trace, start, end, zero, zero, CONTENTS_SOLID);
+    check(trace.fraction == 1.0f, "zero-contents dynent does not collide");
+  }
+
+  /* 3. Negative-direction sweep onto brush top returns +Z normal and 0.125
+   * backoff, and a zero-length stance check flush on top is not startsolid. */
+  {
+    const float pmin[3] = {-15.0f, -15.0f, 0.0f};
+    const float pmax[3] = {15.0f, 15.0f, 70.0f};
+    const float hi_start[3] = {0.0f, 0.0f, 40.0f};
+    const float hi_end[3] = {0.0f, 0.0f, 0.0f};
+    const float flush[3] = {0.0f, 0.0f, 20.0f};
+    float landed_z;
+    reset_brush_world();
+    memset(&trace, 0, sizeof(trace));
+    trace.fraction = 1.0f;
+    CODOL_DynEntTrace(&trace, hi_start, hi_end, pmin, pmax, CONTENTS_SOLID);
+    check(trace.hitType == TRACE_HITTYPE_DYNENT_BRUSH && !trace.startsolid,
+          "downward box sweep hits brush dynent");
+    check(trace.normal[0] == 0.0f && trace.normal[1] == 0.0f &&
+              trace.normal[2] == 1.0f,
+          "downward sweep entry normal points +Z");
+    landed_z = hi_start[2] + (hi_end[2] - hi_start[2]) * trace.fraction;
+    check(landed_z > 20.12f && landed_z < 20.13f,
+          "downward sweep backs off by 0.125");
+    memset(&trace, 0, sizeof(trace));
+    trace.fraction = 1.0f;
+    CODOL_DynEntTrace(&trace, flush, flush, pmin, pmax, CONTENTS_SOLID);
+    check(trace.fraction == 1.0f && !trace.startsolid,
+          "flush zero-length stance check on brush top is not startsolid");
+  }
+
   CODOL_DynEntRuntimeShutdown();
   return failures ? 1 : 0;
 }
