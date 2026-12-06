@@ -4294,7 +4294,16 @@ void SV_WriteGameState( msg_t* msg, client_t* cl ) {
         probe.server_id = CODOL_GetConfigstring(bank, 3);
         probe.map_center = CODOL_GetEffectiveConfigstring(bank,
             CODOL_ServerInheritedConfigstrings(), 16);
-        probe.command_sequence = cl->reliableSequence;
+        /* SV_SendClientGameState skips SV_UpdateServerCommandsToClient on the
+         * QA/3.19 probe path, so writing cl->reliableSequence here jumped the
+         * client past unsent commands (e.g. "D 0" queued between gamestate 1
+         * and gamestate 2) and desynced the netchan XOR key ("bad command byte 6"
+         * on every packet). Report reliableAcknowledge and clear its ring slot
+         * to match CL_ParseGamestate's cleared command buffer; the first
+         * snapshot then delivers reliableAcknowledge+1..reliableSequence. */
+        probe.command_sequence = cl->reliableAcknowledge;
+        cl->reliableCommands[cl->reliableAcknowledge &
+            (MAX_RELIABLE_COMMANDS - 1)].command[0] = '\0';
         probe.client_number = (uint32_t)(cl - svs.clients);
         probe.checksum_feed = sv.checksumFeed;
         if (!CODOL_WriteQAGamestateProbeMessage(msg, types ? types->string : "",
