@@ -2520,14 +2520,13 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
              *
              * The client is still on the old serverId either way: CS_PRIMED when the early send
              * went out, CS_CONNECTED when its ack was not past the previous gamestate. Both
-             * states need the resend. An initial connect has cl->serverId == 0 and already holds
-             * the current gamestate; resending on its step-6 notice traps non-preloaded joins
-             * (>1 s zone load) in a waiting-for-player-data loop. */
+             * states need the one resend (including initial connect, where the 3.19 client enters
+             * 0x515930 on the second gamestate once byte_76446A2 is set). Latch per
+             * (client, sv_serverid, challenge) so a >1 s non-preloaded zone load never loops. */
             if(step >= 6 && resend && resend->boolean) {
                 for(i = 0; i < sv_maxclients->integer; ++i) {
                     client_t *cl = &svs.clients[i];
                     if((cl->state == CS_CONNECTED || cl->state == CS_PRIMED) &&
-                       cl->serverId != 0 &&
                        (cl->serverId & 0xff) != (sv_serverid->integer & 0xff) &&
                        NET_CompareAdr(from, &cl->netchan.remoteAddress)) {
                         /* One resend per (client, sv_serverid, challenge); a slow map load or
