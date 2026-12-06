@@ -5,6 +5,20 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.3.1 - 2026-12-06
+
+- Unified release with `r1xo-client` 0.3.1; no wire change.
+
+- The bot difficulty loader reads the 3.19 `common_mp_reload`
+  `mp/botdifficultytable.csv` (43 properties x 4 tiers): it accepts
+  `minNonAutoFireDelay`/`maxNonAutoFireDelay` as the fire rows and treats the
+  1.1.1.13-only `minCrouchTime`/`maxCrouchTime` as optional, so the exact-build
+  table loads instead of pausing every bot. (`src/codol/player/codol_bot.c`)
+
+- The 3.19 table ships at `data\319ref\mp\botdifficultytable.csv`; both stagers
+  copy `319ref\`, and `EXCEPTIONS.md` records the per-file provenance.
+  (`tools/portable/EXCEPTIONS.md`)
+
 ## 0.3.0 - 2026-12-05
 
 - Unified release with `r1xo-client` 0.3.0; supersedes the `v0.2.0` version-alignment tag. The
