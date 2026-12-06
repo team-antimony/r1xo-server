@@ -23,6 +23,7 @@
 
 #include "q_shared.h"
 #ifdef CODOL_SERVER
+#include "codol_build_profile.h"
 #include "codol_scoreboard_stats.h"
 #include "codol_scoreboard_sender.h"
 #endif
@@ -4309,12 +4310,13 @@ void SV_WriteGameState( msg_t* msg, client_t* cl ) {
         if (!CODOL_WriteQAGamestateProbeMessage(msg, types ? types->string : "",
                 crc ? crc->string : "", &probe)) {
             Com_PrintError(CON_CHANNEL_SERVER,
-                "QA gamestate probe rejected: explicit checksum/types/state required\n");
+                "CoDOL gamestate rejected: explicit checksum/types/state required\n");
             return;
         }
         Com_Printf(CON_CHANNEL_SERVER,
-            "QA gamestate probe: %d bytes, client %u, checksum %s; QA snapshots unsupported\n",
-            msg->cursize, probe.client_number, crc->string);
+            "CoDOL %s gamestate: %d bytes, client %u, checksum %s\n",
+            CODOL_ActiveBuildProfile()->id, msg->cursize, probe.client_number,
+            crc ? crc->string : "");
         if (CODOL_QASnapshotProbeEnabled()) SV_QAQueuePlayerData(cl);
         return;
     }

@@ -4,6 +4,7 @@
 #include "cmd.h"
 #include "codol_admission.h"
 #include "codol_atomic_file.h"
+#include "codol_build_profile.h"
 #include "codol_crypto.h"
 #include "codol_debug_spec.h"
 #include "codol_handshake.h"
@@ -78,14 +79,27 @@ void CODOL_NetworkInit(void) {
       Cvar_RegisterString("r1_joinPassword", "", 0,
                           "Password a player's backend must send with "
                           "getmatchkey; empty = anyone may join");
+  {
+    const cvar_t *profile = Cvar_RegisterString(
+        "codol_buildProfile", "3.19.26.22", 0,
+        "Active modern CoDOL build profile (default 3.19.26.22)");
+    if (profile && profile->string && profile->string[0])
+      CODOL_SelectBuildProfile(profile->string);
+  }
   CODOL_DtlsSetQa(
-      Cvar_RegisterBool("codol_dtlsQa", qfalse, 0,
-                        "1 = CoDOL 3.3.3.3 QA bdDTLS DATA records (SHA1 key, "
-                        "AES-128-CTR); 0 = 1.1.1.13 (Tiger-192, AES-192)")
+      Cvar_RegisterBool("codol_dtlsQa",
+                        CODOL_ActiveBuildProfile()->dtls_modern ? qtrue
+                                                                : qfalse,
+                        0,
+                        "1 = modern CoDOL bdDTLS DATA records (SHA1 key, "
+                        "AES-128-CTR; default on 3.19); 0 = legacy 1.1.1.13")
           ->boolean);
-  Cvar_RegisterBool("codol_qaGamestateProbe", qfalse, 0,
-                    "Experimental QA gamestate acceptance probe only; "
-                    "populated QA gameplay unsupported");
+  Cvar_RegisterBool("codol_qaGamestateProbe", qtrue, 0,
+                    "1 = modern CoDOL gamestate path (default on 3.19); "
+                    "0 = legacy 1.1.1.13");
+  Cvar_RegisterBool("codol_qaSnapshotProbe", qtrue, 0,
+                    "1 = modern CoDOL snapshot path (default on 3.19); "
+                    "0 = legacy 1.1.1.13");
   Cvar_RegisterInt("codol_qaChatMode", 1, 0, 2, 0,
                    "Chat lines to QA clients: 0 dropped, 1 as game messages "
                    "(drawn by the QA HUD), 2 as V/W chat lines");
@@ -318,11 +332,9 @@ void CODOL_NetworkInit(void) {
       "QA map center as 'x y z' (configstring 16); required before any "
       "ET_GENERAL "
       "entity is published, because the client decodes QA origins against it");
-  Cvar_RegisterBool("codol_qaUsermoveProbe", qfalse, 0,
-                    "Experimental QA clc-move decoder (44-byte commands, +34 "
-                    "field, five trailing u32s); "
-                    "requires codol_qaGamestateProbe 1. Enables QA movement "
-                    "input, not a playable QA match");
+  Cvar_RegisterBool("codol_qaUsermoveProbe", qtrue, 0,
+                    "1 = modern CoDOL clc-move decoder (default on 3.19); "
+                    "0 = legacy 1.1.1.13");
   CODOL_AdmissionInit();
 }
 static int hex(unsigned char c) {
