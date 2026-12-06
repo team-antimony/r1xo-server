@@ -1709,6 +1709,8 @@ __optimize3 __regparm3 void SV_UserMove(client_t *cl, msg_t *msg,
   /* Script registration can occur after the previous outgoing snapshot.
    * Resolve the current native IDs before translating this input batch.
    * A server registry failure is not a malformed client message. */
+  if (qa_move)
+    CODOL_SetAllowMissingNativeWeapons(1);
   if (!CODOL_RefreshServerWeaponMappings())
     return;
   {

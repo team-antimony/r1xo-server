@@ -6592,6 +6592,7 @@ void SV_SpawnServer(const char *mapname)
             return;
         }
         Com_Printf(CON_CHANNEL_SERVER,"CoDOL inherited configstrings installed: %d (%s)\n",constants->rowCount,codol_zoneType->string);
+        CODOL_SetAllowMissingNativeWeapons(CODOL_QAGamestateProbeEnabled());
         if(!CODOL_InitializeServerWeaponConfigstrings(codol_zoneType->string)) {
             Com_Error(ERR_DROP,"CoDOL weapon configstrings: %s",CODOL_ServerWeaponRegistryError());
             return;
@@ -6724,6 +6725,12 @@ void SV_SpawnServer(const char *mapname)
   /* the training-bot script reads its name pool from these dvars once per level */
   SV_SetBotNameDvars();
   SV_InitGameProgs(savedPersist);
+#ifdef CODOL_SERVER
+  /* Populate the engine->wire weapon map right after script precache so
+   * training bots (which spawn before any human usermove) get valid wire IDs
+   * instead of -1 -> weapon 0, and the first human join pays no refresh cost. */
+  CODOL_RefreshServerWeaponMappings();
+#endif
 
   Sys_LoadWatchdogPhase("settling frames");
   for(i = 0; i < 3; ++i)

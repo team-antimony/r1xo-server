@@ -120,6 +120,9 @@ static int valid;
  * (an O(N) pointer signature: a reordering keeps the count and both ends), or
  * the usercmd map itself (reset at level load, replaced by an append). */
 static unsigned registry_generation;
+static int allow_missing_native_fallback;
+void CODOL_SetAllowMissingNativeWeapons(int allow)
+{ allow_missing_native_fallback = allow ? 1 : 0; }
 static struct {
     int valid, count;
     unsigned registry_generation, map_generation;
@@ -127,6 +130,12 @@ static struct {
     const struct WeaponDef *first, *last;
     uintptr_t signature;
 } mapping_cache;
+static struct {
+    int valid, count, time;
+    unsigned registry_generation;
+    const codol_weapon_registry_t *registry;
+    uintptr_t signature;
+} mapping_fail_cache;
 static uintptr_t native_weapon_signature(int count)
 {
     uintptr_t h=(uintptr_t)count;
@@ -166,15 +175,41 @@ int CODOL_RefreshServerWeaponMappings(void)
        mapping_cache.first==BG_GetWeaponDef(0) &&
        mapping_cache.last==BG_GetWeaponDef(count-1) &&
        mapping_cache.signature==signature) return 1;
+    if(svs.time > 0 && mapping_fail_cache.valid &&
+       mapping_fail_cache.count==count &&
+       mapping_fail_cache.registry==registry &&
+       mapping_fail_cache.registry_generation==registry_generation &&
+       mapping_fail_cache.signature==signature &&
+       svs.time >= mapping_fail_cache.time &&
+       svs.time - mapping_fail_cache.time < 2000) return 0;
     mapping_cache.valid=0;
     for(i=0;i<count;++i) {
         const struct WeaponDef *def=BG_GetWeaponDef(i);
         if(!def || !def->szInternalName) return 0;
-        if(CODOL_FindRegisteredWeapon(registry,def->szInternalName)<0)
-            return append_native_weapons();
+        if(CODOL_FindRegisteredWeapon(registry,def->szInternalName)<0) {
+            if(append_native_weapons()) {
+                mapping_fail_cache.valid=0;
+                return 1;
+            }
+            if(!mapping_fail_cache.valid || mapping_fail_cache.count!=count ||
+               mapping_fail_cache.registry!=registry ||
+               mapping_fail_cache.registry_generation!=registry_generation ||
+               mapping_fail_cache.signature!=signature)
+                Com_PrintWarning(CON_CHANNEL_SERVER,
+                    "CoDOL weapon map refresh failed: %s\n",
+                    error[0] ? error : "unknown error");
+            mapping_fail_cache.valid=1;
+            mapping_fail_cache.count=count;
+            mapping_fail_cache.registry=registry;
+            mapping_fail_cache.registry_generation=registry_generation;
+            mapping_fail_cache.signature=signature;
+            mapping_fail_cache.time=svs.time;
+            return 0;
+        }
     }
     for(i=0;i<count;++i) {
         const struct WeaponDef *def=BG_GetWeaponDef(i);
+        if(i==0 && allow_missing_native_fallback) { mapping[0]=0; continue; }
         if(!def || (mapping[i]=CODOL_FindRegisteredWeapon(registry,def->szInternalName))<0) return 0;
     }
     /* One table per change in the native count: what the client is told
@@ -228,7 +263,17 @@ int CODOL_RefreshServerWeaponRegistry(void)
         /* CG_Init validates each name's registered index against its slot.
          * Empty override strings suppress inherited names, they do not fall back. */
         if(gap) { snprintf(error,sizeof(error),"registration gap before slot %u: '%s'",slot,name); goto fail; }
+        if(slot==0 && !strcmp(name,"none")) {
+            if(!replay_weapon(next,slot,name) &&
+               !CODOL_RegisterWeaponKeys(next,0,"none","","",0,0,-1)) {
+                snprintf(error,sizeof(error),"cannot register mounted slot %u: '%s'",slot,name); goto fail;
+            }
+            continue;
+        }
         if(!replay_weapon(next,slot,name)) {
+            if(allow_missing_native_fallback && name[0]!='*' &&
+               CODOL_RegisterWeaponKeys(next,slot,name,"","",0,0,-1))
+                continue;
             snprintf(error,sizeof(error),"cannot register mounted slot %u: '%s'",slot,name); goto fail;
         }
     }
@@ -334,7 +379,7 @@ int CODOL_BuildServerAmmoBindings(codol_engine_player_bindings_t *out,const play
     }
     return 1;
 }
-static int register_stock(codol_weapon_registry_t *r,const char **names,unsigned *count,const char *name)
+static int register_stock(codol_weapon_registry_t *r,const char **names,unsigned *count,const char *name,int allow_missing)
 {
     codol_weapon_tail_t tail; unsigned i,j;
     const unsigned char *p;
@@ -364,6 +409,14 @@ static int register_stock(codol_weapon_registry_t *r,const char **names,unsigned
       names[(*count)++] = name;
       return 1;
     }
+    if (allow_missing && allow_missing_native_fallback && name[0] != '*' &&
+        CODOL_RegisterWeaponKeys(r, *count, name, "", "", 0, 0, -1)) {
+      Com_PrintWarning(CON_CHANNEL_SERVER,
+          "CoDOL weapons: native '%s' is not in the mounted archives; registered empty wire stub\n",
+          name);
+      names[(*count)++] = name;
+      return 1;
+    }
     snprintf(
         error, sizeof(error),
         "cannot register weapon '%s': no definition in the mounted archives",
@@ -380,7 +433,7 @@ static int register_stock(codol_weapon_registry_t *r,const char **names,unsigned
      * Already registered names (including cycles) reuse their original slot. */
     for(j=0;j<2;++j) for(i=0;i<tail.count;++i) if(tail.entries[i].offset==partners[j]) {
         if(tail.entries[i].kind!=CODOL_WEAPON_DEP_STRING ||
-           !register_stock(r,names,count,tail.entries[i].name)) return 0;
+           !register_stock(r,names,count,tail.entries[i].name,allow_missing)) return 0;
     }
     return 1;
 }
@@ -503,22 +556,36 @@ static int append_weapon_set(const char *requested,unsigned *requested_slot)
             name=implicit;
         }
         if(!name || !*name) { gap=1; continue; }
+        if(gap) goto fail;
+        {
+            const char *existing=NULL,*ammo=NULL,*clip=NULL;
+            unsigned dedup=0,noclip=0;
+            if(name[0]!='*' && registry &&
+               CODOL_RegisteredWeaponName(registry,i,&existing) &&
+               !strcmp(existing,name) &&
+               CODOL_RegisteredWeaponKeyNames(registry,i,&ammo,&clip,&dedup,&noclip)) {
+                if(!CODOL_RegisterWeaponKeys(r,i,name,ammo,clip,dedup,noclip,-1))
+                    goto fail;
+                names[count++]=name;
+                continue;
+            }
+        }
         if(i == 0 && !strcmp(name, "none")) {
       if (!replay_weapon(r, i, name) &&
           !CODOL_RegisterWeaponKeys(r, i, name, "", "", 0, 0, -1))
         goto fail;
-    } else if (gap || !replay_weapon(r,i,name)) {goto fail;
+    } else if (!replay_weapon(r,i,name)) {goto fail;
         }names[count++]=name;
     }
     first=count;
     for(i=0;i<(unsigned)native_count;++i) {
         const struct WeaponDef *def=BG_GetWeaponDef(i);
         if(!def || !def->szInternalName || !*def->szInternalName ||
-           !register_stock(r,names,&count,def->szInternalName)) goto fail;
+           !register_stock(r,names,&count,def->szInternalName,1)) goto fail;
     }
     if(requested) {
         const struct WeaponDef *expected=NULL;
-        if(!register_stock(r,names,&count,requested) ||
+        if(!register_stock(r,names,&count,requested,0) ||
            (requested_index=CODOL_FindRegisteredWeapon(r,requested))<0) {
             if(!error[0]) snprintf(error,sizeof(error),"'%s' is not in the wire registry",requested);
             goto fail;
@@ -565,8 +632,9 @@ static int append_weapon_set(const char *requested,unsigned *requested_slot)
     if(native_count<1 || (unsigned)native_count>CODOL_WEAPON_SLOTS) goto fail;
     for(i=0;i<(unsigned)native_count;++i) {
         const struct WeaponDef *def=BG_GetWeaponDef(i);
+        if(i==0 && allow_missing_native_fallback) { mapping[0]=0; continue; }
         if(!def || !def->szInternalName || !*def->szInternalName ||
-           !register_stock(r,names,&count,def->szInternalName) ||
+           !register_stock(r,names,&count,def->szInternalName,1) ||
            (mapping[i]=CODOL_FindRegisteredWeapon(r,def->szInternalName))<0) goto fail;
     }
     if(requested && mapping[requested_engine]!=requested_index) {
@@ -589,7 +657,11 @@ static int append_weapon_set(const char *requested,unsigned *requested_slot)
     }
     /* The map validates duplicates/limits before changing either direction.
      * All remaining commits are non-failing swaps. */
-    if(!CODOL_ReplaceWeaponMap(mapping,(unsigned)native_count)) goto fail;
+    if(!CODOL_ReplaceWeaponMap(mapping,(unsigned)native_count)) {
+        snprintf(error,sizeof(error),"CODOL_ReplaceWeaponMap rejected %d native weapons (m[0]=%d)",
+                 native_count, native_count > 0 ? mapping[0] : -1);
+        goto fail;
+    }
     CODOL_ClearConfigstrings(published); *published=next;
     CODOL_DestroyWeaponRegistry(registry); registry=r; error[0]=0; ++registry_generation;
     CODOL_BroadcastWeaponConfigstrings(first,count-first);
@@ -697,14 +769,14 @@ static unsigned collect_weapon_window(const codol_engine_table_t *table,
     unsigned count=0,i;
     *stopped_name=NULL; *stopped_slot=0;
     if(!(scratch=CODOL_CreateWeaponRegistry())) return 0;
-    if(!register_stock(scratch,names,&count,"none") || count!=1 ||
-       !register_stock(scratch,names,&count,"defaultweapon_mp") || count!=2) { count=0; goto done; }
+    if(!register_stock(scratch,names,&count,"none",0) || count!=1 ||
+       !register_stock(scratch,names,&count,"defaultweapon_mp",0) || count!=2) { count=0; goto done; }
     if(table) {
         const char *seen[8];
     unsigned seen_count = 0;for(i=0;i<(unsigned)table->rowCount;++i)
             {
       const char *name =table->values[(size_t)i*table->columnCount];
-      if (register_stock(scratch, names, &count, name)) continue;
+      if (register_stock(scratch, names, &count, name, 0)) continue;
       /* The table is shared with the 1.1.1.13 install; a 1.1.1.13-only name
        * (barrett_mp, fal_mp, coltanaconda_mp) has no definition in the 3.19
        * archives. Skip it: the 3.19 gun the client builds (as50_mp,
@@ -731,7 +803,7 @@ static unsigned collect_weapon_window(const codol_engine_table_t *table,
             if(!strcmp(names[i],name)) continue;
             *stopped_name=name; *stopped_slot=i; count=i; break;
         }
-        if(count!=i || !register_stock(scratch,names,&count,name)) {
+        if(count!=i || !register_stock(scratch,names,&count,name,0)) {
             *stopped_name=name; *stopped_slot=i; count=i; break;
         }
     }
