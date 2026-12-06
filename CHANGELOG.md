@@ -19,10 +19,24 @@ history from the previous scheme; the CoD4x server history follows them.
   copy `319ref\`, and `EXCEPTIONS.md` records the per-file provenance.
   (`tools/portable/EXCEPTIONS.md`)
 
-- Non-preloaded private-match joins no longer loop on "waiting for player data":
-  `gamestateupdate 6` now resends the gamestate only for map-change clients
-  (`cl->serverId != 0`) and at most once per `(client, sv_serverid, challenge)`,
-  instead of re-sending on every >1 s initial zone load. (`src/sv_main.c`)
+- Non-preloaded private-match joins no longer loop on "waiting for player data"
+  or desync the netchan XOR key: `gamestateupdate 6` resends the gamestate at
+  most once per `(client, sv_serverid, challenge)`, and `SV_WriteGameState`
+  aligns `command_sequence` with `cl->reliableAcknowledge`. (`src/sv_main.c`)
+
+- 3.19-only servers no longer stall on `SV_UserMove` when GSC precaches
+  1.1.1.13-only fallback weapons (`tow_turret_mp`, `sentry_minigun_mp`) or
+  engine slot 0 (`none`): `CODOL_RefreshServerWeaponMappings()` copies existing
+  plain slots from the active registry, stubs archive-missing native fallbacks
+  on 3.19-only installs, rate-limits failed retries, and warms the map after
+  `SV_InitGameProgs`. (`src/codol/weapon/codol_sv_weapons.c`, `src/sv_main.c`,
+  `src/sv_client.c`)
+
+- Bots and humans on 3.19-only installs now always receive a valid server `DObj`
+  (`body_chameleon_{tf,sc}_m_02` fallback when 1.1.1.13 character tables are
+  absent) so `player_die` never refuses kills, and bots fall back to plain
+  native stock weapons instead of `"none"` when 1.1.1.13's marketplace table is
+  absent. (`src/codol/player/codol_bot_loadout.c`)
 
 ## 0.3.0 - 2026-12-05
 
