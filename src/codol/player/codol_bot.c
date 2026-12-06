@@ -107,8 +107,12 @@ static bot_difficulty_t botDifficulties[4];
 static int botDifficultiesReady,botDifficultyRetryTime;
 static const char *botDifficultyNames[]={"recruit","regular","hardened","veteran",NULL};
 
-/* The mounted 1.1.1.13 mp/botdifficultytable.csv has a property in column 0
- * and the four named difficulty values in columns 1..4. Copy validated values:
+/* The mounted mp/botdifficultytable.csv has a property in column 0 and the
+ * four named difficulty values in columns 1..4. The 3.19 common_mp_reload copy
+ * names the non-automatic fire delay minNonAutoFireDelay/maxNonAutoFireDelay
+ * and has no crouch rows; the 1.1.1.13 copy calls the same rows
+ * minFireTime/maxFireTime and adds minCrouchTime/maxCrouchTime. Read either
+ * spelling and treat the crouch timers as optional. Copy validated values:
  * archive tables are retired on zone transitions. Never silently substitute
  * hand-tuned ranges if this exact-build asset is unavailable. */
 static const char *difficulty_cell(const codol_engine_table_t *table,const char *key,int tier)
@@ -126,6 +130,11 @@ static int difficulty_int(const codol_engine_table_t *table,const char *key,int 
     value=strtol(cell,&end,10);
     if(*end || value<low || value>high)return 0;
     *out=(int)value;return 1;
+}
+static int difficulty_int_alias(const codol_engine_table_t *table,const char *key,const char *alias,int tier,int low,int high,int *out)
+{
+    return difficulty_int(table,key,tier,low,high,out) ||
+           difficulty_int(table,alias,tier,low,high,out);
 }
 static int difficulty_float(const codol_engine_table_t *table,const char *key,int tier,float low,float high,float *out)
 {
@@ -145,8 +154,8 @@ static int load_difficulties(void)
         if(!difficulty_int(table,"minAimResponse",tier,0,5000,&p->minAimResponse) ||
            !difficulty_int(table,"maxAimResponse",tier,0,5000,&p->maxAimResponse) ||
            !difficulty_int(table,"reactionTime",tier,0,5000,&p->reactionTime) ||
-           !difficulty_int(table,"minFireTime",tier,1,5000,&p->minFireTime) ||
-           !difficulty_int(table,"maxFireTime",tier,1,5000,&p->maxFireTime) ||
+           !difficulty_int_alias(table,"minFireTime","minNonAutoFireDelay",tier,1,5000,&p->minFireTime) ||
+           !difficulty_int_alias(table,"maxFireTime","maxNonAutoFireDelay",tier,1,5000,&p->maxFireTime) ||
            !difficulty_int(table,"adsAllowed",tier,0,1,&p->adsAllowed) ||
            !difficulty_float(table,"yawSpeed",tier,0.1f,20,&p->yawSpeed) ||
            !difficulty_float(table,"yawSpeedAds",tier,0.1f,20,&p->yawSpeedAds) ||
@@ -163,13 +172,16 @@ static int load_difficulties(void)
         if(!difficulty_float(table,"strafeChance",tier,0,1,&p->strafeChance) ||
            !difficulty_float(table,"diveChance",tier,0,1,&p->diveChance) ||
            !difficulty_float(table,"cornerFireChance",tier,0,1,&p->cornerFireChance) ||
-           !difficulty_int(table,"minCrouchTime",tier,0,30000,&p->minCrouchTime) ||
-           !difficulty_int(table,"maxCrouchTime",tier,0,30000,&p->maxCrouchTime) ||
-           !difficulty_int(table,"diveDelay",tier,0,60000,&p->diveDelay) ||
-           p->maxCrouchTime<p->minCrouchTime){
-            Com_PrintWarning(CON_CHANNEL_AI,"CoDOL bot difficulty: %s has no usable strafe/dive/corner/crouch rows; combat movement off for it\n",botDifficultyNames[tier]);
-            p->strafeChance=p->diveChance=p->cornerFireChance=0;p->minCrouchTime=p->maxCrouchTime=p->diveDelay=0;
+           !difficulty_int(table,"diveDelay",tier,0,60000,&p->diveDelay)){
+            Com_PrintWarning(CON_CHANNEL_AI,"CoDOL bot difficulty: %s has no usable strafe/dive/corner rows; combat movement off for it\n",botDifficultyNames[tier]);
+            p->strafeChance=p->diveChance=p->cornerFireChance=0;p->diveDelay=0;
         }
+        /* The 3.19 table has no crouch timers; 0 keeps crouching out of the
+         * movement decisions without turning off the rows it does define. */
+        if(!difficulty_int(table,"minCrouchTime",tier,0,30000,&p->minCrouchTime) ||
+           !difficulty_int(table,"maxCrouchTime",tier,0,30000,&p->maxCrouchTime) ||
+           p->maxCrouchTime<p->minCrouchTime)
+            p->minCrouchTime=p->maxCrouchTime=0;
     }
     memcpy(botDifficulties,parsed,sizeof(parsed));botDifficultiesReady=1;
     Com_Printf(CON_CHANNEL_AI,"CoDOL bot difficulty: loaded recruit/regular/hardened/veteran from mounted mp/botdifficultytable.csv\n");
