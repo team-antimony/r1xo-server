@@ -338,7 +338,13 @@ static void get_weapon(scr_entref_t ref) {
   }
   base = market_id(baseName, "wea");
   if (!base) {
-    weapon_fallback(cls, side, "none",
+    /* On 3.19-only servers (no 1.1.1.13 mp/comarketplaceitems.csv), fall back
+     * to the plain stock weapon when it is already registered natively instead
+     * of leaving every bot unarmed ("none"). */
+    extern int BG_FindWeaponIndexForName(const char *name);
+    const char *plain =
+        BG_FindWeaponIndexForName(baseName) > 0 ? baseName : "none";
+    weapon_fallback(cls, side, plain,
                     va("%s is not a C1 marketplace weapon", baseName));
     return;
   }
@@ -638,7 +644,8 @@ static void character(scr_entref_t ref) {
   }
   if (!build_class_character(cls, f, faction, weapon, &gender, &composition,
                              &why)) {
-    character_fallback(cls, faction, why ? why : "composition failed");
+    if (!CODOL_PublishDefaultCharacter(ref.entnum, faction, weapon))
+      character_fallback(cls, faction, why ? why : "composition failed");
     return;
   }
   if (!CODOL_PublishCharacterComposition(ref.entnum, &composition, faction))
@@ -677,6 +684,34 @@ int CODOL_PublishDefaultCharacter(unsigned client, const char *faction,
                        "body so the server DObj exists\n",
                        client, cls, faction);
       return 1;
+    }
+  }
+  /* On 3.19-only servers (no 1.1.1.13 C1 character tables), build_class_character
+   * fails with "character tables unavailable". Publish a mounted 3.19 humanoid
+   * body XModel so every player and bot has a server DObj and player_die's
+   * Com_GetServerDObj gate does not refuse deaths. */
+  {
+    static const char *const fallback_bodies[2][3] = {
+        {"body_chameleon_tf_m_02", "body_chameleon_tf_f_02",
+         "fja_standard_sc_m_43"},
+        {"body_chameleon_sc_m_02", "body_chameleon_sc_f_02",
+         "fja_standard_sc_m_43"},
+    };
+    unsigned k;
+    for (k = 0; k < 3; ++k) {
+      memset(&composition, 0, sizeof(composition));
+      composition.models[0] = fallback_bodies[f][k];
+      if (CODOL_PublishCharacterComposition(client, &composition, faction)) {
+        CODOL_SendClientVoicePrefix(client, faction, 0);
+        if (!(warned & (1u << (f + 2)))) {
+          warned |= 1u << (f + 2);
+          Com_Printf(CON_CHANNEL_SERVER,
+                     "CoDOL appearance: using 3.19 fallback body '%s' for %s "
+                     "server DObj\n",
+                     fallback_bodies[f][k], faction);
+        }
+        return 1;
+      }
     }
   }
   if (!(warned & (1u << f))) {
