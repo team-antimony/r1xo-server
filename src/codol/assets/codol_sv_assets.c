@@ -843,6 +843,7 @@ int CODOL_PublishAssetConfigstring(unsigned index)
      * list both targets an unrelated C1 slot and exceeds C1's 1015-byte
      * single-configstring limit once the IW4 weapon set is registered. */
     if(index==0x8d2) {
+        if(CODOL_DirectNativeWeaponsEnabled()) return 1;
         if(CODOL_RefreshServerWeaponMappings()) return 1;
         /* The refresh fails once the retained table has outgrown the 128-entry
          * engine->wire map, which happens as soon as anything registers a

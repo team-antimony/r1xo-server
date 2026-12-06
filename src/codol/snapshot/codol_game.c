@@ -194,11 +194,12 @@ int CODOL_ReadUsercmdMSG(msg_t *msg, uint32_t key,
     return 1;
 }
 
-void CODOL_ToEngineUsercmd(const codol_usercmd_t *wire, usercmd_t *engine,
-                           unsigned current_weapon, unsigned current_offhand)
+void CODOL_ToEngineUsercmdDirect(const codol_usercmd_t *wire, usercmd_t *engine,
+                                 int engine_weapon, int engine_offhand,
+                                 unsigned current_weapon, unsigned current_offhand)
 {
     codol_usercmd_t game;
-    int weapon, offhand; unsigned i;
+    unsigned i;
     CODOL_FilterUsercmd(wire, &game);
     memset(engine, 0, sizeof(*engine));
     engine->serverTime = game.serverTime;
@@ -218,19 +219,27 @@ void CODOL_ToEngineUsercmd(const codol_usercmd_t *wire, usercmd_t *engine,
     for (i = 0; i < 3; ++i) engine->angles[i] = game.angles[i];
     engine->forwardmove = game.direction & 1 ? 127 : game.direction & 2 ? -127 : 0;
     engine->rightmove = game.direction & 4 ? 127 : game.direction & 8 ? -127 : 0;
-    weapon = CODOL_WeaponToEngine(game.weapon);
-    offhand = CODOL_WeaponToEngine(game.offHandIndex);
-    CODOL_UsercmdSetWeapon(engine, weapon >= 0 ? (unsigned)weapon : (unsigned)current_weapon);
+    CODOL_UsercmdSetWeapon(engine, engine_weapon >= 0 ? (unsigned)engine_weapon : (unsigned)current_weapon);
     /* QA melee weapons (katana, ring sword, the 3.19 swords, axes and bats played on them) are a non-firing
      * type to the engine: the trigger found an empty magazine, sent EV_NOAMMO, and the QA client switched to
      * its next weapon. QA swings them with the trigger, so the trigger is the melee button while one is held. */
     if ((engine->buttons & 1u) && current_weapon &&
         CODOL_IsQAMeleeWeapon(BG_GetWeaponDef((int)current_weapon)))
         engine->buttons = (engine->buttons & ~1u) | 4u;
-    CODOL_UsercmdSetOffhand(engine, offhand >= 0 ? (unsigned)offhand : (unsigned)current_offhand);
+    CODOL_UsercmdSetOffhand(engine, engine_offhand >= 0 ? (unsigned)engine_offhand : (unsigned)current_offhand);
     engine->meleeChargeYaw = game.meleeChargeYaw * (360.0f / 65536.0f);
     engine->meleeChargeDist = game.meleeChargeDist;
     memcpy(engine->selectedLocation, game.selectedLocation, 2);
+}
+
+void CODOL_ToEngineUsercmd(const codol_usercmd_t *wire, usercmd_t *engine,
+                           unsigned current_weapon, unsigned current_offhand)
+{
+    codol_usercmd_t game;
+    CODOL_FilterUsercmd(wire, &game);
+    CODOL_ToEngineUsercmdDirect(wire, engine, CODOL_WeaponToEngine(game.weapon),
+                                CODOL_WeaponToEngine(game.offHandIndex),
+                                current_weapon, current_offhand);
 }
 
 /* C1 PM_Weapon_CheckForChange 0x41b109..0x41b14b: a usercmd whose weapon is 0

@@ -27,6 +27,10 @@ int CODOL_RefreshServerWeaponMappings(void);
  * fallbacks. Allow append_native_weapons() to stub them in the wire registry
  * instead of failing every SV_UserMove and re-scanning archives per packet. */
 void CODOL_SetAllowMissingNativeWeapons(int allow);
+/* On 3.19-native servers, bypass the legacy C1 CODOL_CS_WEAPONS (5362+) wire
+ * registry and register stock/composed weapons directly in bg_weaponDefs. */
+void CODOL_SetDirectNativeWeapons(int enable);
+int CODOL_DirectNativeWeaponsEnabled(void);
 /* Register a canonical composed definition in the retained native weapon table,
  * then publish its adjusted name/partners and rebuild engine/wire mappings.
  * Configstring and registry changes commit together; native registration is

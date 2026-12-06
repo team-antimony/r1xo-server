@@ -6592,10 +6592,16 @@ void SV_SpawnServer(const char *mapname)
             return;
         }
         Com_Printf(CON_CHANNEL_SERVER,"CoDOL inherited configstrings installed: %d (%s)\n",constants->rowCount,codol_zoneType->string);
-        CODOL_SetAllowMissingNativeWeapons(CODOL_QAGamestateProbeEnabled());
-        if(!CODOL_InitializeServerWeaponConfigstrings(codol_zoneType->string)) {
-            Com_Error(ERR_DROP,"CoDOL weapon configstrings: %s",CODOL_ServerWeaponRegistryError());
-            return;
+        if (CODOL_QAGamestateProbeEnabled()) {
+            CODOL_SetDirectNativeWeapons(1);
+            CODOL_ResetServerWeaponRegistry();
+        } else {
+            CODOL_SetDirectNativeWeapons(0);
+            CODOL_SetAllowMissingNativeWeapons(0);
+            if(!CODOL_InitializeServerWeaponConfigstrings(codol_zoneType->string)) {
+                Com_Error(ERR_DROP,"CoDOL weapon configstrings: %s",CODOL_ServerWeaponRegistryError());
+                return;
+            }
         }
         /* Resolve hand behavior from the definitions owned by the loaded archives.
          * Installing the dual-wield resolver also invalidates its cached flags. */
@@ -6726,10 +6732,10 @@ void SV_SpawnServer(const char *mapname)
   SV_SetBotNameDvars();
   SV_InitGameProgs(savedPersist);
 #ifdef CODOL_SERVER
-  /* Populate the engine->wire weapon map right after script precache so
-   * training bots (which spawn before any human usermove) get valid wire IDs
-   * instead of -1 -> weapon 0, and the first human join pays no refresh cost. */
-  CODOL_RefreshServerWeaponMappings();
+  /* Populate the engine->wire weapon map for legacy C1 clients only; 3.19
+   * maps engine indices directly without the C1 wire weapon registry. */
+  if (!CODOL_QAGamestateProbeEnabled())
+    CODOL_RefreshServerWeaponMappings();
 #endif
 
   Sys_LoadWatchdogPhase("settling frames");

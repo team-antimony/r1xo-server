@@ -1706,12 +1706,10 @@ __optimize3 __regparm3 void SV_UserMove(client_t *cl, msg_t *msg,
   MSG_SetDefaultUserCmd(ps, oldcmd);
 
 #ifdef CODOL_SERVER
-  /* Script registration can occur after the previous outgoing snapshot.
-   * Resolve the current native IDs before translating this input batch.
-   * A server registry failure is not a malformed client message. */
-  if (qa_move)
-    CODOL_SetAllowMissingNativeWeapons(1);
-  if (!CODOL_RefreshServerWeaponMappings())
+  /* Legacy C1 clients need the engine<->C1 wire weapon map refreshed before
+   * translating usercmds; 3.19 resolves 3.19 weapon IDs directly to engine
+   * indices without the 128-slot C1 wire registry. */
+  if (!qa_move && !CODOL_RefreshServerWeaponMappings())
     return;
   {
     /* C1 bases the first command on its cl.snap: the newest snapshot it
@@ -1835,9 +1833,7 @@ __optimize3 __regparm3 void SV_UserMove(client_t *cl, msg_t *msg,
      * froze the QA player in place with free mouse look. The bit carries no C1
      * meaning for QA. */
     if (qa_move) {
-      /* QA names weapons by net-const slot; CODOL_ToEngineUsercmd expects C1
-       * wire ids */
-      int w;
+      int eng_w = 0, eng_off = 0, eng_alt = 0;
       {
         /* codol_319TraceAnims: each change of a 3.19 client's buttons, to map
          * its reload/inspect bits */
@@ -1854,9 +1850,9 @@ __optimize3 __regparm3 void SV_UserMove(client_t *cl, msg_t *msg,
       {
         static unsigned qa_last_cmd_weapon[MAX_CLIENTS];
         unsigned requested = wireCmds[i].weapon;
-        /* the 3.19 client's own weapon number, before it is rewritten to a C1
-         * wire id below: codoMP_319's PM_Weapon takes it as it is (a composed
-         * gun's alternate fire has no engine weapon at all) */
+        /* the 3.19 client's own weapon number: codoMP_319's PM_Weapon takes it
+         * as it is (a composed gun's alternate fire has no engine weapon at
+         * all) */
         if ((unsigned)clientNum < MAX_CLIENTS) {
           codol_319_requested_weapon[clientNum] = requested;
           /* 3.19's MSG_WriteDeltaUsercmdKey (sub_66F410) writes the weapon
@@ -1877,50 +1873,29 @@ __optimize3 __regparm3 void SV_UserMove(client_t *cl, msg_t *msg,
             codol_319_cmd_offhand[i] = wireCmds[i].offHandIndex;
           }
         }
-        w = CODOL_319WeaponToC1WireOwned(ps, requested);
+        eng_w = CODOL_319WeaponToEngineOwned(ps, requested);
         if (requested != qa_last_cmd_weapon[clientNum]) {
           qa_last_cmd_weapon[clientNum] = requested;
           PMW_PRINTF(CON_CHANNEL_SERVER,
-                     "CoDOL QA weapon request: client %d qa %u -> wire %d "
+                     "CoDOL 319 weapon request: client %d id319 %u -> engine %d "
                      "(holding engine %d)\n",
-                     clientNum, requested, w, ps->weapon);
+                     clientNum, requested, eng_w, ps->weapon);
         }
       }
-      wireCmds[i].weapon = (uint16_t)(w > 0 ? w : 0);
-      w = CODOL_319WeaponToC1WireOwned(ps, wireCmds[i].offHandIndex);
-      wireCmds[i].offHandIndex = (uint16_t)(w > 0 ? w : 0);
-      /* 3.19 clients name the alternate fire in 3.19 numbers too (codoMP_319's
-       * PM_Weapon toggles alt mode only while this field is set, 0x42AA10); the
-       * QA lookup turned it into 0 */
-      w = CODOL_319WeaponToC1WireOwned(ps, wireCmds[i].altModeWeapon);
-      wireCmds[i].altModeWeapon = (uint16_t)(w > 0 ? w : 0);
-      /* QA never fills usercmd.weapon (cgameUserCmdWeapon stays 0); the C1
-       * weapon code reads this staged wire command, so a 0 here is a switch to
-       * "none" after the spawn gate. Hold the current weapon instead (C1 wire
-       * id of the engine index). */
-      /* The C1 code holsters to weapon 0 for mantles/ladders and re-raises
-       * whatever the next command asks for; QA asks for nothing, so remember
-       * the last held weapon per client. */
+      eng_off = CODOL_319WeaponToEngineOwned(ps, wireCmds[i].offHandIndex);
+      eng_alt = CODOL_319WeaponToEngineOwned(ps, wireCmds[i].altModeWeapon);
       if (ps->weapon)
         qa_last_weapon[clientNum] = ps->weapon;
-      if (!wireCmds[i].weapon && (ps->weapon || qa_last_weapon[clientNum])) {
-        w = CODOL_WeaponToWire(
-            (unsigned)(ps->weapon ? ps->weapon : qa_last_weapon[clientNum]));
-        if (w > 0)
-          wireCmds[i].weapon = (uint16_t)w;
-        else {
-          static int qa_wire_miss_time;
-          if (svs.time - qa_wire_miss_time > 2000) {
-            qa_wire_miss_time = svs.time;
-            Com_Printf(CON_CHANNEL_SERVER,
-                       "CoDOL QA weapon: no C1 wire id for engine weapon %d "
-                       "(kept 0)\n",
-                       ps->weapon);
-          }
-        }
-      }
+      if (!eng_w && (ps->weapon || qa_last_weapon[clientNum]))
+        eng_w = ps->weapon ? ps->weapon : qa_last_weapon[clientNum];
+      wireCmds[i].weapon = (uint16_t)(eng_w > 0 ? eng_w : 0);
+      wireCmds[i].offHandIndex = (uint16_t)(eng_off > 0 ? eng_off : 0);
+      wireCmds[i].altModeWeapon = (uint16_t)(eng_alt > 0 ? eng_alt : 0);
+      CODOL_ToEngineUsercmdDirect(&wireCmds[i], cmd, eng_w, eng_off,
+                                  ps->weapon, ps->offHandIndex);
+    } else {
+      CODOL_ToEngineUsercmd(&wireCmds[i], cmd, ps->weapon, ps->offHandIndex);
     }
-    CODOL_ToEngineUsercmd(&wireCmds[i], cmd, ps->weapon, ps->offHandIndex);
     CODOL_ApplySpawnWeaponGate(ps, cmd);
     /* QA 3.3.3.3 never fills usercmd.weapon: it comes from cl+0x3608 (IW4
      * cgameUserCmdWeapon), which its cgame leaves at 0, so after the 200 ms

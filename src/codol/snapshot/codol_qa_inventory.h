@@ -47,6 +47,7 @@ int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id);
 void CODOL_QAResetInventory(void);
 
 /* 3.19.26.22 weapon numbers (codol_319_csmap.h) <-> engine weapons, by name. */
+int CODOL_319WeaponToEngineOwned(const playerState_t *ps, unsigned id319);
 int CODOL_319WeaponToC1WireOwned(const playerState_t *ps, unsigned id319);
 int CODOL_319WeaponFromEngine(unsigned engine);
 /* the 3.19 number a player's engine weapon goes out as (a composed 3.19 weapon when the server composes it) */

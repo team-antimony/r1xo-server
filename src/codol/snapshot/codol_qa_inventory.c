@@ -849,27 +849,34 @@ int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id)
 }
 
 /* CoD Online 3.19.26.22 clients name weapons by 3.19's own numbers (configstring 5960 + n, codol_319_csmap.h):
- * the weapon of that name this player owns, else any definition of that name; 0 when the server has none. */
-int CODOL_319WeaponToC1WireOwned(const playerState_t *ps, unsigned id319)
+ * resolve directly to the engine weapon index (owned first, else any mounted definition); 0 when none. */
+int CODOL_319WeaponToEngineOwned(const playerState_t *ps, unsigned id319)
 {
     const char *name = id319 ? CODOL_319WeaponName(id319) : NULL;
     unsigned weapon;
+    if (!id319) return 0;
     if (ps && id319 >= CODOL_319_COMPOSED_FIRST)
         for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
             if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_319WeaponForClient(ps->clientNum, weapon) == (int)id319)
-                return CODOL_WeaponToWire(weapon);
+                return (int)weapon;
     if (!name) return 0;
     if (ps)
         for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon) {
             const struct WeaponDef *def;
             if (!CODOL_WeaponBitsOwned(ps, weapon) || !(def = BG_GetWeaponDef((int)weapon))) continue;
-            if (def->szInternalName && !Q_stricmp(def->szInternalName, name)) return CODOL_WeaponToWire(weapon);
+            if (def->szInternalName && !Q_stricmp(def->szInternalName, name)) return (int)weapon;
         }
     for (weapon = 1; (int)weapon < BG_GetNumWeapons(); ++weapon) {
         const struct WeaponDef *def = BG_GetWeaponDef((int)weapon);
-        if (def && def->szInternalName && !Q_stricmp(def->szInternalName, name)) return CODOL_WeaponToWire(weapon);
+        if (def && def->szInternalName && !Q_stricmp(def->szInternalName, name)) return (int)weapon;
     }
     return 0;
+}
+
+int CODOL_319WeaponToC1WireOwned(const playerState_t *ps, unsigned id319)
+{
+    int engine = CODOL_319WeaponToEngineOwned(ps, id319);
+    return engine > 0 ? CODOL_WeaponToWire((unsigned)engine) : 0;
 }
 
 /* The 3.19 weapon number a player's held engine weapon goes out as. A gun the server composes from parts (its held
