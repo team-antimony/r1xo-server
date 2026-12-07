@@ -212,7 +212,7 @@ static int entity_seed(void *context,const entityState_t *source,codol_snapshot_
     snprintf(codol_entity_seed_failure,sizeof(codol_entity_seed_failure),"type-specific seed");
     if(!entity_event_parameters(source,out->event_parameters,*(const unsigned *)context,
          &out->event_suppressed_slots)) return 0;
-    switch(source->eType) {
+    switch((int)source->eType) {
     case ET_EVENTS+EV_EARTHQUAKE:
     case ET_EVENTS+EV_PHYS_EXPLOSION_SPHERE:
         return CODOL_OverlayEnginePhysicsEvent(&out->state,source);

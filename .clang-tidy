@@ -1,0 +1,36 @@
+# AI-guardrail clang-tidy profile for src/codol/ (C11, -m32).
+# Zero-silences policy: do not add // NOLINT to work around failures; fix the code.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  cert-*,
+  -cert-err33-c,
+  -cert-err34-c,
+  clang-analyzer-core.*,
+  clang-analyzer-deadcode.*,
+  clang-analyzer-security.*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  misc-no-recursion,
+  readability-braces-around-statements,
+  readability-else-after-return,
+  readability-function-cognitive-complexity,
+  readability-function-size,
+  readability-redundant-control-flow,
+  readability-simplify-boolean-expr
+
+HeaderFilterRegex: '^src/codol/.*'
+
+CheckOptions:
+  - key: readability-function-cognitive-complexity.Threshold
+    value: '12'
+  - key: readability-function-size.LineThreshold
+    value: '60'
+  - key: readability-function-size.BranchThreshold
+    value: '12'
+  - key: readability-function-size.NestingThreshold
+    value: '3'
+  - key: readability-function-size.ParameterThreshold
+    value: '6'

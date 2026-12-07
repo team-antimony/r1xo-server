@@ -1734,6 +1734,7 @@ int CODOL_OverlayEngineClient(codol_client_state_t *wire,
   case TEAM_SPECTATOR:
     team = 6;
     break;
+  case TEAM_NUM_TEAMS:
   default:
     return 0;
   }

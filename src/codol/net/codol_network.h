@@ -6,6 +6,7 @@
 #include "sys_net.h" /* netadr_t for the prototypes below */
 void CODOL_NetworkInit(void);
 void CODOL_NetworkReset(void);
+void CODOL_NetworkSaveSessions(void);
 int CODOL_NetworkAuthenticated(netadr_t *);
 /* Receive: 1 consumed, 0 plaintext diagnostic mode. Send: -1 diagnostic mode,
  * 0 failed/pending, 1 submitted. Raw handshakes bypass NET_SendPacket. */

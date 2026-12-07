@@ -78,6 +78,7 @@ SOURCE_MANIFEST.json
 /src/tomcrypt/codol_dedrun*
 *.pdb
 *.map
+compile_commands.json
 
 # source backups and scratch copies
 *.orig_1_1_13
