@@ -1781,6 +1781,22 @@ int CODOL_GetNativeWeaponRolling(const struct WeaponDef *definition,
   *enabled = core->bounce.rolling;
   return 1;
 }
+int __cdecl CODOL_BulletCurveDamage(const struct WeaponDef *definition,
+                                    const float *origStart,
+                                    const float *hitPos) {
+  const codol_native_weapon_core_t *core;
+  float dx, dy, dz, dist;
+  if (!definition || !origStart || !hitPos)
+    return -1;
+  core = CODOL_FindNativeWeaponQueryCore(definition);
+  if (!core || !core->qa_source || core->qa_damage_curve.count <= 2u)
+    return -1;
+  dx = hitPos[0] - origStart[0];
+  dy = hitPos[1] - origStart[1];
+  dz = hitPos[2] - origStart[2];
+  dist = sqrtf(dx * dx + dy * dy + dz * dz);
+  return CODOL_QADamageForRange(&core->qa_damage_curve, dist);
+}
 int CODOL_LoadMountedWeaponAttachment(const char *name,
                                       codol_mounted_weapon_attachment_t *out) {
   codol_mounted_weapon_attachment_t result = {0};
