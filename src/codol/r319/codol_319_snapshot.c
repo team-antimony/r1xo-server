@@ -483,7 +483,11 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
             memcpy(&key, b + 756 + 4 * k, 4);
             if (key >= (int32_t)CODOL_319_COMPOSED_FIRST) {
                 const char *ct = CODOL_319ComposedText((unsigned)(key - (int32_t)CODOL_319_COMPOSED_FIRST));
-                if (ct && !ct[0]) key = 0;
+                if (ct && !ct[0]) {
+                    extern unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt);
+                    unsigned cli_alt = CODOL_319ServerAltToClient((int)s->ps->client_num, (unsigned)key);
+                    key = cli_alt ? (int32_t)cli_alt : 0;
+                }
             }
             if (key > 0) {
                 own.weapons_mask |= 1u << k; own.weapon_index_mask |= 1u << k;

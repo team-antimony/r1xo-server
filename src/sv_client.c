@@ -1874,6 +1874,22 @@ __optimize3 __regparm3 void SV_UserMove(client_t *cl, msg_t *msg,
           }
         }
         eng_w = CODOL_319WeaponToEngineOwned(ps, requested);
+        if (!eng_w && requested >= (unsigned)CODOL_319_COMPOSED_FIRST &&
+            wireCmds[i].altModeWeapon >= (unsigned)CODOL_319_COMPOSED_FIRST) {
+          /* The 3.19 client may allocate a composed weapon's alt-fire at a
+           * different slot than parent + 1 (e.g. after gamestate precomposed
+           * weapons). When it requests an unknown composed id with weapon2
+           * naming an owned parent that has a reserved alt slot, bind them. */
+          int parent_eng = CODOL_319WeaponToEngineOwned(ps, wireCmds[i].altModeWeapon);
+          if (parent_eng > 0) {
+            unsigned srv_alt = (unsigned)wireCmds[i].altModeWeapon + 1u;
+            const char *next = CODOL_319ComposedText(srv_alt - (unsigned)CODOL_319_COMPOSED_FIRST);
+            if (next && !next[0]) {
+              CODOL_319RecordClientAltWire(clientNum, srv_alt, requested);
+              eng_w = CODOL_319WeaponToEngineOwned(ps, requested);
+            }
+          }
+        }
         if (requested != qa_last_cmd_weapon[clientNum]) {
           qa_last_cmd_weapon[clientNum] = requested;
           PMW_PRINTF(CON_CHANNEL_SERVER,

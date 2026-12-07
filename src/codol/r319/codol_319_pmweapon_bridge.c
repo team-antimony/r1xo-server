@@ -1125,6 +1125,11 @@ static void build_cmd(unsigned char *out, const usercmd_t *cmd,
    * drop-and-raise the client's own PM_Weapon runs for it after a respawn
    * (prediction log 2026-11-17). */
   int req_w = requested >= 0 ? requested : engine_to_319(eps, client, engine_weapon);
+  if (req_w > 0) {
+    unsigned srv_alt = CODOL_319ClientAltToServer(client, (unsigned)req_w);
+    if (srv_alt)
+      req_w = (int)srv_alt;
+  }
   v = (uint16_t)(req_w > 0 ? req_w : 0);
   memcpy(out + 20, &v, 2);
   /* +22: the second weapon of the pair (ps+1020), the client's own number when

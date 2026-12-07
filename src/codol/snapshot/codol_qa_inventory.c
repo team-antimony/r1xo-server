@@ -848,13 +848,69 @@ int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id)
     return CODOL_QAWeaponToC1Wire(qa_id);
 }
 
+/* Per-client alias table mapping the server's reserved composed alt-fire slot (parent + 1)
+ * to the weapon index the 3.19 client actually allocated for that alt-fire. */
+#define ALT_WIRE_MAX 8
+static struct { unsigned server_alt, client_alt; } alt_wire319[MAX_CLIENTS][ALT_WIRE_MAX];
+static unsigned alt_wire319_gen;
+static void alt_wire319_sync_gen(void)
+{
+    unsigned gen = CODOL_319ComposedGeneration();
+    if (alt_wire319_gen != gen) {
+        alt_wire319_gen = gen;
+        memset(alt_wire319, 0, sizeof(alt_wire319));
+    }
+}
+void CODOL_319RecordClientAltWire(int client, unsigned server_alt, unsigned client_alt)
+{
+    unsigned i, free_i = ALT_WIRE_MAX;
+    if (client < 0 || client >= MAX_CLIENTS || !server_alt || !client_alt || server_alt == client_alt) return;
+    alt_wire319_sync_gen();
+    for (i = 0; i < ALT_WIRE_MAX; ++i) {
+        if (alt_wire319[client][i].server_alt == server_alt) {
+            alt_wire319[client][i].client_alt = client_alt;
+            return;
+        }
+        if (!alt_wire319[client][i].server_alt && free_i == ALT_WIRE_MAX) free_i = i;
+    }
+    if (free_i < ALT_WIRE_MAX) {
+        alt_wire319[client][free_i].server_alt = server_alt;
+        alt_wire319[client][free_i].client_alt = client_alt;
+    }
+}
+unsigned CODOL_319ClientAltToServer(int client, unsigned client_alt)
+{
+    unsigned i;
+    if (client < 0 || client >= MAX_CLIENTS || !client_alt) return 0;
+    alt_wire319_sync_gen();
+    for (i = 0; i < ALT_WIRE_MAX; ++i)
+        if (alt_wire319[client][i].client_alt == client_alt)
+            return alt_wire319[client][i].server_alt;
+    return 0;
+}
+unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt)
+{
+    unsigned i;
+    if (client < 0 || client >= MAX_CLIENTS || !server_alt) return 0;
+    alt_wire319_sync_gen();
+    for (i = 0; i < ALT_WIRE_MAX; ++i)
+        if (alt_wire319[client][i].server_alt == server_alt)
+            return alt_wire319[client][i].client_alt;
+    return 0;
+}
+
 /* CoD Online 3.19.26.22 clients name weapons by 3.19's own numbers (configstring 5960 + n, codol_319_csmap.h):
  * resolve directly to the engine weapon index (owned first, else any mounted definition); 0 when none. */
 int CODOL_319WeaponToEngineOwned(const playerState_t *ps, unsigned id319)
 {
-    const char *name = id319 ? CODOL_319WeaponName(id319) : NULL;
+    const char *name;
     unsigned weapon;
     if (!id319) return 0;
+    if (ps) {
+        unsigned srv_alt = CODOL_319ClientAltToServer(ps->clientNum, id319);
+        if (srv_alt) id319 = srv_alt;
+    }
+    name = CODOL_319WeaponName(id319);
     if (ps && id319 >= CODOL_319_COMPOSED_FIRST)
         for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon) {
             int slot;
