@@ -425,7 +425,8 @@ void BG_WeaponProcessState(const pm319_env_t *env, pm319_ctx_t *ctx, pm319_pmove
         BG_WeaponDtpLoop(env, pm, hand);
         break;
     case 32:
-        if (pm319_is_mantle_up(env, ps) || (ps->eFlags & 0x40000000u) == 0)
+        /* 3.19 sub_42AF70 (0x42B1CE): test DWORD PTR [ebx+0xC], 0x40000000 (pm_flags, not eFlags). */
+        if (pm319_is_mantle_up(env, ps) || (ps->pm_flags & 0x40000000u) == 0)
             BG_WeaponDtpOut(env, pm, hand);
         break;
     default:
