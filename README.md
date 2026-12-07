@@ -5,7 +5,7 @@
 [![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange)](#status)
 
 Native dedicated server for **Call of Duty: Online 3.19.26.22** (build `1649370`) — the server half of the
-[r1xo](https://github.com/team-antimony/r1xo) preservation project.
+[r1xo](https://r1xo.imaginary.network/download) preservation project.
 
 `r1xo-server` is a fork of [CoD4x](https://github.com/callofduty4x/CoD4x_Server) that ports the game's own server
 logic into the IW4OL engine and speaks the 3.19 wire protocol directly. The retail 3.19 client connects to it as it would to a
@@ -135,10 +135,12 @@ sets the msys2 PATH and a writable temp folder; a failed link removes the output
 
 ## Relationship to r1xo
 
-`r1xo-server` and [r1xo](https://github.com/team-antimony/r1xo) are released separately. r1xo's launcher can
+`r1xo-server` and [r1xo-client](https://github.com/team-antimony/r1xo-client) are separate repositories. The
+r1xo launcher (downloaded from [r1xo.imaginary.network/download](https://r1xo.imaginary.network/download)) can
 start this server for a private match, `cx_rcon` / `cx_mod` talk to it over rcon, and r1xo's table dumps
-(`r1-mod_*319*`) are read from the 3.19 install. In-game features that need a matching pair — playercards (`r1card`),
-secure-profile push — are noted as such in the r1xo documentation.
+(`r1-mod_*319*`) are read from the 3.19 install. Dedicated server zips are not distributed on GitHub. In-game
+features that need a matching pair — playercards (`r1card`), secure-profile push — are noted as such in the r1xo
+documentation.
 
 ## Credits
 
