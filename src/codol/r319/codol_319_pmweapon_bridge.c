@@ -1124,14 +1124,40 @@ static void build_cmd(unsigned char *out, const usercmd_t *cmd,
    * request used to become the engine's weapon, so the server never ran the
    * drop-and-raise the client's own PM_Weapon runs for it after a respawn
    * (prediction log 2026-11-17). */
-  w = requested >= 0 ? requested : engine_to_319(eps, client, engine_weapon);
-  v = (uint16_t)(w > 0 ? w : 0);
+  int req_w = requested >= 0 ? requested : engine_to_319(eps, client, engine_weapon);
+  v = (uint16_t)(req_w > 0 ? req_w : 0);
   memcpy(out + 20, &v, 2);
   /* +22: the second weapon of the pair (ps+1020), the client's own number when
    * it sent one */
   w = requested >= 0
           ? (int)CODOL_319RequestedWeapon2(client)
           : (engine_offhand ? CODOL_319WeaponFromEngine(engine_offhand) : 0);
+  /* If the client requests an alternate-fire weapon (inventoryType == 3, e.g.
+   * altfirecsg12sslava_mp) with weapon2 == 0, pm319_begin_weapon_raise clears
+   * ps->weapon to 0 and leaves the player stuck with empty hands. Supply the
+   * owned parent weapon of the pair as weapon2. */
+  if (req_w > 0 && w == 0 && eps) {
+    const unsigned char *rdef;
+    int32_t inv_type = 0;
+    BG_WeaponDefEnsure(req_w);
+    rdef = BG_WeaponDef(req_w);
+    if (rdef)
+      memcpy(&inv_type, rdef + 1428, 4); /* DEF319_OFF_INVENTORY_TYPE */
+    if (inv_type == 3) {
+      unsigned p;
+      int nweap = BG_GetNumWeapons();
+      for (p = 1; (int)p < nweap && p < CODOL_WEAPON_SLOTS; ++p) {
+        int p319;
+        if (!CODOL_WeaponBitsOwned(eps, p))
+          continue;
+        p319 = CODOL_319WeaponForClient(client, p);
+        if (p319 > 0 && alt319_of(p319) == req_w) {
+          w = p319;
+          break;
+        }
+      }
+    }
+  }
   {
     /* the client names the pair's gun plain (309 csg12sscny_mp) while the
      * player holds it composed (1229, with its attachments): switching back
