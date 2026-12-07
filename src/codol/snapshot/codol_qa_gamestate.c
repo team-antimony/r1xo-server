@@ -19,13 +19,14 @@
 int CODOL_QAGamestateProbeEnabled(void)
 {
     const cvar_t *flag = Cvar_FindVar("codol_qaGamestateProbe");
-    return CODOL_DtlsQa() && flag && flag->boolean;
+    if (!CODOL_DtlsQa()) return 0;
+    return !flag || flag->boolean;
 }
 
 int CODOL_QASnapshotProbeEnabled(void)
 {
     const cvar_t *flag = Cvar_FindVar("codol_qaSnapshotProbe");
-    return CODOL_QAGamestateProbeEnabled() && flag && flag->boolean;
+    return CODOL_QAGamestateProbeEnabled() && (!flag || flag->boolean);
 }
 #endif
 

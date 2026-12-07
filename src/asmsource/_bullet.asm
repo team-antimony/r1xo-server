@@ -44,6 +44,7 @@
 
 %ifdef CODOL_SERVER
 extern CODOL_GlassBulletDamage
+extern CODOL_BulletCurveDamage
 %endif
 SECTION .text
 
@@ -292,6 +293,22 @@ Bullet_Process:
 	mov [ebp-0x31], al
 	mov ecx, [ebp+0x14]
 	mov dword [ecx], 0x0
+%ifdef CODOL_SERVER
+	; Evaluate 3.19/QA multi-point damage curves (>2 points) when present;
+	; returns -1 for stock 2-point weapons so they take the original path.
+	lea eax, [ebx+0x30]
+	mov [ebp-0x38], eax
+	mov [esp+0x8], eax
+	lea eax, [edi+0x10]
+	mov [esp+0x4], eax
+	mov [esp], esi
+	call CODOL_BulletCurveDamage
+	test eax, eax
+	js .codol_no_curve
+	mov edx, eax
+	jmp Bullet_Process_90
+.codol_no_curve:
+%endif
 	mov edx, [esi+0x34c]
 	mov ecx, [esi+0x800]
 	movss xmm4, dword [esi+0x80c]

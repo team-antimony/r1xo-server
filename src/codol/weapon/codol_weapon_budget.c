@@ -3,6 +3,7 @@
 #ifdef CODOL_SERVER
 #include "codol_weapon_budget.h"
 #include "codol_sv_weapons.h"
+#include "codol_qa_inventory.h"
 #include "codol_usercmd.h"
 #include <string.h>
 /* One composed name can append its own definition and a retained alternate. */
@@ -20,7 +21,10 @@ int CODOL_WeaponAlreadyLive(const char *name)
     int engine;
     if(!name || !*name || !strcmp(name,"none")) return 0;
     engine=BG_FindWeaponIndexForName(name);
-    return engine>0 && engine<BG_GetNumWeapons() && CODOL_WeaponToWire((unsigned)engine)>0;
+    if(engine<=0 || engine>=BG_GetNumWeapons()) return 0;
+    if(CODOL_DirectNativeWeaponsEnabled())
+        return CODOL_319WeaponFromEngine((unsigned)engine)>0;
+    return CODOL_WeaponToWire((unsigned)engine)>0;
 }
 const char *CODOL_SafeStockWeapon(const char *name)
 {

@@ -45,8 +45,8 @@ static char layout_path[MAX_OSPATH];
 static int layout_ok;
 
 /* weapon: a "wea" row; equipment: an "equ" row (group "let"/"tac"); part: a "cat" row (group = one of the
- * eleven character part categories). qa_mounted: 0 unknown, 1 yes, -1 no */
-typedef struct { int id; char *name; int weapon, equipment, part, streak, qa_mounted; char group[4]; } qa_item_t;
+ * eleven character part categories); perk: a "per" row. qa_mounted: 0 unknown, 1 yes, -1 no */
+typedef struct { int id; char *name; int weapon, equipment, part, streak, perk, qa_mounted; char group[4]; } qa_item_t;
 static qa_item_t *qa_items;
 static int qa_item_count;
 static char items_path[MAX_OSPATH];
@@ -243,6 +243,7 @@ static int load_items(void)
                     qa_items[qa_item_count].weapon = (cat == 0u);
                     qa_items[qa_item_count].equipment = (cat == 5u);
                     qa_items[qa_item_count].part = (cat == 3u);
+                    qa_items[qa_item_count].perk = (cat == 4u);
                     qa_items[qa_item_count].streak = (cat == 6u);
                     Q_strncpyz(qa_items[qa_item_count].group, grp, sizeof(qa_items[0].group));
                     qa_items[qa_item_count].qa_mounted = 0;
@@ -288,6 +289,7 @@ static int load_items(void)
         qa_items[qa_item_count].weapon = !strncmp(type, "wea", 3);
         qa_items[qa_item_count].equipment = !strncmp(type, "equ", 3);
         qa_items[qa_item_count].part = !strncmp(type, "cat", 3);
+        qa_items[qa_item_count].perk = !strncmp(type, "per", 3);
         qa_items[qa_item_count].streak = !strncmp(type, "kis", 3);
         qa_items[qa_item_count].group[0] = 0;
         group = strchr(type, ',');
@@ -371,19 +373,47 @@ static int warned(const char *name)
     return 0;
 }
 
-/* Whether a mounted QA zone defines this weapon (checked once per item). */
+/* Whether a mounted QA/3.19 zone or engine table defines this weapon (checked once per item). */
 static int qa_mounted_weapon(qa_item_t *item)
 {
+    extern int BG_FindWeaponIndexForName(const char *name);
     static codol_qa_mounted_weapon_t probe;
-    if (!item->qa_mounted) item->qa_mounted = CODOL_LoadMountedQAWeapon(item->name, &probe) == 1 ? 1 : -1;
+    if (!item->qa_mounted) {
+        if (BG_FindWeaponIndexForName(item->name) > 0 || CODOL_LoadMountedQAWeapon(item->name, &probe) == 1)
+            item->qa_mounted = 1;
+        else
+            item->qa_mounted = -1;
+    }
     return item->qa_mounted > 0;
+}
+
+/* Resolve a 3.19 perk's slot group ("pk1"/"pk2"/"pk3"/"des") from mp/coPerkStatsTable.csv
+ * when the binary marketplace entry has no group string. */
+static const char *qa_perk_group(const char *name)
+{
+    const codol_engine_table_t *t = NULL;
+    int r;
+    if (!name || !name[0]) return NULL;
+    if (CODOL_LoadEngineStringTable("mp/coPerkStatsTable.csv", &t) != 1 || !t || !t->values || t->columnCount < 6)
+        return NULL;
+    for (r = 0; r < t->rowCount; ++r) {
+        const char *const *cells = t->values + (size_t)r * t->columnCount;
+        if (!cells[1] || Q_stricmp(cells[1], name)) continue;
+        if (!cells[5]) return NULL;
+        if (!Q_stricmp(cells[5], "perk1")) return "pk1";
+        if (!Q_stricmp(cells[5], "perk2")) return "pk2";
+        if (!Q_stricmp(cells[5], "perk3")) return "pk3";
+        if (!Q_stricmp(cells[5], "deathstreak")) return "des";
+        return NULL;
+    }
+    return NULL;
 }
 
 const char *CODOL_QALoadoutItemName(int item)
 {
     const qa_item_t *entry;
     if (item < CODOL_QA_ITEM_BASE || !load_items() || !(entry = qa_item(item - CODOL_QA_ITEM_BASE)) ||
-        (!entry->weapon && !entry->equipment && !entry->streak))
+        (!entry->weapon && !entry->equipment && !entry->streak && !entry->perk))
         return NULL;
     return entry->name;
 }
@@ -391,11 +421,14 @@ const char *CODOL_QALoadoutItemName(int item)
 int CODOL_QALoadoutItemType(int item, const char **type, const char **group)
 {
     const qa_item_t *entry;
+    const char *grp;
     if (item < CODOL_QA_ITEM_BASE || !load_items() || !(entry = qa_item(item - CODOL_QA_ITEM_BASE)) ||
-        (!entry->weapon && !entry->equipment && !entry->streak))
+        (!entry->weapon && !entry->equipment && !entry->streak && !entry->perk))
         return 0;
-    if (type) *type = entry->streak ? "kis" : entry->equipment ? "equ" : "wea";
-    if (group) *group = entry->group[0] ? entry->group : NULL;
+    grp = entry->group[0] ? entry->group : (entry->perk ? qa_perk_group(entry->name) : NULL);
+    if (type) *type = entry->streak ? "kis" : entry->equipment ? "equ" :
+                      entry->perk ? (grp && !strcmp(grp, "des") ? "des" : "per") : "wea";
+    if (group) *group = grp;
     return 1;
 }
 
@@ -413,11 +446,16 @@ static int translate(int qa)
         return -1;
     }
     if ((id = c1_id(item->name))) return id;
-    /* A weapon or equipment only QA ships (csg12ss_mp, the holiday grenades), defined by a mounted QA zone
-     * (mounted 3.19 zone): give it by its own name. */
-    if ((item->weapon || item->equipment) && qa_mounted_weapon((qa_item_t *)item)) {
+    /* A weapon or equipment only QA/3.19 ships (csg12ss_mp, holiday grenades, or specialty_* equipment like
+     * tactical insertion / blast shield), defined by a mounted zone: give it by its own name. */
+    if ((item->weapon || item->equipment) &&
+        (qa_mounted_weapon((qa_item_t *)item) || (item->equipment && !Q_strncmp(item->name, "specialty_", 10)))) {
         if (!warned(item->name))
             Com_Printf(CON_CHANNEL_SERVER, "QA loadout: %s has no C1 row; giving the QA definition\n", item->name);
+        return CODOL_QA_ITEM_BASE + qa;
+    }
+    /* A 3.19 perk kept by its own name on 3.19-only servers (no C1 marketplace table). */
+    if (item->perk) {
         return CODOL_QA_ITEM_BASE + qa;
     }
     /* A killstreak reward only 3.19 ships (missile_drone, juggernaut): kept by its own name, the way a QA-only weapon is;
@@ -571,7 +609,8 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
         }
         for (i = 3; i < QA_PERKS && i < CODOL_LOADOUT_PERKS; ++i) {
             const qa_item_t *item = qa_item(read_leaf(pd, c->perks[i]) - 1);
-            int colour = item && item->group[0] == 'p' && item->group[1] == 'k' ? item->group[2] - '1' : -1;
+            const char *grp = item ? (item->group[0] ? item->group : qa_perk_group(item->name)) : NULL;
+            int colour = grp && grp[0] == 'p' && grp[1] == 'k' ? grp[2] - '1' : -1;
             if (colour < 0 || colour > 2 || !greed[colour]) next.perks[i] = -1;
         }
         next.lethal_double = danger && read_leaf(pd, p->lethal_double);

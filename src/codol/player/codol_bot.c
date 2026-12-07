@@ -1670,8 +1670,8 @@ weapon_command:
              * cleared on every respawn, so a fresh loadout is never overridden
              * and CODOL_ApplySpawnWeaponGate still owns the spawn window. */
             requested=b->heldWeapon;
-        wire=requested<(unsigned)BG_GetNumWeapons()?CODOL_WeaponToWire(requested):-1;
-        if(wire>=0) cmd.weapon=(uint16_t)wire;
+        wire=(int)(requested<(unsigned)BG_GetNumWeapons()?requested:0);
+        cmd.weapon=(uint16_t)wire;
         /* Mantle-window weapon plumbing: the live 2026-09-16 trace showed bots
          * entering a mantle holding a weapon and leaving it on weapon 0, with
          * no other weapon producer logging in between, so this prints exactly
@@ -1683,14 +1683,15 @@ weapon_command:
                 ++lines;
                 Com_Printf(CON_CHANNEL_AI,
                     "CoDOL bot mantle weapon: %d ct %d pmf 0x%x alive %d held %u "
-                    "heldOwned %d requested %u wire %d cmd.weapon %u ps.weapon %d state %d\n",
+                    "heldOwned %d requested %u engine %d cmd.weapon %u ps.weapon %d state %d\n",
                     slot,ps->commandTime,ps->pm_flags,b->alive,b->heldWeapon,
                     b->heldWeapon<(unsigned)BG_GetNumWeapons()?
                         CODOL_WeaponBitsOwned(ps,b->heldWeapon):-1,
                     requested,wire,(unsigned)cmd.weapon,ps->weapon,ps->weaponstate);
             }
         }
-        CODOL_ToEngineUsercmd(&cmd,native,requested,ps->offHandIndex);
+        CODOL_ToEngineUsercmdDirect(&cmd,native,wire,(int)ps->offHandIndex,
+                                    requested,ps->offHandIndex);
     }
     CODOL_StageBotCommandInput((unsigned)slot,&cmd);
     return 1;

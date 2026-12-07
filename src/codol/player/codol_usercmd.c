@@ -101,8 +101,14 @@ void CODOL_FilterUsercmd(const codol_usercmd_t *wire, codol_usercmd_t *game)
 static uint16_t weapon_map[CODOL_WEAPON_IDS];
 static uint16_t reverse_weapon_map[CODOL_WEAPON_SLOTS];
 static unsigned weapon_map_generation;
+static int direct_weapon_identity;
 
 unsigned CODOL_WeaponMapGeneration(void) { return weapon_map_generation; }
+void CODOL_SetDirectWeaponIdentity(int enable)
+{
+    direct_weapon_identity = enable ? 1 : 0;
+    ++weapon_map_generation;
+}
 void CODOL_ResetWeaponMap(void)
 {
     ++weapon_map_generation;
@@ -134,11 +140,15 @@ int CODOL_ReplaceWeaponMap(const int *wire_by_engine,unsigned count)
 int CODOL_WeaponToEngine(unsigned wire)
 {
     if (!wire) return 0;
+    if (direct_weapon_identity)
+        return wire < CODOL_WEAPON_SLOTS ? (int)wire : -1;
     return wire < CODOL_WEAPON_IDS && weapon_map[wire] ? weapon_map[wire] - 1 : -1;
 }
 int CODOL_WeaponToWire(unsigned engine)
 {
     if (!engine) return 0;
+    if (direct_weapon_identity)
+        return engine < CODOL_WEAPON_SLOTS ? (int)engine : -1;
     return engine < CODOL_WEAPON_SLOTS && reverse_weapon_map[engine] ?
         reverse_weapon_map[engine] - 1 : -1;
 }

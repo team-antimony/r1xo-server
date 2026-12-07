@@ -1,3 +1,4 @@
+#include "codol_build_profile.h"
 #include "codol_movement_dvars.h"
 #include <math.h>
 #include <stdio.h>
@@ -5320,6 +5321,12 @@ void SV_SendClientMessages(void) {
         }
         SV_SendMessageToClient(&msg, c);
       }
+      /* Retail 3.19 (cod319_1649370_unpacked.exe: gvoiceInitialized /
+       * AS_GVoice_*, 0 hits for cl_voice/sv_voice/VoicePacket) uses Tencent
+       * GVoice rather than IW3/IW4 OOB "v" voice packets. Only send OOB voice
+       * when the active build profile disables GVoice. */
+      if (!CODOL_ActiveBuildProfile()->uses_gvoice)
+        SV_SendClientVoiceData(c);
       continue;
     }
 #endif

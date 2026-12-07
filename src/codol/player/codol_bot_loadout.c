@@ -1,6 +1,7 @@
 /* Shipped C1 bot class CSV -> native recipes, with no playerdata dependency. */
 #ifdef CODOL_SERVER
 #include "codol_bot_loadout.h"
+#include "codol_319_csmap.h"
 #include "codol_character_variant.h"
 #include "codol_player_appearance.h"
 #include "codol_script_profile_loadout.h"
@@ -8,6 +9,7 @@
 #include "codol_weapon_budget.h"
 #include "codol_weapon_compose.h"
 #include "codol_xmodel.h"
+#include "v461_tables.h"
 #include "filesystem.h"
 #include "scr_vm.h"
 #include "server.h"
@@ -336,6 +338,33 @@ static void get_weapon(scr_entref_t ref) {
     Scr_AddString("none");
     return;
   }
+  if (CODOL_DirectNativeWeaponsEnabled()) {
+    extern int BG_FindWeaponIndexForName(const char *name);
+    if (CODOL_319WeaponId(baseName) > 0 &&
+        (BG_FindWeaponIndexForName(baseName) > 0 ||
+         (CODOL_NativeWeaponRoom() &&
+          CODOL_PublishStockWeapon(baseName, &slot) == 1))) {
+      Scr_AddString(baseName);
+      return;
+    }
+    if (!side) {
+      static const char *const stock319[] = {
+          "m4a1_mp", "ak47_mp", "scar_mp", "mp5_mp", "m16_mp",
+      };
+      unsigned k;
+      for (k = 0; k < sizeof(stock319) / sizeof(stock319[0]); ++k) {
+        if (CODOL_319WeaponId(stock319[k]) > 0 &&
+            (BG_FindWeaponIndexForName(stock319[k]) > 0 ||
+             (CODOL_NativeWeaponRoom() &&
+              CODOL_PublishStockWeapon(stock319[k], &slot) == 1))) {
+          Scr_AddString(stock319[k]);
+          return;
+        }
+      }
+    }
+    Scr_AddString("none");
+    return;
+  }
   base = market_id(baseName, "wea");
   if (!base) {
     /* On 3.19-only servers (no 1.1.1.13 mp/comarketplaceitems.csv), fall back
@@ -626,6 +655,42 @@ static int build_class_character(unsigned cls, int f, const char *faction,
   *gender_out = gender;
   return 1;
 }
+/* Publish a 3.19-native humanoid body XModel (selecting gender from 3.19's
+ * V461 operator table when loaded) so bots and profile-less players get a
+ * valid server DObj without touching legacy 1.1.1.13 character CSVs. */
+static int publish_319_body(unsigned client, unsigned cls, int f,
+                            const char *faction) {
+  static const char *const bodies[2][2][3] = {
+      /* tf: male / female */
+      {{"body_chameleon_tf_m_02", "body_chameleon_tf_f_02",
+        "fja_standard_sc_m_43"},
+       {"body_chameleon_tf_f_02", "body_chameleon_tf_m_02",
+        "fja_standard_sc_m_43"}},
+      /* sc: male / female */
+      {{"body_chameleon_sc_m_02", "body_chameleon_sc_f_02",
+        "fja_standard_sc_m_43"},
+       {"body_chameleon_sc_f_02", "body_chameleon_sc_m_02",
+        "fja_standard_sc_m_43"}},
+  };
+  unsigned gender = 0, k;
+  codol_character_composition_t composition = {0};
+  if (V461_TablesIsLoaded() && V461_TablesOperatorCount() > 0) {
+    int op_gender = 0;
+    unsigned op_idx = cls % V461_TablesOperatorCount();
+    if (V461_TablesOperatorAt(op_idx, NULL, NULL, NULL, NULL, &op_gender) &&
+        op_gender == 1)
+      gender = 1;
+  }
+  for (k = 0; k < 3; ++k) {
+    memset(&composition, 0, sizeof(composition));
+    composition.models[0] = bodies[f ? 1 : 0][gender][k];
+    if (CODOL_PublishCharacterComposition(client, &composition, faction)) {
+      CODOL_SendClientVoicePrefix(client, faction, gender);
+      return 1;
+    }
+  }
+  return 0;
+}
 static void character(scr_entref_t ref) {
   unsigned cls, f, gender = 0;
   const char *faction, *weapon, *why = NULL;
@@ -640,6 +705,11 @@ static void character(scr_entref_t ref) {
     f = 1;
   else {
     Scr_ParamError(1, "bot faction must be tf or sc");
+    return;
+  }
+  if (CODOL_DirectNativeWeaponsEnabled()) {
+    if (!publish_319_body(ref.entnum, cls, (int)f, faction))
+      character_fallback(cls, faction, "no mounted 3.19 body model");
     return;
   }
   if (!build_class_character(cls, f, faction, weapon, &gender, &composition,
@@ -670,6 +740,18 @@ int CODOL_PublishDefaultCharacter(unsigned client, const char *faction,
       !g_entities[client].client)
     return 0;
   f = !strcmp(faction, "sc") ? 1 : 0;
+  if (CODOL_DirectNativeWeaponsEnabled()) {
+    if (publish_319_body(client, client, f, faction))
+      return 1;
+    if (!(warned & (1u << f))) {
+      warned |= 1u << f;
+      Com_PrintWarning(CON_CHANNEL_SERVER,
+                       "CoDOL appearance: client %u has no mounted 3.19 body "
+                       "model for %s\n",
+                       client, faction);
+    }
+    return 0;
+  }
   for (cls = 0; cls < 9; ++cls) {
     memset(&composition, 0, sizeof(composition));
     why = NULL;

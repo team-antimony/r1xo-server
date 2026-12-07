@@ -22,8 +22,12 @@ void CODOL_CaptureClientUseHint(unsigned client)
     ext->use_hint_weapon=0;
     ext->throwback_weapon=0;
     if(ent->client->ps.cursorHint <= CODOL_USEHINT_ICON_MAX) return;
-    if(!CODOL_RefreshServerWeaponMappings()) return;
-    weapon=CODOL_WeaponToWire((unsigned)(ent->client->ps.cursorHint-4));
+    if(CODOL_DirectNativeWeaponsEnabled()) {
+        weapon=(int)(ent->client->ps.cursorHint-4);
+    } else {
+        if(!CODOL_RefreshServerWeaponMappings()) return;
+        weapon=CODOL_WeaponToWire((unsigned)(ent->client->ps.cursorHint-4));
+    }
     if(weapon>0 && weapon<=CODOL_USEHINT_WEAPON_MAX)
         ext->use_hint_weapon=(uint16_t)(weapon+1);
     if(ext->use_hint_weapon && ent->client->ps.throwBackGrenadeTimeLeft>0 &&

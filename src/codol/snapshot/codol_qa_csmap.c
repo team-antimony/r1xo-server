@@ -10,6 +10,7 @@
 #include "codol_sv_state.h"
 #include "codol_player_arrays.h"
 #include "codol_usercmd.h"
+#include "codol_sv_weapons.h"
 #include "codol_qa_inventory.h"
 #include "codol_assets.h"
 #include "q_shared.h"
@@ -552,9 +553,10 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
      * QA CG_ServerCommand case 'a' (0x562260) sets the weapon selection to QA id n, so a dropped
      * 'a' left the old gun in hand until a manual swap. Guns use the composed id QA holds. */
     if (cmd[0] == 'a' && cmd[1] == ' ') {
-        unsigned long wire = strtoul(cmd + 2, NULL, 10);
-        int engine = wire ? CODOL_WeaponToEngine((unsigned)wire) : 0;
-        int qa = engine > 0 ? CODOL_QAWeaponFromEngine((unsigned)engine) : 0;
+        unsigned long raw = strtoul(cmd + 2, NULL, 10);
+        int engine = raw ? (CODOL_DirectNativeWeaponsEnabled() ? (int)raw
+                                                               : CODOL_WeaponToEngine((unsigned)raw))
+                         : 0;
         {
             /* 3.19: its own weapon number for the same name (codol_319_csmap.h) */
             int id = engine > 0 ? CODOL_319WeaponForClient(qa_rewrite_client, (unsigned)engine) : 0;
@@ -562,10 +564,6 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
             Com_sprintf(out, out_size, "a %d", id);
             return 1;
         }
-        if (qa <= 0) return 0;
-        /* the receiving client's own id: its akimbo gun is a variant of its own (codol_qa_loadout.h) */
-        Com_sprintf(out, out_size, "a %d", CODOL_QAWeaponHeldIdFor(qa_rewrite_client, (unsigned)engine));
-        return 1;
     }
     /* r closes every menu in both builds (QA CG_ServerCommand case 'r' -> sub_57B090 with no
      * slot argument). C1 sends a bare v to close the popup it opened with q; QA's v wants the

@@ -201,6 +201,20 @@ int CODOL_RunAttachedKnife(gentity_t *e)
  knife_attachment_t *a; gentity_t *target;
  static int traced[ENTITYNUM_WORLD];
  if(!e || (unsigned)e->s.number>=ENTITYNUM_WORLD)return 0;
+ /* Retail 3.19 CG_AddGrenadePointer (0x445920) -> CG_IsEntityFriendly (0x5236e0) ->
+  * CG_GetEntityTeam (0x523720) reads cent->nextState.otherEntityNum (+132) to
+  * decide whether a nearby grenade is enemy or self. Retained G_FireGrenade
+  * sets r.ownerNum but leaves s.otherEntityNum at 0, so whenever client 0 was
+  * on the viewer's team every enemy/self grenade was suppressed as friendly. */
+ if(e->s.eType==ET_MISSILE && !e->s.otherEntityNum &&
+    e->r.ownerNum.number>0 && e->r.ownerNum.number<=ENTITYNUM_WORLD) {
+  unsigned owner=e->r.ownerNum.number-1u;
+  e->s.otherEntityNum=(int)owner;
+  if(owner<MAX_CLIENTS && g_entities[owner].r.inuse && g_entities[owner].client) {
+   e->s.clientNum=(int)owner;
+   e->s.iHeadIconTeam=g_entities[owner].client->sess.cs.team;
+  }
+ }
  if(trace_missiles() && traced[e->s.number]!=e->useCount+1) {
   traced[e->s.number]=e->useCount+1;
   trace_missile("runs",e,NULL);

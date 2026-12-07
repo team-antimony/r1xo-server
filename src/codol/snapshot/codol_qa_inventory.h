@@ -47,10 +47,16 @@ int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id);
 void CODOL_QAResetInventory(void);
 
 /* 3.19.26.22 weapon numbers (codol_319_csmap.h) <-> engine weapons, by name. */
+int CODOL_319WeaponToEngineOwned(const playerState_t *ps, unsigned id319);
 int CODOL_319WeaponToC1WireOwned(const playerState_t *ps, unsigned id319);
 int CODOL_319WeaponFromEngine(unsigned engine);
 /* the 3.19 number a player's engine weapon goes out as (a composed 3.19 weapon when the server composes it) */
 int CODOL_319WeaponForClient(int client, unsigned engine);
+/* Per-client alias between server's reserved composed alt-fire slot (parent + 1) and the slot
+ * the 3.19 client actually allocated for that alt-fire (e.g. after gamestate precomposed weapons). */
+void CODOL_319RecordClientAltWire(int client, unsigned server_alt, unsigned client_alt);
+unsigned CODOL_319ClientAltToServer(int client, unsigned client_alt);
+unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt);
 #ifdef __cplusplus
 }
 #endif

@@ -637,6 +637,9 @@ void CODOL_Scr_GetLoadoutItem(scr_entref_t ref)
             if(((i>=2 && i<=4) || i==7) && *values[i]>=CODOL_QA_ITEM_BASE) {
                 const char *qa_name=CODOL_QALoadoutItemName(*values[i]);
                 unsigned qa_slot=0;
+                if(qa_name && i>=2 && i<=4 && !Q_strncmp(qa_name,"specialty_",10)) {
+                    Scr_AddString(qa_name); return;
+                }
                 if(qa_name && CODOL_PublishStockWeapon(qa_name,&qa_slot)==1) { Scr_AddString(qa_name); return; }
                 Com_PrintWarning(CON_CHANNEL_SERVER,"%s: QA equipment %s could not be published (%s); slot left empty\n",
                     method,qa_name ? qa_name : "?",CODOL_ServerWeaponRegistryError());

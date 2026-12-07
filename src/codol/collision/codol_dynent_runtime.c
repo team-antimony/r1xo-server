@@ -3,13 +3,15 @@
  * The map loader already reproduces the 92-byte definitions and zero-filled
  * 32/12/20-byte runtime arrays. This module turns the model/brush definitions
  * into the small amount the dedicated server needs: a world-space AABB, a
- * health pool and an active flag. It is deliberately server-authoritative and
- * conservative: an entity is traced through its static bounds, and a destroyed
- * entity stops colliding. Cosmetic client state (DObj, effects, pieces) remains
- * the client's.
+ * health pool and an active flag.
  *
- * The client's corresponding trace/damage machine is at 4BBD20/4BBF10/
- * 4BC960; this is not a line-for-line port of its render-side BSP.
+ * Retail 3.19 (cod319_1649370_unpacked.exe 0x46E780 -> 0x4BB670 -> 0x4BB340 ->
+ * 0x4BE0C0) never traces category-0 DYNENT_DRAW_MODEL clutter on box/capsule
+ * traces (PM_playerTrace / stance checks) and never synthesizes CONTENTS_SOLID
+ * when def->contents == 0. Point traces (bullets/LOS) still test both
+ * categories so destructible dynents take damage; box/capsule traces only test
+ * category-1 brush dynents with matching def->contents. Cosmetic client state
+ * (DObj, effects, pieces) remains the client's.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 // clang-format off
 #include "q_math.h"
@@ -167,12 +169,14 @@ int CODOL_DynEntRuntimeInit(void) {
 
 /* Swept point against an expanded AABB, the same Minkowski box the engine
  * uses for a moving player box. Returns the fraction and entry normal. */
+#define DYNENT_SURFACE_CLIP_EPSILON 0.125f
+
 static qboolean sweep_aabb(const float *start, const float *end,
                            const float *mins, const float *maxs,
                            const float *bmin, const float *bmax,
                            float *out_fraction, float *out_normal,
                            qboolean *out_startsolid) {
-  float enter = 0.0f, leave = 1.0f;
+  float enter_raw = -1.0f, enter_backed = 0.0f, leave = 1.0f;
   int axis = -1, i;
   *out_fraction = 1.0f;
   *out_startsolid = qfalse;
@@ -182,31 +186,46 @@ static qboolean sweep_aabb(const float *start, const float *end,
     float hi = bmax[i] - mins[i];
     float s = start[i];
     float d = end[i] - s;
-    if (s >= lo && s <= hi)
+    if (fabsf(d) < 1e-6f) {
+      if (s <= lo || s >= hi)
+        return qfalse;
       continue;
-    if (fabsf(d) < 1e-6f)
-      return qfalse;
+    }
+    if (s > lo && s < hi) {
+      float t_leave = (d > 0.0f) ? (hi - s) / d : (lo - s) / d;
+      if (t_leave < leave)
+        leave = t_leave;
+      if (enter_raw > leave)
+        return qfalse;
+      continue;
+    }
     {
-      float t1 = (lo - s) / d;
-      float t2 = (hi - s) / d;
-      float n;
-      if (t1 > t2) {
-        float t = t1;
-        t1 = t2;
-        t2 = t;
-        n = (d > 0.0f) ? 1.0f : -1.0f;
+      float t_raw, t_backed, t_leave, n;
+      if (s <= lo) {
+        if (d <= 0.0f)
+          return qfalse;
+        t_raw = (lo - s) / d;
+        t_backed = ((lo - s) - DYNENT_SURFACE_CLIP_EPSILON) / d;
+        t_leave = (hi - s) / d;
+        n = -1.0f;
       } else {
-        n = (d > 0.0f) ? -1.0f : 1.0f;
+        if (d >= 0.0f)
+          return qfalse;
+        t_raw = (hi - s) / d;
+        t_backed = ((s - hi) - DYNENT_SURFACE_CLIP_EPSILON) / (-d);
+        t_leave = (lo - s) / d;
+        n = 1.0f;
       }
-      if (t1 > enter) {
-        enter = t1;
+      if (t_raw > enter_raw) {
+        enter_raw = t_raw;
+        enter_backed = t_backed;
         axis = i;
         out_normal[0] = out_normal[1] = out_normal[2] = 0.0f;
         out_normal[i] = n;
       }
-      if (t2 < leave)
-        leave = t2;
-      if (enter > leave)
+      if (t_leave < leave)
+        leave = t_leave;
+      if (enter_raw > leave)
         return qfalse;
     }
   }
@@ -215,24 +234,28 @@ static qboolean sweep_aabb(const float *start, const float *end,
     *out_fraction = 0.0f;
     return qtrue;
   }
-  if (enter < 0.0f) {
-    *out_startsolid = qtrue;
-    *out_fraction = 0.0f;
-    out_normal[0] = out_normal[1] = out_normal[2] = 0.0f;
-    return qtrue;
-  }
-  if (enter > 1.0f)
+  if (enter_raw >= 1.0f)
     return qfalse;
-  *out_fraction = enter;
+  if (enter_backed < 0.0f)
+    enter_backed = 0.0f;
+  *out_fraction = enter_backed;
   return qtrue;
 }
 
 void CODOL_DynEntTrace(trace_t *trace, const float *start, const float *end,
                        const float *mins, const float *maxs, int contentmask) {
-  unsigned category, index;
+  unsigned category, index, first_category;
+  qboolean is_box;
   if (!trace || !runtime_ready || trace->fraction <= 0.0f)
     return;
-  for (category = 0; category < 2; ++category) {
+  is_box = (mins && maxs &&
+            (fabsf(maxs[0] - mins[0]) + fabsf(maxs[1] - mins[1]) +
+                 fabsf(maxs[2] - mins[2]) >
+             0.0f))
+               ? qtrue
+               : qfalse;
+  first_category = is_box ? 1u : 0u;
+  for (category = first_category; category < 2u; ++category) {
     for (index = 0; index < runtime_count[category]; ++index) {
       dynent_runtime_entry_t *entry = runtime_entries[category] + index;
       float fraction, normal[3];
@@ -240,7 +263,9 @@ void CODOL_DynEntTrace(trace_t *trace, const float *start, const float *end,
       int contents;
       if (!entry->active)
         continue;
-      contents = entry->def->contents ? entry->def->contents : CONTENTS_SOLID;
+      contents = entry->def->contents;
+      if (!contents)
+        continue;
       if (contentmask && !(contents & contentmask))
         continue;
       if (!sweep_aabb(start, end, mins, maxs, entry->mins, entry->maxs,

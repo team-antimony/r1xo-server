@@ -6,6 +6,7 @@
 #include "bg.h"
 #include "xassets/weapondef.h"
 #include "codol_usercmd.h"
+#include "codol_sv_weapons.h"
 #include "qcommon.h"
 #include "codol_item_ammo.h"
 #include "codol_weapon_slots.h"
@@ -40,7 +41,10 @@ void CODOL_ResetWeaponWireIndexReports(void)
 }
 int CODOL_RequireWeaponWireIndex(unsigned native)
 {
-    int wire=CODOL_WeaponToWire(native);
+    int wire;
+    if(CODOL_DirectNativeWeaponsEnabled())
+        return native < (unsigned)BG_GetNumWeapons() ? (int)native : 0;
+    wire=CODOL_WeaponToWire(native);
     if(wire>=0) return wire;
     /* Report once per native index. This runs on every weapon selection, so
      * reporting per call would flood; reporting per index keeps a second

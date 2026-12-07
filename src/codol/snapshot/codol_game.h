@@ -22,6 +22,9 @@ int CODOL_DefaultWireUsercmd(const struct playerState_s *,codol_usercmd_t *);
 void CODOL_DefaultWireUsercmdFromFields(const codol_player_fields_t *held,codol_usercmd_t *out);
 void CODOL_ToEngineUsercmd(const codol_usercmd_t *wire, usercmd_t *engine,
                            unsigned current_weapon, unsigned current_offhand);
+void CODOL_ToEngineUsercmdDirect(const codol_usercmd_t *wire, usercmd_t *engine,
+                                 int engine_weapon, int engine_offhand,
+                                 unsigned current_weapon, unsigned current_offhand);
 void CODOL_RecordUsercmd(unsigned client, const codol_usercmd_t *wire);
 const codol_usercmd_t *CODOL_LastUsercmd(unsigned client);
 void CODOL_ResetClientInputCore(unsigned client);

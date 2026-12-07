@@ -481,6 +481,14 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
         for (k = 0; k < 15; ++k) {
             int32_t key, a0, a1;
             memcpy(&key, b + 756 + 4 * k, 4);
+            if (key >= (int32_t)CODOL_319_COMPOSED_FIRST) {
+                const char *ct = CODOL_319ComposedText((unsigned)(key - (int32_t)CODOL_319_COMPOSED_FIRST));
+                if (ct && !ct[0]) {
+                    extern unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt);
+                    unsigned cli_alt = CODOL_319ServerAltToClient((int)s->ps->client_num, (unsigned)key);
+                    key = cli_alt ? (int32_t)cli_alt : 0;
+                }
+            }
             if (key > 0) {
                 own.weapons_mask |= 1u << k; own.weapon_index_mask |= 1u << k;
                 /* each of the record's first five bytes is one bit on the wire (the client reads them back byte by

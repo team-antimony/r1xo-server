@@ -157,6 +157,14 @@ static int replay_weapon(codol_weapon_registry_t *r,unsigned slot,const char *na
     return name[0]=='*' ? CODOL_RegisterComposedWeaponKeys(r,slot,name) :
         CODOL_RegisterMountedWeaponKeys(r,slot,name);
 }
+static int direct_native_weapons;
+void CODOL_SetDirectNativeWeapons(int enable)
+{
+    direct_native_weapons = enable ? 1 : 0;
+    CODOL_SetDirectWeaponIdentity(direct_native_weapons);
+}
+int CODOL_DirectNativeWeaponsEnabled(void)
+{ return direct_native_weapons; }
 const char *CODOL_ServerWeaponRegistryError(void) { return error; }
 void CODOL_ResetServerWeaponRegistry(void)
 { CODOL_DestroyWeaponRegistry(registry); registry=NULL; valid=0; error[0]=0; ++registry_generation; }
@@ -166,6 +174,7 @@ int CODOL_RefreshServerWeaponMappings(void)
 {
     int count=BG_GetNumWeapons(),mapping[CODOL_WEAPON_SLOTS],i;
     uintptr_t signature;
+    if(direct_native_weapons) return 1;
     if(!valid || count<1 || (unsigned)count>CODOL_WEAPON_SLOTS) return 0;
     signature=native_weapon_signature(count);
     if(mapping_cache.valid && mapping_cache.count==count &&
@@ -676,6 +685,36 @@ static int append_native_weapons(void)
 { return append_weapon_set(NULL,NULL); }
 int CODOL_PublishStockWeapon(const char *name,unsigned *slot)
 {
+    if(direct_native_weapons) {
+        const struct WeaponDef *expected=NULL;
+        const char *bolt;
+        int requested_engine;
+        if(!name || !*name || name[0]=='*' || !slot) {
+            strcpy(error,"stock publication requires a plain weapon name"); return 0;
+        }
+        error[0]=0;
+        if(CODOL_LoadMountedNativeWeapon(name,CODOL_LoadEngineWeaponCore,&expected)!=1 || !expected) {
+            snprintf(error,sizeof(error),"no native definition for '%s' (loader line %d, QA offset 0x%x)",name,
+                     CODOL_EngineWeaponCoreFailureLine(),CODOL_MountedQAWeaponFailureOffset());
+            return -1;
+        }
+        if((requested_engine=BG_GetWeaponIndexForName(name,G_RegisterWeapon))<=0 ||
+           requested_engine>=BG_GetNumWeapons()) {
+            snprintf(error,sizeof(error),"native registration of '%s' gave index %d",name,requested_engine);
+            return -1;
+        }
+        bolt=CODOL_GetNativeWeaponBoltWeapon(expected);
+        if(bolt) {
+            const struct WeaponDef *bolt_def=NULL;
+            if(CODOL_LoadMountedNativeWeapon(bolt,CODOL_LoadEngineWeaponCore,&bolt_def)!=1 || !bolt_def ||
+               BG_GetWeaponIndexForName(bolt,G_RegisterWeapon)<=0) {
+                snprintf(error,sizeof(error),"'%s' bolt weapon '%s' did not register",name,bolt);
+                return -1;
+            }
+        }
+        *slot=(unsigned)requested_engine;
+        return 1;
+    }
     if(!valid || !registry || !name || !*name || name[0]=='*' || !slot) {
         strcpy(error,"stock publication requires a plain weapon name"); return 0;
     }
@@ -690,6 +729,23 @@ int CODOL_PublishStockWeapon(const char *name,unsigned *slot)
 int CODOL_PublishComposedWeapon(const char *name,const char *base_name,unsigned *slot)
 {
     codol_composed_weapon_t record; const char *registered_base;
+    if(direct_native_weapons) {
+        const struct WeaponDef *expected=NULL;
+        int requested_engine;
+        if(!slot || !base_name ||
+           CODOL_ParseComposedWeaponName(name,&record)!=1 || strcmp(name,record.canonical)) {
+            strcpy(error,"composed publication requires a canonical name"); return 0;
+        }
+        error[0]=0;
+        if(CODOL_LoadComposedWeapon(name,&expected)!=1 || !expected ||
+           (requested_engine=BG_GetWeaponIndexForName(name,G_RegisterWeapon))<=0 ||
+           requested_engine>=BG_GetNumWeapons() || BG_GetWeaponDef(requested_engine)!=expected) {
+            snprintf(error,sizeof(error),"composed native registration failed for '%s'",name);
+            return -1;
+        }
+        *slot=(unsigned)requested_engine;
+        return 1;
+    }
     if(!valid || !registry || !slot || !base_name ||
        CODOL_ParseComposedWeaponName(name,&record)!=1 || strcmp(name,record.canonical) ||
        CODOL_RegisteredWeaponName(registry,record.base,&registered_base)!=1 ||

@@ -848,28 +848,101 @@ int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id)
     return CODOL_QAWeaponToC1Wire(qa_id);
 }
 
-/* CoD Online 3.19.26.22 clients name weapons by 3.19's own numbers (configstring 5960 + n, codol_319_csmap.h):
- * the weapon of that name this player owns, else any definition of that name; 0 when the server has none. */
-int CODOL_319WeaponToC1WireOwned(const playerState_t *ps, unsigned id319)
+/* Per-client alias table mapping the server's reserved composed alt-fire slot (parent + 1)
+ * to the weapon index the 3.19 client actually allocated for that alt-fire. */
+#define ALT_WIRE_MAX 8
+static struct { unsigned server_alt, client_alt; } alt_wire319[MAX_CLIENTS][ALT_WIRE_MAX];
+static unsigned alt_wire319_gen;
+static void alt_wire319_sync_gen(void)
 {
-    const char *name = id319 ? CODOL_319WeaponName(id319) : NULL;
+    unsigned gen = CODOL_319ComposedGeneration();
+    if (alt_wire319_gen != gen) {
+        alt_wire319_gen = gen;
+        memset(alt_wire319, 0, sizeof(alt_wire319));
+    }
+}
+void CODOL_319RecordClientAltWire(int client, unsigned server_alt, unsigned client_alt)
+{
+    unsigned i, free_i = ALT_WIRE_MAX;
+    if (client < 0 || client >= MAX_CLIENTS || !server_alt || !client_alt || server_alt == client_alt) return;
+    alt_wire319_sync_gen();
+    for (i = 0; i < ALT_WIRE_MAX; ++i) {
+        if (alt_wire319[client][i].server_alt == server_alt) {
+            alt_wire319[client][i].client_alt = client_alt;
+            return;
+        }
+        if (!alt_wire319[client][i].server_alt && free_i == ALT_WIRE_MAX) free_i = i;
+    }
+    if (free_i < ALT_WIRE_MAX) {
+        alt_wire319[client][free_i].server_alt = server_alt;
+        alt_wire319[client][free_i].client_alt = client_alt;
+    }
+}
+unsigned CODOL_319ClientAltToServer(int client, unsigned client_alt)
+{
+    unsigned i;
+    if (client < 0 || client >= MAX_CLIENTS || !client_alt) return 0;
+    alt_wire319_sync_gen();
+    for (i = 0; i < ALT_WIRE_MAX; ++i)
+        if (alt_wire319[client][i].client_alt == client_alt)
+            return alt_wire319[client][i].server_alt;
+    return 0;
+}
+unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt)
+{
+    unsigned i;
+    if (client < 0 || client >= MAX_CLIENTS || !server_alt) return 0;
+    alt_wire319_sync_gen();
+    for (i = 0; i < ALT_WIRE_MAX; ++i)
+        if (alt_wire319[client][i].server_alt == server_alt)
+            return alt_wire319[client][i].client_alt;
+    return 0;
+}
+
+/* CoD Online 3.19.26.22 clients name weapons by 3.19's own numbers (configstring 5960 + n, codol_319_csmap.h):
+ * resolve directly to the engine weapon index (owned first, else any mounted definition); 0 when none. */
+int CODOL_319WeaponToEngineOwned(const playerState_t *ps, unsigned id319)
+{
+    const char *name;
     unsigned weapon;
+    if (!id319) return 0;
+    if (ps) {
+        unsigned srv_alt = CODOL_319ClientAltToServer(ps->clientNum, id319);
+        if (srv_alt) id319 = srv_alt;
+    }
+    name = CODOL_319WeaponName(id319);
     if (ps && id319 >= CODOL_319_COMPOSED_FIRST)
-        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
-            if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_319WeaponForClient(ps->clientNum, weapon) == (int)id319)
-                return CODOL_WeaponToWire(weapon);
+        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon) {
+            int slot;
+            if (!CODOL_WeaponBitsOwned(ps, weapon)) continue;
+            slot = CODOL_319WeaponForClient(ps->clientNum, weapon);
+            if (slot == (int)id319) return (int)weapon;
+            if (slot >= (int)CODOL_319_COMPOSED_FIRST && slot + 1 == (int)id319) {
+                const char *next = CODOL_319ComposedText((unsigned)(slot + 1 - (int)CODOL_319_COMPOSED_FIRST));
+                if (next && !next[0]) {
+                    const struct WeaponDef *def = BG_GetWeaponDef((int)weapon);
+                    return (def && def->altWeaponIndex) ? (int)def->altWeaponIndex : (int)weapon;
+                }
+            }
+        }
     if (!name) return 0;
     if (ps)
         for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon) {
             const struct WeaponDef *def;
             if (!CODOL_WeaponBitsOwned(ps, weapon) || !(def = BG_GetWeaponDef((int)weapon))) continue;
-            if (def->szInternalName && !Q_stricmp(def->szInternalName, name)) return CODOL_WeaponToWire(weapon);
+            if (def->szInternalName && !Q_stricmp(def->szInternalName, name)) return (int)weapon;
         }
     for (weapon = 1; (int)weapon < BG_GetNumWeapons(); ++weapon) {
         const struct WeaponDef *def = BG_GetWeaponDef((int)weapon);
-        if (def && def->szInternalName && !Q_stricmp(def->szInternalName, name)) return CODOL_WeaponToWire(weapon);
+        if (def && def->szInternalName && !Q_stricmp(def->szInternalName, name)) return (int)weapon;
     }
     return 0;
+}
+
+int CODOL_319WeaponToC1WireOwned(const playerState_t *ps, unsigned id319)
+{
+    int engine = CODOL_319WeaponToEngineOwned(ps, id319);
+    return engine > 0 ? CODOL_WeaponToWire((unsigned)engine) : 0;
 }
 
 /* The 3.19 weapon number a player's held engine weapon goes out as. A gun the server composes from parts (its held
@@ -1344,7 +1417,11 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
         {
             int akey319, ckey319;
             /* 3.19.26.22: the weapon, its clip and its reserve under 3.19's number of the same name
-             * (codol_319_csmap.h); a weapon 3.19 lacks is left out */
+             * (codol_319_csmap.h); a weapon 3.19 lacks is left out. Do not publish WEAPINVENTORY_ALTMODE
+             * (e.g. altfirecsg12sslava_mp) as a standalone inventory slot in ps->weapons[]; the server's
+             * reserved parent+1 slot is empty on the 3.19 client, so listing it made weapnext cycle onto
+             * a phantom slot before the actual gun (Freedom/csg12sslava_mp). */
+            if (def && def->inventoryType == WEAPINVENTORY_ALTMODE) continue;
             int id = def ? CODOL_319WeaponForClient(ps->clientNum, weapon) : 0;
             if (id <= 0) continue;
             u.weapon_index[slot] = (uint16_t)id;

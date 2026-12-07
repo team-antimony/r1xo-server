@@ -121,6 +121,7 @@ int CODOL_ReadNativeWeaponBounce(const codol_mounted_weapon_t *,codol_weapon_bou
  * missing definition or invalid surface. Never indexes the IW3 arrays. */
 int CODOL_GetNativeWeaponBounce(const struct WeaponDef *,unsigned surface,float out[2]);
 int CODOL_GetNativeWeaponRolling(const struct WeaponDef *,int *enabled);
+int __cdecl CODOL_BulletCurveDamage(const struct WeaponDef *definition,const float *origStart,const float *hitPos);
 typedef struct {
     const char *pickup;         /* Sound slot 0, source +0x364. */
     const char *pickup_player;  /* Sound slot 1, source +0x368. */

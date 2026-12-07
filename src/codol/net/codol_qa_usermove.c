@@ -147,6 +147,6 @@ fail:
 int CODOL_QAUsermoveProbeEnabled(void)
 {
     const cvar_t *flag = Cvar_FindVar("codol_qaUsermoveProbe");
-    return CODOL_QAGamestateProbeEnabled() && flag && flag->boolean;
+    return CODOL_QAGamestateProbeEnabled() && (!flag || flag->boolean);
 }
 #endif

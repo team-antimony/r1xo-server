@@ -70,6 +70,8 @@ int CODOL_OrderCharacterParts(const codol_character_composition_t *source,
 #include "cscr_stringlist.h"
 #include "bg_public.h"
 #include "codol_weapon_native.h"
+#include "codol_sv_weapons.h"
+#include "codol_bot_loadout.h"
 #include "qcommon.h"
 #include "server.h"
 #include "g_shared.h"
@@ -282,6 +284,8 @@ int CODOL_SelectClientCharacter(unsigned client,const char *faction,unsigned gen
     if(client>=(unsigned)MAX_CLIENTS || !level.clients || !g_entities[client].r.inuse ||
        !g_entities[client].client || !faction || gender>1 || !camo || strlen(camo)!=3)return 0;
     faction=zone_faction(faction);
+    if(CODOL_DirectNativeWeaponsEnabled() && strcmp(faction,"zm")!=0)
+        return CODOL_PublishDefaultCharacter(client,faction,"");
     schema=CODOL_ScriptProfileSchema(CODOL_PROFILE_PUBLIC);
     profile=CODOL_ScriptProfileBlob(client,CODOL_PROFILE_PUBLIC);
     if(!schema || !profile) {
