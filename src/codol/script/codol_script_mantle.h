@@ -1,6 +1,5 @@
 #ifndef __CODOL_SCRIPT_MANTLE_H__
 #define __CODOL_SCRIPT_MANTLE_H__
-#ifdef CODOL_SERVER
 
 #include "q_shared.h"
 #include "entity.h"
@@ -59,5 +58,4 @@ void CODOL_Scr_ForceMantle(scr_entref_t ref);
 }
 #endif
 
-#endif /* CODOL_SERVER */
 #endif

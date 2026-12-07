@@ -6,7 +6,6 @@
  * for the wire, the bounds and the receivers. Where the two disagree - the
  * command letters and the card slot bound - C1 wins, because C1 is what reads
  * these commands. */
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "server.h"
 #include "codol_script_player_presentation.h"
@@ -154,4 +153,3 @@ void CODOL_Scr_SetCardDisplaySlot(scr_entref_t ref)
     CODOL_SendCardDisplaySlot(ref.entnum, card_player->s.number, slot);
 }
 
-#endif

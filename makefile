@@ -306,17 +306,29 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
 	@echo   $(CPP)  $@
 	@$(CPP) -c $(CXXFLAGS) $(DCFLAGS) $(C_DEFINES) -o $@ $<
 
+# Strict C11 flags scoped to src/codol/ (leaving retained IW3 src/*.c untouched).
+# -Werror=switch enforces exhaustive handling of every discriminated-union switch without default:.
+CODOL_STRICT_CFLAGS=-Werror=implicit-function-declaration -Werror=return-type -Werror=switch
+
 #########################################
 # Rules to build CoDOL code from src/codol/<area>/.
 define CODOL_AREA_RULES
 $(OBJ_DIR)/%.o: $(1)/%.c
 	@echo   $(CC)  $$@
-	@$(CC) -c $(CFLAGS) $(DCFLAGS) $(C_DEFINES) -o $$@ $$<
+	@$(CC) -c $(CFLAGS) $(CODOL_STRICT_CFLAGS) $(DCFLAGS) $(C_DEFINES) -o $$@ $$<
 $(OBJ_DIR)/%.o: $(1)/%.cpp
 	@echo   $(CPP)  $$@
 	@$(CPP) -c $(CXXFLAGS) $(DCFLAGS) $(C_DEFINES) -o $$@ $$<
 endef
 $(foreach d,$(CODOL_DIRS),$(eval $(call CODOL_AREA_RULES,$(d))))
+
+.PHONY: compile-db lint
+compile-db:
+	python3 tools/gen_compile_db.py
+
+lint:
+	python3 tools/lint_codol.py
+	python3 tools/lint_gsc.py scripts/r1
 
 ################################
 # A rule to build assemler code.

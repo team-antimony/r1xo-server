@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_equipment_support.h"
 #include "scr_vm_functions.h"
 #include "codol_radar_state.h"
@@ -54,4 +53,3 @@ int CODOL_OverlayEquipmentScrambler(codol_entity_state_t *wire,const entityState
     if(found!=3)return 0;
     *wire=next;return 1;
 }
-#endif

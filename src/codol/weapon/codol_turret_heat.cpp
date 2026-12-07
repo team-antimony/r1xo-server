@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* Turret overheat, barrel spin and turret mode.
  *
  * Every semantic here is measured in C1 (Call of Duty Online 1.1.1.13,
@@ -567,4 +566,3 @@ void CODOL_TurretHeat_Reset(turretInfo_s *turret)
 }
 
 }
-#endif

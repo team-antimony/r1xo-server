@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_sv_frame.h"
 #include "codol_frame_builder.h"
 #include <string.h>
@@ -49,4 +48,3 @@ int CODOL_OverlayClientSnapshotPlayer(unsigned client,uint32_t sequence,codol_pl
     }
     return CODOL_OverlayEnginePlayerWithHud(fields,arrays,hud,source,bindings,&captured);
 }
-#endif

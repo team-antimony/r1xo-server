@@ -8,7 +8,6 @@
  * 0x417E30, PM_CheckLadderMove 0x41C200, PM_CmdScaleForStance 0x416960,
  * CG_ClipMoveToEntity 0x458C30. bg_playerEjection and bg_rocketJump act on the
  * server only. */
-#ifdef CODOL_SERVER
 #include "codol_movement_dvars.h"
 #include "g_shared.h"
 #include "server.h"
@@ -273,4 +272,3 @@ float CODOL_RocketJumpKick(unsigned weapon)
     if(def && def->inventoryType==WEAPINVENTORY_EXCLUSIVE) return 0.0f;
     return -bg_rocketJumpScale->value;
 }
-#endif

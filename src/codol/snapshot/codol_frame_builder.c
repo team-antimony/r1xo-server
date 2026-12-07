@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_frame_builder.h"
 #include "codol_actor_delivery.h"
 #include "codol_sv_weapons.h"
@@ -284,4 +283,3 @@ int CODOL_BuildNativeFrame(codol_native_frame_t **out,unsigned client,uint32_t s
 fail:
     CODOL_FreeNativeFrame(next); return 0;
 }
-#endif

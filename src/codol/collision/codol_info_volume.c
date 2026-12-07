@@ -3,7 +3,6 @@
  * and link it so entity-contact queries can test its authored bounds.
  * The retained IW3 spawn table otherwise allocates info_volume without
  * setting a brush model, leaving Zombies player_zone tests unusable. */
-#ifdef CODOL_SERVER
 #include "entity.h"
 #include "g_public.h"
 #include "g_shared.h"
@@ -26,4 +25,3 @@ void CODOL_SP_info_volume(gentity_t *entity)
     entity->nextthink=0;
     SV_LinkEntity(entity);
 }
-#endif

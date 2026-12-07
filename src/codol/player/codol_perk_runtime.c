@@ -1,5 +1,4 @@
 /* Native perk ownership and publication. SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_perk_runtime.h"
 #include "codol_perk_effects.h"
 #include "codol_playerstate_ext.h"
@@ -131,4 +130,3 @@ void CODOL_UpdatePerkMoveSpeed(playerState_t *ps,float base)
      * the C1 snapshot's +254 use the same combined weapon/script/perk scale. */
     ps->moveSpeedScaleMultiplier=base*scale;
 }
-#endif

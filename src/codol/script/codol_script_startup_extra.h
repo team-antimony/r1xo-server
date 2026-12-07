@@ -5,7 +5,6 @@
 #ifndef __CODOL_SCRIPT_STARTUP_EXTRA_H__
 #define __CODOL_SCRIPT_STARTUP_EXTRA_H__
 
-#ifdef CODOL_SERVER
 
 #include "q_shared.h"
 #include "scr_vm.h"
@@ -194,5 +193,4 @@ void CODOL_ScriptStartupExtra_Register(void);
 }
 #endif
 
-#endif /* CODOL_SERVER */
 #endif /* __CODOL_SCRIPT_STARTUP_EXTRA_H__ */

@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_sv_weapons.h"
 #include "codol_weapon_state.h"
 #include "codol_sv_state.h"
@@ -952,4 +951,3 @@ fail:
     if(!*error) strcpy(error,"weapon configstring initialization failed");
     CODOL_DestroyWeaponRegistry(r); CODOL_ClearConfigstrings(&next); return 0;
 }
-#endif

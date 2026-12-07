@@ -1,7 +1,6 @@
 /* Original T5 _spawning::create_artillery_influencers and OpenBLOPS
  * SpawnSystem_ComputeCylinderInfluence/InfluenceWeight. No cross-engine
  * structure offsets. These are static, all-team artillery cylinders only. */
-#ifdef CODOL_SERVER
 #include "codol_spawn_artillery.h"
 #include "scr_vm.h"
 #include <math.h>
@@ -114,4 +113,3 @@ void CODOL_Scr_ArtillerySpawnWeight(void)
     if (!isfinite(total)) { Scr_Error("artillery spawn influence overflow"); return; }
     Scr_AddFloat(total);
 }
-#endif

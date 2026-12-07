@@ -4,7 +4,6 @@
  * 683cc0: boost deadline, duration/recharge and multipliers; button400.
  * 683f0e: handbrake button100000 when enabled. No missile state involved.
  * This producer is not registered until the physical vehicle consumer exists. */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_controls.h"
 #include <math.h>
 #include <limits.h>
@@ -91,4 +90,3 @@ int CODOL_StepGroundVehicleControls(const codol_vehicle_raw_t *d,
        !isfinite(result.reverse_speed_scale))return 0;
     *state=next;*out=result;return 1;
 }
-#endif

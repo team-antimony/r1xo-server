@@ -1,7 +1,6 @@
 /* Original T5 aitype and species script loading/entry lifecycle.
  * Staged native implementation; no runtime script compilation or fake spawn.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 /* The retained headers declare C functions without linkage guards. */
 extern "C" {
 #include "codol_actor_scripts.h"
@@ -549,4 +548,3 @@ int CODOL_ActorScriptsInitialize(gentity_s *entity)
     }
     return 1;
 }
-#endif

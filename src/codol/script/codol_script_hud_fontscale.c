@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "g_hud.h"
 #include "codol_hud_fontscale.h"
@@ -79,4 +78,3 @@ void CODOL_Scr_ChangeFontScaleOverTime(scr_entref_t ref)
     next.duration=(int)nearbyint((double)(float)(seconds*1000.0)+0x1p-30);
     scales[ref.entnum]=next;
 }
-#endif

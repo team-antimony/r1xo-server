@@ -1,6 +1,5 @@
 /* Staged server-thread RC physics ownership. Uses original T5 changed-clock
  * cadence explicitly; generic C1 client-world cadence is not an RC assumption. */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_ground_runtime.h"
 #include "codol_vehicle_ground_publish.h"
 #include "codol_vehicle_sh1x_policy.h"
@@ -423,4 +422,3 @@ extern "C" void CODOL_RunGroundVehiclesFrame(void) {
     if(!CODOL_RunGroundVehicles(level.time))
         Com_Error(ERR_DROP,"Native ground vehicle physical frame failed; refusing stale pose publication");
 }
-#endif

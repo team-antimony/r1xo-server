@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * C1 script-owned killstreak progress and five reward previews. */
-#ifdef CODOL_SERVER
 #include "codol_killstreak_hud.h"
 #include "codol_playerstate_ext.h"
 #include "g_shared.h"
@@ -179,4 +178,3 @@ void CODOL_Scr_KillstreakTrace(scr_entref_t ref) {
              ps->origin[0], ps->origin[1], ps->origin[2], ps->viewHeightTarget,
              ps->fWeaponPosFrac, detail && *detail ? detail : "-");
 }
-#endif

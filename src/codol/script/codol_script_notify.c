@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "cscr_stringlist.h"
 #include "codol_script_notify.h"
@@ -197,4 +196,3 @@ void CODOL_HandleActionNotify(unsigned client,const char *action_id)
         SL_RemoveRefToString(notifications[i]);
     }
 }
-#endif

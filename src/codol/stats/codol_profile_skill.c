@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_profile_skill.h"
 #include "codol_script_profile_vm.h"
 #include "codol_profile_updates.h"
@@ -84,4 +83,3 @@ done:
     free(edits[0].staged); free(edits[1].staged);
     return success;
 }
-#endif

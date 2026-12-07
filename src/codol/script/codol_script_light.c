@@ -1,5 +1,4 @@
 /* Native primary-light script state. SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_script_light.h"
 #include "scr_vm_functions.h"
 #include "entity.h"
@@ -194,4 +193,3 @@ void CODOL_Scr_SetLightExponent(scr_entref_t ref)
     }
     ent->s.lerp.u.primaryLight.colorAndExp[3]=(byte)value;
 }
-#endif

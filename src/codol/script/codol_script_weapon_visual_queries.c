@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_script_weapon_visual_queries.h"
 #include "scr_vm_functions.h"
 #include "codol_weapon_native.h"
@@ -180,4 +179,3 @@ void CODOL_Scr_WeaponHasThermalScope(void) { weapon_script_flag(CODOL_WEAPON_SCR
 void CODOL_Scr_WeaponHasGPS(void) { weapon_script_flag(CODOL_WEAPON_SCRIPT_FLAG_GPS,1); }
 void CODOL_Scr_WeaponHasIDLock(void) { weapon_script_flag(CODOL_WEAPON_SCRIPT_FLAG_ID_LOCK,1); }
 void CODOL_Scr_WeaponHasHPBT(void) { weapon_script_flag(CODOL_WEAPON_SCRIPT_FLAG_HPBT,0); }
-#endif

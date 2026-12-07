@@ -1,5 +1,4 @@
 /* Native C1 sticky collision policy; never reads IW3 WeaponDef.stickiness. */
-#ifdef CODOL_SERVER
 #include "codol_missile_stickiness.h"
 #include "entity.h"
 #include "cm_public.h"
@@ -28,4 +27,3 @@ int CODOL_NativeMissileCollisionPolicy(const struct WeaponDef *definition,trace_
     }
     return mode|(may_stop?0x100:0);
 }
-#endif

@@ -1,5 +1,4 @@
 /* Existing C1 asset recipe adaptation. See CODOL_FASTMAG_FOUR_PHASE_REVIEW. */
-#ifdef CODOL_SERVER
 #include "codol_loadout_fastmag.h"
 #include "codol_weapon_attachment.h"
 #include "qcommon.h"
@@ -123,4 +122,3 @@ done:
     CODOL_FreeWeaponSourceImage(&event);CODOL_FreeWeaponSourceImage(&ordinary);
     return result;
 }
-#endif

@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm.h"
 #include "cscr_variable.h"
 
@@ -105,4 +104,3 @@ extern "C" void CODOL_Scr_Matrix4x4TransformPoints(void)
         Scr_AddArray();
     }
 }
-#endif

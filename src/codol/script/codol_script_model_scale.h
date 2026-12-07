@@ -2,7 +2,6 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifndef CODOL_SCRIPT_MODEL_SCALE_H
 #define CODOL_SCRIPT_MODEL_SCALE_H
-#ifdef CODOL_SERVER
 #include "scr_vm.h"
 #pragma pack(push, 8)
 #ifdef __cplusplus
@@ -21,5 +20,4 @@ void CODOL_NoteSpawnKey(int entnum, const char *key, const char *value);
 }
 #endif
 #pragma pack(pop)
-#endif
 #endif

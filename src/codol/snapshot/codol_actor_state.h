@@ -1,6 +1,5 @@
 #ifndef CODOL_ACTOR_STATE_H
 #define CODOL_ACTOR_STATE_H
-#ifdef CODOL_SERVER
 
 /* CoDOL actor state: production, archive and per-recipient capture.
  *
@@ -88,5 +87,4 @@ void CODOL_ClearClientSnapshotActors(unsigned client);
 }
 #endif
 
-#endif /* CODOL_SERVER */
 #endif

@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "g_shared.h"
 #include "server.h"
 #include "cvar.h"
@@ -242,4 +241,3 @@ void CODOL_PublishScoreboardRows(void)
     }
     Com_DPrintf(CON_CHANNEL_SERVER,"3.19 scoreboard refresh: sig %08x\n",sig);
 }
-#endif

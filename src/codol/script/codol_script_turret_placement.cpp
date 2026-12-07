@@ -3,7 +3,6 @@
  * scan against this fork's own server-authoritative turret pool,
  * so the answer reflects the same pool G_SpawnTurret
  * (src/asmsource/_g_misc_mp.asm) actually allocates from. */
-#ifdef CODOL_SERVER
 
 #include "codol_script_turret_placement.h"
 #include "scr_vm_functions.h"
@@ -28,4 +27,3 @@ void CODOL_Scr_CanSpawnTurret(void)
     Scr_AddBool(qfalse);
 }
 
-#endif

@@ -10,7 +10,6 @@
  */
 #ifndef CODOL_SCRIPT_VISION_H
 #define CODOL_SCRIPT_VISION_H
-#ifdef CODOL_SERVER
 
 enum {
     CODOL_VISION_NAKED = 0,
@@ -37,5 +36,4 @@ void CODOL_ResetAllPlayerVisionSets(void);
 const char *CODOL_PlayerVisionSetName(unsigned client, unsigned type);
 int CODOL_PlayerVisionSetDuration(unsigned client, unsigned type);
 
-#endif
 #endif

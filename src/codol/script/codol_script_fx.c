@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "server.h"
 #include "codol_sv_state.h"
@@ -22,4 +21,3 @@ void CODOL_Scr_PrecacheFxTeamThermal(void)
         CODOL_ServerInheritedConfigstrings(),effect,tag)<0)
         Scr_Error("PrecacheFxTeamThermal: invalid or exhausted effect/thermal configstrings");
 }
-#endif

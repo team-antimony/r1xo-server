@@ -6,7 +6,6 @@
  * -150, steep, the dog's enemies only): the receiver may also be a live
  * actor, and the sphere ends when that actor dies (its entity becomes a
  * corpse) or is freed, as T5 removes it with the dog. */
-#ifdef CODOL_SERVER
 #include "codol_rc_spawn_influence.h"
 #include "g_shared.h"
 #include <math.h>
@@ -77,4 +76,3 @@ void CODOL_ResetRCSpawnInfluencer(unsigned n)
 { if(n<ENTITYNUM_MAX_NORMAL) {if(influences[n].active)--active_count;memset(&influences[n],0,sizeof(influences[n]));} }
 void CODOL_ResetRCSpawnInfluencers(void)
 { memset(influences,0,sizeof(influences));active_count=0; }
-#endif

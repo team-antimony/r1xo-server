@@ -1,6 +1,5 @@
 #ifndef CODOL_SCRIPT_MAGICBULLET_H
 #define CODOL_SCRIPT_MAGICBULLET_H
-#ifdef CODOL_SERVER
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,5 +18,4 @@ void CODOL_MagicBulletSetOwner(struct gentity_s *projectile, struct gentity_s *o
 }
 #endif
 
-#endif
 #endif

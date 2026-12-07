@@ -3,7 +3,6 @@
  * and radius. 65c2e0 assigns steering/power/brake flags and computes axle
  * centers, signed wheelbase, half-track and equal powered-wheel share.
  * Physics and model-bone acquisition remain separate real consumers. */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_wheels.h"
 #include <math.h>
 #include <string.h>
@@ -145,4 +144,3 @@ int CODOL_SteerVehicleWheels(const codol_vehicle_wheel_layout_t *layout,
     *out=next;
     return 1;
 }
-#endif

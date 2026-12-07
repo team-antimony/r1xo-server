@@ -2,7 +2,6 @@
  * Reference type17 collides with IW3 temporary events. Preserve the retained
  * simulation discriminator and own the spawner category as native entity
  * metadata. SVF_NOCLIENT keeps this server-only object out of snapshots. */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_spawner.h"
 #include "codol_vehicle_assets.h"
 #include "codol_vehicle_native.h"
@@ -171,4 +170,3 @@ void CODOL_Scr_SpawnVehicle(void)
     setup_spawned_vehicle_collision(entity);
     Scr_AddEntity(entity);
 }
-#endif

@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* Turret target family: settargetentity / cleartargetentity / getturrettarget,
  * plus the fire-state family that shares the same state (startfiring,
  * stopfiring, isfiringturret, shootturret, setconvergencetime).
@@ -2141,4 +2140,3 @@ void CODOL_TurretTarget_ResetAll(void)
         CODOL_TurretHeat_Reset(&turretInfo[i]);
     }
 }
-#endif

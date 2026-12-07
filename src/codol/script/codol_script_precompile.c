@@ -11,7 +11,6 @@
  *   #error text      stops the load with the text
  * GSC's own #include, #using_animtree and #animtree are left alone. Every
  * directive line is blanked, so the compiler never sees one. */
-#ifdef CODOL_SERVER
 #include "q_shared.h"
 #include "qcommon.h"
 #include "cmd.h"
@@ -272,4 +271,3 @@ void CODOL_PrecompileScript(char *source, const char *filename)
     free_insert_buffers();
     precompile(source,filename,0,0,0);
 }
-#endif

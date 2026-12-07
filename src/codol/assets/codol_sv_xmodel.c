@@ -1,5 +1,4 @@
 /* Native engine ownership for converted model bone strings. */
-#ifdef CODOL_SERVER
 #include "codol_collision.h"
 #include "codol_collision_native.h"
 #include "codol_dynent_runtime.h"
@@ -489,4 +488,3 @@ fail:
   CODOL_FreeCollisionMap(&source);
   return -1;
 }
-#endif

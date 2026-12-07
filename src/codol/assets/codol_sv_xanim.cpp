@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "q_shared.h"
 #include "xassets/xanims.h"
 #include "xassets.h"
@@ -45,4 +44,3 @@ int CODOL_CheckEngineXAnim(const char *name,unsigned *bones)
     if(status==1) *bones=source.bone_count;
     return status;
 }
-#endif

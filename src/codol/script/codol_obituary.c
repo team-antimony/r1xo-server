@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_weapon_slots.h"
 #include "codol_obituary.h"
 #include "scr_vm_functions.h"
@@ -100,4 +99,3 @@ int CODOL_DecodeObituary(const entityState_t *state,unsigned *victim,
     *death_code=code;
     return 1;
 }
-#endif

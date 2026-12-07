@@ -1,5 +1,4 @@
 /* Native recovery of deployed equipment; class1 keeps C1 live throwback. */
-#ifdef CODOL_SERVER
 #include "codol_missile_pickup.h"
 #include "codol_knife_pickup.h"
 #include "codol_weapon_native.h"
@@ -107,4 +106,3 @@ int CODOL_InventoryMissileHint(const gentity_t *ent)
     if(n<0 || n>=(int)sizeof(text) || !G_GetHintStringIndex(&index,text))return -2;
     return index;
 }
-#endif

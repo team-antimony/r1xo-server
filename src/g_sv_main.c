@@ -34,7 +34,7 @@
 #ifdef CODOL_SERVER
 #include "codol_bullet_dvars.h"
 #include "codol_movement_dvars.h"
-#include "codol_script_fog.h"
+#include "codol_script_builtins.h"
 #include "codol_script_player_builtins.h"
 #endif
 

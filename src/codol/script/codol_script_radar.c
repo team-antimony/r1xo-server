@@ -1,7 +1,6 @@
 /* The six radar / EMP builtins, the level team-block array and the per-frame
  * producer. Contracts and evidence: codol_script_radar.h; the state they write
  * and its wire publication: codol_radar_state.h. */
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "codol_script_radar.h"
 #include "codol_radar_input.h"
@@ -143,4 +142,3 @@ void CODOL_Scr_SetEMPJammed(scr_entref_t ref)
      * both handlers do. */
     CODOL_PlayerStateSetEMPJammed(&entity->client->ps, Scr_GetInt(0) != 0);
 }
-#endif

@@ -2,7 +2,6 @@
  * these flags remain server-owned and have explicit native/script consumers.
  * Stun suppresses driving demands; countdown/timeout notify presentation.
  * They are never copied into unrelated C1 entity flags. */
-#ifdef CODOL_SERVER
 #include "codol_rc_lifecycle.h"
 #include "codol_vehicle_ground_runtime.h"
 #include "codol_vehicle_native.h"
@@ -78,4 +77,3 @@ extern "C" void CODOL_RCEntityFreed(const gentity_t *e) {
     if(s.initialized&&s.generation==(unsigned)e->useCount)std::memset(&s,0,sizeof(s));
 }
 extern "C" void CODOL_RCResetLifecycle(void){std::memset(states,0,sizeof(states));}
-#endif

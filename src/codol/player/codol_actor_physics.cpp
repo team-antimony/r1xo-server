@@ -1,7 +1,6 @@
 /* Native actor capsule slide/step/gravity. T5 actor_physics.cpp supplies the
  * behavioral reference; no actor_s offsets, player commands or fake proxies.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_actor_physics.h"
 #include "server.h"
 #include "g_shared.h"
@@ -268,4 +267,3 @@ static int physicsMoveMode(gentity_s *e,codol_actor_physics_t *state,
     return 1;
 }
 
-#endif

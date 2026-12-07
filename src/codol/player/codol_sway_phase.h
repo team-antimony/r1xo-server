@@ -2,7 +2,6 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifndef CODOL_SWAY_PHASE_H
 #define CODOL_SWAY_PHASE_H
-#ifdef CODOL_SERVER
 #include "q_shared.h"
 
 struct playerState_s;
@@ -25,5 +24,4 @@ void CODOL_SwayPhaseReset(int clientNum);
  * composed weapon cores built from them. */
 void CODOL_SwayPhaseResetDefs(void);
 
-#endif /* CODOL_SERVER */
 #endif

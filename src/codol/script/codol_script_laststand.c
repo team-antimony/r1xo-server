@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* laststandrevive - ends a player's last stand without respawning them.
  *
  * IW4 (iw4x.exe) builtin record 0x73cb48, handler 0x5df3b0,
@@ -158,4 +157,3 @@ void CODOL_Scr_LastStandRevive(scr_entref_t ref)
     CODOL_LastStand_Revive(ent);
 }
 
-#endif /* CODOL_SERVER */

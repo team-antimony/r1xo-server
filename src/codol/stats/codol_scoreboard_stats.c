@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_scoreboard_stats.h"
 #include "sys_cod4defs.h"
 #include "codol_script_profile_vm.h"
@@ -61,5 +60,4 @@ int CODOL_ReadScoreboardSkill(unsigned client, int *out)
     *out = value / 100 + 25;
     return 1;
 }
-#endif
 

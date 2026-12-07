@@ -2,7 +2,6 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * Authority: C1.exe 0x0040FAD0..0x00411D70 and alpha0022/pmove.py.
  */
-#ifdef CODOL_SERVER
 #include "codol_pmove_c1_ground.h"
 #include "codol_movement_dvars.h"
 #include "codol_pmove_trace.h"
@@ -1315,4 +1314,3 @@ void CODOL_PM_FreeMoveC1(codol_pmove_c1_t *m)
     ps->groundEntityNum=C1_ENTITYNUM_NONE;
     m->local.walking=m->local.groundPlane=m->local.almostGroundPlane=0;
 }
-#endif

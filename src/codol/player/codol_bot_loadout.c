@@ -1,5 +1,4 @@
 /* Shipped C1 bot class CSV -> native recipes, with no playerdata dependency. */
-#ifdef CODOL_SERVER
 #include "codol_bot_loadout.h"
 #include "codol_319_csmap.h"
 #include "codol_character_variant.h"
@@ -811,4 +810,3 @@ void CODOL_RegisterBotLoadoutMethods(void) {
   Scr_AddMethod("codol_getbotloadoutweapon", get_weapon, 0);
   Scr_AddMethod("codol_applybotcharacter", character, 0);
 }
-#endif

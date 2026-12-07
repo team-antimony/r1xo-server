@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * C1 action-slot state. Native identity is captured with each playerState. */
-#ifdef CODOL_SERVER
 #include "codol_weapon_slots.h"
 #include "codol_action_slots.h"
 #include "codol_playerstate_ext.h"
@@ -117,4 +116,3 @@ int CODOL_OverlayActionSlots(codol_player_fields_t *wire,const playerState_t *ps
     }
     *wire=next;return 1;
 }
-#endif

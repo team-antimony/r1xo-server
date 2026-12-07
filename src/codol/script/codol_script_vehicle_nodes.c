@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "cscr_variable.h"
 #include "g_public.h"
@@ -138,4 +137,3 @@ int CODOL_SetVehicleNodeField(unsigned classnum, int index, int field)
 unsigned CODOL_VehicleNodeCount(void) { return node_count; }
 const char *CODOL_VehicleNodeValue(unsigned index, const char *key)
 { return index < node_count ? value(nodes[index], key) : NULL; }
-#endif

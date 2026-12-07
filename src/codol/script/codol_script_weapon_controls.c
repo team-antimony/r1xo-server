@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "codol_weapon_flags.h"
 static void control(scr_entref_t ref,unsigned mask,int disabled)
@@ -17,4 +16,3 @@ void CODOL_Scr_EnableWeaponSwitch(scr_entref_t ref) { control(ref,CODOL_WEAP_SWI
 void CODOL_Scr_DisableWeaponSwitch(scr_entref_t ref) { control(ref,CODOL_WEAP_SWITCH_DISABLED,1); }
 void CODOL_Scr_EnableUsability(scr_entref_t ref) { control(ref,CODOL_USE_DISABLED,0); }
 void CODOL_Scr_DisableUsability(scr_entref_t ref) { control(ref,CODOL_USE_DISABLED,1); }
-#endif

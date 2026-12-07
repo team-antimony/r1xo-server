@@ -1,7 +1,6 @@
 /* Per-command pmove result ring + client-prediction error decomposition.
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * See codol_pmove_trace.h for why this exists. */
-#ifdef CODOL_SERVER
 #include "codol_pmove_trace.h"
 #include "codol_bot.h"
 #include "codol_terrain_probe.h"
@@ -601,4 +600,3 @@ remember:
   memcpy(c->prev_pred, predictedOrigin, sizeof(c->prev_pred));
   c->prev_valid = 1;
 }
-#endif

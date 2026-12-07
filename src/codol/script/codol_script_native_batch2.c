@@ -12,7 +12,6 @@
  * manifest is stale in both directions, so absence was established against
  * source, not against the manifest.
  */
-#ifdef CODOL_SERVER
 
 #include "q_shared.h"
 #include "bg.h"
@@ -163,4 +162,3 @@ void CODOL_Scr_StopFxOnTag(void)
     G_AddEvent(ent, CODOL_EV_STOP_FX_ON_TAG, configstring);
 }
 
-#endif /* CODOL_SERVER */

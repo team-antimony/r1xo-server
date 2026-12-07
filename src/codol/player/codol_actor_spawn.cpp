@@ -1,7 +1,6 @@
 /* Original T5 forced spawnactor lifecycle using owned native C1 actors.
  * No entity is returned until its actual aitype, tree and animscripts initialize.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 /* The retained headers declare C functions without linkage guards. */
 extern "C" {
 #include "codol_actor_lifecycle.h"
@@ -225,4 +224,3 @@ extern "C" void CODOL_ActorRegisterSpawnMethods(void)
     Scr_AddMethod("isactorspawner",ActorSpawnerIs,qfalse);
     Scr_AddFunction("spawnactorspawner",ActorSpawnerCreate,qfalse);
 }
-#endif

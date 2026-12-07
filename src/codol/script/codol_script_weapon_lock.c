@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "codol_weapon_lock.h"
 static codol_weapon_lock_t *player_lock(scr_entref_t ref)
@@ -50,4 +49,3 @@ static void warning(scr_entref_t ref,unsigned flag)
 }
 void CODOL_Scr_WeaponLockTargetTooClose(scr_entref_t ref){warning(ref,0x10);}
 void CODOL_Scr_WeaponLockNoClearance(scr_entref_t ref){warning(ref,0x20);}
-#endif

@@ -6,7 +6,6 @@
  * piece at the impact point and is traced again, so it flies on through the
  * opening instead of bouncing. Slower missiles bounce and leave the piece to
  * explosion radius damage. SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "q_shared.h"
 #include "q_math.h"
 #include "g_shared.h"
@@ -54,4 +53,3 @@ int CODOL_MissilePenetrateGlass(trace_t *results,gentity_t *ent,
         ent->s.number,piece,sqrtf(speed_squared));
     return 1;
 }
-#endif

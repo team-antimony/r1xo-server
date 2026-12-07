@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_animation_tables.h"
 #include "codol_engine_state.h"
 #include "codol_playerstate.h"
@@ -320,4 +319,3 @@ int CODOL_AnimConditionMatches(const void *client_info,
     return value[0] == condition->low;
   return !!((value[0] & condition->low) | (value[1] & condition->high));
 }
-#endif

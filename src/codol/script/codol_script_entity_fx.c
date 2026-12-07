@@ -1,7 +1,6 @@
 /* Player-only playfx method, IW4 5dd1c0 -> shared factory40aa80.
  * Native event/angle layout is IW3; the CoDOL snapshot adapters translate it.
  * Do not copy IW4 event numbers or entity field offsets into native structs. */
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "server.h"
 #include "q_math.h"
@@ -140,4 +139,3 @@ void CODOL_PlayerCmd_PlayFX(scr_entref_t ref)
     event->r.clientMask[ref.entnum >> 5] &= ~(1u << (ref.entnum & 31));
     Scr_AddEntity(event);
 }
-#endif

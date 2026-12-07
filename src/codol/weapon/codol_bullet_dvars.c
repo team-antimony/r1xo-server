@@ -7,7 +7,6 @@
  * Weapons whose penetrate type is none never reach the depth lookup, so the override
  * does not make them penetrate. Clients draw their own bullet impacts with the stock
  * depths, so with an override a shot through a wall hits but may show no exit mark. */
-#ifdef CODOL_SERVER
 #include "codol_bullet_dvars.h"
 #include "q_shared.h"
 #include "cvar.h"
@@ -31,4 +30,3 @@ float CODOL_BulletRange(void)
 {
     return bg_bulletRange ? bg_bulletRange->value : 8192.0f;
 }
-#endif

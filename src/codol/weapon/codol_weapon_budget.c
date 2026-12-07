@@ -1,6 +1,5 @@
 /* See codol_weapon_budget.h for why "fall back to the stock weapon" is not
  * free and what it used to cost. */
-#ifdef CODOL_SERVER
 #include "codol_weapon_budget.h"
 #include "codol_sv_weapons.h"
 #include "codol_qa_inventory.h"
@@ -32,4 +31,3 @@ const char *CODOL_SafeStockWeapon(const char *name)
     if(CODOL_WeaponAlreadyLive(name)) return name;
     return CODOL_NativeWeaponRoom() ? name:"none";
 }
-#endif

@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "bg_public.h"
 #include "xassets/weapondef.h"
@@ -63,4 +62,3 @@ extern "C" void CODOL_Scr_MissileClearTarget(scr_entref_t ref)
     CODOL_ResetMissilePosition(ref.entnum);
     memset(entity->missile.targetOffset,0,sizeof(entity->missile.targetOffset));
 }
-#endif

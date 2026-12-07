@@ -5,7 +5,6 @@
  * maximum acceleration; this is independent of VEHICLEFILE's accel setting.
  * No native controller activation and no synthesized fallback curve.
  */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_graph.h"
 #include <ctype.h>
 #include <errno.h>
@@ -84,4 +83,3 @@ int CODOL_LoadVehicleAccelerationGraph(const codol_vehicle_raw_t *definition,
     if(!raw || !raw->buffer || raw->len<0)return -1;
     return CODOL_ParseVehicleAccelerationGraph(raw->buffer,(size_t)raw->len,out);
 }
-#endif

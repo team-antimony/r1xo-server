@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "cscr_variable.h"
 #include "g_public.h"
@@ -199,4 +198,3 @@ const char *CODOL_PathNodeValue(unsigned index, const char *key)
 {
     return initialized && index < node_count && key ? value(nodes[index], key) : NULL;
 }
-#endif

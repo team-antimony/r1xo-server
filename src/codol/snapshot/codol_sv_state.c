@@ -3,7 +3,7 @@
 /* The authored sun-sample override is a full-server feature; this file is also
  * compiled into the portable configstring fixtures, which link no game code. */
 #ifdef CODOL_SERVER
-#include "codol_map_shadow.h"
+#include "codol_script_builtins.h"
 #else
 #define CODOL_RefreshMapSunSampleSize() 1
 #define CODOL_ResetMapSunSampleSize() ((void)0)

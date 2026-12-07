@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "g_shared.h"
 #include "bg_public.h"
 #include "codol_weapon_lock.h"
@@ -76,4 +75,3 @@ gentity_t *CODOL_ApplyRocketWeaponLock(gentity_t *owner,gentity_t *missile)
     missile->s.lerp.u.missile.flightMode=missile->missile.flightMode;
     return target;
 }
-#endif

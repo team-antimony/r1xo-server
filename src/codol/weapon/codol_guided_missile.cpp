@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* Steering for sidewinder-guided missiles that have no acceleration time (every 3.19 homing weapon: Stinger, AT4,
  * the SAM turret's TOW, the Harrier's rockets, the Missile Drone).
  *
@@ -100,4 +99,3 @@ extern "C" int CODOL_GuidedMissileTrajectory(gentity_t *missile, vec3_t out)
     VectorCopy(position, out);
     return 1;
 }
-#endif

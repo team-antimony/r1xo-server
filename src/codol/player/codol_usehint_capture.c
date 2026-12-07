@@ -1,5 +1,4 @@
 /* Resolve live hint assets once; archived readers use the captured binding. */
-#ifdef CODOL_SERVER
 #include "g_shared.h"
 #include "codol_playerstate_ext.h"
 #include "codol_usehint_wire.h"
@@ -45,4 +44,3 @@ void CODOL_CaptureClientUseHint(unsigned client)
             ext->throwback_weapon=(uint16_t)native_weapon;
     }
 }
-#endif

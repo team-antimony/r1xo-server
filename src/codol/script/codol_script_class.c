@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "cscr_variable.h"
 #include "codol_stats.h"
@@ -90,4 +89,3 @@ void CODOL_Scr_GetClassPerk(void)
     if(!type || strcmp(type,"per")) { Scr_Error("getClassPerk: profile item is not a perk"); return; }
     Scr_AddString(name);
 }
-#endif

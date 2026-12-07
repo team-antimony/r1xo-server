@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm.h"
 #include "cvar.h"
 #include <stdio.h>
@@ -113,4 +112,3 @@ void CODOL_Scr_SetDevDvarIfUninitialized(void)
     set_dvar_if_uninitialized(
         "GScr_SetDevDvarIfUninitialized( dvarName, initialValue ) requires two parameters");
 }
-#endif

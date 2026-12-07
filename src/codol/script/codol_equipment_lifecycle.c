@@ -1,5 +1,4 @@
 /* Native equipment lifecycle notifications. */
-#ifdef CODOL_SERVER
 #include "g_shared.h"
 #include "entity.h"
 #include "scr_vm_functions.h"
@@ -94,4 +93,3 @@ int CODOL_NotifyMissileStationary(gentity_t *entity)
     return entity->r.inuse && entity->useCount==generation &&
         entity->s.eType==ET_MISSILE;
 }
-#endif

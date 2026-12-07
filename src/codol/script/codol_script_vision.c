@@ -3,7 +3,6 @@
  * Contracts are taken from C1 1.1.1.13, with IW4 used only to recover the type
  * names its builtin table still carries. C1's own letters and configstrings are
  * used; IW4's differ and are never sent to a C1 client. */
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "server.h"
 #include "codol_sv_state.h"
@@ -219,4 +218,3 @@ void CODOL_Scr_VisionSetThermalForPlayer(scr_entref_t ref)
 void CODOL_Scr_VisionSetPainForPlayer(scr_entref_t ref)
 { vision_set_for_player(ref, CODOL_VISION_PAIN); }
 
-#endif

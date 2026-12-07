@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "g_shared.h"
 #include "bg.h"
 #include "xassets/weapondef.h"
@@ -24,4 +23,3 @@ int CODOL_WeaponLockFireEvent(const playerState_t *ps,const struct WeaponDef *we
     }
     return 0;
 }
-#endif

@@ -2,7 +2,6 @@
  * No GSC spawnactor registration until AI initialization is connected. */
 #ifndef CODOL_ACTOR_LIFECYCLE_H
 #define CODOL_ACTOR_LIFECYCLE_H
-#ifdef CODOL_SERVER
 #include "codol_sentient.h"
 #include "codol_dog_animation.h"
 struct codol_actor_lifetime_s;
@@ -65,5 +64,4 @@ void CODOL_ActorLifetimeReset(void);
 /* Free every actor corpse the match is still holding; returns how many. */
 int CODOL_ActorClearCorpses(void);
 }
-#endif
 #endif

@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "g_scr_vehicle.h"
 #include <stddef.h>
@@ -38,4 +37,3 @@ extern "C" void CODOL_Scr_IsTurretReady(scr_entref_t ref)
     }
     Scr_AddInt(vehicle->turret.fireTime<=0);
 }
-#endif

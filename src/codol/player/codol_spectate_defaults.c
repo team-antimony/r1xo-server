@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_spectate_defaults.h"
 #include "g_shared.h"
 #include "qcommon_io.h"
@@ -40,4 +39,3 @@ void CODOL_ResetAllSpectateDefaults(void)
 {
     memset(defaults, 0, sizeof(defaults));
 }
-#endif

@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "g_scr_vehicle.h"
 #include "qcommon_io.h"
@@ -249,4 +248,3 @@ extern "C" void CODOL_Scr_VehicleSetSpeed(scr_entref_t ref)
     vehicle->manualAccel=acceleration;
     vehicle->manualDecel=deceleration;
 }
-#endif

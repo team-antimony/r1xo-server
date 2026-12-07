@@ -3,7 +3,6 @@
  * T5 Actor_FinishSpawning runs the original aitype main on that entity.
  * This is native ownership, not AI or a replacement dog script.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 /* The retained headers declare C functions without linkage guards. */
 extern "C" {
 #include "codol_actor_lifecycle.h"
@@ -3148,4 +3147,3 @@ int CODOL_ActorClearCorpses(void)
     }
     return cleared;
 }
-#endif

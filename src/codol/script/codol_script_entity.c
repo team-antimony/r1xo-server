@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include <stdint.h>
 #include <math.h>
@@ -307,4 +306,3 @@ void CODOL_Scr_IsExplosiveDamageMod(void)
         if(!strcmp(name,explosive[i])){Scr_AddBool(1);return;}
     Scr_AddBool(0);
 }
-#endif

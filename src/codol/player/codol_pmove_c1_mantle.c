@@ -6,7 +6,6 @@
  * The shipped mantle XAnim tree is reused only as animation data; movement,
  * traces, state transitions and snapshot-visible state are owned here.
  */
-#ifdef CODOL_SERVER
 #include "codol_pmove_c1_mantle.h"
 #include "codol_weapon_state.h"
 #include "codol_playerstate_ext.h"
@@ -403,4 +402,3 @@ void CODOL_PM_MantleMoveC1(codol_pmove_c1_t *move)
             (unsigned)ps->weapFlags);
     }
 }
-#endif

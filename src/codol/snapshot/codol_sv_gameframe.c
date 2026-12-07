@@ -1,5 +1,4 @@
 /* Native gameplay inputs for the CoDOL frame builder. */
-#ifdef CODOL_SERVER
 #include "codol_weapon_slots.h"
 #include "codol_frame_builder.h"
 #include "qcommon.h"
@@ -588,4 +587,3 @@ int CODOL_BuildGameplayFrame(unsigned recipient,uint32_t sequence,const clientSn
      * carries those states' counters instead of advancing recipient-side ones. */
     return CODOL_BuildClientNativeFrame(recipient,sequence,source,&bindings);
 }
-#endif

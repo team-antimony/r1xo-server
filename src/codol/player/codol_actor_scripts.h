@@ -1,6 +1,5 @@
 #ifndef CODOL_ACTOR_SCRIPTS_H
 #define CODOL_ACTOR_SCRIPTS_H
-#ifdef CODOL_SERVER
 /* server.h leaks a bare #pragma pack(1) into every translation unit that
  * includes it. codol_actor_scripts.cpp defines species_table[] under the
  * default layout; codol_actor_lifecycle.cpp reads the rows under pack(1),
@@ -133,5 +132,4 @@ int CODOL_ActorScriptsInitialize(struct gentity_s *);
 }
 #endif
 #pragma pack(pop)
-#endif
 #endif

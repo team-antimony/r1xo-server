@@ -11,7 +11,7 @@
 #include "xassets.h"
 #include "xassets/rawfile.h"
 #include "cscr_variable.h"
-#include "codol_script_persist.h"
+#include "codol_script_builtins.h"
 #ifdef CODOL_SERVER
 #include "entity.h"
 #endif

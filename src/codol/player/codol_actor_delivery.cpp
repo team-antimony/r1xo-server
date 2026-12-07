@@ -1,6 +1,5 @@
 /* Native captured-pose delivery adapter. No gameplay callbacks or live entity
  * reads while building archived recipient frames. Parent integration stage. */
-#ifdef CODOL_SERVER
 #include "codol_actor_delivery.h"
 #include "codol_actor_lifecycle.h"
 #include "q_shared.h"
@@ -166,4 +165,3 @@ int CODOL_ActorDeliveryPrepare(unsigned client,unsigned sequence,unsigned acknow
  roster->replay=capture->replay;roster->count=v.count;
  memcpy(roster->actors,v.actors,v.count*sizeof(identity));return 1;
 }
-#endif

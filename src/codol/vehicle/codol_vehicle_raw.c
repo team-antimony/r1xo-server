@@ -1,7 +1,6 @@
 /* Shipped C1 raw vehicle data -> native settings. No RC gameplay registration.
  * Text semantics corroborated against OpenBLOPS bg_misctables.cpp and native
  * retained G_LoadVehicle. C1 binary offsets are deliberately not reused. */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_raw.h"
 #include <stdlib.h>
 #include <string.h>
@@ -171,4 +170,3 @@ int CODOL_LoadGroundVehicleFile(const char *name,codol_vehicle_raw_t *out)
     if(!raw||!raw->buffer||raw->len<0)return -1;
     return CODOL_ParseGroundVehicleFile(name,raw->buffer,(size_t)raw->len,out);
 }
-#endif

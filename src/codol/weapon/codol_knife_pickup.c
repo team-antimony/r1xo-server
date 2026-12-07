@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_knife_pickup.h"
 #include "codol_weapon_native.h"
 #include "entity.h"
@@ -49,4 +48,3 @@ int CODOL_KnifeCanBeGrabbed(const playerState_t *ps,unsigned weapon)
        !BG_PlayerHasCompatibleWeapon(ps,weapon))return 0;
     return BG_GetMaxPickupableAmmo(ps,weapon)>0;
 }
-#endif

@@ -1,5 +1,4 @@
 /* Ability metadata owned by the retained clientState snapshot ring. */
-#ifdef CODOL_SERVER
 #include "codol_clientstate_ext.h"
 #include "server.h"
 #include <string.h>
@@ -204,4 +203,3 @@ int CODOL_OverlayCapturedClientAbilities(int sequence, codol_client_state_t *out
         *out=next;return 1;
     }
 }
-#endif

@@ -1,6 +1,5 @@
 /* See codol_match_report.h for the lobby contract this file implements.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_match_report.h"
 #include "codol_profile.h"
 #include "codol_script_profile_vm.h"
@@ -1079,4 +1078,3 @@ void CODOL_ResetMatchReport(void)
     memset(departed, 0, sizeof(departed));
     memset(challenge_base_valid, 0, sizeof(challenge_base_valid));
 }
-#endif

@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * C1 ps224/228 spyplane/satellite types; T5 authoritative input precedence.
  * Script inputs retain integers. Only the captured wire types use two bits. */
-#ifdef CODOL_SERVER
 #include "codol_radar_types.h"
 #include "codol_playerstate_ext.h"
 #include "scr_vm_functions.h"
@@ -93,4 +92,3 @@ int CODOL_OverlayRadarTypes(codol_player_fields_t *wire,const playerState_t *ps)
     if(found!=7)return 0;
     *wire=next;return 1;
 }
-#endif

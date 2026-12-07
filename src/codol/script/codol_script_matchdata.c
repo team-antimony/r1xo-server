@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "codol_matchdata.h"
 #include "codol_matchdata_server.h"
@@ -276,4 +275,3 @@ void CODOL_Scr_SendMatchData(void)
         submission.name,submission.id,(unsigned)submission.size,
         status>0 ? "delivered" : status ? "delivery rejected" : "retained, no delivery sink");
 }
-#endif

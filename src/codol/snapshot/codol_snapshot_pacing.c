@@ -1,7 +1,6 @@
 /* Per-snapshot usercmd consumption pacing.
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * See codol_snapshot_pacing.h for why this exists. */
-#ifdef CODOL_SERVER
 #include "codol_snapshot_pacing.h"
 #include "codol_bot.h"
 #include "qcommon_io.h"
@@ -141,4 +140,3 @@ void CODOL_PacingSnapshot(unsigned client, int psCommandTime, int serverTime,
         p->window_start = serverTime;
     }
 }
-#endif

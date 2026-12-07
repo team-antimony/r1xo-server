@@ -3,7 +3,6 @@
  * Reference: OpenBLOPS Game/Server/game/actor_dog_exposed.cpp:323-644.
  * No T5/C1 structure offsets or animation indices are shared here.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_dog_combat.h"
 #include "server.h"
 #include "g_shared.h"
@@ -124,4 +123,3 @@ void CODOL_DogCombatGoal(gentity_t *dog,gentity_t *enemy,float attackDistance,
             (tr.fraction>=1 && !tr.startsolid && !tr.allsolid);
     }
 }
-#endif

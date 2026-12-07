@@ -1,5 +1,4 @@
 /* Native C1 replicated-dvar allocation; no retained IW3 configstring indices. */
-#ifdef CODOL_SERVER
 #include "server.h"
 #include "codol_sv_state.h"
 #include "codol_replicated_dvars.h"
@@ -91,4 +90,3 @@ fail:
     free(name_copy);
     return 0;
 }
-#endif

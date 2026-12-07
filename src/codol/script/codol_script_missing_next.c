@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_script_missing_next.h"
 #include "q_shared.h"
 #include "q_math.h"
@@ -138,5 +137,4 @@ int CODOL_ScriptEntityIsSoft(const struct gentity_s *entity)
         return (entity->client->ps.eFlags & CODOL_EF_SOFT) != 0;
     return (entity->s.lerp.eFlags & CODOL_EF_SOFT) != 0;
 }
-#endif
 

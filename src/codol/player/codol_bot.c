@@ -4,7 +4,6 @@
  * supplied CoDOL CSV graph instead of assuming T5 pathnode binary layouts.
  * This is native usercmd gameplay; no teleporting or scripted bullet damage.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_bot.h"
 #include "codol_bot_nav.h"
 #include "codol_bot_loadout.h"
@@ -1920,4 +1919,3 @@ void CODOL_RegisterBotMethods(void)
     Scr_AddMethod("codol_deathgates",death_gates,0);
     Scr_AddMethod("codol_dumpownedammo",dump_owned_ammo,0);
 }
-#endif

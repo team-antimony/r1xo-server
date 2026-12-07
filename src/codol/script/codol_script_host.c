@@ -11,7 +11,6 @@
  *
  * The schedule is fixed-size and static: it is written once while the package
  * loads, then only read, so neither the recorders nor the accessors allocate. */
-#ifdef CODOL_SERVER
 #include "codol_script_host.h"
 #include "scr_vm_functions.h"
 #include "server.h"
@@ -569,4 +568,3 @@ void CODOL_Scr_HostSetZarenaSkill(scr_entref_t ref) {
   id = Scr_GetInt(0);
   host_skills[ref.entnum][slot] = (short)(id < 0 ? 0 : id > 32767 ? 32767 : id);
 }
-#endif

@@ -1,6 +1,5 @@
 #ifndef CODOL_SENTIENT_H
 #define CODOL_SENTIENT_H
-#ifdef CODOL_SERVER
 
 /* CoDOL sentient registry.
  *
@@ -155,5 +154,4 @@ struct gentity_s;
 struct codol_sentient_s;
 struct codol_sentient_s *CODOL_Sentient_ForEntity(struct gentity_s *entity);
 #endif
-#endif /* CODOL_SERVER */
 #endif

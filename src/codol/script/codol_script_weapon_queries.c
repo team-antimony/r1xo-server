@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "codol_weapon_native.h"
 #include "codol_weapon_compose.h"
@@ -321,5 +320,4 @@ void CODOL_Scr_WeaponInheritsPerks(void)
     }
     Scr_AddInt(value);
 }
-#endif
 

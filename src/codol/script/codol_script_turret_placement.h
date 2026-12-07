@@ -1,6 +1,5 @@
 #ifndef CODOL_SCRIPT_TURRET_PLACEMENT_H
 #define CODOL_SCRIPT_TURRET_PLACEMENT_H
-#ifdef CODOL_SERVER
 
 #include "scr_vm.h"
 
@@ -28,5 +27,4 @@ void CODOL_Scr_CanSpawnTurret(void);
 }
 #endif
 
-#endif
 #endif

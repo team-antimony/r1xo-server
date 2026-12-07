@@ -1,5 +1,4 @@
 /* Native C1 dual-magazine reload phases. No client-side patches. */
-#ifdef CODOL_SERVER
 #include "codol_weapon_bits.h"
 #include "codol_weapon_reload.h"
 #include "codol_weapon_native.h"
@@ -212,4 +211,3 @@ int CODOL_FastMagReloadDelayedAction(playerState_t *ps)
     }
     return CODOL_FastMagReloadClip(ps);
 }
-#endif

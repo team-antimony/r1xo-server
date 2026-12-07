@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_player_worldweapon.h"
 #include "codol_entitystate_ext.h"
 #include "codol_weapon_native.h"
@@ -344,4 +343,3 @@ void CODOL_WorldGunProbe_f(void)
                 obj->models[m] && obj->models[m]->name ? obj->models[m]->name : "<none>");
     }
 }
-#endif

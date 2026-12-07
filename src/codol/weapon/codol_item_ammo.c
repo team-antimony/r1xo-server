@@ -1,5 +1,4 @@
 /* Native dropped-weapon magazines. SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "codol_weapon_state.h"
 #include "g_shared.h"
@@ -108,4 +107,3 @@ void CODOL_ItemPickupLeftAmmo(gentity_t *item,gentity_t *player,unsigned slot)
     if(CODOL_WeaponIsDualWieldFor(&player->client->ps,weapon))
         CODOL_WeaponStateSetLeftClip(&player->client->ps,weapon,item->codolItem.leftClip[slot]);
 }
-#endif

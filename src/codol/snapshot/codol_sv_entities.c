@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "server.h"
 #include "codol_sv_entities.h"
 #include "codol_weapon_lock.h"
@@ -232,4 +231,3 @@ int CODOL_CollectServerEntitiesForClient(int first,int count,codol_entity_state_
 fail:
     free(states); free(saved); free(source_index); return 0;
 }
-#endif

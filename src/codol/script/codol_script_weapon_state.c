@@ -8,7 +8,6 @@
  * lookup) in obj/claude-workers/weapon-state-helpers.txt. The per-hand and
  * cached-primary state these read is implemented natively in
  * src/codol_weapon_state.c, which carries the CoDOL C1 provenance. */
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "codol_weapon_state.h"
 #include "xassets/weapondef.h"
@@ -186,4 +185,3 @@ void CODOL_Scr_IsDualWielding(scr_entref_t ref)
     if(!client) return;
     Scr_AddInt(CODOL_WeaponStateIsDualWielding(&client->ps) ? 1 : 0);
 }
-#endif

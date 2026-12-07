@@ -1,6 +1,5 @@
 /* Server-side persistence for the IW4-only playerdata roots.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_profile_progress.h"
 #include "codol_script_profile_vm.h"
 #include "codol_profile.h"
@@ -140,4 +139,3 @@ void CODOL_SaveClientProgressIfAttached(unsigned client)
     if (!CODOL_ClientSecureProfile(client, &uid) || !uid) return;
     CODOL_SaveClientProgress(client, uid);
 }
-#endif

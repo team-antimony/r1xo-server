@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "codol_sv_state.h"
 #include "server.h"
@@ -116,4 +115,3 @@ void CODOL_Scr_CloseInGameMenu(scr_entref_t ref)
 {
     if(menu_player(ref)) SV_GameSendServerCommand(ref.entnum,1,"H");
 }
-#endif

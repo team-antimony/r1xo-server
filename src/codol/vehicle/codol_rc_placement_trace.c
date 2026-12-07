@@ -4,7 +4,6 @@
  * (OpenBLOPS g_scr_main_mp.cpp7400), using the native C1 collision namespace.
  * The three mask categories are the T5 backend policy, not recovered C1 GSC.
  */
-#ifdef CODOL_SERVER
 #include "codol_rc_placement_trace.h"
 #include "g_shared.h"
 #include "server.h"
@@ -96,4 +95,3 @@ void CODOL_Scr_RCBoundsWouldTelefrag(void)
     }
     Scr_AddInt(0);
 }
-#endif

@@ -1,5 +1,4 @@
 /* Native C1 four-wheel longitudinal constraint demands. No frame registration. */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_drive.h"
 #include <math.h>
 
@@ -89,4 +88,3 @@ int CODOL_ResolveGroundVehicleDrive(const codol_vehicle_ground_settings_t *g,
     if(!isfinite(result.motor_force) || !isfinite(result.longitudinal_friction))return 0;
     *out=result;return 1;
 }
-#endif

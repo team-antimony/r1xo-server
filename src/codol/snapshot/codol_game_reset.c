@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_playerstate_ext.h"
 /* The whole-game input reset.
  *
@@ -10,13 +9,12 @@
 #include "codol_game.h"
 #include "codol_spectate_defaults.h"
 #include "codol_weapon_input.h"
-#include "codol_script_usehint.h"
+#include "codol_script_builtins.h"
 #include "codol_clientstate_ext.h"
 #include "codol_scoreboard_stats.h"
 #include "codol_weapon_state.h"
 #include "codol_item_ammo.h"
 #include "codol_script_vision.h"
-#include "codol_script_playeruse.h"
 #include "codol_script_player_builtins.h"
 #include "codol_script_vehicle_builtins.h"
 #include "codol_hud_icon_overrides.h"
@@ -68,4 +66,3 @@ void CODOL_ResetClientInput(unsigned client)
      * connection starts zeroed. Captured and archived states keep theirs. */
     CODOL_ResetClientHudIconOverrides(client);
 }
-#endif

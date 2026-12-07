@@ -9,11 +9,10 @@
 #include "server_public.h"
 #include "plugin_handler.h"
 #ifdef CODOL_SERVER
-#include "codol_script_usehint.h"
+#include "codol_script_builtins.h"
 #include "codol_radar_input.h"
 #include "codol_script_startup_extra.h"
 #include "codol_sentient.h"
-#include "codol_script_playeruse.h"
 extern "C" {
 #include "codol_weapon_lock.h"
 #include "codol_script_combat_builtins.h"

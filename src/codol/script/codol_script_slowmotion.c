@@ -2,7 +2,6 @@
  * Registered in scr_vm_main.c; advanced from Com_ModifyUsec, reset alongside
  * the configstring bank by SV_ClearServer. Fast restart retains both bank and
  * factor. Source implementation only; runtime and numerical parity untested. */
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "server.h"
 #include "g_shared.h"
@@ -178,4 +177,3 @@ void CODOL_Scr_SetSlowMotion(void)
             SV_SendServerCommandNoLoss(&svs.clients[i], "d %u %s",
                                        CODOL_CS_SLOWMOTION, value);
 }
-#endif

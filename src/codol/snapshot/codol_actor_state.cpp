@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* Actor state producer, archive and capture - see codol_actor_state.h for the
  * C1 evidence behind the record layout and the field meanings used here. */
 
@@ -481,4 +480,3 @@ int CODOL_CopyClientSnapshotActors(unsigned client, uint32_t sequence,
     return 1;
 }
 
-#endif

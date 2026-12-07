@@ -12,7 +12,6 @@
 #ifndef __CODOL_REMOTE_MISSILE_H__
 #define __CODOL_REMOTE_MISSILE_H__
 
-#ifdef CODOL_SERVER
 
 #include "q_shared.h"
 #pragma pack(push, 8)
@@ -66,6 +65,5 @@ void CODOL_RemoteMissileClientThink(struct gentity_s *ent,
 }
 #endif
 
-#endif /* CODOL_SERVER */
 #pragma pack(pop)
 #endif /* __CODOL_REMOTE_MISSILE_H__ */

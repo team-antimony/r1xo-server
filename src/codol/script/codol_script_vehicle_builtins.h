@@ -2,7 +2,6 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #ifndef CODOL_SCRIPT_VEHICLE_BUILTINS_H
 #define CODOL_SCRIPT_VEHICLE_BUILTINS_H
-#ifdef CODOL_SERVER
 #include "scr_vm.h"
 #pragma pack(push, 8)
 #ifdef __cplusplus
@@ -98,5 +97,4 @@ const char *CODOL_VehicleNodeValue(unsigned index, const char *key);
 }
 #endif
 #pragma pack(pop)
-#endif
 #endif

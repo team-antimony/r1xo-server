@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_script_model_animation.h"
 #include "codol_model_animation.h"
 #include "codol_entitystate_ext.h"
@@ -155,4 +154,3 @@ void CODOL_ScrCmd_ScriptModelClearAnim(scr_entref_t ref)
     /* No script return value. */
 }
 
-#endif /* CODOL_SERVER */

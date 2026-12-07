@@ -2,7 +2,6 @@
  * G_DuplicateScriptFields -> Scr_CopyEntityNum. Arrays have value semantics;
  * entity/struct references retain identity. No VM operand stack mutation.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 extern "C" {
 #include "entity.h"
 #include "cscr_variable.h"
@@ -35,4 +34,3 @@ extern "C" int CODOL_ActorCopySpawnerScriptFields(gentity_s *destination,
     }
     return 1;
 }
-#endif

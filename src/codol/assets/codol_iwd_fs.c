@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "codol_iwd_fs.h"
 #include "codol_iwd_crypto.h"
 #include <string.h>
@@ -50,4 +49,3 @@ unzFile CODOL_OpenIwdArchive(const char *path)
     if (CODOL_IsEncryptedIwd(path)) return key_ready ? unzOpenIwd(path,iwd_key) : NULL;
     return unzOpen(path);
 }
-#endif

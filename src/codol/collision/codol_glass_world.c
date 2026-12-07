@@ -1,7 +1,6 @@
 /* Native C1 glass state, damage and snapshot capture.
  * Damage 523d80, impact packing 523b10/523a80, radius damage 523e20.
  * Client shard simulation remains C1's FxGlassSystem, driven by its section. */
-#ifdef CODOL_SERVER
 #include "q_shared.h"
 #include "q_math.h"
 #include "cvar.h"
@@ -267,4 +266,3 @@ void CODOL_GlassMeleeDamage(const struct trace_s *trace,const float *position,co
         !CODOL_GlassWorldEnsureMap()) return;
     CODOL_GlassBulletDamage(trace,melee_damage->integer,position,direction);
 }
-#endif

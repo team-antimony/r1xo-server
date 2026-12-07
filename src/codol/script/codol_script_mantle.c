@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* canmantle / forcemantle.
  *
  * IW4 (iw4x.exe) is the reference:
@@ -166,4 +165,3 @@ void CODOL_MantleResultTrace(const struct pmove_t *pm)
     mantle_trace_flags[client]=(unsigned)ps->pm_flags;
 }
 
-#endif

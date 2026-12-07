@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* Entity event-generation resets.
  *
  * These live apart from codol_sv_entities.c on purpose. Clearing a slot's
@@ -59,4 +58,3 @@ void CODOL_ResetEntityEventGenerations(void)
      * about to be rebuilt, so their captured histories go too. */
     CODOL_EntityStateExtClearAll();
 }
-#endif

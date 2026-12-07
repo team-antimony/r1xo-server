@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* CoDOL sentient registry - see codol_sentient.h for the C1 evidence that
  * fixes the pool size, the record fields and the iterator semantics.
  *
@@ -883,4 +882,3 @@ void CODOL_Scr_GetDontTarget(scr_entref_t ref)
     sentient = CODOL_Sentient_ForEntity(entity);
     Scr_AddBool(sentient && sentient->dontTarget);
 }
-#endif

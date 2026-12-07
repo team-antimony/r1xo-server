@@ -1,6 +1,5 @@
 /* Native CoDOL netchan implementation. No binary patching or hooks.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "netchan.h"
 #include "codol_wire.h"
 #include "codol_crypto.h"
@@ -156,4 +155,3 @@ qboolean CODOL_NetchanSubmit(netchan_t *chan, int length, const byte *data)
         sent = CODOL_NetchanTransmitNextFragment(chan);
     return sent;
 }
-#endif

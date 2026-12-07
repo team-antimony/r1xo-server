@@ -6,7 +6,6 @@
  * def+0x694 (overlayReticle, the same byte BG_CanHoldBreath and the melee check
  * read, resolved by codol_pmove_c1_breath.c); the zoom FOVs come from the
  * viewmodel weapon, ps+0x328 when weapFlags & 2 selects the offhand. */
-#ifdef CODOL_SERVER
 #include "codol_variable_zoom.h"
 #include "codol_pmove_c1_zoom.h"
 #include "codol_pmove_c1_breath.h"
@@ -64,4 +63,3 @@ void __cdecl CODOL_VariableZoomBeginWeaponChange(playerState_t *ps)
     codol_variable_zoom_t *zoom = zoom_of(ps);
     if(zoom) memset(zoom, 0, sizeof *zoom);
 }
-#endif

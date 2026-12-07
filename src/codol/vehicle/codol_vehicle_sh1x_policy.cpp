@@ -2,7 +2,6 @@
  * this module deliberately does NOT reinterpret C1 spring/damping coefficients.
  * Static loads balance weight and pitch/roll moments at the actual body COM.
  * k=load*g/sag, c=2*zeta*sqrt(k*load), in engine mass/inch/second units. */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_sh1x_policy.h"
 #include "cvar.h"
 #include <cmath>
@@ -144,4 +143,3 @@ extern "C" int CODOL_BuildSh1xVehicleSuspension(const codol_vehicle_sh1x_tuning_
     }
     std::memcpy(out,result,sizeof(result));return 1;
 }
-#endif

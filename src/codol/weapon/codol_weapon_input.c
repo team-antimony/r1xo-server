@@ -1,5 +1,4 @@
 /* See codol_weapon_input.h for why this is bound structurally and not by time. */
-#ifdef CODOL_SERVER
 #include "codol_weapon_input.h"
 #include "codol_weapon_native.h"
 #include "g_shared.h"
@@ -176,4 +175,3 @@ void CODOL_ResetWeaponInput(unsigned client)
     memset(executed + client, 0, sizeof(executed[client]));
     skipped_raw_valid[client] = 0;
 }
-#endif

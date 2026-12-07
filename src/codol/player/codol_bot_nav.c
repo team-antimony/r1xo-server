@@ -1,6 +1,5 @@
 /* Native directed waypoint graph for CoDOL combat training.
  * CSV data: alpha0022/resources/waypoints. No navmesh offsets imported. */
-#ifdef CODOL_SERVER
 #include "codol_bot_nav.h"
 #include "filesystem.h"
 #include "q_shared.h"
@@ -593,4 +592,3 @@ int CODOL_BotNavConnectPaths(int entnum)
         if(nodes[i].blocker[j]==tag){nodes[i].blocker[j]=0;++changed;}
     return changed;
 }
-#endif

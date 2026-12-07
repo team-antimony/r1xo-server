@@ -1,6 +1,5 @@
 #ifndef CODOL_SCRIPT_MISSING_NEXT_H
 #define CODOL_SCRIPT_MISSING_NEXT_H
-#ifdef CODOL_SERVER
 #include "scr_vm.h"
 
 /* Entity use/collision state methods.
@@ -75,5 +74,4 @@ int CODOL_ScriptEntityIsSoft(const struct gentity_s *entity);
 }
 #endif
 
-#endif
 #endif

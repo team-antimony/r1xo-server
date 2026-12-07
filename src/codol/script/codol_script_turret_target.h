@@ -1,6 +1,5 @@
 #ifndef CODOL_SCRIPT_TURRET_TARGET_H
 #define CODOL_SCRIPT_TURRET_TARGET_H
-#ifdef CODOL_SERVER
 
 #include "scr_vm.h"
 
@@ -81,5 +80,4 @@ void CODOL_TurretHeat_Reset(struct turretInfo_s *turret);
 }
 #endif
 
-#endif
 #endif

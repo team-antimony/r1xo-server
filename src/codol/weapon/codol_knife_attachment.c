@@ -1,6 +1,5 @@
 /* Same-missile native retrieval/link lifecycle. T5 bone/corpse reference;
  * wall incidence is an explicit sh1x policy, not recovered C1 authority. */
-#ifdef CODOL_SERVER
 #include "codol_knife_attachment.h"
 #include "codol_knife_pickup.h"
 #include "g_shared.h"
@@ -295,4 +294,3 @@ void CODOL_ResetKnifeAttachments(void)
  memset(corpse_player_generation,0,sizeof(corpse_player_generation));
  memset(corpse_serial,0,sizeof(corpse_serial));
 }
-#endif

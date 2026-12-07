@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm_functions.h"
 #include "qcommon.h"
 #include "sys_cod4defs.h"
@@ -30,4 +29,3 @@ void CODOL_Scr_GetBuildNumber(void) { Scr_AddInt(Sys_GetBuild()); }
  * name overflowed that field. The CoDOL client build this server serves is
  * 1.1.1.13; the sh1x version is separately available from getBuildNumber. */
 void CODOL_Scr_GetBuildVersion(void) { Scr_AddString("1.1.1.13"); }
-#endif

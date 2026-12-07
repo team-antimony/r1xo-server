@@ -19,8 +19,7 @@
 #include "codol_weapon_native.h"
 #include "codol_clientstate_ext.h"
 #endif
-#include "codol_script_usehint.h"
-#include "codol_script_playeruse.h"
+#include "codol_script_builtins.h"
 #include "codol_script_vision.h"
 #include "codol_lookat.h"
 #include "sys_cod4defs.h"

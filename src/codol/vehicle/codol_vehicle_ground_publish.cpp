@@ -1,5 +1,4 @@
 /* Native physical vehicle -> entity snapshot and script physical state. */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_ground_publish.h"
 #include "g_shared.h"
 #include "g_scr_vehicle.h"
@@ -94,4 +93,3 @@ extern "C" int CODOL_PublishGroundVehicleFrame(const codol_vehicle_frame_body_t 
     }
     return 1;
 }
-#endif

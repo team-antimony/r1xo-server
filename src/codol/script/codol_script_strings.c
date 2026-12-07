@@ -9,7 +9,6 @@
  *   strICmp( string, string )           case-insensitive compare: 0 when equal, else <0 / >0
  *   strTrim( string )                   without leading and trailing spaces, tabs and line breaks
  * Strings are compared byte for byte (case-sensitive), as isSubStr does, except strICmp. */
-#ifdef CODOL_SERVER
 #include "q_shared.h"
 #include "qcommon.h"
 #include "scr_vm.h"
@@ -129,4 +128,3 @@ void GScr_StrTrim(void)
     buf[n] = 0;
     Scr_AddString(buf);
 }
-#endif

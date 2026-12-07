@@ -1,7 +1,6 @@
 /* C1 mortar bomb producer: original weapon type4 / guidance4.
  * C1 LaunchBomb55bf20 -> DropBomb531460. Real ET_MISSILE, native collision,
  * G_ExplodeMissile radius damage and captured C1 weapon FX/sound selector. */
-#ifdef CODOL_SERVER
 #include "codol_bomb.h"
 #include "codol_weapon_native.h"
 #include "codol_script_combat_builtins.h"
@@ -217,4 +216,3 @@ int CODOL_BombNotifyImpact(gentity_t *bomb)
     Scr_Notify(owner,scr_const.projectile_impact,4);
     return bomb->r.inuse && bomb->useCount==generation;
 }
-#endif

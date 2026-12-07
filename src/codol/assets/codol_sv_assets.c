@@ -1,5 +1,4 @@
 /* CoDOL publication of retained engine asset names. */
-#ifdef CODOL_SERVER
 #include "codol_script_player_builtins.h"
 #include "server.h"
 #include "g_shared.h"
@@ -1001,4 +1000,3 @@ int CODOL_CollectServerClientsResolved(int first,int count,codol_client_state_t 
     if(count && !resolve) return 0;
     return collect_clients(first,count,out,capacity,resolve,context);
 }
-#endif

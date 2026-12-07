@@ -1,6 +1,5 @@
 /* Per-client killcam look-at entity and per-entity birthtime state.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_killcam_state.h"
 #include <stdint.h>
 #include <string.h>
@@ -98,4 +97,3 @@ int CODOL_GetEntityBirthTime(unsigned entNum, int *outTimeMs)
     if (outTimeMs) *outTimeMs = entity_birthtime[entNum];
     return 1;
 }
-#endif

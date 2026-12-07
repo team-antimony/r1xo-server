@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm.h"
 #include "cscr_variable.h"
 #include "cscr_stringlist.h"
@@ -212,4 +211,3 @@ static void average_vectors(int normalize)
 }
 void CODOL_Scr_AveragePoint(void) { average_vectors(0); }
 void CODOL_Scr_AverageNormal(void) { average_vectors(1); }
-#endif

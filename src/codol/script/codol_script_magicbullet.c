@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 /* Native magicbullet(weapon, start, end[, attacker]).
  * IW4 handler497ed0, registry79a92c. Arguments and weapon lookup are validated
  * before firing; an explicit attacker must be a player, otherwise world owns
@@ -191,4 +190,3 @@ void CODOL_Scr_MagicBullet(void)
     }
     Scr_Error("MagicBullet(): Unhandled weapType.");
 }
-#endif

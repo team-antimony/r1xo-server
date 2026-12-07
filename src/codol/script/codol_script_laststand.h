@@ -1,6 +1,5 @@
 #ifndef CODOL_SCRIPT_LASTSTAND_H
 #define CODOL_SCRIPT_LASTSTAND_H
-#ifdef CODOL_SERVER
 
 #include "scr_vm.h"
 
@@ -45,5 +44,4 @@ void CODOL_Scr_LastStandRevive(scr_entref_t ref);
 }
 #endif
 
-#endif /* CODOL_SERVER */
 #endif

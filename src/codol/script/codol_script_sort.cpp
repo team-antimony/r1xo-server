@@ -1,4 +1,3 @@
-#ifdef CODOL_SERVER
 #include "scr_vm.h"
 #include "cscr_variable.h"
 #include "cscr_stringlist.h"
@@ -60,4 +59,3 @@ extern "C" void CODOL_Scr_SortByDistance(void)
     Scr_MakeArray();
     for(unsigned i=0;i<count;++i){Scr_AddObject(entries[i].object);Scr_AddArray();}
 }
-#endif

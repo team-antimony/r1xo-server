@@ -1,7 +1,6 @@
 /* CoDOL per-hand weapon state: representation, the second hand's weapon
  * machine, its pmove producers and the queries gameplay/snapshot code reads.
  * See codol_weapon_state.h for the traced C1/IW4/IW3 reference behavior. */
-#ifdef CODOL_SERVER
 #include "codol_weapon_bits.h"
 #include "codol_weapon_state.h"
 #include "bg_public.h"
@@ -2990,4 +2989,3 @@ int CODOL_WeaponStateIsDualWielding(const playerState_t *ps)
      * captured value rather than querying today's weapon asset or live slot. */
     return ps && CODOL_PlayerStateHandRead(ps)->dual_wield == 1;
 }
-#endif

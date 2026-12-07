@@ -1,6 +1,5 @@
 /* CoDOL vehicle definition registration/loading and configstring lifecycle.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_assets.h"
 #include "codol_vehicle_native.h"
 #include "codol_sv_state.h"
@@ -203,4 +202,3 @@ int CODOL_BindVehicleInfoIndex(int info_index)
         CODOL_VehicleInfoIndex(slot) != info_index) return -1;
     return slot;
 }
-#endif

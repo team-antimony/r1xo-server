@@ -6,7 +6,6 @@
  * linker-converted resistance/torque values. IW4 OpenAssetTools VehiclePhysDef
  * and VehicleFields are an independent named schema lead, not offset proof.
  */
-#ifdef CODOL_SERVER
 #include "codol_vehicle_ground_binary.h"
 #include <math.h>
 #include <stdlib.h>
@@ -74,4 +73,3 @@ int CODOL_DecodeGroundVehicleSettings(const unsigned char *h,size_t size,
     if(valid)*out=*next;
     free(next);return valid?1:-1;
 }
-#endif

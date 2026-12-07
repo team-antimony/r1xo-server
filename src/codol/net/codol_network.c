@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-#ifdef CODOL_SERVER
 #include "codol_network.h"
 #include "cmd.h"
 #include "codol_admission.h"
@@ -1032,4 +1031,3 @@ done:
   erase(keys, sizeof(keys));
   return 1;
 }
-#endif
