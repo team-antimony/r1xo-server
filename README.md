@@ -110,7 +110,7 @@ startup/fatal errors go to stderr plus `qconsole.log` instead of opening a Messa
 Wine, systemd and IW4MAdmin-style wrappers; without the variable the normal Windows console window is
 unchanged.
 
-## Build
+## Building
 
 | Command | Result |
 |---|---|
