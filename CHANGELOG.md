@@ -5,6 +5,20 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.4.0 - 2026-12-06
+
+- Promoted the 3.19 protocol to primary with a build-profile table and direct 3.19-native weapon, bot body DObj, and player loadout/perk/equipment resolution, eliminating remaining legacy C1 (1.1.1.13) runtime reliance. (`codol_build_profile.{h,c}`, `codol_usercmd.{h,c}`, `codol_sv_weapons.c`, `codol_bot_loadout.c`, `codol_qa_loadout.c`)
+
+- Matched retail 3.19 dynent box-trace and `sweep_aabb` collision rules (`test_codol_dynent_runtime.c`). (`codol_dynent_runtime.c`)
+
+- Fixed nearby lethal grenade indicators in 3.19 by populating `s.otherEntityNum` from the grenade owner (`CG_AddGrenadePointer` -> `CG_IsEntityFriendly`). (`codol_knife_attachment.c`)
+
+- Fixed `DTP_LOOP` dive-to-prone animations recycling continuously by checking `ps->pm_flags & 0x40000000` instead of `eFlags` to match retail 3.19 `sub_42AF70`. (`pm319_weapon.c`)
+
+- Fixed weapon swapping and composed alt-fire on dual-mode weapons (e.g. Freedom `csg12sslava_mp` / `altfirecsg12sslava_mp`): omitted `WEAPINVENTORY_ALTMODE` and unnamed reserved alt-fire slots from `ps->weapons[]`, supplied parent `weapon2` on type-3 alt-fire requests, and aliased client-allocated composed alt-fire wire slots per client. (`codol_qa_inventory.{h,c}`, `codol_319_snapshot.c`, `codol_qa_playerstate.c`, `codol_319_pmweapon_bridge.c`, `sv_client.c`)
+
+- Wired 3.19 multi-point damage-falloff curves (`CODOL_QADamageForRange`) into `Bullet_Process` via `CODOL_BulletCurveDamage` so shotguns and multi-knee weapons evaluate their exact shipped intermediate falloff points. (`codol_asset_registry.c`, `codol_weapon_native.h`, `_bullet.asm`)
+
 ## 0.2.0 - 2026-12-05
 
 - The server reads mounted 3.19 StringTable cells the way the client does: a
