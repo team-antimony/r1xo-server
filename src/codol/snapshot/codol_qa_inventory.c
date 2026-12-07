@@ -1361,7 +1361,11 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
         {
             int akey319, ckey319;
             /* 3.19.26.22: the weapon, its clip and its reserve under 3.19's number of the same name
-             * (codol_319_csmap.h); a weapon 3.19 lacks is left out */
+             * (codol_319_csmap.h); a weapon 3.19 lacks is left out. Do not publish WEAPINVENTORY_ALTMODE
+             * (e.g. altfirecsg12sslava_mp) as a standalone inventory slot in ps->weapons[]; the server's
+             * reserved parent+1 slot is empty on the 3.19 client, so listing it made weapnext cycle onto
+             * a phantom slot before the actual gun (Freedom/csg12sslava_mp). */
+            if (def && def->inventoryType == WEAPINVENTORY_ALTMODE) continue;
             int id = def ? CODOL_319WeaponForClient(ps->clientNum, weapon) : 0;
             if (id <= 0) continue;
             u.weapon_index[slot] = (uint16_t)id;
