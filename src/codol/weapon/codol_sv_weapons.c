@@ -159,7 +159,10 @@ static int replay_weapon(codol_weapon_registry_t *r,unsigned slot,const char *na
 }
 static int direct_native_weapons;
 void CODOL_SetDirectNativeWeapons(int enable)
-{ direct_native_weapons = enable ? 1 : 0; }
+{
+    direct_native_weapons = enable ? 1 : 0;
+    CODOL_SetDirectWeaponIdentity(direct_native_weapons);
+}
 int CODOL_DirectNativeWeaponsEnabled(void)
 { return direct_native_weapons; }
 const char *CODOL_ServerWeaponRegistryError(void) { return error; }

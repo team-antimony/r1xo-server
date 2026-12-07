@@ -36,6 +36,7 @@ void CODOL_FilterUsercmd(const codol_usercmd_t *wire, codol_usercmd_t *game);
 /* Separate asset-ID translation. Unknown IDs return -1, never truncate.
  * Loaders register the resolved native weapon after loading its definition. */
 void CODOL_ResetWeaponMap(void);
+void CODOL_SetDirectWeaponIdentity(int enable);
 int CODOL_MapWeapon(unsigned wire, unsigned engine);
 /* Replace both directions together. Entry zero is none; other native entries
  * must identify unique nonzero wire weapons. Failure preserves the old map. */
