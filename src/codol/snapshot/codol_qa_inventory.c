@@ -856,9 +856,19 @@ int CODOL_319WeaponToEngineOwned(const playerState_t *ps, unsigned id319)
     unsigned weapon;
     if (!id319) return 0;
     if (ps && id319 >= CODOL_319_COMPOSED_FIRST)
-        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
-            if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_319WeaponForClient(ps->clientNum, weapon) == (int)id319)
-                return (int)weapon;
+        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon) {
+            int slot;
+            if (!CODOL_WeaponBitsOwned(ps, weapon)) continue;
+            slot = CODOL_319WeaponForClient(ps->clientNum, weapon);
+            if (slot == (int)id319) return (int)weapon;
+            if (slot >= (int)CODOL_319_COMPOSED_FIRST && slot + 1 == (int)id319) {
+                const char *next = CODOL_319ComposedText((unsigned)(slot + 1 - (int)CODOL_319_COMPOSED_FIRST));
+                if (next && !next[0]) {
+                    const struct WeaponDef *def = BG_GetWeaponDef((int)weapon);
+                    return (def && def->altWeaponIndex) ? (int)def->altWeaponIndex : (int)weapon;
+                }
+            }
+        }
     if (!name) return 0;
     if (ps)
         for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon) {
