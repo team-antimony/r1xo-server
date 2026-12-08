@@ -4,6 +4,7 @@
  * compiled into the portable configstring fixtures, which link no game code. */
 #ifdef CODOL_SERVER
 #include "codol_script_builtins.h"
+#include "v461_ncs.h"
 #else
 #define CODOL_RefreshMapSunSampleSize() 1
 #define CODOL_ResetMapSunSampleSize() ((void)0)
@@ -50,6 +51,41 @@ int CODOL_SetServerInheritedConfigstrings(const char *zone_type, size_t rows,
     return 0;
   strcpy(inherited_zone_type, zone_type);
   return CODOL_RefreshMapSunSampleSize();
+}
+int CODOL_SetServerInheritedConfigstringsFrom319(const char *zone_type,
+                                                 const char *mapname) {
+#ifdef CODOL_SERVER
+  uint32_t checksum;
+  int i, n;
+  if (*inherited_zone_type ||
+      !CODOL_ConstConfigChecksum(zone_type, &checksum))
+    return 0;
+  if (!V461_NcsIsLoaded() && !V461_NcsBuildFromCvars(zone_type, mapname))
+    return 0;
+  CODOL_ClearConfigstrings(&inherited_configstrings);
+  if (!CODOL_SetConfigstring(&inherited_configstrings, 2u, "cod"))
+    return 0;
+  n = V461_NcsCategoryCount(V461_CAT_CODINFO_DVAR);
+  for (i = 0; i < n && (unsigned)i < CODOL_MAX_REPLICATED_DVARS; ++i) {
+    const char *s = V461_NcsCategoryString(V461_CAT_CODINFO_DVAR, (unsigned)i, NULL);
+    if (s && *s && !CODOL_SetConfigstring(&inherited_configstrings,
+                                          CODOL_CS_DVAR_NAMES + (unsigned)i, s))
+      return 0;
+  }
+  n = V461_NcsCategoryCount(V461_CAT_CODINFOVALUE_DVAR);
+  for (i = 0; i < n && (unsigned)i < CODOL_MAX_REPLICATED_DVARS; ++i) {
+    const char *s = V461_NcsCategoryString(V461_CAT_CODINFOVALUE_DVAR, (unsigned)i, NULL);
+    if (s && *s && !CODOL_SetConfigstring(&inherited_configstrings,
+                                          CODOL_CS_DVAR_VALUES + (unsigned)i, s))
+      return 0;
+  }
+  strcpy(inherited_zone_type, zone_type);
+  return CODOL_RefreshMapSunSampleSize();
+#else
+  (void)zone_type;
+  (void)mapname;
+  return 0;
+#endif
 }
 void CODOL_ResetServerConfigstrings(void) {
   CODOL_ResetMapSunSampleSize();

@@ -91,7 +91,7 @@ if (Test-Path "$Out\python\Lib\EXTERNALLY-MANAGED") { Remove-Item "$Out\python\L
 if ($LASTEXITCODE) { throw 'cryptography is not in the local package cache; run once with a network: uv pip download' }
 
 Write-Host 'server'
-foreach ($need in "$dataSrc\319ref", "$dataSrc\scripts", "$dataSrc\home-template") {
+foreach ($need in "$dataSrc\scripts", "$dataSrc\home-template") {
     if (-not (Test-Path -LiteralPath $need)) { throw "missing staging data: $need (use the release checkout or pass -DataRoot)" }
 }
 $s = "$Out\server"
@@ -111,7 +111,7 @@ foreach ($file in 'start-server.ps1', 'start-server.sh', 'START-PRIVATE.cmd', 'L
 # provenance measurements, player state, and keys of this PC.
 $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                    '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-foreach ($sub in '319ref', 'scripts', 'models', 'rawfiles', 'home-template') {
+foreach ($sub in 'scripts', 'models', 'rawfiles', 'home-template') {
     Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles
 }
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory

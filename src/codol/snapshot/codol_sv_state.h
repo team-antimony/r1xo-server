@@ -39,6 +39,7 @@ const codol_configstrings_t *CODOL_ServerInheritedConfigstrings(void);
  * fastfile value. NULL for an absent or out-of-range slot. Borrowed string. */
 const char *CODOL_ServerMenuName(unsigned slot);
 int CODOL_SetServerInheritedConfigstrings(const char *zone_type,size_t rows,const char *const *cells);
+int CODOL_SetServerInheritedConfigstringsFrom319(const char *zone_type,const char *mapname);
 int CODOL_SetServerInfo(const char *map,const char *gametype,unsigned max_clients,const char *hostname);
 /* Set once during full map setup before loading animlists or issuing a
  * gamestate. The four class bits are human/dog/civilian/zombie; reset clears.

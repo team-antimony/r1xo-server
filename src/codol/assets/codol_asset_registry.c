@@ -4558,6 +4558,30 @@ static int load_engine_string_table(const char *name, uint32_t version,
     if (raw_status)
       return raw_status;
   }
+  /* Built-in fallback for mp/cyborgclasstable.csv (ZM roster; not shipped as a
+   * StringTable or rawfile in 3.19 IIPS zones, so keeping it inline retires
+   * the loose data/319ref/ directory completely). Any loose override or mounted
+   * zone checked above still takes precedence. */
+  if (version == 0 && Q_stricmp(name, "mp/cyborgclasstable.csv") == 0) {
+    static const char *cyborg_cells[4 * 12] = {
+        "zm1", "lb",    "m", "hea_zmlubushield", "hud_character_lubu",
+        "m1911_zm",   "none", "semtex_grenade_zm", "teleporter_zm",
+        "trap_shock_zm",  "perkpop_discount_zm",    "perkpop_electro_zm",
+        "zm2", "danby", "m", "hea_zmcowboy",     "hud_character_cowboy",
+        "m1911dw_zm", "none", "money_ball_zm",     "zombie_cymbal_monkey",
+        "trap_freeze_zm", "perkpop_deadshot_zm",    "perkpop_additionalprimary_zm",
+        "zm3", "hh",    "m", "hea_zmpunk",       "hud_character_punk",
+        "m1911_zm",   "none", "bouncingbetty_zm",  "zombie_black_hole_bomb",
+        "trap_fire_zm",   "perkpop_longersprint_zm","perkpop_scavenger_zm",
+        "zm4", "lg",    "f", "hea_zmgirl",       "hud_character_sarge",
+        "m1911_zm",   "none", "money_ball_zm",     "revive_knife_zm",
+        "trap_shrink_zm", "perkpop_flakjacket_zm",  "perkpop_carpenter_zm",
+    };
+    static const codol_engine_table_t cyborg_table = {
+        "mp/cyborgclasstable.csv", 12, 4, cyborg_cells};
+    *out = &cyborg_table;
+    return 1;
+  }
   return 0;
 }
 int CODOL_LoadEngineStringTable(const char *name,

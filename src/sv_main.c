@@ -6578,15 +6578,25 @@ void SV_SpawnServer(const char *mapname)
             table_category="mp";
         const char *table_name=va("mp/constConfigStrings_%s.csv",table_category);
         int identity_ok=CODOL_SetServerMapIdentity(mapname,codol_zoneType->string);
-        int table_status=identity_ok ? CODOL_LoadEngineStringTable(table_name,&constants) : -1;
-        int configstrings_ok=table_status==1 && constants->columnCount==2 ?
-            CODOL_SetServerInheritedConfigstrings(codol_zoneType->string,(size_t)constants->rowCount,constants->values) : 0;
+        int table_status=0;
+        int configstrings_ok=0;
+        if(identity_ok && CODOL_QAGamestateProbeEnabled() &&
+           CODOL_SetServerInheritedConfigstringsFrom319(codol_zoneType->string,mapname)) {
+            configstrings_ok=1;
+            table_status=1;
+            Com_Printf(CON_CHANNEL_SERVER,"CoDOL inherited configstrings synthesized from 3.19 NCS (%s)\n",codol_zoneType->string);
+        } else if(identity_ok) {
+            table_status=CODOL_LoadEngineStringTable(table_name,&constants);
+            configstrings_ok=table_status==1 && constants->columnCount==2 ?
+                CODOL_SetServerInheritedConfigstrings(codol_zoneType->string,(size_t)constants->rowCount,constants->values) : 0;
+            if(configstrings_ok)
+                Com_Printf(CON_CHANNEL_SERVER,"CoDOL inherited configstrings installed: %d (%s)\n",constants->rowCount,codol_zoneType->string);
+        }
         if(!identity_ok || table_status!=1 || !configstrings_ok) {
             Com_Error(ERR_DROP,"CoDOL inherited configstring initialization failed: %s (identity %d, table %d, columns %d)",
                 table_name,identity_ok,table_status,constants ? constants->columnCount : 0);
             return;
         }
-        Com_Printf(CON_CHANNEL_SERVER,"CoDOL inherited configstrings installed: %d (%s)\n",constants->rowCount,codol_zoneType->string);
         if (CODOL_QAGamestateProbeEnabled()) {
             CODOL_SetDirectNativeWeapons(1);
             CODOL_ResetServerWeaponRegistry();

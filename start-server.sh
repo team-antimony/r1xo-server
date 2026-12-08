@@ -305,8 +305,7 @@ set -- "$@" \
     +set codol_319ZonePath "$(wpath "$GameDir/client_shipRetail/chinese")" \
     +set codol_usermapsPath "$(wpath "$usermaps")" \
     +set codol_319IipsPath "$(wpath "$GameDir")" \
-    +set codol_319CachePath "$(wpath "$DATA/cache/zones")" \
-    +set codol_319ReferencePath "$(wpath "$DATA/319ref")"
+    +set codol_319CachePath "$(wpath "$DATA/cache/zones")"
 
 if [ "$private" = 1 ]; then
     trace=${R1_PRIVATE_TRACE:-0}
