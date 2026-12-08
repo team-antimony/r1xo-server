@@ -114,17 +114,22 @@ static void qa_store(const uint8_t *qa, const qa_field_t *f, struct WeaponDef *o
     else memcpy(dst, qa + f->qa, 4);
 }
 
-/* Enum tables shared with 1.1.1.13 (see codol_weapon_native.c for each mapping's reasoning); QA values agree
- * across the shared weapons (type 22/22, class 28/29, inventory 18/18, offhand 13/14, fire type 13/14).
- * QA's name tables (qa3333 0xCE3F78) append "melee" to type, class and inventory: katanas, glaives, knives.
- * The engine has no melee weapon; the nearest native values are the non-firing type the riot shield also uses,
- * the item class and the primary slot. That is a stand-in, not measured behaviour: extras keep the QA values. */
+/* Enum tables shared with 3.19: QA/3.19 append "melee" to type (5), class (12), and inventory (6)
+ * for swords, katanas, glaives, bats, and knives. Under CODOL_SERVER, type 5 maps to WEAPTYPE_MELEE
+ * and inventory 6 maps to WEAPINVENTORY_MELEE so extra-slot melee weapons stay distinct from primary
+ * guns; weapClass stays WEAPCLASS_ITEM (9) to keep IW3's 10-entry animWeaponClassStr table in bounds. */
 static const weapType_t qa_types[] = { WEAPTYPE_BULLET, WEAPTYPE_GRENADE, WEAPTYPE_PROJECTILE,
-    WEAPTYPE_BINOCULARS, WEAPTYPE_GRENADE, WEAPTYPE_BINOCULARS };
+    WEAPTYPE_BINOCULARS, WEAPTYPE_GRENADE,
+#ifdef CODOL_SERVER
+    WEAPTYPE_MELEE
+#else
+    WEAPTYPE_BINOCULARS
+#endif
+};
 static const weapInventoryType_t qa_inventories[] = { WEAPINVENTORY_PRIMARY, WEAPINVENTORY_OFFHAND,
     WEAPINVENTORY_ITEM, WEAPINVENTORY_ALTMODE
 #ifdef CODOL_SERVER
-    , WEAPINVENTORY_EXCLUSIVE, WEAPINVENTORY_SCAVENGER, WEAPINVENTORY_PRIMARY
+    , WEAPINVENTORY_EXCLUSIVE, WEAPINVENTORY_SCAVENGER, WEAPINVENTORY_MELEE
 #endif
 };
 static const int qa_classes[] = { WEAPCLASS_RIFLE, WEAPCLASS_RIFLE, WEAPCLASS_MG, WEAPCLASS_SMG, WEAPCLASS_SPREAD,

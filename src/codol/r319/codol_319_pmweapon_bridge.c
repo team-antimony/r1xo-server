@@ -612,18 +612,6 @@ static void filter_arrays(const codol_player_array_updates_t *now,
   *out = filtered;
 }
 
-/* The class melee weapon (swordWpn: nailbat_mp and the swords / axes, 3.19
- * inventoryType 6 at def +1428) is only reachable through the client's own
- * weapnext (3.19 0x594980 via 0x5944F0, key 1): it cycles over weapons of type
- * 0 and 6 but only up to the SECOND such slot in slot order, and weapprev
- * (0x594550, key 2) over type 0 alone. The engine hands the weapons over in
- * engine-index order (CODOL_QABuildPlayerArrays), which put the melee weapon
- * after the secondary, so it could never be selected (live 2026-11-19; the
- * server-side notifyOnPlayerCommand("weapnext") never fired: the 3.19 client
- * does not send weapnext). Moved into the second such slot instead: key 1 then
- * swaps primary and melee weapon, key 2 primary and secondary, as on retail.
- * Slot-indexed in the block: the weapon list and the 12-byte records; clips and
- * reserves are keyed by weapon. */
 static int inventory_type(int w) {
   const unsigned char *def;
   if (w <= 0)
@@ -632,31 +620,6 @@ static int inventory_type(int w) {
   if (!(def = BG_WeaponDef(w)))
     return -1;
   return pm319_rd_i32(def, DEF319_OFF_INVENTORY_TYPE);
-}
-
-static void melee_slot_early(pm319_ps_t *ps) {
-  int first = -1, second = -1, melee = -1;
-  pm319_weaprec_t rec;
-  int32_t w;
-  for (int i = 0; i < PM319_MAX_SLOTS; ++i) {
-    int t = inventory_type(ps->weapons[i]);
-    if (t != 0 && t != 6)
-      continue;
-    if (first < 0)
-      first = i;
-    else if (second < 0)
-      second = i;
-    if (t == 6 && melee < 0)
-      melee = i;
-  }
-  if (melee < 0 || second < 0 || melee == first || melee == second)
-    return;
-  w = ps->weapons[second];
-  ps->weapons[second] = ps->weapons[melee];
-  ps->weapons[melee] = w;
-  rec = ps->weapRecords[second];
-  ps->weapRecords[second] = ps->weapRecords[melee];
-  ps->weapRecords[melee] = rec;
 }
 
 static void delta_apply_weapons(pm319_ps_t *ps,
@@ -698,10 +661,6 @@ static void delta_apply_weapons(pm319_ps_t *ps,
                  dual ? "dual-wielded" : "single", f_now);
     }
   }
-  /* melee_slot_early(ps) is no longer applied: the r1-mod client now cycles
-   * every slot (legacy_anims.c, cycle cap patch at 0x594B55), so the class
-   * melee weapon stays the third slot, after primary and secondary. */
-  (void)melee_slot_early;
 }
 
 static void delta_apply_clips(pm319_ps_t *ps,

@@ -96,9 +96,28 @@ static const int hud_bits_319[CODOL_HUD_FIELDS] = {
     0,11,-97,16,10,10,CODOL_QA_COLOR_CODEC,-97,5,12,-65,-65,11,-97,-97,16,-99,-99,8,4,32
 };
 
+/* Validate one 3.19 hudelem against hud_bits_319; returns the failing field index or CODOL_HUD_FIELDS if encodable. */
+static unsigned hud_elem_first_bad_field(const codol_hud_element_t *elem, const codol_delta_context_t *base_ctx)
+{
+    uint8_t buf[128];
+    codol_msg_t probe;
+    codol_delta_context_t ctx;
+    unsigned f;
+    if (!elem->field[3]) return 3u;
+    for (f = 0; f < CODOL_HUD_FIELDS; ++f) {
+        if (!elem->field[f]) continue;
+        ctx = *base_ctx;
+        CODOL_MsgWriteInit(&probe, buf, sizeof(buf));
+        if (!CODOL_WriteDeltaValue(&probe, hud_bits_319[f], 0u, elem->field[f], &ctx) || probe.failed)
+            return f;
+    }
+    return CODOL_HUD_FIELDS;
+}
+
 /* The 13 gates after the reserves (sub_671D80): 8 (stats blocks, objectives ...) empty, the 9th the HUD (archival
  * then current element list, sub_671B60 x2: hitmarkers, timers, splashes the scripts draw), then 4 empty lists.
- * The HUD is encoded from zero; a frame whose HUD the codecs cannot carry goes without it. */
+ * The HUD is encoded from zero; unencodable elements are dropped individually so one bad splash/popup never wipes
+ * out the hitmarker or the rest of the HUD. */
 static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, uint32_t server_time,
                              const float *center)
 {
@@ -111,25 +130,63 @@ static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, u
          * image (sub_539740, material at +0x54), 6..11 as the timers, 12/13 as the clocks ("needle") and tests 14
          * for the waypoint. QA and C1 send 4 for the image, so the hitmarker and every icon went undrawn (2026-11-17) */
         static codol_hud_state_t merged;
-        unsigned a, m;
-        merged = *ps->hud;
-        for (a = 0; a < 2; ++a)
-            for (m = 0; m < merged.count[a] && m < CODOL_HUD_SLOTS; ++m)
-                if (merged.elements[a][m].field[3] >= 4) ++merged.elements[a][m].field[3];
-        {
-        const codol_hud_state_t *hud_out = &merged;
-        codol_msg_t trial;
         codol_delta_context_t ctx;
+        unsigned a, m;
         memset(&ctx, 0, sizeof(ctx));
         ctx.server_time = server_time;
-        CODOL_MsgWriteInit(&trial, scratch, sizeof(scratch));   /* CODOL_WriteHudElems writes the gate bit */
-        hud = CODOL_SetDeltaPositionBase(&ctx, center) &&
-              CODOL_WriteHudElems(&trial, NULL, hud_out, hud_bits_319, &ctx) && !trial.failed;
-        if (hud) {
-            memset(&ctx, 0, sizeof(ctx));
-            ctx.server_time = server_time;
-            hud = CODOL_SetDeltaPositionBase(&ctx, center) && CODOL_WriteHudElems(w, NULL, hud_out, hud_bits_319, &ctx);
-        }
+        if (CODOL_SetDeltaPositionBase(&ctx, center)) {
+            memset(&merged, 0, sizeof(merged));
+            for (a = 0; a < 2; ++a) {
+                unsigned kept = 0;
+                for (m = 0; m < ps->hud->count[a] && m < CODOL_HUD_SLOTS; ++m) {
+                    codol_hud_element_t elem = ps->hud->elements[a][m];
+                    unsigned bad_f;
+                    if (elem.field[3] >= 4u) ++elem.field[3];
+                    /* -65 codec (fxDecayStartTime/fxDecayDuration) requires multiples of 100ms up to 102300ms. */
+                    if (elem.field[31]) {
+                        uint32_t v = elem.field[31];
+                        if (v > 102300u) v = 102300u;
+                        else if (v % 100u) v = ((v + 50u) / 100u) * 100u;
+                        if (v > 102300u) v = 102300u;
+                        elem.field[31] = v;
+                    }
+                    if (elem.field[32]) {
+                        uint32_t v = elem.field[32];
+                        if (v > 102300u) v = 102300u;
+                        else if (v % 100u) v = ((v + 50u) / 100u) * 100u;
+                        if (v > 102300u) v = 102300u;
+                        elem.field[32] = v;
+                    }
+                    bad_f = hud_elem_first_bad_field(&elem, &ctx);
+                    if (bad_f < CODOL_HUD_FIELDS) {
+#if defined(CODOL_DEBUG_BUILD) && defined(CODOL_SERVER)
+                        CODOL_SPEC_VIOLATION(SPEC_WIRE,
+                            "3.19 HUD dropped %s[%u] type=%u: field %u (bits %d) val=0x%08x",
+                            a ? "cur" : "arc", m, elem.field[3], bad_f, hud_bits_319[bad_f], elem.field[bad_f]);
+#endif
+                        continue;
+                    }
+                    merged.elements[a][kept++] = elem;
+                }
+                merged.count[a] = kept;
+            }
+            if (merged.count[0] || merged.count[1]) {
+                const codol_hud_state_t *hud_out = &merged;
+                codol_msg_t trial;
+                codol_delta_context_t tctx = ctx;
+                CODOL_MsgWriteInit(&trial, scratch, sizeof(scratch));   /* CODOL_WriteHudElems writes the gate bit */
+                hud = CODOL_WriteHudElems(&trial, NULL, hud_out, hud_bits_319, &tctx) && !trial.failed;
+                if (hud) {
+                    codol_delta_context_t wctx = ctx;
+                    hud = CODOL_WriteHudElems(w, NULL, hud_out, hud_bits_319, &wctx);
+                } else {
+#if defined(CODOL_DEBUG_BUILD) && defined(CODOL_SERVER)
+                    CODOL_SPEC_VIOLATION(SPEC_WIRE,
+                        "3.19 HUD trial encode failed (arc=%u cur=%u, bytes=%u)",
+                        merged.count[0], merged.count[1], (unsigned)trial.size);
+#endif
+                }
+            }
         }
     }
     if (!hud) CODOL_WriteBits(w, 0, 1);

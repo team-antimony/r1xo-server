@@ -234,8 +234,8 @@ codol_giveSecondOffhand( weapon )
 	codolPrintLn( "CoDOL pick 10: " + self.name + " second " + weapon + ": " + got + " of " + want );
 }
 
-// 3.19 class melee weapon (swordWpn: the menu's sword slot, a sword, axe or bat) as a third weapon. While it is
-// held the fire button swings it (codol_weapon_input.c turns the trigger into melee for a QA melee weapon).
+// 3.19 class melee weapon (swordWpn: the menu's extra melee slot — sword, axe, or bat,
+// WEAPINVENTORY_MELEE / WEAPTYPE_MELEE). Swings natively through 3.19 PM_Weapon.
 codol_giveSword( classIndex )
 {
 	sword = self codol_getLoadoutItem( classIndex, "swordWpn" );

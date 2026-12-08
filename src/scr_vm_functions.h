@@ -601,6 +601,9 @@ void CODOL_Scr_WeaponBurstCount(void);
 void CODOL_Scr_WeaponIsAuto(void);
 void CODOL_Scr_IsWeaponPrimary(void);
 void CODOL_Scr_GetWeaponIndexFromName(void);
+void CODOL_Scr_WeaponType(void);
+void CODOL_Scr_WeaponClass(void);
+void CODOL_Scr_WeaponInventoryType(void);
 void CODOL_Scr_WeaponInventoryTypeSafe(void);
 /* 1 when the weapon has a native definition slot AND a publishable wire
  * index, i.e. giving it will actually reach the client. Asking costs
@@ -640,6 +643,7 @@ void CODOL_Scr_GetWeaponsListAll(scr_entref_t);
 void CODOL_Scr_GetWeaponsListOffhands(scr_entref_t);
 void CODOL_Scr_GetWeaponsListItems(scr_entref_t);
 void CODOL_Scr_GetWeaponsListExclusives(scr_entref_t);
+void CODOL_Scr_GetWeaponsListMelees(scr_entref_t);
 void CODOL_Scr_CollisionTestPointsInSphere(void);
 void CODOL_Scr_CollisionTestPointsInCylinder(void);
 void CODOL_Scr_CollisionTestPointsInPill(void);

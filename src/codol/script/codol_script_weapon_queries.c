@@ -80,6 +80,8 @@ void CODOL_Scr_GetWeaponsListItems(scr_entref_t ref)
 /* IW4 0x5dc6b0 selects inventory type 4 through helper 0x5dc580. */
 void CODOL_Scr_GetWeaponsListExclusives(scr_entref_t ref)
 { player_weapon_list(ref,WEAPINVENTORY_EXCLUSIVE); }
+void CODOL_Scr_GetWeaponsListMelees(scr_entref_t ref)
+{ player_weapon_list(ref,WEAPINVENTORY_MELEE); }
 
 /* IW4 0x491810 walks all 32 dropped-weapon handles in queue order. This
  * is an entity array, not a catalog of weapon definitions or inventory.
@@ -206,29 +208,73 @@ static struct WeaponDef *query_any_weapon(const char *name)
     return NULL;
 }
 
+static const char *weapon_inventory_name(weapInventoryType_t type)
+{
+    static const char *const names[]={"primary","offhand","item","altmode","exclusive","scavenger","melee"};
+    return (unsigned)type<sizeof(names)/sizeof(*names) ? names[type] : "unknown";
+}
+
+static const char *weapon_type_name(const struct WeaponDef *definition)
+{
+    static const char *const names[]={"bullet","grenade","projectile","binoculars","bomb","melee"};
+    if(!definition) return "none";
+    if(CODOL_IsQAMeleeWeapon(definition)) return "melee";
+    return (unsigned)definition->weapType<sizeof(names)/sizeof(*names) ? names[definition->weapType] : "none";
+}
+
+static const char *weapon_class_name(const struct WeaponDef *definition)
+{
+    static const char *const names[]={
+        "rifle","mg","smg","spread","pistol","grenade","rocketlauncher","turret","non-player","item"
+    };
+    if(!definition) return "none";
+    if(CODOL_IsQAMeleeWeapon(definition)) return "melee";
+    return (unsigned)definition->weapClass<sizeof(names)/sizeof(*names) ? names[definition->weapClass] : "none";
+}
+
+void CODOL_Scr_WeaponType(void)
+{
+    struct WeaponDef *definition=query_weapon();
+    if(definition) Scr_AddString(weapon_type_name(definition));
+}
+
+void CODOL_Scr_WeaponClass(void)
+{
+    struct WeaponDef *definition=query_weapon();
+    if(definition) Scr_AddString(weapon_class_name(definition));
+}
+
+void CODOL_Scr_WeaponInventoryType(void)
+{
+    struct WeaponDef *definition=query_weapon();
+    if(definition) Scr_AddString(weapon_inventory_name(definition->inventoryType));
+}
+
 void CODOL_Scr_WeaponInventoryTypeSafe(void)
 {
     const char *name=Scr_GetString(0);struct WeaponDef *definition=query_any_weapon(name);
-    static const char *const names[]={"primary","offhand","item","altmode","exclusive","scavenger"};
-    if(!definition || (unsigned)definition->inventoryType>=sizeof(names)/sizeof(*names)) {
+    if(!definition) {
         Scr_AddString("unknown");return;
     }
-    Scr_AddString(names[definition->inventoryType]);
+    Scr_AddString(weapon_inventory_name(definition->inventoryType));
 }
 
 void CODOL_Scr_GetWeaponClassSafe(void)
 {
     const char *name=Scr_GetString(0);struct WeaponDef *definition=query_any_weapon(name);
     const char *result="other";
-    if(definition) switch(definition->weapClass) {
-    case WEAPCLASS_RIFLE: result="weapon_assault";break;
-    case WEAPCLASS_MG: result="weapon_lmg";break;
-    case WEAPCLASS_SMG: result="weapon_smg";break;
-    case WEAPCLASS_SPREAD: result="weapon_shotgun";break;
-    case WEAPCLASS_PISTOL: result="weapon_pistol";break;
-    case WEAPCLASS_GRENADE:
-    case WEAPCLASS_ROCKETLAUNCHER: result="weapon_projectile";break;
-    default: break;
+    if(definition) {
+        if(CODOL_IsQAMeleeWeapon(definition)) result="weapon_melee";
+        else switch(definition->weapClass) {
+        case WEAPCLASS_RIFLE: result="weapon_assault";break;
+        case WEAPCLASS_MG: result="weapon_lmg";break;
+        case WEAPCLASS_SMG: result="weapon_smg";break;
+        case WEAPCLASS_SPREAD: result="weapon_shotgun";break;
+        case WEAPCLASS_PISTOL: result="weapon_pistol";break;
+        case WEAPCLASS_GRENADE:
+        case WEAPCLASS_ROCKETLAUNCHER: result="weapon_projectile";break;
+        default: break;
+        }
     }
     Scr_AddString(result);
 }

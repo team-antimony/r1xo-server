@@ -1926,8 +1926,15 @@ int CODOL_GetNativeWeaponClass(const struct WeaponDef *definition,
   return 1;
 }
 int CODOL_IsQAMeleeWeapon(const struct WeaponDef *definition) {
-  const codol_native_weapon_core_t *core =
-      CODOL_FindNativeWeaponQueryCore(definition);
+  const codol_native_weapon_core_t *core;
+  if (!definition)
+    return 0;
+#ifdef CODOL_SERVER
+  if (definition->weapType == WEAPTYPE_MELEE ||
+      definition->inventoryType == WEAPINVENTORY_MELEE)
+    return 1;
+#endif
+  core = CODOL_FindNativeWeaponQueryCore(definition);
   return core && core->qa_source && core->source_weapon_class == 12;
 }
 int CODOL_GetNativeBombWeapon(const struct WeaponDef *definition,

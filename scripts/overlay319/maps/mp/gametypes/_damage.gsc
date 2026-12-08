@@ -410,7 +410,7 @@ isPlayerWeapon( weaponName )
 	if ( weaponClass( weaponName ) == "turret" )
 		return false;
 
-	if ( weaponInventoryType( weaponName ) == "primary" || weaponInventoryType( weaponName ) == "altmode" )
+	if ( weaponInventoryType( weaponName ) == "primary" || weaponInventoryType( weaponName ) == "altmode" || weaponInventoryType( weaponName ) == "melee" )
 		return true;
 		
 	return false;

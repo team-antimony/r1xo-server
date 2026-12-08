@@ -2693,7 +2693,7 @@ updateSavedLastWeapon()
 
 		weaponInvType = weaponInventoryType( newWeapon );
 
-		if ( weaponInvType != "primary" && weaponInvType != "altmode" )
+		if ( weaponInvType != "primary" && weaponInvType != "altmode" && weaponInvType != "melee" )
 		{
 			self.saved_lastWeapon = currentWeapon;
 			continue;

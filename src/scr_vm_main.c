@@ -379,9 +379,15 @@ void Scr_AddStockFunctions() {
   Scr_AddFunction("weaponclipsize", GScr_WeaponClipSize, 0);
   Scr_AddFunction("weaponissemiauto", GScr_WeaponIsSemiAuto, 0);
   Scr_AddFunction("weaponisboltaction", GScr_WeaponIsBoltAction, 0);
+#ifdef CODOL_SERVER
+  Scr_AddFunction("weapontype", CODOL_Scr_WeaponType, 0);
+  Scr_AddFunction("weaponclass", CODOL_Scr_WeaponClass, 0);
+  Scr_AddFunction("weaponinventorytype", CODOL_Scr_WeaponInventoryType, 0);
+#else
   Scr_AddFunction("weapontype", GScr_WeaponType, 0);
   Scr_AddFunction("weaponclass", GScr_WeaponClass, 0);
   Scr_AddFunction("weaponinventorytype", GScr_WeaponInventoryType, 0);
+#endif
   Scr_AddFunction("weaponstartammo", GScr_WeaponStartAmmo, 0);
   Scr_AddFunction("weaponmaxammo", GScr_WeaponMaxAmmo, 0);
   Scr_AddFunction("weaponaltweaponname", GScr_WeaponAltWeaponName, 0);
@@ -1009,6 +1015,7 @@ void Scr_AddStockMethods() {
   Scr_AddMethod("getweaponslistitems", CODOL_Scr_GetWeaponsListItems, 0);
   Scr_AddMethod("getweaponslistexclusives", CODOL_Scr_GetWeaponsListExclusives,
                 0);
+  Scr_AddMethod("getweaponslistmelees", CODOL_Scr_GetWeaponsListMelees, 0);
   Scr_AddMethod("delete", CODOL_Scr_Delete, 0);
 #else
   Scr_AddMethod("delete", ScrCmd_Delete, 0);
