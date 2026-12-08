@@ -11,7 +11,6 @@
 #include "codol_entitystate_ext.h"
 #include "codol_weapon_flags.h"
 #include "codol_weapon_native.h"
-#include "codol_weapon_reload.h"
 #include "codol_variable_zoom.h"
 #include "codol_abilities.h"
 #include "codol_engine_state.h"
@@ -751,7 +750,6 @@ static void select_weapon(codol_weapon_state_t *state, playerState_t *ps,
     unsigned primary = 0;
     int riot_shield = 0;
     state->hand[0].weapon = next;
-    CODOL_WeaponReloadSelected(ps,next);
     /* C1 PM_BeginWeaponChange 0x41979a/0x4197a6: weapFlags bit 0x1000 follows
      * whether the incoming weapon's def+0x340 is 3 (riot shield). It reaches
      * the wire as C1 bit 0x1000 and clientState 0x01c riotShieldNext. */
@@ -837,7 +835,6 @@ void __cdecl CODOL_WeaponStateSpawnRaise(playerState_t *ps, unsigned weapon)
 void CODOL_WeaponStateTakeWeapon(playerState_t *ps, unsigned weapon)
 {
     codol_weapon_state_t *state = state_of(ps);
-    CODOL_WeaponReloadRemoved(ps,weapon);
     if(!state || !weapon) return;
     if(!state->initialized) { CODOL_ResetClientWeaponState((unsigned)ps->clientNum); return; }
     if(weapon<CODOL_WEAPON_STATE_WEAPONS) {

@@ -1615,8 +1615,10 @@ static struct { uint32_t serverTime; float forward, right; int set; } bot_analog
 void CODOL_BotSetAnalogMove(int client, uint32_t serverTime, float forward, float right)
 {
     if(client<0 || client>=MAX_CLIENTS) return;
-    if(forward>127.0f) forward=127.0f; if(forward<-127.0f) forward=-127.0f;
-    if(right>127.0f) right=127.0f; if(right<-127.0f) right=-127.0f;
+    if(forward>127.0f) forward=127.0f;
+    if(forward<-127.0f) forward=-127.0f;
+    if(right>127.0f) right=127.0f;
+    if(right<-127.0f) right=-127.0f;
     bot_analog[client].serverTime=serverTime;
     bot_analog[client].forward=forward;
     bot_analog[client].right=right;

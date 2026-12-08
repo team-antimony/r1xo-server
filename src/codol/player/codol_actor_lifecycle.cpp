@@ -1136,7 +1136,8 @@ static void ActorOrientToDirection(gentity_s *entity,const float *direction,floa
     if(direction[0]==0 && direction[1]==0)return;
     float desired=atan2f(direction[1],direction[0])*57.295779513f;
     float delta=fmodf(desired-entity->r.currentAngles[1],360.0f);
-    if(delta>180)delta-=360;if(delta< -180)delta+=360;
+    if(delta>180)delta-=360;
+    if(delta< -180)delta+=360;
     // T5 Actor_UpdateBodyAngle's exposed/prone dog rate is360 deg/s.
     delta=fmaxf(-360.0f*seconds,fminf(360.0f*seconds,delta));
     float yaw=fmodf(entity->r.currentAngles[1]+delta+360.0f,360.0f);
@@ -2049,7 +2050,8 @@ int CODOL_ActorRunFrame(gentity_s *entity)
             float gx = a->goal[0]-entity->r.currentOrigin[0], gy = a->goal[1]-entity->r.currentOrigin[1];
             float yaw = atan2f(direction[1], direction[0]) * 57.295779513f;
             float delta = fmodf(yaw - entity->r.currentAngles[1], 360.0f);
-            if (delta > 180) delta -= 360; if (delta < -180) delta += 360;
+            if (delta > 180) delta -= 360;
+            if (delta < -180) delta += 360;
             if ((a->routeCursor < a->routeCount || gx*gx+gy*gy >= minGoal*minGoal) && fabsf(delta) > threshold)
                 turning = 1;
         }
@@ -2174,7 +2176,8 @@ static void ActorDeltaTurnYaw(scr_entref_t ref)
     }
     float yaw=atan2f(point[1]-a->entity->r.currentOrigin[1],point[0]-a->entity->r.currentOrigin[0])*57.295779513f;
     float delta=fmodf(yaw-a->entity->r.currentAngles[1],360.0f);
-    if(delta>180)delta-=360;if(delta< -180)delta+=360;
+    if(delta>180)delta-=360;
+    if(delta< -180)delta+=360;
     Scr_AddFloat(delta);
 }
 unsigned CODOL_ActorEnemyModel(gentity_s *entity)
@@ -2342,7 +2345,7 @@ static void ActorTalkSpecies(scr_entref_t ref)
 {
     codol_actor_lifetime_t *a=ActorMethodReceiver(ref);if(!a)return;
     int mask=0;
-    for(unsigned i=0;i<Scr_GetNumParam();++i) {
+    for(int i=0;i<Scr_GetNumParam();++i) {
         const char *species=Scr_GetString(i);
         if(!strcmp(species,"all")){mask=-1;break;}
         const codol_actor_species_t *row=CODOL_ActorSpeciesByName(species);

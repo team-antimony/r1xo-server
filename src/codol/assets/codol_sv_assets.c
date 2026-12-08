@@ -23,7 +23,7 @@ int CODOL_PublishServerId(int32_t server_id)
     snprintf(value, sizeof(value), "%d", (int)server_id);
     if(old && !strcmp(old, value)) return 1;
     if(!CODOL_SetServerId(server_id)) return 0;
-    if(!svs.clients || !sv_maxclients) return 1;
+    if(!sv_maxclients) return 1;
     for(i = 0; i < sv_maxclients->integer; ++i)
         if(svs.clients[i].state >= CS_PRIMED && svs.clients[i].gamestateSent)
             SV_SendServerCommandNoLoss(&svs.clients[i], "d %u %s", CODOL_CS_SERVER_ID, value);
@@ -163,7 +163,7 @@ int CODOL_AllocHighModel(const char *name)
     cached_models[MAX_MODELS+index]=model;
     codol_high_model_names[index]=SL_GetLowercaseString(name,0);
     codol_model_slots[MAX_MODELS+index]=slot;
-    if(svs.clients && sv_maxclients)
+    if(sv_maxclients)
         for(recipient=0;recipient<sv_maxclients->integer;++recipient) {
             client_t *target=&svs.clients[recipient];
             if(target->state>=CS_PRIMED && target->gamestateSent)
@@ -206,7 +206,7 @@ static void CODOL_RefreshByteEffects(void)
         slot=CODOL_RegisterByteEffectName(bank,inherited,name);
         codol_byte_effect_slots[index]=slot;
         if(slot<=0 || !bank->values[CODOL_CS_EFFECTS+(unsigned)slot]) continue;
-        if(!svs.clients || !sv_maxclients) continue;
+        if(!sv_maxclients) continue;
         for(recipient=0;recipient<sv_maxclients->integer;++recipient) {
             client_t *target=&svs.clients[recipient];
             if(target->state>=CS_PRIMED && target->gamestateSent)
@@ -243,7 +243,7 @@ int CODOL_RegisterExtraServerEffect(const char *name,int create)
     if(slot<=0) return -1;
     strcpy(codol_extra_effect_names[free_slot-100],name);
     codol_effect_slots[free_slot]=slot;
-    if(bank->values[CODOL_CS_EFFECTS+(unsigned)slot] && svs.clients && sv_maxclients)
+    if(bank->values[CODOL_CS_EFFECTS+(unsigned)slot] && sv_maxclients)
         for(recipient=0;recipient<sv_maxclients->integer;++recipient) {
             client_t *target=&svs.clients[recipient];
             if(target->state>=CS_PRIMED && target->gamestateSent)
@@ -694,7 +694,7 @@ int CODOL_G_GetHintStringIndex(int *index, const char *text)
             return 0;
         }
         Q_strncpyz(stored,text,MAX_STRING_CHARS);
-        if(svs.clients && sv_maxclients)
+        if(sv_maxclients)
             for(recipient=0;recipient<sv_maxclients->integer;++recipient) {
                 client_t *target=&svs.clients[recipient];
                 if(target->state>=CS_PRIMED && target->gamestateSent)
@@ -719,7 +719,7 @@ void CODOL_PublishTeamScores(void)
     int score[2];
     unsigned i;
     codol_configstrings_t *bank;
-    if (!level.clients || !svs.clients || !sv_maxclients) return;
+    if (!level.clients || !sv_maxclients) return;
     score[0] = level.teamScores[TEAM_RED];
     score[1] = level.teamScores[TEAM_BLUE];
     /* 3.19's live scoreboard header is the text pair C <axis> / D <allies>
@@ -807,7 +807,7 @@ void CODOL_RefreshWeaponHud(void)
     static int last_offhand[MAX_CLIENTS];
     static unsigned char primed[MAX_CLIENTS];
     int i, limit;
-    if (!level.clients || !svs.clients || !sv_maxclients) return;
+    if (!level.clients || !sv_maxclients) return;
     limit = sv_maxclients->integer;
     if (limit > level.maxclients) limit = level.maxclients;
     if (limit > MAX_CLIENTS) limit = MAX_CLIENTS;

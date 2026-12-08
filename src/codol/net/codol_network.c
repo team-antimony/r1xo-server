@@ -518,7 +518,7 @@ static peer_t *find(netadr_t *address, uint32_t now, int allocate) {
 }
 static void drop_previous(netadr_t *address) {
   int i;
-  if (!svs.clients || !sv_maxclients)
+  if (!sv_maxclients)
     return;
   for (i = 0; i < sv_maxclients->integer; ++i)
     if (svs.clients[i].state >= CS_CONNECTED &&

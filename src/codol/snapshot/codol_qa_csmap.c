@@ -583,8 +583,6 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
     if (cmd[0] == 'v' && cmd[1] == 0) {
         /* C1 closes the class popup with a bare v after a class pick; QA's v wants the slot of
          * the menu to close, and r did not take the loadout screen down. Name the class menu. */
-        unsigned qa;
-        int constant;
         {
             int n = CODOL_319MenuSlot("changeclass");
             if (n >= 0) Com_sprintf(out, out_size, "v %d", n);

@@ -60,12 +60,14 @@ int CODOL_BotNavLoad(const char *path)
     if(!pending){FS_FreeFile(buffer);return 0;}
     cursor=buffer;row=line(&cursor);end=row;
     if(!row || !integer(&end,&total)||total<1||total>CODOL_BOT_NODES)goto bad;
-    while(isspace((unsigned char)*end))++end;if(*end)goto bad;
+    while(isspace((unsigned char)*end))++end;
+    if(*end)goto bad;
     for(i=0;i<total;++i){
         pending[i].record=pending[i].negotiationEnd=-1;
         row=line(&cursor);if(!row)goto bad;columns=row;part=field(&columns);
         for(j=0;j<3;++j){pending[i].point[j]=strtof(part,&end);if(end==part||!isfinite(pending[i].point[j]))goto bad;part=end;}
-        while(isspace((unsigned char)*part))++part;if(*part)goto bad;
+        while(isspace((unsigned char)*part))++part;
+        if(*part)goto bad;
         part=field(&columns);if(!part)goto bad;
         while(*part){while(isspace((unsigned char)*part))++part;if(!*part)break;
             if(!integer(&part,&v)||v<0||v>=total||pending[i].count==LINKS)goto bad;
@@ -541,7 +543,9 @@ static int nav_segment_crosses_box(const float *a,const float *b,const float *mi
         float d=b[i]-a[i];
         if(fabsf(d)<0.0001f){if(a[i]<lo[i]||a[i]>hi[i])return 0;continue;}
         {float ta=(lo[i]-a[i])/d,tb=(hi[i]-a[i])/d;if(ta>tb){float x=ta;ta=tb;tb=x;}
-         if(ta>t0)t0=ta;if(tb<t1)t1=tb;if(t0>t1)return 0;}
+         if(ta>t0)t0=ta;
+         if(tb<t1)t1=tb;
+         if(t0>t1)return 0;}
     }
     return 1;
 }

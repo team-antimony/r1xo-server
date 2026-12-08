@@ -860,7 +860,8 @@ static int mantle_probe(const gentity_t *self,float yawDeg,float *faceYaw,float 
     G_TraceCapsule(&tr,start,tmins,tmaxs,end,self->s.number,0x1000000);
     if(tr.startsolid||tr.allsolid||tr.fraction>=1||!((unsigned)tr.sflags&0x6000000u))return 0;
     dir[0]=-tr.normal[0];dir[1]=-tr.normal[1];len=sqrtf(dir[0]*dir[0]+dir[1]*dir[1]);
-    if(len<=0.0001f)return 0;dir[0]/=len;dir[1]/=len;
+    if(len<=0.0001f)return 0;
+    dir[0]/=len;dir[1]/=len;
     dot=fx*dir[0]+fy*dir[1];if(dot<-1)dot=-1;if(dot>1)dot=1;
     if(acosf(dot)*180/PI>60)return 0;
     for(i=0;i<3;++i){
@@ -1425,7 +1426,8 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
 {
     int slot=(int)(client-svs.clients),now=svs.time,clip=0;bot_t *b;gentity_t *self;playerState_t *ps;codol_usercmd_t cmd;const struct WeaponDef *def;const bot_difficulty_t *profile;float dx,dy,pitch,yaw,error;int seen=0;
     unsigned pressed;
-    if(slot<0||slot>=MAX_CLIENTS)return 0;b=&bots[slot];self=client->gentity;
+    if(slot<0||slot>=MAX_CLIENTS)return 0;
+    b=&bots[slot];self=client->gentity;
     pressed=scripted_press_mask(slot,self,now);
     if(!b->enabled) {
         /* Not a combat bot: only a scripted hold drives it. */
@@ -1597,7 +1599,8 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
             if(flat<110.0f && error<30.0f && !CODOL_WeaponStateIsReloading(ps) && !CODOL_WeaponStateIsSwitching(ps) &&
                melee_reachable(self,&g_entities[b->enemy])){
                 int lunge=(int)(flat-24.0f);
-                if(lunge<0)lunge=0; if(lunge>255)lunge=255;
+                if(lunge<0)lunge=0;
+                if(lunge>255)lunge=255;
                 cmd.buttons=(cmd.buttons&~(unsigned)(FIRE|ADS|ADS_TRIGGER))|MELEE;
                 cmd.meleeChargeDist=(uint8_t)lunge;
                 cmd.meleeChargeYaw=(uint16_t)(((int)(yaw*(65536.0f/360.0f)))&0xffff);

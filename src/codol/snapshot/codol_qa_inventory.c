@@ -1681,7 +1681,6 @@ void CODOL_QAApplyWeaponTimes(void)
         struct WeaponDef *def = BG_GetWeaponDef(i);
         const char *name;
         unsigned r;
-        int qa;
         if (!def) continue;
         /* a hand-held gun by this definition's own class: CODOL_QAWeaponIsGun resolves the QA id
          * back to a plain server definition, which a loadout gun that exists only as a composed

@@ -15,7 +15,7 @@ static const char *effective(const codol_configstrings_t *bank,
 static void publish(unsigned index, const char *value)
 {
     int i;
-    if ((sv.state != SS_GAME && !sv.restarting) || !svs.clients || !sv_maxclients)
+    if ((sv.state != SS_GAME && !sv.restarting) || !sv_maxclients)
         return;
     for (i = 0; i < sv_maxclients->integer; ++i) {
         client_t *client = &svs.clients[i];

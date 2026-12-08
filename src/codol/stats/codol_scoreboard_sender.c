@@ -22,7 +22,7 @@ void CODOL_SendScoreboard(gentity_t *entity)
     char gametype[64];
     cvar_t *skill_gate=Cvar_FindVar("2474");
     int count=level.numConnectedClients, i, limit, zm;
-    if(!entity || !entity->client || !level.clients || !svs.clients || !sv_maxclients) return;
+    if(!entity || !entity->client || !level.clients || !sv_maxclients) return;
     Cvar_VariableStringBuffer("g_gametype",gametype,sizeof(gametype));
     /* C1 registration498372/498385: numeric name2474, bool default true.
      * Use its numeric identity, not the formerly guessed onlinegame alias. */
@@ -224,7 +224,7 @@ void CODOL_PublishScoreboardRows(void)
     static int next_send;
     unsigned sig;
     int i,limit;
-    if(!level.clients || !svs.clients || !sv_maxclients) return;
+    if(!level.clients || !sv_maxclients) return;
     sig=CODOL_ScoreboardSignature();
     if(sig==last) return;
     if(next_send>svs.time) return;
