@@ -194,9 +194,9 @@ static const struct { const char *category; const char *species; } authored_fami
  * (actor_enemy_dog_so_martyrdom, actor_enemy_wolf_so*) whose aitypes call
  * _survival::setupActor with dog_reg/dog_splode/wolf_reg/wolf_splode; they are
  * dogs, not soldiers. Checked before authored_families. */
-static const struct { const char *prefix; const char *species; } authored_prefixes[] = {
-    { "actor_enemy_dog_so", "dog" },
-    { "actor_enemy_wolf_so", "dog" }
+static const struct { const char *category; const char *prefix; const char *species; } authored_prefixes[] = {
+    { "coop", "actor_enemy_dog_so", "dog" },
+    { "coop", "actor_enemy_wolf_so", "dog" }
 };
 #define AUTHORED_PREFIX_COUNT ((unsigned)(sizeof(authored_prefixes)/sizeof(authored_prefixes[0])))
 
@@ -209,7 +209,8 @@ static const codol_actor_species_t *AuthoredSpecies(const char *classname)
     if (!zone) return NULL;
     for (unsigned i = 0; i < AUTHORED_PREFIX_COUNT; ++i) {
         size_t length = strlen(authored_prefixes[i].prefix);
-        if (!Q_stricmpn(classname, authored_prefixes[i].prefix, length))
+        if (!strcmp(zone, authored_prefixes[i].category) &&
+            !Q_stricmpn(classname, authored_prefixes[i].prefix, length))
             return CODOL_ActorSpeciesByName(authored_prefixes[i].species);
     }
     for (unsigned i = 0; i < AUTHORED_FAMILY_COUNT; ++i)
@@ -371,11 +372,14 @@ static void ActorScriptsLoadMapTypes(void)
             if (!cursor) { Com_Error(ERR_DROP, "actor preload: missing entity value"); return; }
             if (isClassname) Q_strncpyz(classname, token, sizeof(classname));
         }
-        // A map that authors a spawner for a species this build knows must get
-        // that species' own aitype and animscripts. Any other actor_ classname
-        // is left alone rather than given a species implementation guessed
-        // from a substring in its name.
-        if (CODOL_ActorSpeciesByClassname(classname) &&
+        // A map that authors a spawner for a species of the mounted category
+        // must get that species' own aitype and animscripts. Spawners belonging
+        // to another category (e.g. coop_survival actor_enemy_dog_so entities
+        // embedded in mp_nuked when running in mp) are skipped so their
+        // category-only scripts are never pulled into the wrong mode.
+        const char *zone = CODOL_ServerZoneType();
+        const codol_actor_species_t *species = CODOL_ActorSpeciesByClassname(classname);
+        if (species && SpeciesServes(species, zone) &&
             LoadType(classname) != 1) {
             Com_Error(ERR_DROP, "actor preload: incomplete aitype or animscripts for '%s'",
                       classname);
@@ -385,7 +389,7 @@ static void ActorScriptsLoadMapTypes(void)
         // and precached the IW4 way, so spawnactor on it runs
         // aitype/<name>::main(). One with no aitype script is reported once
         // and left inert; one whose aitype exists but does not load is fatal.
-        if (classname[0] && !CODOL_ActorSpeciesByClassname(classname) &&
+        if (classname[0] && !species &&
             AuthoredSpecies(classname)) {
             int status = LoadType(classname);
             if (status == 0) {
