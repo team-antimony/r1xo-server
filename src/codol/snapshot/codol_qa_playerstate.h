@@ -222,6 +222,9 @@ typedef struct {
     /* field 192 (3.19 ps+1380 = 0x564, 17 bits): kill counter hologram value on "C" weapons
      * (weaponDef+0xF12; cgame sub_54B3F0 0x5585ab -> sub_53BA60 displays 4 digits clamped to 9999). */
     uint32_t kill_counter;
+    /* Receiving viewer client index + 1 (0 = default to client_num). Used to
+     * map per-client composed alt-fire slots during killcam / spectating. */
+    uint32_t recipient_client_plus_one;
 } codol_qa_playerstate_t;
 
 /* Writes deltaPlayerState bit, predicted bit, the changed-field count and the

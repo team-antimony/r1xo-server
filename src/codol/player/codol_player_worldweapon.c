@@ -249,9 +249,17 @@ void CODOL_UpdatePlayerWorldWeapons(void)
             continue;
         }
         def=BG_GetWeaponDef(weapon);
-        if(!CODOL_GetNativeBombWeapon(def,&original) || !CODOL_GetNativeWeaponClass(def,&source_class)) {
+        if(!CODOL_GetNativeBombWeapon(def,&original)) {
             if(state->initialized)clear_owner(client);
             continue;
+        }
+        if(!CODOL_GetNativeWeaponClass(def,&source_class)) {
+            if(CODOL_IsQAMeleeWeapon(def))
+                source_class=12;
+            else {
+                if(state->initialized)clear_owner(client);
+                continue;
+            }
         }
         if(original.type==3) { if(state->initialized)clear_owner(client); continue; }
         weapon_state=CODOL_ClientWeaponState(client);

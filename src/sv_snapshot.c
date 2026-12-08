@@ -918,10 +918,24 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
     sv_319_set(e, CODOL_319_ES_EVENT_PARM,
                w > 0 && w < 1700 ? (uint32_t)w : 1700u + (uint32_t)mod);
   } else if (type >= CODOL_319_ET_EVENTS) {
+    unsigned ev = (unsigned)type - CODOL_319_ET_EVENTS;
     uint32_t p = sv_319_get(e, CODOL_319_ES_EVENT_PARM);
-    if (!SV_319EventParam((unsigned)type - CODOL_319_ET_EVENTS, p, &p))
+    if (!SV_319EventParam(ev, p, &p))
       return 0;
     sv_319_set(e, CODOL_319_ES_EVENT_PARM, p);
+    /* Bullet impact / tracer temp events (82 EV_BULLET_TRACER, 83 EV_BULLET_HIT,
+     * 86/87 EV_BULLET_HIT_CLIENT_SMALL/LARGE): retail CG_EntityEvent (0x5359e4)
+     * passes es->weapon (+216) to sub_59ADB0 to resolve the shooter's WeaponDef
+     * and tracerDef. Remap from engine weapon index to 3.19 weapon ID. */
+    if ((ev == 82u || ev == 83u || ev == 86u || ev == 87u) && es->weapon > 0) {
+      int w = (es->otherEntityNum >= 0 && es->otherEntityNum < MAX_CLIENTS)
+                  ? CODOL_319WeaponForClient(es->otherEntityNum,
+                                             (unsigned)es->weapon)
+                  : CODOL_319WeaponFromEngine((unsigned)es->weapon);
+      if (w <= 0)
+        w = CODOL_319WeaponFromEngine((unsigned)es->weapon);
+      sv_319_set(e, CODOL_319_ES_WEAPON, w > 0 ? (uint32_t)w : 0u);
+    }
   } else {
     uint32_t v;
     /* 12 = turret (sentry, SAM), 14 = plane (UAV, Harrier, AC-130, Stealth
@@ -992,9 +1006,14 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
     }
     if (type == 6 && !brush) {
       /* script mover: model at +92, weapon at +104 (a player's world gun on its
-       * hand tag) */
-      if ((v = sv_319_get(e, 92)) != 0 && !(v = SV_319Model(v)))
-        return 0;
+       * hand tag). For a world-weapon mover, retail sub_51FE00 builds the DObj
+       * from +104 (weaponIndex), not +92 (tag_origin), so never drop the mover
+       * if tag_origin is absent from 3.19's model table. */
+      if ((v = sv_319_get(e, 92)) != 0) {
+        v = SV_319Model(v);
+        if (!v && !es->lerp.u.scriptMover.weaponIndex)
+          return 0;
+      }
       sv_319_set(e, 92, v);
       if (es->lerp.u.scriptMover.weaponIndex) {
         /* A player's gun in third person is only ever this linked mover: 3.19's
@@ -2602,14 +2621,15 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
         /* an archived frame (killcam): SV_GetArchivedClientInfo moved its
          * clocks forward by the archive displacement it also added to
          * deltaTime, so the frame's own command time is commandTime -
-         * deltaTime; the killer's 3.19 weapon state from then, not its live one
-         */
-        if (G_GetClientArchiveTime((int)(cl - svs.clients)) > 0 &&
-            ps->deltaTime > 0) {
-          const unsigned char *then =
-              BG_WeaponStateAt(ps->clientNum, ps->commandTime - ps->deltaTime);
-          if (then)
-            placement.weap319 = then;
+         * deltaTime; use the killer's archived 3.19 weapon state from then,
+         * never falling back to the killer's live state (which may have
+         * weapon==0 after death or a different weapon after respawn). */
+        if (G_GetClientArchiveTime((int)(cl - svs.clients)) > 0) {
+          placement.weap319 =
+              ps->deltaTime > 0
+                  ? BG_WeaponStateAt(ps->clientNum,
+                                     ps->commandTime - ps->deltaTime)
+                  : NULL;
         }
         placement.weap_flags = 0;
         placement.other_flags = (uint32_t)ps->otherFlags;
@@ -2743,6 +2763,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
         placement.client_num = ps->clientNum >= 0 && ps->clientNum < MAX_CLIENTS
                                    ? (uint32_t)ps->clientNum
                                    : (uint32_t)(cl - svs.clients);
+        placement.recipient_client_plus_one =
+            (uint32_t)(cl - svs.clients) + 1u;
         placement.delta_angles[0] = ps->delta_angles[0];
         placement.delta_angles[1] = ps->delta_angles[1];
         placement.delta_angles[2] = ps->delta_angles[2];
@@ -3334,7 +3356,12 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
                 G_GetClientArchiveTime((int)(cl - svs.clients)) <= 0) {
               placement.events319 = 1;
               for (k = 0; k < 4; ++k) {
-                int n = ps->events[k]
+                /* Retail CG_EntityEvent (0x532910) skips case 41/42
+                 * (EV_FIRE_WEAPON*) when isPlayerView (a4) != 0; 1P playerState
+                 * fire events must use EV_SV_FIRE_WEAPON* (54/55). */
+                int n = ps->events[k] == 26   ? 54
+                        : ps->events[k] == 27 ? 55
+                        : ps->events[k]
                             ? CODOL_319EventFromEngine((unsigned)ps->events[k])
                             : 0;
                 uint32_t param = 0;

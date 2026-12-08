@@ -671,6 +671,23 @@ static int publish_319_body(unsigned client, unsigned cls, int f,
        {"body_chameleon_sc_f_02", "body_chameleon_sc_m_02",
         "fja_standard_sc_m_43"}},
   };
+  /* CoDOL's modular rig puts tag_weapon_right / tag_weapon_left / tag_inhand
+   * on the hands part (han_*), not the torso body_*. Pair each body with its
+   * matching han_* model (falling back to han_tactical_ss_m_09, then body-only)
+   * so CODOL_UpdatePlayerWorldWeapons() can attach 3P world guns and muzzle
+   * flash / tracer tags. */
+  static const char *const hands[2][2][3] = {
+      /* tf: male / female */
+      {{"han_chameleon_tf_m_02", "han_chameleon_tf_f_02",
+        "han_tactical_ss_m_09"},
+       {"han_chameleon_tf_f_02", "han_chameleon_tf_m_02",
+        "han_tactical_ss_m_09"}},
+      /* sc: male / female */
+      {{"han_chameleon_sc_m_02", "han_chameleon_sc_f_02",
+        "han_tactical_ss_m_09"},
+       {"han_chameleon_sc_f_02", "han_chameleon_sc_m_02",
+        "han_tactical_ss_m_09"}},
+  };
   unsigned gender = 0, k;
   codol_character_composition_t composition = {0};
   if (V461_TablesIsLoaded() && V461_TablesOperatorCount() > 0) {
@@ -681,11 +698,21 @@ static int publish_319_body(unsigned client, unsigned cls, int f,
       gender = 1;
   }
   for (k = 0; k < 3; ++k) {
-    memset(&composition, 0, sizeof(composition));
-    composition.models[0] = bodies[f ? 1 : 0][gender][k];
-    if (CODOL_PublishCharacterComposition(client, &composition, faction)) {
-      CODOL_SendClientVoicePrefix(client, faction, gender);
-      return 1;
+    static const char *const fallback_hand = "han_tactical_ss_m_09";
+    const char *body_name = bodies[f ? 1 : 0][gender][k];
+    const char *hand_try[3] = {hands[f ? 1 : 0][gender][k], fallback_hand,
+                               NULL};
+    unsigned h;
+    for (h = 0; h < 3; ++h) {
+      if (h == 1 && hand_try[0] && !strcmp(hand_try[0], hand_try[1]))
+        continue;
+      memset(&composition, 0, sizeof(composition));
+      composition.models[0] = body_name;
+      composition.models[3] = hand_try[h];
+      if (CODOL_PublishCharacterComposition(client, &composition, faction)) {
+        CODOL_SendClientVoicePrefix(client, faction, gender);
+        return 1;
+      }
     }
   }
   return 0;
@@ -778,20 +805,31 @@ int CODOL_PublishDefaultCharacter(unsigned client, const char *faction,
         {"body_chameleon_sc_m_02", "body_chameleon_sc_f_02",
          "fja_standard_sc_m_43"},
     };
+    static const char *const fallback_hands[2][3] = {
+        {"han_chameleon_tf_m_02", "han_chameleon_tf_f_02",
+         "han_tactical_ss_m_09"},
+        {"han_chameleon_sc_m_02", "han_chameleon_sc_f_02",
+         "han_tactical_ss_m_09"},
+    };
     unsigned k;
     for (k = 0; k < 3; ++k) {
-      memset(&composition, 0, sizeof(composition));
-      composition.models[0] = fallback_bodies[f][k];
-      if (CODOL_PublishCharacterComposition(client, &composition, faction)) {
-        CODOL_SendClientVoicePrefix(client, faction, 0);
-        if (!(warned & (1u << (f + 2)))) {
-          warned |= 1u << (f + 2);
-          Com_Printf(CON_CHANNEL_SERVER,
-                     "CoDOL appearance: using 3.19 fallback body '%s' for %s "
-                     "server DObj\n",
-                     fallback_bodies[f][k], faction);
+      const char *hand_try[2] = {fallback_hands[f][k], NULL};
+      unsigned h;
+      for (h = 0; h < 2; ++h) {
+        memset(&composition, 0, sizeof(composition));
+        composition.models[0] = fallback_bodies[f][k];
+        composition.models[3] = hand_try[h];
+        if (CODOL_PublishCharacterComposition(client, &composition, faction)) {
+          CODOL_SendClientVoicePrefix(client, faction, 0);
+          if (!(warned & (1u << (f + 2)))) {
+            warned |= 1u << (f + 2);
+            Com_Printf(CON_CHANNEL_SERVER,
+                       "CoDOL appearance: using 3.19 fallback body '%s' for %s "
+                       "server DObj\n",
+                       fallback_bodies[f][k], faction);
+          }
+          return 1;
         }
-        return 1;
       }
     }
   }

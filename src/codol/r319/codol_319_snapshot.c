@@ -485,7 +485,10 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
                 const char *ct = CODOL_319ComposedText((unsigned)(key - (int32_t)CODOL_319_COMPOSED_FIRST));
                 if (ct && !ct[0]) {
                     extern unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt);
-                    unsigned cli_alt = CODOL_319ServerAltToClient((int)s->ps->client_num, (unsigned)key);
+                    int alt_client = s->ps->recipient_client_plus_one
+                                         ? (int)(s->ps->recipient_client_plus_one - 1u)
+                                         : (int)s->ps->client_num;
+                    unsigned cli_alt = CODOL_319ServerAltToClient(alt_client, (unsigned)key);
                     key = cli_alt ? (int32_t)cli_alt : 0;
                 }
             }
