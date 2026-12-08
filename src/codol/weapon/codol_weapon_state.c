@@ -122,7 +122,37 @@ static float ads_transition_rate(const struct WeaponDef *def)
 
 static int owns_weapon(const playerState_t *ps,unsigned weapon);
 static codol_weapon_state_t *state_of(const playerState_t *ps);
+static codol_weapon_state_t *ensure_state_of(const playerState_t *ps);
 static int clip_of(const struct WeaponDef *def);
+
+static int is_switching_state(int state)
+{
+    return state >= CODOL_WEAPONSTATE_RAISING && state <= CODOL_WEAPONSTATE_DROPPING_QUICK;
+}
+static int is_reload_state(int state)
+{
+    return state >= CODOL_WEAPONSTATE_RELOADING && state <= CODOL_WEAPONSTATE_RELOAD_END;
+}
+static int is_reload_segment_state(int state)
+{
+    return state == CODOL_WEAPONSTATE_RELOAD_SEGMENT ||
+           state == CODOL_WEAPONSTATE_RELOAD_INTERRUPT;
+}
+static int is_burst_fire_type(int fire_type)
+{
+    return fire_type >= WEAPON_FIRETYPE_BURSTFIRE2 &&
+           fire_type <= WEAPON_FIRETYPE_BURSTFIRE4;
+}
+static int resolve_weapon_flag(codol_weapon_flag_resolver_t resolver,
+                               const struct WeaponDef *def)
+{
+    int value = 0;
+    return def && resolver && resolver(def, &value) && value != 0;
+}
+static int clamp_int(int value, int lo, int hi)
+{
+    return value < lo ? lo : value > hi ? hi : value;
+}
 
 static struct WeaponDef *weapon_def(unsigned weapon)
 {
@@ -336,9 +366,7 @@ static int executed_input(const playerState_t *ps, codol_weapon_input_t *out)
  * byte has no retained field and is published by the asset side. */
 static unsigned hand_request_mask(const struct WeaponDef *def, int dual_wield, unsigned hand)
 {
-    int detonated = 0;
-    if(def->weapType == WEAPTYPE_GRENADE && codol_detonate_resolver &&
-       codol_detonate_resolver(def, &detonated) && detonated)
+    if(def->weapType == WEAPTYPE_GRENADE && resolve_weapon_flag(codol_detonate_resolver, def))
         return CODOL_BUTTON_SECOND_TRIGGER;
     if(dual_wield)
         return hand ? CODOL_BUTTON_PRIMARY_TRIGGER : CODOL_BUTTON_SECOND_TRIGGER;
@@ -510,35 +538,10 @@ int CODOL_WeaponStateFireRequest(const playerState_t *ps, unsigned hand)
  *
  * Returns 1 when the quota flag must be cleared. The retained pin chain owns
  * every other term; this answers only the arm it does not have. */
-int CODOL_WeaponStateDoubleBarrelReleasesPin(const playerState_t *ps, unsigned hand)
-{
-    const struct WeaponDef *def;
-    const codol_weapon_state_t *state;
-    codol_weapon_input_t input;
-    unsigned armed, buttons;
-    if(!ps || hand >= CODOL_WEAPON_HANDS || !(def = weapon_def(ps->weapon))) return 0;
-    /* 0x41ae45: the arm is the double-barrel fire type, written as the CoDOL
-     * number for the same reason hand_quota_done is. */
-    if(def->fireType != 5) return 0;
-    /* 0x41ae37: an akimbo weapon leaves before the arm; its two triggers are
-     * two hands, not two barrels. */
-    if(CODOL_PlayerStateHandRead(ps)->dual_wield) return 0;
-    /* The command being executed, which is where C1 reads pm->cmd.buttons.
-     * Without one there is no trigger to compare and nothing is released. */
-    if(!executed_input(ps, &input)) return 0;
-    if(input.kind != CODOL_INPUT_NETWORK && !input.raw_valid) return 0;
-    buttons = input.raw_buttons;
-    /* The live armed barrel: the producer records it at this frame's shot, as
-     * C1 does at 0x41bae5, and publishes it afterwards. */
-    state = state_of(ps);
-    armed = state && state->second_barrel ? 1u : 0u;
-    if(armed) return (buttons & hand_request_mask(def, 0, hand)) != 0;
-    return (buttons & CODOL_BUTTON_SECOND_TRIGGER) != 0;
-}
-
-/* The command this pmove frame is executing, for the two double-barrel sites
- * below, with C1's two standing exclusions already applied: 0x41bb2a leaves on
- * the akimbo flag and 0x41bb41 leaves on any fire type but 5. */
+/* The command this pmove frame is executing, for the double-barrel sites
+ * below, with C1's two standing exclusions already applied: 0x41bb2a /
+ * 0x41ae37 leave on the akimbo flag and 0x41bb41 / 0x41ae45 leave on any fire
+ * type but 5 (double barrel). */
 static int double_barrel_command(const playerState_t *ps, const struct WeaponDef *def,
                                  unsigned *buttons)
 {
@@ -549,6 +552,21 @@ static int double_barrel_command(const playerState_t *ps, const struct WeaponDef
     if(input.kind != CODOL_INPUT_NETWORK && !input.raw_valid) return 0;
     *buttons = input.raw_buttons;
     return 1;
+}
+
+int CODOL_WeaponStateDoubleBarrelReleasesPin(const playerState_t *ps, unsigned hand)
+{
+    const struct WeaponDef *def;
+    const codol_weapon_state_t *state;
+    unsigned armed, buttons = 0;
+    if(!ps || hand >= CODOL_WEAPON_HANDS || !(def = weapon_def(ps->weapon))) return 0;
+    if(!double_barrel_command(ps, def, &buttons)) return 0;
+    /* The live armed barrel: the producer records it at this frame's shot, as
+     * C1 does at 0x41bae5, and publishes it afterwards. */
+    state = state_of(ps);
+    armed = state && state->second_barrel ? 1u : 0u;
+    if(armed) return (buttons & hand_request_mask(def, 0, hand)) != 0;
+    return (buttons & CODOL_BUTTON_SECOND_TRIGGER) != 0;
 }
 
 /* C1 0x41bb20: the half of the fire dispatch the retained machine has no
@@ -715,8 +733,7 @@ static int offhand_total_ammo(const playerState_t *ps, const struct WeaponDef *d
 }
 static int weapon_detonates(const struct WeaponDef *def)
 {
-    int value = 0;
-    return codol_detonate_resolver && codol_detonate_resolver(def, &value) && value != 0;
+    return resolve_weapon_flag(codol_detonate_resolver, def);
 }
 int CODOL_WeaponStateOffhandDetonates(const playerState_t *ps)
 {
@@ -786,8 +803,7 @@ void CODOL_SetWeaponRequiresGroundResolver(codol_weapon_flag_resolver_t resolver
 }
 static int weapon_requires_ground(const struct WeaponDef *def)
 {
-    int value = 0;
-    return codol_ground_resolver && codol_ground_resolver(def, &value) && value != 0;
+    return resolve_weapon_flag(codol_ground_resolver, def);
 }
 
 /* The three button words this frame and the frame before, in CoDOL spelling.
@@ -937,8 +953,7 @@ static int offhand_cancels(const struct WeaponDef *def)
 }
 static int offhand_holds_pin(const struct WeaponDef *def)
 {
-    int value = 0;
-    return def && codol_hold_resolver && codol_hold_resolver(def, &value) && value != 0;
+    return resolve_weapon_flag(codol_hold_resolver, def);
 }
 /* C1 0x41c5a0: one of the three offhand buttons is down and its restriction
  * (C1 weapFlags 0x20000/0x40000/0x80000) is clear. This engine keeps the three
@@ -1239,39 +1254,43 @@ void CODOL_WeaponStateRefreshOffhands(playerState_t *ps)
         slots->weapon[1]=(uint16_t)owned_weapon_of_class(ps,state->offhand_secondary_class);
     }
 }
-int CODOL_WeaponStateSetOffhandPrimaryClass(playerState_t *ps,unsigned class_index)
+static int set_offhand_class(playerState_t *ps, unsigned class_index, int secondary)
 {
-    codol_weapon_state_t *state=state_of(ps);
-    if(!state || class_index>=CODOL_OFFHAND_PRIMARY_CLASS_COUNT) return 0;
-    if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
+    codol_weapon_state_t *state = ensure_state_of(ps);
+    if(!state || class_index >= CODOL_OFFHAND_PRIMARY_CLASS_COUNT) return 0;
     if(!CODOL_PlayerStateOffhandMutable(ps)) return 0;
-    state->offhand_primary_class=(unsigned char)class_index;
-    state->offhand_primary_known=1;
+    if(secondary) {
+        state->offhand_secondary_class = (unsigned char)class_index;
+        state->offhand_secondary_known = 1;
+    } else {
+        state->offhand_primary_class = (unsigned char)class_index;
+        state->offhand_primary_known = 1;
+    }
     CODOL_WeaponStateRefreshOffhands(ps);
     return 1;
+}
+static int get_offhand_class(const playerState_t *ps, unsigned *class_index, int secondary)
+{
+    const codol_weapon_state_t *state = state_of(ps);
+    if(!state || !state->initialized || !class_index) return 0;
+    *class_index = secondary ? state->offhand_secondary_class : state->offhand_primary_class;
+    return 1;
+}
+int CODOL_WeaponStateSetOffhandPrimaryClass(playerState_t *ps,unsigned class_index)
+{
+    return set_offhand_class(ps, class_index, 0);
 }
 int CODOL_WeaponStateOffhandPrimaryClass(const playerState_t *ps,unsigned *class_index)
 {
-    const codol_weapon_state_t *state=state_of(ps);
-    if(!state || !state->initialized || !class_index) return 0;
-    *class_index=state->offhand_primary_class; return 1;
+    return get_offhand_class(ps, class_index, 0);
 }
 int CODOL_WeaponStateSetOffhandSecondaryClass(playerState_t *ps,unsigned class_index)
 {
-    codol_weapon_state_t *state=state_of(ps);
-    if(!state || class_index>=CODOL_OFFHAND_PRIMARY_CLASS_COUNT) return 0;
-    if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
-    if(!CODOL_PlayerStateOffhandMutable(ps)) return 0;
-    state->offhand_secondary_class=(unsigned char)class_index;
-    state->offhand_secondary_known=1;
-    CODOL_WeaponStateRefreshOffhands(ps);
-    return 1;
+    return set_offhand_class(ps, class_index, 1);
 }
 int CODOL_WeaponStateOffhandSecondaryClass(const playerState_t *ps,unsigned *class_index)
 {
-    const codol_weapon_state_t *state=state_of(ps);
-    if(!state || !state->initialized || !class_index) return 0;
-    *class_index=state->offhand_secondary_class; return 1;
+    return get_offhand_class(ps, class_index, 1);
 }
 void CODOL_WeaponStateOffhandGranted(playerState_t *ps,unsigned weapon)
 {
@@ -1353,10 +1372,8 @@ void CODOL_WeaponStateSpinUpFrame(struct pmove_t *pm, struct pml_t *pml)
     playerState_t *ps;
     codol_weapon_state_t *state;
     int msec;
-    if(!pm || !pml || !(ps = pm->ps) || !(state = state_of(ps))) return;
-    if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
-    msec = pml->msec;
-    if(msec < 0) msec = 0;
+    if(!pm || !pml || !(ps = pm->ps) || !(state = ensure_state_of(ps))) return;
+    msec = pml->msec < 0 ? 0 : pml->msec;
     update_spinup_charge(state, ps, pm, msec);
 }
 
@@ -1411,6 +1428,13 @@ static codol_weapon_state_t *state_of(const playerState_t *ps)
 {
     if(!ps || ps->clientNum < 0 || ps->clientNum >= MAX_CLIENTS) return NULL;
     return codol_weapon_states + ps->clientNum;
+}
+static codol_weapon_state_t *ensure_state_of(const playerState_t *ps)
+{
+    codol_weapon_state_t *state = state_of(ps);
+    if(state && !state->initialized)
+        CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
+    return state;
 }
 static unsigned second_rechamber(const codol_weapon_state_t *state,unsigned weapon)
 {
@@ -1561,9 +1585,8 @@ int CODOL_WeaponStateRecoilRestrictTime(const playerState_t *ps)
 static int hand_quota_done(const struct WeaponDef *def, unsigned count);
 static int hand_weapon_always_pins(const struct WeaponDef *def)
 {
-    int value = 0;
-    return def->weapType == WEAPTYPE_GRENADE && codol_hold_resolver &&
-           codol_hold_resolver(def, &value) && value != 0;
+    return def->weapType == WEAPTYPE_GRENADE &&
+           resolve_weapon_flag(codol_hold_resolver, def);
 }
 static int hand_should_pin(const codol_weapon_hand_t *hand, const struct WeaponDef *def,
                            int dual_wield, int second_barrel, unsigned raw_buttons,
@@ -1604,9 +1627,8 @@ int CODOL_WeaponStateSpinUpCharge(const playerState_t *ps, float *charge)
 
 void CODOL_WeaponStateReloadRequest(playerState_t *ps)
 {
-    codol_weapon_state_t *state = state_of(ps);
+    codol_weapon_state_t *state = ensure_state_of(ps);
     if(!state) return;
-    if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
     state->hand[1].reload_request = 1;
 }
 
@@ -1802,9 +1824,8 @@ static void select_weapon(codol_weapon_state_t *state, playerState_t *ps,
 
 void CODOL_WeaponStateSelectWeapon(playerState_t *ps, unsigned previous, unsigned next)
 {
-    codol_weapon_state_t *state = state_of(ps);
+    codol_weapon_state_t *state = ensure_state_of(ps);
     if(!state) return;
-    if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
     select_weapon(state, ps, previous, next);
 }
 
@@ -1814,9 +1835,8 @@ void CODOL_WeaponStateSelectWeapon(playerState_t *ps, unsigned previous, unsigne
  * assignments old. */
 void CODOL_WeaponStateScriptedWeapon(playerState_t *ps, unsigned next)
 {
-    codol_weapon_state_t *state = state_of(ps);
+    codol_weapon_state_t *state = ensure_state_of(ps);
     if(!state) return;
-    if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
     if(next == state->hand[0].weapon) return;
     select_weapon(state, ps, state->hand[0].weapon, next);
 }
@@ -1876,14 +1896,13 @@ void CODOL_WeaponStateTakeWeapon(playerState_t *ps, unsigned weapon)
  * only runs the drop timer here; the retained code owns the change's events. */
 void CODOL_WeaponStateBeginChange(playerState_t *ps, int alternate, int quick)
 {
-    codol_weapon_state_t *state = state_of(ps);
+    codol_weapon_state_t *state = ensure_state_of(ps);
     codol_weapon_hand_t *hand;
     const struct WeaponDef *def;
     const codol_weapon_clip_t *record;
     unsigned animation;
     int time;
     if(!state) return;
-    if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
     if(!state->dual_wield || !state->hand[1].weapon) return;
     hand = state->hand + 1;
     if(!(def = weapon_def(hand->weapon))) return;
@@ -1962,6 +1981,13 @@ static void set_animation(codol_weapon_hand_t *hand, unsigned animation)
 {
     hand->animation = (int)(animation | ((~(unsigned)hand->animation) & ANIM_RESTART_BIT));
 }
+static void ready_hand(codol_weapon_hand_t *hand, int clear_delay)
+{
+    hand->state = CODOL_WEAPONSTATE_READY;
+    hand->time = 0;
+    if(clear_delay) hand->delay = 0;
+    set_animation(hand, ANIM_IDLE);
+}
 
 /* PM_ReloadClip for this hand: top the magazine off out of the shared reserve,
  * bounded by iReloadAmmoAdd in the segmented states, and announce the transfer
@@ -1970,8 +1996,7 @@ static void hand_reload_clip(codol_weapon_clip_t *record, playerState_t *ps,
                              const struct WeaponDef *def, const codol_weapon_hand_t *hand)
 {
     int reserve = reserve_of(def), capacity = def->iClipSize, add, cap;
-    int start=hand->state==CODOL_WEAPONSTATE_RELOAD_SEGMENT ||
-        hand->state==CODOL_WEAPONSTATE_RELOAD_INTERRUPT;
+    int start = is_reload_segment_state(hand->state);
     if(reserve < 0 || capacity <= 0) return;
     if(start && !def->iReloadStartAdd)return;
     add = capacity - record->ammo[1];
@@ -1992,8 +2017,7 @@ static int hand_reload_add_time(const playerState_t *ps,const struct WeaponDef *
                                const codol_weapon_clip_t *record,const codol_weapon_hand_t *hand)
 {
     int time,add,fast;
-    if(hand->state==CODOL_WEAPONSTATE_RELOAD_SEGMENT ||
-       hand->state==CODOL_WEAPONSTATE_RELOAD_INTERRUPT) {
+    if(is_reload_segment_state(hand->state)) {
         add=def->iReloadStartAddTime;
         return add && add>def->iReloadStartTime ? def->iReloadStartTime : add;
     }
@@ -2025,8 +2049,7 @@ static void hand_reload_delayed(codol_weapon_state_t *state,playerState_t *ps,
     if(def->bBoltAction && hand->rechamber) {
         set_second_rechamber(state,0);
         add_player_event(ps,(BGEvent)CODOL_EV_EJECT_BRASS_SECONDARY);
-        if((hand->state==CODOL_WEAPONSTATE_RELOAD_SEGMENT ||
-            hand->state==CODOL_WEAPONSTATE_RELOAD_INTERRUPT) && !def->iReloadStartAddTime)
+        if(is_reload_segment_state(hand->state) && !def->iReloadStartAddTime)
             return;
         if(hand->time) {
             add=hand_reload_add_time(ps,def,record,hand);
@@ -2082,9 +2105,7 @@ static void hand_reload_end(codol_weapon_state_t *state, playerState_t *ps,
     hand->delay = 0;
     hand->shot_pending = 0;
     if(def->iReloadEndTime <= 0) {
-        hand->state = CODOL_WEAPONSTATE_READY;
-        hand->time = 0;
-        set_animation(hand, ANIM_IDLE);
+        ready_hand(hand, 0);
         return;
     }
     hand->state = CODOL_WEAPONSTATE_RELOAD_END;
@@ -2174,16 +2195,10 @@ static void hand_check_for_reload(codol_weapon_state_t *state, playerState_t *ps
         }
         return;
     }
-    if(st >= CODOL_WEAPONSTATE_RAISING && st <= CODOL_WEAPONSTATE_DROPPING_QUICK) return;
-    if(st >= CODOL_WEAPONSTATE_RELOADING && st <= CODOL_WEAPONSTATE_RELOAD_END) return;
+    if(is_switching_state(st) || is_reload_state(st)) return;
     if(!record || reserve < 0 || def->iClipSize <= 0) return;
     clip = record->ammo[1];
-    if(requested && ps->ammo[reserve] && clip < def->iClipSize) {
-        if(!def->bNoPartialReload) useful = 1;
-        else if(def->iReloadAmmoAdd && def->iClipSize > def->iReloadAmmoAdd)
-            useful = def->iReloadAmmoAdd <= def->iClipSize - clip;
-        else useful = clip == 0;
-    }
+    useful = requested && hand_reload_continues(ps, def, record);
     if(!clip && ps->ammo[reserve] && st != CODOL_WEAPONSTATE_FIRING &&
        !(st >= 22 && st <= 24)) {
         hand_begin_reload_sequence(state, ps, def, record);
@@ -2367,12 +2382,7 @@ static void advance_second_hand(codol_weapon_state_t *state, playerState_t *ps,
         hand->time = ps->weaponTime;
         return;
     }
-    if(dive_phase(hand->state)) {
-        hand->state = CODOL_WEAPONSTATE_READY;
-        hand->time = 0;
-        hand->delay = 0;
-        set_animation(hand, ANIM_IDLE);
-    }
+    if(dive_phase(hand->state)) ready_hand(hand, 1);
 
     /* C1 0x41ab10, called from PM_Weapon at 0x41dc1d before the per-hand
      * machines run: a 0->1 edge of the fire button (pm+0x08 against pm+0x30)
@@ -2382,8 +2392,7 @@ static void advance_second_hand(codol_weapon_state_t *state, playerState_t *ps,
     hand->trigger_held = pressed ? 1u : 0u;
     /* C1 41ab23..41ab31 limits this latch to fire types 2..4. In
      * particular, a semi-auto pull must not bypass its spent-shot gate. */
-    if(edge && def->fireType >= WEAPON_FIRETYPE_BURSTFIRE2 &&
-       def->fireType <= WEAPON_FIRETYPE_BURSTFIRE4) hand->fresh_pull = 1;
+    if(edge && is_burst_fire_type(def->fireType)) hand->fresh_pull = 1;
 
     /* C1 PM_Weapon_Hand decrements the second per-hand timer unconditionally
      * before anything else, clamped at zero (0x41ad0d..0x41ad25). */
@@ -2417,12 +2426,7 @@ static void advance_second_hand(codol_weapon_state_t *state, playerState_t *ps,
     }
     /* Both hands leave the melee together at 0x41c1c0: ready, clocks cleared,
      * idle restarted. This hand may then reload an empty magazine afresh. */
-    if(melee_phase(hand->state)) {
-        hand->state = CODOL_WEAPONSTATE_READY;
-        hand->time = 0;
-        hand->delay = 0;
-        set_animation(hand, ANIM_IDLE);
-    }
+    if(melee_phase(hand->state)) ready_hand(hand, 1);
     msec=weapon_frame_msec(ps,(unsigned)hand->state,def,msec);
     /* C1 41ace0 updates both clocks before the phase handler consumes the
      * delay-expired result. The handler must see the remaining phase time. */
@@ -2448,10 +2452,8 @@ static void advance_second_hand(codol_weapon_state_t *state, playerState_t *ps,
             if(hand->shot_pending && record) {
                 hand->shot_pending = 0;
                 hand_take_shot(state, ps, def, record);
-            } else if(hand->state == CODOL_WEAPONSTATE_RELOADING ||
-                      hand->state == CODOL_WEAPONSTATE_RELOADING_AGAIN ||
-                      hand->state == CODOL_WEAPONSTATE_RELOAD_SEGMENT ||
-                      hand->state == CODOL_WEAPONSTATE_RELOAD_INTERRUPT) {
+            } else if(is_reload_state(hand->state) &&
+                      hand->state != CODOL_WEAPONSTATE_RELOAD_END) {
                 if(record) hand_reload_delayed(state,ps,def,record);
             }
         }
@@ -2484,8 +2486,7 @@ static void advance_second_hand(codol_weapon_state_t *state, playerState_t *ps,
         case CODOL_WEAPONSTATE_RAISING:
         case CODOL_WEAPONSTATE_RAISING_ALT:
         case CODOL_WEAPONSTATE_RELOAD_END:
-            hand->state = CODOL_WEAPONSTATE_READY;
-            set_animation(hand, ANIM_IDLE);
+            ready_hand(hand, 0);
             break;
         case CODOL_WEAPONSTATE_RELOADING:
         case CODOL_WEAPONSTATE_RELOADING_AGAIN:
@@ -2494,8 +2495,7 @@ static void advance_second_hand(codol_weapon_state_t *state, playerState_t *ps,
             if(def->bSegmentedReload && pressed) hand->state = CODOL_WEAPONSTATE_RELOADING_AGAIN;
             set_second_rechamber(state,0);
             if(!def->bSegmentedReload) {
-                hand->state = CODOL_WEAPONSTATE_READY;
-                set_animation(hand, ANIM_IDLE);
+                ready_hand(hand, 0);
                 break;
             }
             if(hand->state == CODOL_WEAPONSTATE_RELOADING_AGAIN || !record ||
@@ -2533,20 +2533,17 @@ static void advance_second_hand(codol_weapon_state_t *state, playerState_t *ps,
             /* PM_Weapon_1840: a completed burst returns to idle and waits out
              * CoDOL's 200 ms burst wait before the trigger can act again. */
             cooldown = hand_burst_cooldown(hand, def, record);
-            hand->state = CODOL_WEAPONSTATE_READY;
-            set_animation(hand, ANIM_IDLE);
+            ready_hand(hand, 0);
             if(cooldown) { hand->time = cooldown; hand->shot_count = 0; return; }
             break;
         case CODOL_WEAPONSTATE_RECHAMBERING:
             if(hand->delay) return;
-            hand->state = CODOL_WEAPONSTATE_READY;
-            set_animation(hand, ANIM_IDLE);
+            ready_hand(hand, 0);
             break;
         case CODOL_WEAPONSTATE_READY:
             break; /* A burst cooldown expiring must not restart the idle. */
         default:
-            hand->state = CODOL_WEAPONSTATE_READY;
-            set_animation(hand, ANIM_IDLE);
+            ready_hand(hand, 0);
             break;
         }
     }
@@ -2573,11 +2570,7 @@ static void advance_second_hand(codol_weapon_state_t *state, playerState_t *ps,
         }
         return;
     }
-    if(player_wide_phase(hand->state)) {
-        hand->state = CODOL_WEAPONSTATE_READY;
-        hand->time = 0;
-        set_animation(hand, ANIM_IDLE);
-    }
+    if(player_wide_phase(hand->state)) ready_hand(hand, 0);
 
     /* Re-checked against the actual C1 gates. Every weaponstate write in C1
      * targets one hand's block (they all address it through a hand-block
@@ -2682,10 +2675,9 @@ static void publish_hand(codol_weapon_state_t *state, playerState_t *ps)
     out->weapon = (uint16_t)(hand->weapon < CODOL_WEAPON_SLOTS ? hand->weapon : 0);
     out->primary_weapon = (uint16_t)(state->primary_weapon < CODOL_WEAPON_SLOTS ? state->primary_weapon : 0);
     out->animation = (uint16_t)((unsigned)hand->animation & 0x7ffu);
-    out->time = (int16_t)(hand->time < -32768 ? -32768 : hand->time > 32767 ? 32767 : hand->time);
-    out->delay = (int16_t)(hand->delay < -32768 ? -32768 : hand->delay > 32767 ? 32767 : hand->delay);
-    out->restrict_time = (int16_t)(hand->restrict_time < 0 ? 0 :
-        hand->restrict_time > 32767 ? 32767 : hand->restrict_time);
+    out->time = (int16_t)clamp_int(hand->time, -32768, 32767);
+    out->delay = (int16_t)clamp_int(hand->delay, -32768, 32767);
+    out->restrict_time = (int16_t)clamp_int(hand->restrict_time, 0, 32767);
     charge = (unsigned)(state->spinup_charge * 1000.0f + 0.5f);
     out->charge = (uint16_t)(charge > 1000 ? 1000 : charge);
     out->shot_hand = out->shot_last = out->shot_known = 0;
@@ -2697,8 +2689,7 @@ static void publish_hand(codol_weapon_state_t *state, playerState_t *ps)
     }
     for(i = 0; i < CODOL_WEAPON_CLIP_SLOTS && i < CODOL_PS_HAND_CLIPS; ++i) {
         out->clip_index[i] = (int16_t)state->clips[i].clip_index;
-        out->magazine[i] = (int16_t)(state->clips[i].ammo[1] < 0 ? 0 :
-            state->clips[i].ammo[1] > 511 ? 511 : state->clips[i].ammo[1]);
+        out->magazine[i] = (int16_t)clamp_int(state->clips[i].ammo[1], 0, 511);
     }
 }
 
@@ -2708,8 +2699,7 @@ void CODOL_WeaponStateUpdate(struct pmove_t *pm, struct pml_t *pml)
     codol_weapon_state_t *state;
     int msec;
     unsigned i;
-    if(!pm || !pml || !(ps = pm->ps) || !(state = state_of(ps))) return;
-    if(!state->initialized) CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
+    if(!pm || !pml || !(ps = pm->ps) || !(state = ensure_state_of(ps))) return;
     if(ps->weapon != state->hand[0].weapon)
         select_weapon(state, ps, state->hand[0].weapon, ps->weapon);
     /* hand 1 takes hand 0's raise (animation and the time hand 0 has left) as soon as hand 0 is raising */
@@ -2883,26 +2873,16 @@ int CODOL_WeaponStateClipAmmo(const playerState_t *ps, unsigned weapon, unsigned
 
 int CODOL_WeaponStateSetLeftClip(playerState_t *ps,unsigned weapon,int ammo)
 {
-    codol_weapon_state_t *state=state_of(ps);
+    codol_weapon_state_t *state = ensure_state_of(ps);
     const struct WeaponDef *def=weapon_def(weapon);
     codol_weapon_clip_t *record;
     if(!state || !def || ammo<0 || !CODOL_WeaponIsDualWieldFor(ps, weapon))return 0;
-    if(!state->initialized)CODOL_ResetClientWeaponState((unsigned)ps->clientNum);
     if(owned_changed(state,ps))rekey_records(state,ps);
     record=record_for(state,clip_of(def));
     if(!record)return 0;
     record->ammo[1]=ammo>def->iClipSize?def->iClipSize:ammo;
     publish_hand(state,ps);
     return 1;
-}
-
-static int switching_state(int state)
-{
-    return state >= CODOL_WEAPONSTATE_RAISING && state <= CODOL_WEAPONSTATE_DROPPING_QUICK;
-}
-static int reload_state(int state)
-{
-    return state >= CODOL_WEAPONSTATE_RELOADING && state <= CODOL_WEAPONSTATE_RELOAD_END;
 }
 
 /* C1 combines the two per-hand results with max() at PM_Weapon 0x41dcb4 and
@@ -2923,8 +2903,8 @@ int CODOL_WeaponStateSecondHandBlocksMelee(const playerState_t *ps)
      * producer ran in, so it reads the live machine for that bit alone. */
     state = state_of(ps);
     if(state && state->hand[1].delay_expired) return 1;
-    if(carried->delay > 0 && !reload_state(carried->state)) return 1;
-    return switching_state(carried->state);
+    if(carried->delay > 0 && !is_reload_state(carried->state)) return 1;
+    return is_switching_state(carried->state);
 }
 
 /* C1 PM_Weapon asks 0x41aa70 for each hand at 0x41dc56/0x41dc66 and skips the
@@ -2940,8 +2920,7 @@ int CODOL_WeaponStateSecondHandBursting(const playerState_t *ps)
     if(!carried->weapon || !carried->shot_count) return 0;
     if(!(def = weapon_def(carried->weapon))) return 0;
     if(CODOL_WeaponStateHandClipSpent(ps, 1)) return 0;
-    return def->fireType >= WEAPON_FIRETYPE_BURSTFIRE2 &&
-           def->fireType <= WEAPON_FIRETYPE_BURSTFIRE4;
+    return is_burst_fire_type(def->fireType);
 }
 
 /* C1 0x418ec0 for one hand of the held weapon, the test the burst-continuation
@@ -2967,9 +2946,9 @@ int CODOL_WeaponStateIsSwitching(const playerState_t *ps)
 {
     const codol_ps_hand_t *carried;
     if(!ps) return 0;
-    if(switching_state(ps->weaponstate)) return 1;
+    if(is_switching_state(ps->weaponstate)) return 1;
     carried = CODOL_PlayerStateHandRead(ps);
-    return carried->weapon && switching_state(carried->state);
+    return carried->weapon && is_switching_state(carried->state);
 }
 
 int CODOL_WeaponStateIsReloading(const playerState_t *ps)
@@ -2978,8 +2957,8 @@ int CODOL_WeaponStateIsReloading(const playerState_t *ps)
     /* IW4 5d9ec1..5d9efd tests both hand states, without a session or
      * current-weapon gate. Its reload family8..12 maps to native7..11:
      * reload, reload-again, segmented start/interruption, and reload-end. */
-    return reload_state(ps->weaponstate) ||
-           reload_state(CODOL_PlayerStateHandRead(ps)->state);
+    return is_reload_state(ps->weaponstate) ||
+           is_reload_state(CODOL_PlayerStateHandRead(ps)->state);
 }
 
 int CODOL_WeaponStateIsDualWielding(const playerState_t *ps)

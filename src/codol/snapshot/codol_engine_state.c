@@ -33,6 +33,35 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+/* Precomputed O(1) offset -> wire-field index for HUD elements (42 fields,
+ * 4-byte aligned offsets up to 0xa4). Built once on first use; first field
+ * with an offset wins, matching the original linear scan. */
+#define CODOL_HUD_MAP_WORDS 0x30u
+static unsigned hud_field_at(unsigned offset) {
+  static uint8_t map[CODOL_HUD_MAP_WORDS];
+  static unsigned char built;
+  unsigned k;
+  if ((offset & 3u) != 0 || (offset >> 2) >= CODOL_HUD_MAP_WORDS)
+    return CODOL_HUD_FIELDS;
+  if (!built) {
+    memset(map, CODOL_HUD_FIELDS, sizeof(map));
+    for (k = CODOL_HUD_FIELDS; k-- > 0;) {
+      unsigned off = CODOL_HudFieldOffset(k);
+      if ((off & 3u) == 0 && (off >> 2) < CODOL_HUD_MAP_WORDS)
+        map[off >> 2] = (uint8_t)k;
+    }
+    built = 1;
+  }
+  return map[offset >> 2];
+}
+static int put_hud(codol_hud_element_t *out, unsigned offset, uint32_t value) {
+  unsigned i = hud_field_at(offset);
+  if (i >= CODOL_HUD_FIELDS)
+    return 0;
+  out->field[i] = value;
+  return 1;
+}
+
 int CODOL_OverlayEngineHudPresentation(codol_hud_element_t *wire,
                                        const hudelem_t *engine) {
   static const struct {
@@ -77,7 +106,7 @@ int CODOL_OverlayEngineHudPresentation(codol_hud_element_t *wire,
 #undef HUD_FIELD
   };
   codol_hud_element_t result;
-  unsigned i, j;
+  unsigned i;
   if (!wire || !engine)
     return 0;
   result = *wire;
@@ -90,16 +119,11 @@ int CODOL_OverlayEngineHudPresentation(codol_hud_element_t *wire,
       if (!isfinite(number))
         return 0;
     }
-    for (j = 0; j < CODOL_HUD_FIELDS; ++j)
-      if (CODOL_HudFieldOffset(j) == fields[i].target)
-        break;
-    if (j == CODOL_HUD_FIELDS)
+    if (!put_hud(&result, fields[i].target, value))
       return 0;
-    result.field[j] = value;
   }
-  for (j = 0; j < CODOL_HUD_FIELDS; ++j)
-    if (CODOL_HudFieldOffset(j) == 0x1c || CODOL_HudFieldOffset(j) == 0x20)
-      result.field[j] = 0;
+  (void)put_hud(&result, 0x1c, 0);
+  (void)put_hud(&result, 0x20, 0);
   *wire = result;
   return 1;
 }
@@ -139,43 +163,30 @@ int CODOL_BuildEngineHudElement(codol_hud_element_t *wire,
     return 0;
   /* Native and C1 share the 2048-entity namespace: 2046 world, 2047 none. */
   target = (unsigned)engine->targetEntNum;
-  for (i = 0; i < CODOL_HUD_FIELDS; ++i)
-    switch (CODOL_HudFieldOffset(i)) {
-    case 0x00:
-      result.field[i] = (unsigned)types[engine->type];
-      break;
-    case 0x10:
-      result.field[i] = target;
-      break;
-    case 0x18:
-      if (bindings->font_scale_duration)
-        memcpy(&result.field[i], &bindings->font_scale_from, 4);
-      break;
-    case 0x1c:
-      result.field[i] = (uint32_t)bindings->font_scale_start;
-      break;
-    case 0x20:
-      result.field[i] = (uint32_t)bindings->font_scale_duration;
-      break;
-    case 0x24:
-      result.field[i] = (unsigned)engine->font;
-      break;
-    case 0x40:
-      result.field[i] = bindings->label;
-      break;
-    case 0x4c:
-      result.field[i] = bindings->material;
-      break;
-    case 0x84:
-      result.field[i] = bindings->text;
-      break;
-    case 0xa0:
-      result.field[i] = bindings->sound;
-      break;
-    case 0xa4:
-      result.field[i] = bindings->flags;
-      break;
+  {
+    const struct {
+      unsigned offset;
+      uint32_t value;
+    } bound[] = {
+        {0x00, (uint32_t)types[engine->type]},
+        {0x10, target},
+        {0x1c, (uint32_t)bindings->font_scale_start},
+        {0x20, (uint32_t)bindings->font_scale_duration},
+        {0x24, (uint32_t)engine->font},
+        {0x40, bindings->label},
+        {0x4c, bindings->material},
+        {0x84, bindings->text},
+        {0xa0, bindings->sound},
+        {0xa4, bindings->flags},
+    };
+    for (i = 0; i < sizeof(bound) / sizeof(bound[0]); ++i)
+      (void)put_hud(&result, bound[i].offset, bound[i].value);
+    if (bindings->font_scale_duration) {
+      uint32_t word;
+      memcpy(&word, &bindings->font_scale_from, 4);
+      (void)put_hud(&result, 0x18, word);
     }
+  }
   *wire = result;
   return 1;
 }
@@ -246,15 +257,34 @@ static uint32_t codol_field_bits(int value, unsigned width) {
     return 0;
   return (uint32_t)value & mask;
 }
-static int put(codol_player_fields_t *out, unsigned offset, uint32_t value) {
-  unsigned i;
-  for (i = 0; i < CODOL_PLAYER_FIELDS; ++i) {
-    if (CODOL_PlayerField(i)->offset == offset) {
-      out->field[i] = value;
-      return 1;
+/* Precomputed O(1) offset -> wire-field index for playerState (244 fields,
+ * 4-byte aligned offsets up to 0x333c). Built once on first use; first field
+ * with an offset wins, matching the original linear scan. */
+#define CODOL_PLAYER_MAP_WORDS 0xd00u
+static unsigned player_field_at(unsigned offset) {
+  static uint8_t map[CODOL_PLAYER_MAP_WORDS];
+  static unsigned char built;
+  unsigned k;
+  if ((offset & 3u) != 0 || (offset >> 2) >= CODOL_PLAYER_MAP_WORDS)
+    return CODOL_PLAYER_FIELDS;
+  if (!built) {
+    memset(map, CODOL_PLAYER_FIELDS, sizeof(map));
+    for (k = CODOL_PLAYER_FIELDS; k-- > 0;) {
+      const codol_player_field_t *f = CODOL_PlayerField(k);
+      if (f && (f->offset & 3u) == 0 &&
+          (f->offset >> 2) < CODOL_PLAYER_MAP_WORDS)
+        map[f->offset >> 2] = (uint8_t)k;
     }
+    built = 1;
   }
-  return 0;
+  return map[offset >> 2];
+}
+static int put(codol_player_fields_t *out, unsigned offset, uint32_t value) {
+  unsigned i = player_field_at(offset);
+  if (i >= CODOL_PLAYER_FIELDS)
+    return 0;
+  out->field[i] = value;
+  return 1;
 }
 static int put_float(codol_player_fields_t *out, unsigned offset, float value) {
   uint32_t word;
@@ -263,21 +293,83 @@ static int put_float(codol_player_fields_t *out, unsigned offset, float value) {
   memcpy(&word, &value, sizeof(word));
   return put(out, offset, word);
 }
+static int modify_player_field(codol_player_fields_t *out, unsigned offset,
+                               uint32_t clear_mask, uint32_t set_bits,
+                               uint32_t *after) {
+  unsigned i = player_field_at(offset);
+  if (i >= CODOL_PLAYER_FIELDS)
+    return 0;
+  out->field[i] = (out->field[i] & ~clear_mask) | set_bits;
+  if (after)
+    *after = out->field[i];
+  return 1;
+}
+
+typedef enum {
+  PS_COPY_U32 = 0,
+  PS_COPY_FLOAT,
+  PS_COPY_BITS,
+  PS_COPY_VEC3_FLOAT
+} codol_ps_copy_kind_t;
+
+typedef struct {
+  uint16_t wire_offset;
+  uint16_t src_offset;
+  codol_ps_copy_kind_t kind;
+  uint8_t width;
+} codol_ps_copy_desc_t;
+
+static int apply_ps_descriptors(codol_player_fields_t *out,
+                                const playerState_t *ps,
+                                const codol_ps_copy_desc_t *desc,
+                                size_t count) {
+  size_t i;
+  for (i = 0; i < count; ++i) {
+    const uint8_t *src = (const uint8_t *)ps + desc[i].src_offset;
+    switch (desc[i].kind) {
+    case PS_COPY_U32: {
+      uint32_t v;
+      memcpy(&v, src, sizeof(v));
+      if (!put(out, desc[i].wire_offset, v))
+        return 0;
+      break;
+    }
+    case PS_COPY_FLOAT: {
+      float v;
+      memcpy(&v, src, sizeof(v));
+      if (!put_float(out, desc[i].wire_offset, v))
+        return 0;
+      break;
+    }
+    case PS_COPY_BITS: {
+      int v;
+      memcpy(&v, src, sizeof(v));
+      if (!put(out, desc[i].wire_offset, codol_field_bits(v, desc[i].width)))
+        return 0;
+      break;
+    }
+    case PS_COPY_VEC3_FLOAT: {
+      float v[3];
+      unsigned axis;
+      memcpy(v, src, sizeof(v));
+      for (axis = 0; axis < 3; ++axis)
+        if (!put_float(out, (unsigned)desc[i].wire_offset + 4u * axis, v[axis]))
+          return 0;
+      break;
+    }
+    }
+  }
+  return 1;
+}
 int CODOL_OverlayEnginePlayerFlags(codol_player_fields_t *wire,
                                    const playerState_t *ps) {
-  unsigned i;
   if (!wire || !ps)
     return 0;
-  for (i = 0; i < CODOL_PLAYER_FIELDS; ++i)
-    if (CODOL_PlayerField(i)->offset == 0x0ec) {
-      /* The radar/EMP carriers are CoDOL-only bits that
-       * CODOL_OverlayEngineRadar translates into C1's own fields; they are
-       * never C1 flags themselves. */
-      wire->field[i] =
-          (uint32_t)ps->eFlags & ~(uint32_t)CODOL_PS_EF_RADAR_CARRIERS;
-      return 1;
-    }
-  return 0;
+  /* The radar/EMP carriers are CoDOL-only bits that
+   * CODOL_OverlayEngineRadar translates into C1's own fields; they are
+   * never C1 flags themselves. */
+  return put(wire, 0x0ec,
+             (uint32_t)ps->eFlags & ~(uint32_t)CODOL_PS_EF_RADAR_CARRIERS);
 }
 int CODOL_OverlayEnginePlayerMode(codol_player_fields_t *wire,
                                   const playerState_t *ps) {
@@ -323,9 +415,114 @@ int CODOL_OverlayEnginePlayerAnimations(codol_player_fields_t *wire,
 }
 int CODOL_OverlayEngineMovement(codol_player_fields_t *wire,
                                 const playerState_t *ps) {
+#define PS_DESC_U32(off, member)                                               \
+  {(off), (uint16_t)offsetof(playerState_t, member), PS_COPY_U32, 0}
+#define PS_DESC_FLT(off, member)                                               \
+  {(off), (uint16_t)offsetof(playerState_t, member), PS_COPY_FLOAT, 0}
+#define PS_DESC_BITS(off, member, w)                                           \
+  {(off), (uint16_t)offsetof(playerState_t, member), PS_COPY_BITS, (w)}
+#define PS_DESC_VEC3(off, member)                                              \
+  {(off), (uint16_t)offsetof(playerState_t, member), PS_COPY_VEC3_FLOAT, 0}
+  static const codol_ps_copy_desc_t mantle_fields[] = {
+      /* Mantle block: yaw +0x258, timer +0x25c, transIndex +0x260, flags
+       * +0x264 (7 bits), the same four words the retained mantleState_t holds
+       * and C1 PM_CheckMantle/PM_MantleMove read back from the snapshot. */
+      PS_DESC_FLT(0x258, mantleState.yaw),
+      PS_DESC_U32(0x25c, mantleState.timer),
+      PS_DESC_U32(0x260, mantleState.transIndex),
+      PS_DESC_U32(0x264, mantleState.flags),
+  };
+  static const codol_ps_copy_desc_t damage_fields[] = {
+      PS_DESC_BITS(0x0d8, damageTimer, 10),
+      PS_DESC_BITS(0x0dc, damageDuration, 16),
+      PS_DESC_BITS(0x0e0, flinchYawAnim, 2),
+      PS_DESC_BITS(0x17c, damageEvent, 8),
+      PS_DESC_BITS(0x180, damageYaw, 8),
+      PS_DESC_BITS(0x184, damagePitch, 8),
+      PS_DESC_BITS(0x188, damageCount, 7),
+  };
+  static const codol_ps_copy_desc_t view_fields[] = {
+      /* viewmodelIndex is published separately using the resolved model bank. */
+      PS_DESC_FLT(0x16c, viewAngleClampBase[0]),
+      PS_DESC_FLT(0x170, viewAngleClampBase[1]),
+      PS_DESC_FLT(0x174, viewAngleClampRange[0]),
+      PS_DESC_FLT(0x178, viewAngleClampRange[1]),
+      PS_DESC_FLT(0x1a0, proneDirection),
+      PS_DESC_FLT(0x1a4, proneDirectionPitch),
+      PS_DESC_FLT(0x1a8, proneTorsoPitch),
+      PS_DESC_BITS(0x1ac, viewlocked, 2),
+      PS_DESC_BITS(0x1b0, viewlocked_entNum, 16),
+      /* C1 PM_MeleeChargeUpdate 0x415c40 owns these three fields. */
+      PS_DESC_FLT(0x4a4, meleeChargeYaw),
+      PS_DESC_BITS(0x4a8, meleeChargeDist, 8),
+      PS_DESC_U32(0x4ac, meleeChargeTime),
+  };
+  static const codol_ps_copy_desc_t core_fields[] = {
+      /* Animation timers/indices (+0xc0..+0xcc), measured in alpha0022's
+       * ps_offset_audit. */
+      PS_DESC_U32(0x0c0, legsTimer),
+      PS_DESC_U32(0x0c4, legsAnim),
+      PS_DESC_U32(0x0c8, torsoTimer),
+      PS_DESC_U32(0x0cc, torsoAnim),
+      PS_DESC_U32(0x000, commandTime),
+      /* C1 land-factor helper409260 reads +8 and compares against1700,
+       * matching native Jump_GetLandFactor's pm_time duration. Jump start
+       * writes +b8/+bc at409443/40942b (time and starting origin.z). */
+      PS_DESC_U32(0x008, pm_time),
+      PS_DESC_U32(0x0b8, jumpTime),
+      PS_DESC_FLT(0x0bc, jumpOriginZ),
+      PS_DESC_U32(0x018, bobCycle),
+      PS_DESC_U32(0x0e8, movementDir),
+      PS_DESC_U32(0x090, gravity),
+      PS_DESC_U32(0x098, speed),
+      /* C1 46be37/46bf0c enters/leaves its real killcam when deltaTime
+       * (+a50) becomes nonzero/zero; the inKillcam UI expression5df490
+       * reads that resulting state. SV_GetArchivedClientInfo already adds
+       * the archive time displacement to native deltaTime, and the forced
+       * follow producer supplies killCamEntity (including2047 for none).
+       * Publish both captured fields. An archived camera alone does not
+       * activate C1's killcam HUD, playercard or visual lifecycle.
+       * Preserve the native entity selector outside replay too: C1 only
+       * consumes +a54 while its killcam state is active (46c08c..46c0b8). */
+      PS_DESC_U32(0x0a50, deltaTime),
+      /* C1 PM_CmdScale4101a5 reads the lean float at+94. */
+      PS_DESC_FLT(0x094, leanf),
+      /* Native ENTITYNUM_WORLD/NONE are C1's 2046/2047: published as is. */
+      PS_DESC_U32(0x0a8, groundEntityNum),
+      PS_DESC_U32(0x140, clientNum),
+      PS_DESC_U32(0x158, viewHeightTarget),
+      /* C1 PM_GetMoveScale 40ffc6..40ffe7 consumes the transition
+       * start, target height and down flag in this order. */
+      PS_DESC_U32(0x160, viewHeightLerpTime),
+      PS_DESC_U32(0x164, viewHeightLerpTarget),
+      PS_DESC_U32(0x168, viewHeightLerpDown),
+      PS_DESC_FLT(0x15c, viewHeightCurrent),
+      PS_DESC_FLT(0x254, moveSpeedScaleMultiplier),
+      /* C1 PM_UpdateHoldBreath 0x4188b0 reads and writes holdBreathScale
+       * +0x24c (netfield 34) and holdBreathTimer +0x250 (netfield 193,
+       * 16 bits) and the client predicts it from every snapshot; the
+       * scope sway multiplier is this scale. Never sending them re-based
+       * the client to 0 each snapshot. Timer maximum is hold+gasp
+       * (5500 ms, ability 13 extends it) so 16 bits hold it. */
+      PS_DESC_FLT(0x24c, holdBreathScale),
+      PS_DESC_VEC3(0x01c, origin),
+      PS_DESC_VEC3(0x028, velocity),
+      /* C1 ladder trace415435/415447/415452 reads and negates
+       * these three ladder-normal components. Native playerState
+       * carries the vector as vLadderVec, independently of position. */
+      PS_DESC_VEC3(0x0ac, vLadderVec),
+      PS_DESC_VEC3(0x09c, delta_angles),
+      PS_DESC_VEC3(0x14c, viewangles),
+  };
+#undef PS_DESC_U32
+#undef PS_DESC_FLT
+#undef PS_DESC_BITS
+#undef PS_DESC_VEC3
   codol_player_fields_t out;
-  unsigned i, ground;
-  int dive_end_time;
+  int dive_end_time, spawn_time;
+  uint32_t zoom_level, zoom_latch;
+  _Static_assert(sizeof(((playerState_t *)0)->viewlocked) == sizeof(int),
+                 "viewlocked must be int-sized for PS_COPY_BITS");
   if (!wire || !ps || ps->clientNum < 0 || ps->clientNum >= 32 ||
       ps->bobCycle < 0 || ps->bobCycle > 255 || ps->movementDir < -128 ||
       ps->movementDir > 127 || ps->speed < 0 || ps->speed > 65535 ||
@@ -337,7 +534,12 @@ int CODOL_OverlayEngineMovement(codol_player_fields_t *wire,
       ps->groundEntityNum < 0 || ps->groundEntityNum > ENTITYNUM_NONE ||
       !isfinite(ps->moveSpeedScaleMultiplier) ||
       ps->moveSpeedScaleMultiplier < 0 || !isfinite(ps->holdBreathScale) ||
-      ps->holdBreathScale < 0)
+      ps->holdBreathScale < 0 || ps->mantleState.flags < 0 ||
+      ps->mantleState.flags > 127 || ps->mantleState.transIndex < 0 ||
+      ps->mantleState.transIndex > 15 || ps->legsTimer < 0 ||
+      ps->legsTimer > 0xffff || ps->torsoTimer < 0 || ps->torsoTimer > 0xffff ||
+      ps->legsAnim < 0 || ps->legsAnim > 0x7ff || ps->torsoAnim < 0 ||
+      ps->torsoAnim > 0x7ff)
     return 0;
   /* Per-server-frame killcam/follow lifecycle trace; self-limiting on
    * level.time and a no-op unless codol_debugTrace is on.  This is the
@@ -348,11 +550,6 @@ int CODOL_OverlayEngineMovement(codol_player_fields_t *wire,
   /* Retained PM_Weapon tests the sign of the low pm_flags word (0x8000)
    * before entering sprint. C1 0x41d477/0x41d47a instead tests +c & 0x4000.
    * Publish its level, including clearing it on exit; preserve other flags. */
-  for (i = 0; i < CODOL_PLAYER_FIELDS; ++i)
-    if (CODOL_PlayerField(i)->offset == 0x00c)
-      break;
-  if (i == CODOL_PLAYER_FIELDS)
-    return 0;
   /* The native C1 mover stores PMF_JUMPING 0x2000 directly and clears it
    * with C1's 0x00402000 landing-state mask. */
   /* PMF_LADDER is 8 in native bg_jump.cpp and C1 PM_CheckLadder
@@ -372,46 +569,34 @@ int CODOL_OverlayEngineMovement(codol_player_fields_t *wire,
    * publishes; without the bit the client never renders the effect. */
   /* sh1x now stores C1 pm_flags directly. C1 PMF_FROZEN is 0x800 and
    * PMF_REMOTE_CONTROLLING is 0x80000; both pass through unchanged. */
-  out.field[i] = (uint32_t)ps->pm_flags;
+  if (!put(&out, 0x00c, (uint32_t)ps->pm_flags))
+    return 0;
   /* C1 PM_UpdateStance reads ps+0x234 after the dive bit clears to keep
    * forcing prone for 100 ms. It is field 41 in the measured C1 table. */
-  if (!CODOL_PlayerStateDiveEndTimeRead(ps, &dive_end_time) ||
-      !put(&out, 0x234, (uint32_t)dive_end_time))
-    return 0;
   /* C1 ps+0x333c (netfield 98, -97 TIME): ClientSpawn's level.time stamp,
    * consumed by PM_Weapon_CheckForChange 0x41b109 (200 ms stale weapon-0
    * gate). TIME encodes serverTime-relative, so it is a level.time value or
    * 0 (never spawned: C1 sends the same). */
-  {
-    int spawn_time;
-    if (!CODOL_PlayerStateSpawnTimeRead(ps, &spawn_time) ||
-        !put(&out, 0x333c, (uint32_t)spawn_time))
-      return 0;
-    {
-      static int last[64];
-      static int lines;
-      unsigned c = (unsigned)ps->clientNum;
-      if (CODOL_TRACE_ON() && c < 64 && lines < 400 && spawn_time != last[c]) {
-        last[c] = spawn_time;
-        ++lines;
-        Com_Printf(
-            CON_CHANNEL_SERVER,
-            "CoDOL ps: client %u spawnTime %d published (commandTime %d)\n", c,
-            spawn_time, ps->commandTime);
-      }
+  if (!CODOL_PlayerStateDiveEndTimeRead(ps, &dive_end_time) ||
+      !put(&out, 0x234, (uint32_t)dive_end_time) ||
+      !CODOL_PlayerStateSpawnTimeRead(ps, &spawn_time) ||
+      !put(&out, 0x333c, (uint32_t)spawn_time))
+    return 0;
+  if (CODOL_TRACE_ON()) {
+    static int last[64];
+    static int lines;
+    unsigned c = (unsigned)ps->clientNum;
+    if (c < 64 && lines < 400 && spawn_time != last[c]) {
+      last[c] = spawn_time;
+      ++lines;
+      Com_Printf(
+          CON_CHANNEL_SERVER,
+          "CoDOL ps: client %u spawnTime %d published (commandTime %d)\n", c,
+          spawn_time, ps->commandTime);
     }
   }
-  /* Mantle block: yaw +0x258, timer +0x25c, transIndex +0x260, flags
-   * +0x264 (7 bits), the same four words the retained mantleState_t holds
-   * and C1 PM_CheckMantle/PM_MantleMove read back from the snapshot. */
-  if (ps->mantleState.flags < 0 || ps->mantleState.flags > 127 ||
-      ps->mantleState.transIndex < 0 || ps->mantleState.transIndex > 15 ||
-      !isfinite(ps->mantleState.yaw))
-    return 0;
-  if (!put_float(&out, 0x258, ps->mantleState.yaw) ||
-      !put(&out, 0x25c, (uint32_t)ps->mantleState.timer) ||
-      !put(&out, 0x260, (uint32_t)ps->mantleState.transIndex) ||
-      !put(&out, 0x264, (uint32_t)ps->mantleState.flags))
+  if (!apply_ps_descriptors(&out, ps, mantle_fields,
+                            sizeof(mantle_fields) / sizeof(mantle_fields[0])))
     return 0;
   /* Damage feedback. Two families, both named in alpha0022's
    * playerstate_fields.py, which carries C1's netfield table verbatim from
@@ -433,15 +618,6 @@ int CODOL_OverlayEngineMovement(codol_player_fields_t *wire,
    * damage counter wrapped would cost far more than the wrap itself, and
    * damageEvent is defined modulo its width anyway. +0x18c damageFlags is a
    * single bit with no retained counterpart and is left alone. */
-  if (codol_publish_extended_ps &&
-      (!put(&out, 0x0d8, codol_field_bits(ps->damageTimer, 10)) ||
-       !put(&out, 0x0dc, codol_field_bits(ps->damageDuration, 16)) ||
-       !put(&out, 0x0e0, codol_field_bits(ps->flinchYawAnim, 2)) ||
-       !put(&out, 0x17c, codol_field_bits(ps->damageEvent, 8)) ||
-       !put(&out, 0x180, codol_field_bits(ps->damageYaw, 8)) ||
-       !put(&out, 0x184, codol_field_bits(ps->damagePitch, 8)) ||
-       !put(&out, 0x188, codol_field_bits(ps->damageCount, 7))))
-    return 0;
   /* View lock and prone orientation. The first-person viewmodel at +0x144
    * requires a model-bank binding and is handled by overlay_player.
    * +0x16c..+0x178 are four floats and
@@ -455,138 +631,56 @@ int CODOL_OverlayEngineMovement(codol_player_fields_t *wire,
    * the client's camera, and the clamp pair bounds how far it may look.
    * A float only fails the codec when it is not finite, so the guard below
    * is the whole risk; the integers are narrowed to their field width. */
-  if (codol_publish_extended_ps) {
-    if (!isfinite(ps->viewAngleClampBase[0]) ||
-        !isfinite(ps->viewAngleClampBase[1]) ||
-        !isfinite(ps->viewAngleClampRange[0]) ||
-        !isfinite(ps->viewAngleClampRange[1]) ||
-        !isfinite(ps->proneDirection) || !isfinite(ps->proneDirectionPitch) ||
-        !isfinite(ps->proneTorsoPitch) || !isfinite(ps->meleeChargeYaw))
-      return 0;
-    /* viewmodelIndex is published separately using the resolved model bank. */
-    if (!put_float(&out, 0x16c, ps->viewAngleClampBase[0]) ||
-        !put_float(&out, 0x170, ps->viewAngleClampBase[1]) ||
-        !put_float(&out, 0x174, ps->viewAngleClampRange[0]) ||
-        !put_float(&out, 0x178, ps->viewAngleClampRange[1]) ||
-        !put_float(&out, 0x1a0, ps->proneDirection) ||
-        !put_float(&out, 0x1a4, ps->proneDirectionPitch) ||
-        !put_float(&out, 0x1a8, ps->proneTorsoPitch) ||
-        !put(&out, 0x1ac, codol_field_bits((int)ps->viewlocked, 2)) ||
-        !put(&out, 0x1b0, codol_field_bits(ps->viewlocked_entNum, 16)) ||
-        /* C1 PM_MeleeChargeUpdate 0x415c40 owns these three fields. */
-        !put_float(&out, 0x4a4, ps->meleeChargeYaw) ||
-        !put(&out, 0x4a8, codol_field_bits(ps->meleeChargeDist, 8)) ||
-        !put(&out, 0x4ac, (uint32_t)ps->meleeChargeTime))
-      return 0;
-  }
-  /* Animation timers/indices (+0xc0..+0xcc), measured in alpha0022's
-   * ps_offset_audit. */
-  if (ps->legsTimer < 0 || ps->legsTimer > 0xffff || ps->torsoTimer < 0 ||
-      ps->torsoTimer > 0xffff || ps->legsAnim < 0 || ps->legsAnim > 0x7ff ||
-      ps->torsoAnim < 0 || ps->torsoAnim > 0x7ff)
+  if (codol_publish_extended_ps &&
+      (!apply_ps_descriptors(&out, ps, damage_fields,
+                             sizeof(damage_fields) / sizeof(damage_fields[0])) ||
+       !apply_ps_descriptors(&out, ps, view_fields,
+                             sizeof(view_fields) / sizeof(view_fields[0]))))
     return 0;
-  if (!put(&out, 0x0c0, (uint32_t)ps->legsTimer) ||
-      !put(&out, 0x0c4, (uint32_t)ps->legsAnim) ||
-      !put(&out, 0x0c8, (uint32_t)ps->torsoTimer) ||
-      !put(&out, 0x0cc, (uint32_t)ps->torsoAnim))
+  if (!apply_ps_descriptors(&out, ps, core_fields,
+                            sizeof(core_fields) / sizeof(core_fields[0])))
     return 0;
-  /* Native ENTITYNUM_WORLD/NONE are C1's 2046/2047: published as is. */
-  ground = ps->groundEntityNum;
-  if (!put(&out, 0x000, (uint32_t)ps->commandTime) ||
-      /* C1's ADS weapon-sway phase, netfield 4, encoding -70, changeHint 3.
-       * C1 seeds its drawn accumulator cg+0xBF980 from this word and replays
-       * it forward through CG_PredictPlayerState, so a server that never
-       * writes it re-seeds the client to 0 on every snapshot and the scoped
-       * sway saw-tooths at the snapshot rate. Measured live before this
-       * producer existed: phase == 3.00 * (predicted commandTime - snapshot
-       * commandTime) with a seed of exactly 0. codol_playerstate.c:50
-       * already force-sends this field whenever fWeaponPosFrac != 0, which
-       * is C1's own rule (0x5a44b0); only the value was missing.
-       * */
-      !put(&out, 0x4a0, (uint32_t)CODOL_SwayPhase(ps)) ||
-      /* C1 land-factor helper409260 reads +8 and compares against1700,
-       * matching native Jump_GetLandFactor's pm_time duration. Jump start
-       * writes +b8/+bc at409443/40942b (time and starting origin.z). */
-      !put(&out, 0x008, (uint32_t)ps->pm_time) ||
-      !put(&out, 0x0b8, (uint32_t)ps->jumpTime) ||
-      !put_float(&out, 0x0bc, ps->jumpOriginZ) ||
-      !put(&out, 0x018, ps->bobCycle) ||
-      !put(&out, 0x0e8, (uint32_t)ps->movementDir) ||
-      !put(&out, 0x090, ps->gravity) || !put(&out, 0x098, ps->speed) ||
-      /* C1 46be37/46bf0c enters/leaves its real killcam when deltaTime
-       * (+a50) becomes nonzero/zero; the inKillcam UI expression5df490
-       * reads that resulting state. SV_GetArchivedClientInfo already adds
-       * the archive time displacement to native deltaTime, and the forced
-       * follow producer supplies killCamEntity (including2047 for none).
-       * Publish both captured fields. An archived camera alone does not
-       * activate C1's killcam HUD, playercard or visual lifecycle.
-       * Preserve the native entity selector outside replay too: C1 only
-       * consumes +a54 while its killcam state is active (46c08c..46c0b8). */
-      !put(&out, 0x0a50, (uint32_t)ps->deltaTime) ||
-      /* C1 0x0046c0b8 recognises 2047 alone as "no killcam entity"; every
-       * other value indexes the centity array at 0x0046c0eb.  The native
-       * field has exactly one writer (SpectatorClientEndFrame's forced-follow
-       * arm) so anything outside 0..2047 - including the -1 sentinel the
-       * session field uses and a never-initialised 0 - has to become
-       * ENTITYNUM_NONE here rather than reaching the wire as entity 0.
-       * ClientSpawn now seeds the field with ENTITYNUM_NONE as well. */
+  /* C1's ADS weapon-sway phase, netfield 4, encoding -70, changeHint 3.
+   * C1 seeds its drawn accumulator cg+0xBF980 from this word and replays
+   * it forward through CG_PredictPlayerState, so a server that never
+   * writes it re-seeds the client to 0 on every snapshot and the scoped
+   * sway saw-tooths at the snapshot rate. Measured live before this
+   * producer existed: phase == 3.00 * (predicted commandTime - snapshot
+   * commandTime) with a seed of exactly 0. codol_playerstate.c:50
+   * already force-sends this field whenever fWeaponPosFrac != 0, which
+   * is C1's own rule (0x5a44b0); only the value was missing. */
+  /* C1 0x0046c0b8 recognises 2047 alone as "no killcam entity"; every
+   * other value indexes the centity array at 0x0046c0eb.  The native
+   * field has exactly one writer (SpectatorClientEndFrame's forced-follow
+   * arm) so anything outside 0..2047 - including the -1 sentinel the
+   * session field uses and a never-initialised 0 - has to become
+   * ENTITYNUM_NONE here rather than reaching the wire as entity 0.
+   * ClientSpawn now seeds the field with ENTITYNUM_NONE as well. */
+  /* C1 selector byte516394, read431276. Captured playerstate owns
+   * this value through snapshot/archive/follow copies and spawn clear. */
+  /* C1 CG_OffsetFirstPersonView 0x4711aa treats zero as a link to
+   * entity 0 and skips adding viewHeightCurrent. Normal playerstate
+   * must explicitly carry ENTITYNUM_NONE; the captured link overlay
+   * replaces this only for playerLinkWeaponViewToDelta. */
+  /* C1 PM_UpdateVariableZoom 0x418480 owns the scope's zoom level +0x5c4
+   * (2 bits) and its melee-key latch +0x5cc (1 bit); the client replays its
+   * commands from these every snapshot, so a server that never wrote them
+   * snapped every variable-zoom change back to the first level. */
+  CODOL_VariableZoomWire(ps->clientNum, &zoom_level, &zoom_latch);
+  if (!put(&out, 0x4a0, (uint32_t)CODOL_SwayPhase(ps)) ||
       !put(&out, 0x0a54,
            (uint32_t)((ps->killCamEntity < 0 ||
                        ps->killCamEntity > ENTITYNUM_NONE)
                           ? ENTITYNUM_NONE
                           : ps->killCamEntity)) ||
-      /* C1 selector byte516394, read431276. Captured playerstate owns
-       * this value through snapshot/archive/follow copies and spawn clear. */
       !put(&out, 0x230, (uint32_t)ps->locationSelectionInfo & 255u) ||
-      /* C1 PM_CmdScale4101a5 reads the lean float at+94. */
-      !put_float(&out, 0x094, ps->leanf) || !put(&out, 0x0a8, ground) ||
-      !put(&out, 0x140, ps->clientNum) ||
-      /* C1 CG_OffsetFirstPersonView 0x4711aa treats zero as a link to
-       * entity 0 and skips adding viewHeightCurrent. Normal playerstate
-       * must explicitly carry ENTITYNUM_NONE; the captured link overlay
-       * replaces this only for playerLinkWeaponViewToDelta. */
       !put(&out, 0x1ec, ENTITYNUM_NONE) ||
-      !put(&out, 0x158, (uint32_t)ps->viewHeightTarget) ||
-      /* C1 PM_GetMoveScale 40ffc6..40ffe7 consumes the transition
-       * start, target height and down flag in this order. */
-      !put(&out, 0x160, (uint32_t)ps->viewHeightLerpTime) ||
-      !put(&out, 0x164, (uint32_t)ps->viewHeightLerpTarget) ||
-      !put(&out, 0x168, (uint32_t)ps->viewHeightLerpDown) ||
-      !put_float(&out, 0x15c, ps->viewHeightCurrent) ||
-      !put_float(&out, 0x254, ps->moveSpeedScaleMultiplier) ||
-      /* C1 PM_UpdateHoldBreath 0x4188b0 reads and writes holdBreathScale
-       * +0x24c (netfield 34) and holdBreathTimer +0x250 (netfield 193,
-       * 16 bits) and the client predicts it from every snapshot; the
-       * scope sway multiplier is this scale. Never sending them re-based
-       * the client to 0 each snapshot. Timer maximum is hold+gasp
-       * (5500 ms, ability 13 extends it) so 16 bits hold it. */
-      !put_float(&out, 0x24c, ps->holdBreathScale) ||
       !put(&out, 0x250,
            (uint32_t)(ps->holdBreathTimer < 0        ? 0
                       : ps->holdBreathTimer > 0xffff ? 0xffff
-                                                     : ps->holdBreathTimer)))
+                                                     : ps->holdBreathTimer)) ||
+      !put(&out, 0x5c4, zoom_level) || !put(&out, 0x5cc, zoom_latch))
     return 0;
-  /* C1 PM_UpdateVariableZoom 0x418480 owns the scope's zoom level +0x5c4
-   * (2 bits) and its melee-key latch +0x5cc (1 bit); the client replays its
-   * commands from these every snapshot, so a server that never wrote them
-   * snapped every variable-zoom change back to the first level. */
-  {
-    uint32_t zoom_level, zoom_latch;
-    CODOL_VariableZoomWire(ps->clientNum, &zoom_level, &zoom_latch);
-    if (!put(&out, 0x5c4, zoom_level) || !put(&out, 0x5cc, zoom_latch))
-      return 0;
-  }
-  for (i = 0; i < 3; ++i) {
-    if (!put_float(&out, 0x01c + 4 * i, ps->origin[i]) ||
-        !put_float(&out, 0x028 + 4 * i, ps->velocity[i]) ||
-        /* C1 ladder trace415435/415447/415452 reads and negates
-         * these three ladder-normal components. Native playerState
-         * carries the vector as vLadderVec, independently of position. */
-        !put_float(&out, 0x0ac + 4 * i, ps->vLadderVec[i]) ||
-        !put_float(&out, 0x09c + 4 * i, ps->delta_angles[i]) ||
-        !put_float(&out, 0x14c + 4 * i, ps->viewangles[i]))
-      return 0;
-  }
   *wire = out;
   return 1;
 }
@@ -703,117 +797,62 @@ int CODOL_OverlayEngineAim(codol_player_fields_t *wire,
   return 1;
 }
 int CODOL_TranslateEngineWeaponState(unsigned engine_state, unsigned *out) {
-  unsigned state;
-  if (!out)
-    return 0;
   /* Retained _bg_weapons.asm PM_Weapon_1900: fire 5; rechamber writes 6;
    * PM_Weapon_2220/2330/2340: melee init/fire/end 12/13/14.
    * C1 fire 0x41b618, rechamber 0x41909a and melee 0x41bd30/41bcd0/
    * 41bc00 establish CoDOL's corresponding states (alpha0022 weapon_fsm
-   * and melee_support). CoDOL inserts states; never use a blanket +1. */
-  switch (engine_state) {
-  case 0:
-    state = 0;
-    break;
-  /* Retained PM_Weapon_2270 and C1 0x419abb: normal/alternate raise. */
-  case 1:
-    state = 1;
-    break;
-  case 2:
-    state = 2;
-    break;
-  case 5:
-    state = 6;
-    break;
-  case 6:
-    state = 7;
-    break;
-  /* IW3 PM_SetReloadingState: 7 + (old == 10); reload-start 9, end 11.
-   * C1 0x419476: 8 + (old == 11); 0x419605 starts 10, end is 12. */
-  case 7:
-    state = 8;
-    break;
-  case 8:
-    state = 9;
-    break;
-  case 9:
-    state = 10;
-    break;
-  case 10:
-    state = 11;
-    break;
-  case 11:
-    state = 12;
-    break;
-  case 12:
-    state = 13;
-    break;
-  case 13:
-    state = 14;
-    break;
-  case 14:
-    state = 15;
-    break;
-  /* Native offhand init/prepare/hold/fire/post-fire/end and main-weapon
-   * detonation. C1 merges the native fire/post-fire stages into 19;
-   * its separate offhand detonation state 20 has no direct native phase. */
-  case 15:
-    state = 16;
-    break;
-  case 16:
-    state = 17;
-    break;
-  case 17:
-    state = 19;
-    break;
-  case 18:
-    state = 18;
-    break;
-  case 19:
-    state = 19;
-    break;
-  case 20:
-    state = 21;
-    break;
-  case 21:
-    state = 22;
-    break;
-  /* CoDOL's offhand detonation, C1 state 20. It is the one phase of that
-   * sequence the retained engine had no number for, which is also why the
-   * native offhand ranges are 15..20 where C1's are 16..21: the native range
-   * is the preimage of the C1 range minus this state, not an off-by-one.
-   * src/codol_weapon_state.h documents the number and the branches that were
-   * extended to see it; the producer is PM_Weapon_OffHandPrepare, following
-   * C1 0x41c433. */
-  case CODOL_WEAPONSTATE_OFFHAND_DETONATE:
-    state = 20;
-    break;
-  /* Retained PM_Weapon sprint entry/loop/exit write 22/23/24.
-   * C1 0x41d0a3/0x41d0fc/0x41d171 write 23/24/25. */
-  case 22:
-    state = 23;
-    break;
-  case 23:
-    state = 24;
-    break;
-  case 24:
-    state = 25;
-    break;
-  /* CoDOL dolphin-dive phases (codol_weapon_state.h): C1 0x41d1f0,
+   * and melee_support). CoDOL inserts states; never use a blanket +1.
+   *
+   * Retained PM_Weapon_2270 and C1 0x419abb: normal/alternate raise (1, 2).
+   * IW3 PM_SetReloadingState: 7 + (old == 10); reload-start 9, end 11.
+   * C1 0x419476: 8 + (old == 11); 0x419605 starts 10, end is 12.
+   * Native offhand init/prepare/hold/fire/post-fire/end and main-weapon
+   * detonation (15..21). C1 merges the native fire/post-fire stages into 19;
+   * its separate offhand detonation state 20 has no direct native phase.
+   * CoDOL's offhand detonation, C1 state 20 (CODOL_WEAPONSTATE_OFFHAND_DETONATE):
+   * the one phase of that sequence the retained engine had no number for;
+   * src/codol_weapon_state.h documents the number and producer (C1 0x41c433).
+   * Retained PM_Weapon sprint entry/loop/exit write 22/23/24.
+   * C1 0x41d0a3/0x41d0fc/0x41d171 write 23/24/25.
+   * CoDOL dolphin-dive phases (codol_weapon_state.h): C1 0x41d1f0,
    * 0x41d350 and 0x41d2a0 write 31/32/33. */
-  case CODOL_WEAPONSTATE_DTP_IN:
-    state = 31;
-    break;
-  case CODOL_WEAPONSTATE_DTP_LOOP:
-    state = 32;
-    break;
-  case CODOL_WEAPONSTATE_DTP_OUT:
-    state = 33;
-    break;
-  default:
+  static const int8_t map[CODOL_WEAPONSTATE_DTP_OUT + 1] = {
+      [0] = 0,
+      [1] = 1,
+      [2] = 2,
+      [3] = -1,
+      [4] = -1,
+      [5] = 6,
+      [6] = 7,
+      [7] = 8,
+      [8] = 9,
+      [9] = 10,
+      [10] = 11,
+      [11] = 12,
+      [12] = 13,
+      [13] = 14,
+      [14] = 15,
+      [15] = 16,
+      [16] = 17,
+      [17] = 19,
+      [18] = 18,
+      [19] = 19,
+      [20] = 21,
+      [21] = 22,
+      [22] = 23,
+      [23] = 24,
+      [24] = 25,
+      [25] = -1,
+      [26] = -1,
+      [CODOL_WEAPONSTATE_OFFHAND_DETONATE] = 20,
+      [CODOL_WEAPONSTATE_DTP_IN] = 31,
+      [CODOL_WEAPONSTATE_DTP_LOOP] = 32,
+      [CODOL_WEAPONSTATE_DTP_OUT] = 33,
+  };
+  if (!out || engine_state > CODOL_WEAPONSTATE_DTP_OUT ||
+      map[engine_state] < 0)
     return 0;
-  }
-  *out = state;
+  *out = (unsigned)map[engine_state];
   return 1;
 }
 int CODOL_ResolveEngineWeaponState(unsigned engine_state,
@@ -861,47 +900,60 @@ int CODOL_ResolveEngineWeaponState(unsigned engine_state,
  * client a delta baseline and replayed its prediction. */
 static int translate_weapon_animation(const playerState_t *ps,
                                       unsigned animation, unsigned *out) {
-  switch (animation) {
-  case 13:
-    *out = ps && CODOL_PlayerStateHandRead(ps)->primary_reload_fast ? 14 : 13;
-    return 1;
-  case 14:
-    *out = ps && CODOL_PlayerStateHandRead(ps)->primary_reload_fast ? 16 : 15;
-    return 1;
-  case 15:
-    *out = 17;
-    return 1;
-  case 16:
-    *out = 18;
-    return 1;
-  case 26:
-    *out = 31;
-    return 1;
-  case 27:
-    *out = 32;
-    return 1;
-  case CODOL_HAND_ANIM_RELOAD_FAST:
-    *out = 14;
-    return 1;
-  case CODOL_HAND_ANIM_RELOAD_EMPTY_FAST:
-    *out = 16;
-    return 1;
-  case CODOL_ANIM_DIVE:
-    *out = 36;
-    return 1;
-  case CODOL_ANIM_DIVE_EMPTY:
-    *out = 39;
+  static const int8_t map[32] = {
+      [0] = 0,
+      [1] = 1,
+      [2] = 2,
+      [3] = 3,
+      [4] = 4,
+      [5] = 5,
+      [6] = 6,
+      [7] = 7,
+      [8] = 8,
+      [9] = 9,
+      [10] = 10,
+      [11] = 11,
+      [12] = 12,
+      [13] = 13,
+      [14] = 15,
+      [15] = 17,
+      [16] = 18,
+      [17] = 19,
+      [18] = 20,
+      [19] = 21,
+      [20] = 22,
+      [21] = 23,
+      [22] = 24,
+      [23] = 25,
+      [24] = 26,
+      [25] = 27,
+      [26] = 31,
+      [27] = 32,
+      [CODOL_HAND_ANIM_RELOAD_FAST] = 14,
+      [CODOL_HAND_ANIM_RELOAD_EMPTY_FAST] = 16,
+      [CODOL_ANIM_DIVE] = 36,
+      [CODOL_ANIM_DIVE_EMPTY] = 39,
+  };
+  if (animation >= 32)
+    return 0;
+  if ((animation == 13 || animation == 14) && ps &&
+      CODOL_PlayerStateHandRead(ps)->primary_reload_fast) {
+    *out = (unsigned)map[animation] + 1u;
     return 1;
   }
-  if (animation <= 12) {
-    *out = animation;
-    return 1;
-  }
-  if (animation >= 17 && animation <= 25) {
-    *out = animation + 2;
-    return 1;
-  }
-  return 0;
+  *out = (unsigned)map[animation];
+  return 1;
+}
+static int translate_weapon_anim_with_toggle(const playerState_t *ps,
+                                             unsigned raw, unsigned *out) {
+  unsigned animation;
+  if ((raw & ~0x21fu) ||
+      !translate_weapon_animation(ps, raw & 0x1fu, &animation))
+    return 0;
+  if (raw & 0x200u)
+    animation |= 0x400u;
+  *out = animation;
+  return 1;
 }
 int CODOL_OverlayEnginePrimaryWeaponPhase(codol_player_fields_t *wire,
                                           const playerState_t *ps,
@@ -914,66 +966,27 @@ int CODOL_OverlayEnginePrimaryWeaponPhase(codol_player_fields_t *wire,
 }
 int CODOL_OverlayEngineReloadPhase(codol_player_fields_t *wire,
                                    const playerState_t *ps) {
-  unsigned animation, raw;
-  if (!ps || ps->weaponstate < 7 || ps->weaponstate > 11)
-    return 0;
-  raw = (unsigned)ps->weapAnim;
-  if (raw & ~0x21fu)
-    return 0;
+  unsigned animation;
   /* Retained PM_SetReloadingState/PM_BeginWeaponReload/PM_Weapon_890
    * use animations 13/14/15/16 and toggle 0x200. C1 0x419425/41939e,
    * 0x4195ee and alpha0022 A_RELOAD_END establish 13/15/17/18, toggle
    * 0x400. Names are separate WeaponDef slots, not these animation IDs. */
-  switch (raw & 0x1fu) {
-  case 13:
-    animation = CODOL_PlayerStateHandRead(ps)->primary_reload_fast ? 14 : 13;
-    break;
-  case 14:
-    animation = CODOL_PlayerStateHandRead(ps)->primary_reload_fast ? 16 : 15;
-    break;
-  case 15:
-    animation = 17;
-    break;
-  case 16:
-    animation = 18;
-    break;
-  default:
-    if (!translate_weapon_animation(ps, raw & 0x1fu, &animation))
-      return 0;
-    break;
-  }
-  if (raw & 0x200u)
-    animation |= 0x400u;
+  if (!ps || ps->weaponstate < 7 || ps->weaponstate > 11 ||
+      !translate_weapon_anim_with_toggle(ps, (unsigned)ps->weapAnim,
+                                         &animation))
+    return 0;
   return CODOL_OverlayEnginePrimaryWeaponPhase(wire, ps, animation);
 }
 int CODOL_OverlayEngineSprintPhase(codol_player_fields_t *wire,
                                    const playerState_t *ps) {
-  unsigned raw, animation;
-  if (!ps || ps->weaponstate < 22 || ps->weaponstate > 24)
-    return 0;
-  raw = (unsigned)ps->weapAnim;
-  if (raw & ~0x21fu)
-    return 0;
+  unsigned animation;
   /* Native PM_Weapon entry/loop/exit use 23/24/25 and restart 0x200.
    * C1 0x41d0ca/0x41d139/0x41d1c8 use 25/26/27 and restart 0x400.
    * WeaponDef animation-name slots are a separate numbering scheme. */
-  switch (raw & 0x1fu) {
-  case 23:
-    animation = 25;
-    break;
-  case 24:
-    animation = 26;
-    break;
-  case 25:
-    animation = 27;
-    break;
-  default:
-    if (!translate_weapon_animation(ps, raw & 0x1fu, &animation))
-      return 0;
-    break;
-  }
-  if (raw & 0x200u)
-    animation |= 0x400u;
+  if (!ps || ps->weaponstate < 22 || ps->weaponstate > 24 ||
+      !translate_weapon_anim_with_toggle(ps, (unsigned)ps->weapAnim,
+                                         &animation))
+    return 0;
   return CODOL_OverlayEnginePrimaryWeaponPhase(wire, ps, animation);
 }
 /* The dive phases: the native animation says normal or empty magazine, the
@@ -1006,75 +1019,30 @@ int CODOL_OverlayEngineDivePhase(codol_player_fields_t *wire,
 int CODOL_OverlayEngineWeaponDropPhase(codol_player_fields_t *wire,
                                        const playerState_t *ps) {
   unsigned raw, animation, state;
-  if (!ps || (ps->weaponstate != 3 && ps->weaponstate != 4))
-    return 0;
-  raw = (unsigned)ps->weapAnim;
-  if (raw & ~0x21fu)
-    return 0;
-  if (!CODOL_ResolveEngineWeaponState((unsigned)ps->weaponstate, raw, &state))
-    return 0;
   /* Retained PM_BeginWeaponChange uses states 3/4 even for alternate
    * drops, identified by animation 17. C1 0x4198d4/0x4198e4 instead
    * selects animation 19/state 5. Normal/quick/empty animations are
    * selected at C1 0x41993f..0x41994d; ordinary states at 0x4199e1.
    * Consequently a state-only mapping of native drop is insufficient. */
-  switch (raw & 0x1fu) {
-  case 10:
-    animation = 10;
-    break;
-  case 17:
-    animation = 19;
-    break;
-  case 19:
-    animation = 21;
-    break;
-  case 21:
-    animation = 23;
-    break;
-  default:
-    if (!translate_weapon_animation(ps, raw & 0x1fu, &animation))
-      return 0;
-    break;
-  }
-  if (raw & 0x200u)
-    animation |= 0x400u;
+  if (!ps || (ps->weaponstate != 3 && ps->weaponstate != 4))
+    return 0;
+  raw = (unsigned)ps->weapAnim;
+  if (!CODOL_ResolveEngineWeaponState((unsigned)ps->weaponstate, raw, &state) ||
+      !translate_weapon_anim_with_toggle(ps, raw, &animation))
+    return 0;
   return CODOL_OverlayEngineWeaponPhase(wire, ps, state, animation);
 }
 int CODOL_OverlayEngineWeaponRaisePhase(codol_player_fields_t *wire,
                                         const playerState_t *ps) {
-  unsigned raw, animation;
-  if (!ps || (ps->weaponstate != 1 && ps->weaponstate != 2))
-    return 0;
-  raw = (unsigned)ps->weapAnim;
-  if (raw & ~0x21fu)
-    return 0;
+  unsigned animation;
   /* Native PM_Weapon_2180/1150/1140/2090/1130 select normal, first,
    * alternate, quick and empty raise animations. C1 counterparts:
    * 0x419ec5/419e71/419e2a/419eb2/419e55. State setter 0x419abb
    * preserves the normal (1) versus alternate (2) distinction. */
-  switch (raw & 0x1fu) {
-  case 11:
-    animation = 11;
-    break;
-  case 12:
-    animation = 12;
-    break;
-  case 18:
-    animation = 20;
-    break;
-  case 20:
-    animation = 22;
-    break;
-  case 22:
-    animation = 24;
-    break;
-  default:
-    if (!translate_weapon_animation(ps, raw & 0x1fu, &animation))
-      return 0;
-    break;
-  }
-  if (raw & 0x200u)
-    animation |= 0x400u;
+  if (!ps || (ps->weaponstate != 1 && ps->weaponstate != 2) ||
+      !translate_weapon_anim_with_toggle(ps, (unsigned)ps->weapAnim,
+                                         &animation))
+    return 0;
   return CODOL_OverlayEnginePrimaryWeaponPhase(wire, ps, animation);
 }
 int CODOL_OverlayEngineWeaponPhase(codol_player_fields_t *wire,
@@ -1203,62 +1171,22 @@ int CODOL_OverlayEnginePrimaryWeapon(codol_player_fields_t *wire,
 }
 int CODOL_OverlayEngineOffhandPhase(codol_player_fields_t *wire,
                                     const playerState_t *ps) {
-  unsigned raw, animation;
-  if (!ps || ((ps->weaponstate < 15 || ps->weaponstate > 21) &&
-              ps->weaponstate != CODOL_WEAPONSTATE_OFFHAND_DETONATE))
-    return 0;
-  raw = (unsigned)ps->weapAnim;
-  if (raw & ~0x21fu)
-    return 0;
-  animation = raw & 0x1fu;
+  unsigned animation;
   /* C1 init 0x41c282/337, prepare 0x41c3c5/40d/4c4, hold 0x41c536,
    * throw 0x41c66d/70a, end 0x41c887/938 and detonation 0x41ce43/5f.
-   * The throw uses animation 2, not the detonation animation 32. */
-  switch (ps->weaponstate) {
-  /* Init normally plays the quick drop 19 (C1 21); C1 keeps a drop's or a
+   * The throw uses animation 2, not the detonation animation 32.
+   * Init normally plays the quick drop 19 (C1 21); C1 keeps a drop's or a
    * sprint's own animation when the offhand interrupts it (0x41c2e3,
-   * 0x41c302), so any other animation is translated as it stands. */
-  case 15:
-    if (!translate_weapon_animation(ps, animation, &animation))
-      return 0;
-    break;
-  case 16:
-  case 18:
-    if (animation == 18)
-      animation = 20; /* Throwback preparation. */
-    else if (!translate_weapon_animation(ps, animation, &animation))
-      return 0;
-    break;
-  case 17:
-  case 19:
-    if (animation != 2 &&
-        !translate_weapon_animation(ps, animation, &animation))
-      return 0;
-    break;
-  /* Offhand end normally carries animation 20 (C1 22). After a C4
-   * detonation the retained machine enters the end state with the
-   * detonation animation 27 still in weapAnim (2026-09-15 live: state
-   * 20 anim 0x1b right after a triple C4 kill). Refusing it rejected
-   * the whole frame, forced an overflow recovery and a non-delta
-   * resend that crashed C1; keep C1's detonation animation 32 instead. */
-  case 20:
-    if (!translate_weapon_animation(ps, animation, &animation))
-      return 0;
-    break;
-  case 21:
-    if (!translate_weapon_animation(ps, animation, &animation))
-      return 0;
-    break;
-  /* C1 0x41c478 plays animation 32 for the offhand detonation, the same one
-   * 0x41ce5f plays for the main weapon's; the producer reuses the retained
-   * detonation animation 27 that PM_Weapon_520 already establishes for it. */
-  case CODOL_WEAPONSTATE_OFFHAND_DETONATE:
-    if (!translate_weapon_animation(ps, animation, &animation))
-      return 0;
-    break;
-  }
-  if (raw & 0x200u)
-    animation |= 0x400u;
+   * 0x41c302), so any other animation is translated as it stands.
+   * Throwback preparation 18 -> 20, offhand end / C4 detonation 27 -> 32
+   * (2026-09-15 live: state 20 anim 0x1b right after a triple C4 kill),
+   * and offhand detonation (C1 0x41c478) all go through the shared table. */
+  if (!ps ||
+      ((ps->weaponstate < 15 || ps->weaponstate > 21) &&
+       ps->weaponstate != CODOL_WEAPONSTATE_OFFHAND_DETONATE) ||
+      !translate_weapon_anim_with_toggle(ps, (unsigned)ps->weapAnim,
+                                         &animation))
+    return 0;
   return CODOL_OverlayEnginePrimaryWeaponPhase(wire, ps, animation);
 }
 
@@ -1289,7 +1217,7 @@ int CODOL_OverlayEngineHealth(codol_player_array_updates_t *updates,
 int CODOL_OverlayEngineGrenadeState(codol_player_fields_t *wire,
                                     const playerState_t *ps) {
   codol_player_fields_t out;
-  unsigned owner, i;
+  unsigned owner;
   const codol_ps_ext_t *extension;
   unsigned throwback = 0;
   if (!wire || !ps || ps->grenadeTimeLeft < -32768 ||
@@ -1311,13 +1239,9 @@ int CODOL_OverlayEngineGrenadeState(codol_player_fields_t *wire,
    * native BG_GetFirstAvailableOffhand's throwBackGrenadeTimeLeft.
    * C1 prepare/end set/clear +344 bit 2 (0x41c3d5/0x41c946), matching
    * retained native weapFlags bit 2. Other weapon flags stay untouched. */
-  for (i = 0; i < CODOL_PLAYER_FIELDS; ++i)
-    if (CODOL_PlayerField(i)->offset == 0x344)
-      break;
-  if (i == CODOL_PLAYER_FIELDS)
-    return 0;
-  out.field[i] = (out.field[i] & ~UINT32_C(2)) | ((uint32_t)ps->weapFlags & 2u);
-  if (!put(&out, 0x034, (uint32_t)ps->grenadeTimeLeft) ||
+  if (!modify_player_field(&out, 0x344, UINT32_C(2),
+                           (uint32_t)ps->weapFlags & 2u, NULL) ||
+      !put(&out, 0x034, (uint32_t)ps->grenadeTimeLeft) ||
       !put(&out, 0x038, owner) ||
       !put(&out, 0x03c, (uint32_t)ps->throwBackGrenadeTimeLeft) ||
       !put(&out, 0x040, throwback))
@@ -1385,11 +1309,11 @@ int CODOL_OverlayEngineSecondaryWeapon(codol_player_fields_t *wire,
   if (!put(&out, 0x35c, dual_wield ? 1u : 0u))
     return 0;
   if (!dual_wield) {
+    unsigned i;
     /* C1 0x4180ec clears the second hand outright. */
-    if (!put(&out, 0x284, 0) || !put(&out, 0x288, 0) || !put(&out, 0x28c, 0) ||
-        !put(&out, 0x290, 0) || !put(&out, 0x294, 0) || !put(&out, 0x298, 0) ||
-        !put(&out, 0x29c, 0))
-      return 0;
+    for (i = 0; i < 7; ++i)
+      if (!put(&out, 0x284 + 4u * i, 0))
+        return 0;
     *wire = out;
     return 1;
   }
@@ -1415,93 +1339,74 @@ int CODOL_OverlayEngineSecondaryWeapon(codol_player_fields_t *wire,
 }
 int CODOL_OverlayEngineWeaponSwitchControl(codol_player_fields_t *wire,
                                            const playerState_t *ps) {
-  unsigned i;
   if (!wire || !ps)
     return 0;
-  for (i = 0; i < CODOL_PLAYER_FIELDS; ++i)
-    if (CODOL_PlayerField(i)->offset == 0x344) {
-      /* C1 480f37/4817af reject selection for mask 0x880: global disable
-       * plus the IW4-compatible weapon-switch restriction. */
-      wire->field[i] =
-          (wire->field[i] & ~UINT32_C(0x800)) |
-          ((ps->weapFlags & CODOL_WEAP_SWITCH_DISABLED) ? UINT32_C(0x800) : 0);
-      return 1;
-    }
-  return 0;
+  /* C1 480f37/4817af reject selection for mask 0x880: global disable
+   * plus the IW4-compatible weapon-switch restriction. */
+  return modify_player_field(
+      wire, 0x344, UINT32_C(0x800),
+      (ps->weapFlags & CODOL_WEAP_SWITCH_DISABLED) ? UINT32_C(0x800) : 0u,
+      NULL);
 }
 int CODOL_OverlayEngineWeaponUseControl(codol_player_fields_t *wire,
                                         const playerState_t *ps) {
-  unsigned i;
+  uint32_t set_bits, after = 0;
   if (!wire || !ps)
     return 0;
-  for (i = 0; i < CODOL_PLAYER_FIELDS; ++i)
-    if (CODOL_PlayerField(i)->offset == 0x344) {
-      /* C1 41a7b0 consumes bit 1 as a reload request, exactly like the
-       * retained PM_Weapon_CheckForReload_20. C1 41bc00/41ca9d gate
-       * main/offhand weapon actions with the shared global-disable bit.
-       * Bit 4 is PWF_HOLDING_BREATH (C1 PM_UpdateHoldBreath 0x418945, HUD
-       * breath hint 0x45765c) and bits 8/0x10 are the crosshair friendly/
-       * enemy flags CG_GetCrosshairColor reads at 0x43c509/0x43c546; all
-       * three carry the same bit numbers in the retained producers
-       * (_bg_weapons.asm PM_Weapon_70, codol_lookat.c). */
-      wire->field[i] = (wire->field[i] & ~UINT32_C(0x9d)) |
-                       ((uint32_t)ps->weapFlags & UINT32_C(0x9d));
-      /* C1 CG weapon-pickup hint 0x481105..0x48113b is suppressed by bit
-       * 0x100000 (disableWeaponPickup 0x5145c3 / enableWeaponPickup
-       * 0x5145dc); the native bit has the same number. C1 PM 0x41979a sets
-       * bit 0x1000 while the incoming weapon's def+0x340 == 3 (riot shield)
-       * and G_UpdateClientState 0x50d1a6 mirrors it to clientState 0x01c;
-       * the native producer keeps it at 0x200000 (0x1000 is the offhand
-       * disable there). */
-      wire->field[i] =
-          (wire->field[i] & ~UINT32_C(0x101000)) |
-          ((ps->weapFlags & CODOL_WEAP_PICKUP_DISABLED) ? UINT32_C(0x100000)
-                                                        : 0) |
-          ((ps->weapFlags & CODOL_WEAP_RIOTSHIELD_NEXT) ? UINT32_C(0x1000) : 0);
-      /* C1 keeps the armed barrel of a double-barrel weapon in this word
-       * at bit 0x100 (written 0x41bad9/0x41bae5, read 0x41ae4e). The
-       * retained weapFlags uses that bit number for its own fresh-pull
-       * latch, which publishes to ps+0x27c instead, so the value here comes
-       * from the hand bundle and never from ps->weapFlags. Without it the
-       * client's armed barrel is reset by every snapshot and the second
-       * trigger can never release its pin. */
-      wire->field[i] =
-          (wire->field[i] & ~UINT32_C(0x100)) |
-          (CODOL_WeaponStateSecondBarrelArmed(ps) ? UINT32_C(0x100) : 0);
-      /* Crosshair bits as they leave for the wire, on transition only. */
-      {
-        static uint32_t last[64];
-        static int lines;
-        unsigned c = (unsigned)ps->clientNum;
-        if (CODOL_TRACE_ON() && c < 64 && lines < 400 &&
-            (wire->field[i] & 0x18u) != (last[c] & 0x18u)) {
-          last[c] = wire->field[i];
-          ++lines;
-          Com_Printf(CON_CHANNEL_SERVER,
-                     "CoDOL crosshair wire: client %u netfield(0x344) 0x%x "
-                     "weapFlags 0x%x\n",
-                     c, (unsigned)wire->field[i], (unsigned)ps->weapFlags);
-        }
-      }
-      return 1;
+  /* C1 41a7b0 consumes bit 1 as a reload request, exactly like the
+   * retained PM_Weapon_CheckForReload_20. C1 41bc00/41ca9d gate
+   * main/offhand weapon actions with the shared global-disable bit.
+   * Bit 4 is PWF_HOLDING_BREATH (C1 PM_UpdateHoldBreath 0x418945, HUD
+   * breath hint 0x45765c) and bits 8/0x10 are the crosshair friendly/
+   * enemy flags CG_GetCrosshairColor reads at 0x43c509/0x43c546; all
+   * three carry the same bit numbers in the retained producers
+   * (_bg_weapons.asm PM_Weapon_70, codol_lookat.c).
+   * C1 CG weapon-pickup hint 0x481105..0x48113b is suppressed by bit
+   * 0x100000 (disableWeaponPickup 0x5145c3 / enableWeaponPickup
+   * 0x5145dc); the native bit has the same number. C1 PM 0x41979a sets
+   * bit 0x1000 while the incoming weapon's def+0x340 == 3 (riot shield)
+   * and G_UpdateClientState 0x50d1a6 mirrors it to clientState 0x01c;
+   * the native producer keeps it at 0x200000 (0x1000 is the offhand
+   * disable there).
+   * C1 keeps the armed barrel of a double-barrel weapon in this word
+   * at bit 0x100 (written 0x41bad9/0x41bae5, read 0x41ae4e). The
+   * retained weapFlags uses that bit number for its own fresh-pull
+   * latch, which publishes to ps+0x27c instead, so the value here comes
+   * from the hand bundle and never from ps->weapFlags. Without it the
+   * client's armed barrel is reset by every snapshot and the second
+   * trigger can never release its pin. */
+  set_bits =
+      ((uint32_t)ps->weapFlags & UINT32_C(0x9d)) |
+      ((ps->weapFlags & CODOL_WEAP_PICKUP_DISABLED) ? UINT32_C(0x100000) : 0u) |
+      ((ps->weapFlags & CODOL_WEAP_RIOTSHIELD_NEXT) ? UINT32_C(0x1000) : 0u) |
+      (CODOL_WeaponStateSecondBarrelArmed(ps) ? UINT32_C(0x100) : 0u);
+  if (!modify_player_field(wire, 0x344, UINT32_C(0x10119d), set_bits, &after))
+    return 0;
+  /* Crosshair bits as they leave for the wire, on transition only. */
+  if (CODOL_TRACE_ON()) {
+    static uint32_t last[64];
+    static int lines;
+    unsigned c = (unsigned)ps->clientNum;
+    if (c < 64 && lines < 400 && (after & 0x18u) != (last[c] & 0x18u)) {
+      last[c] = after;
+      ++lines;
+      Com_Printf(CON_CHANNEL_SERVER,
+                 "CoDOL crosshair wire: client %u netfield(0x344) 0x%x "
+                 "weapFlags 0x%x\n",
+                 c, (unsigned)after, (unsigned)ps->weapFlags);
     }
-  return 0;
+  }
+  return 1;
 }
 int CODOL_OverlayEngineOffhandControl(codol_player_fields_t *wire,
                                       const playerState_t *ps) {
-  unsigned i;
   if (!wire || !ps)
     return 0;
-  for (i = 0; i < CODOL_PLAYER_FIELDS; ++i)
-    if (CODOL_PlayerField(i)->offset == 0x344) {
-      /* C1 41c5a0 tests these separate frag/tactical/special restrictions. */
-      wire->field[i] =
-          (wire->field[i] & ~UINT32_C(0xe0000)) |
-          ((ps->weapFlags & CODOL_WEAP_OFFHAND_DISABLED) ? UINT32_C(0xe0000)
-                                                         : 0);
-      return 1;
-    }
-  return 0;
+  /* C1 41c5a0 tests these separate frag/tactical/special restrictions. */
+  return modify_player_field(
+      wire, 0x344, UINT32_C(0xe0000),
+      (ps->weapFlags & CODOL_WEAP_OFFHAND_DISABLED) ? UINT32_C(0xe0000) : 0u,
+      NULL);
 }
 
 int CODOL_OverlayEngineInventory(
@@ -1691,15 +1596,35 @@ int CODOL_OverlayEngineAmmo(codol_player_array_updates_t *updates,
   return 1;
 }
 
+/* Precomputed O(1) offset -> wire-field index for clientState (77 fields,
+ * 4-byte aligned offsets up to 0x134). Built once on first use; first field
+ * with an offset wins, matching the original linear scan. */
+#define CODOL_CLIENT_MAP_WORDS 0x50u
+static unsigned client_field_at(unsigned offset) {
+  static uint8_t map[CODOL_CLIENT_MAP_WORDS];
+  static unsigned char built;
+  unsigned k;
+  if ((offset & 3u) != 0 || (offset >> 2) >= CODOL_CLIENT_MAP_WORDS)
+    return CODOL_CLIENT_FIELDS;
+  if (!built) {
+    memset(map, CODOL_CLIENT_FIELDS, sizeof(map));
+    for (k = CODOL_CLIENT_FIELDS; k-- > 0;) {
+      const codol_entity_field_t *f = CODOL_ClientField(k);
+      if (f && (f->offset & 3u) == 0 &&
+          (f->offset >> 2) < CODOL_CLIENT_MAP_WORDS)
+        map[f->offset >> 2] = (uint8_t)k;
+    }
+    built = 1;
+  }
+  return map[offset >> 2];
+}
 static int put_client(codol_client_state_t *out, unsigned offset,
                       uint32_t value) {
-  unsigned i;
-  for (i = 0; i < CODOL_CLIENT_FIELDS; ++i)
-    if (CODOL_ClientField(i)->offset == offset) {
-      out->field[i] = value;
-      return 1;
-    }
-  return 0;
+  unsigned i = client_field_at(offset);
+  if (i >= CODOL_CLIENT_FIELDS)
+    return 0;
+  out->field[i] = value;
+  return 1;
 }
 int CODOL_OverlayEngineClient(codol_client_state_t *wire,
                               const clientState_t *cs,
@@ -1853,6 +1778,52 @@ static int entity_float(codol_entity_state_t *out, unsigned offset,
   memcpy(&word, &value, sizeof(word));
   return put_entity(out, offset, word);
 }
+static int modify_entity_field(codol_entity_state_t *out, unsigned offset,
+                               uint32_t clear_mask, uint32_t set_bits) {
+  unsigned i = entity_field_at(out->type, offset);
+  if (i >= CODOL_ENTITY_FIELDS)
+    return 0;
+  out->field[i] = (out->field[i] & ~clear_mask) | set_bits;
+  return 1;
+}
+
+typedef enum {
+  ES_COPY_U32 = 0,
+  ES_COPY_FLOAT
+} codol_es_copy_kind_t;
+
+typedef struct {
+  uint16_t wire_offset;
+  uint16_t src_offset;
+  codol_es_copy_kind_t kind;
+} codol_es_copy_desc_t;
+
+static int apply_es_descriptors(codol_entity_state_t *out,
+                                const entityState_t *es,
+                                const codol_es_copy_desc_t *desc,
+                                size_t count) {
+  size_t i;
+  for (i = 0; i < count; ++i) {
+    const uint8_t *src = (const uint8_t *)es + desc[i].src_offset;
+    switch (desc[i].kind) {
+    case ES_COPY_U32: {
+      uint32_t v;
+      memcpy(&v, src, sizeof(v));
+      if (!put_entity(out, desc[i].wire_offset, v))
+        return 0;
+      break;
+    }
+    case ES_COPY_FLOAT: {
+      float v;
+      memcpy(&v, src, sizeof(v));
+      if (!entity_float(out, desc[i].wire_offset, v))
+        return 0;
+      break;
+    }
+    }
+  }
+  return 1;
+}
 int CODOL_OverlayEngineEffectEvent(codol_entity_state_t *wire,
                                    const entityState_t *es, unsigned effect) {
   if (!wire || !es || es->eType != ET_EVENTS + EV_PLAY_FX ||
@@ -1928,7 +1899,6 @@ unsigned CODOL_ServerMeleeRow(int client) {
 int CODOL_OverlayEngineMeleeEvent(codol_entity_state_t *wire,
                                   const entityState_t *es) {
   codol_entity_state_t out;
-  unsigned i, found = 0;
   int weapon;
   /* +d6 is the attacker's knife row: C1 0x573cc8..0x573cd4 copies the
    * attacker's es+64 there when the attacker is a player with a row, zero
@@ -1950,22 +1920,10 @@ int CODOL_OverlayEngineMeleeEvent(codol_entity_state_t *wire,
   if (weapon < 0 || weapon > 65535)
     weapon = 0;
   out = *wire;
-  if (!put_entity(&out, 0x080, (uint32_t)es->otherEntityNum))
-    return 0;
-  for (i = 0; i < CODOL_ENTITY_FIELDS; ++i) {
-    const codol_entity_field_t *field = CODOL_EntityField(out.type, i);
-    if (!field)
-      continue;
-    if (field->offset == 0x0d4) {
-      out.field[i] = ((unsigned)es->un2 << 16) | (unsigned)weapon;
-      found |= 1;
-    } else if (field->offset == 0x0e4) {
-      out.field[i] = (out.field[i] & UINT32_C(0xff00ffff)) |
-                     ((unsigned)es->weaponModel << 16);
-      found |= 2;
-    }
-  }
-  if (found != 3)
+  if (!put_entity(&out, 0x080, (uint32_t)es->otherEntityNum) ||
+      !put_entity(&out, 0x0d4, ((unsigned)es->un2 << 16) | (unsigned)weapon) ||
+      !modify_entity_field(&out, 0x0e4, UINT32_C(0x00ff0000),
+                           (unsigned)es->weaponModel << 16))
     return 0;
   *wire = out;
   return 1;
@@ -1987,7 +1945,6 @@ int CODOL_OverlayEngineMeleeEvent(codol_entity_state_t *wire,
 int CODOL_OverlayEngineBulletHit(codol_entity_state_t *wire,
                                  const entityState_t *es) {
   codol_entity_state_t out;
-  unsigned i, found = 0;
   int weapon;
   int client_hit = es && (es->eType == ET_EVENTS + EV_BULLET_HIT_CLIENT_SMALL ||
                           es->eType == ET_EVENTS + EV_BULLET_HIT_CLIENT_LARGE);
@@ -2018,14 +1975,7 @@ int CODOL_OverlayEngineBulletHit(codol_entity_state_t *wire,
     if (es->un2 && !put_entity(&out, 0x088, (uint32_t)(es->un2 - 1)))
       return 0;
   }
-  for (i = 0; i < CODOL_ENTITY_FIELDS; ++i) {
-    const codol_entity_field_t *field = CODOL_EntityField(out.type, i);
-    if (field && field->offset == 0x0d4) {
-      out.field[i] = (out.field[i] & UINT32_C(0xffff0000)) | (unsigned)weapon;
-      found = 1;
-    }
-  }
-  if (!found)
+  if (!modify_entity_field(&out, 0x0d4, UINT32_C(0x0000ffff), (unsigned)weapon))
     return 0;
   *wire = out;
   return 1;
@@ -2316,37 +2266,17 @@ static int overlay_shellshock(codol_player_fields_t *wire,
                               const playerState_t *ps) {
   const codol_ps_ext_t *ext = CODOL_PlayerStateExtConst(ps);
   codol_player_fields_t out = *wire;
-  unsigned i, found = 0;
   if ((unsigned)ps->shellshockIndex >= 16 ||
       (unsigned)ps->shellshockDuration > 65535)
     return 0;
   /* C1 StopShellShock 538a84..538aae and FadeOutShellShock538b15..538b87
    * establish index590/time594/duration598 and pm_flags8000. The retained
    * GScr_ShellShock/StopShellShock path has been changed to the same flag. */
-  for (i = 0; i < CODOL_PLAYER_FIELDS; ++i) {
-    switch (CODOL_PlayerField(i)->offset) {
-    case 0x590:
-      out.field[i] = (uint32_t)ps->shellshockIndex;
-      found |= 1;
-      break;
-    case 0x594:
-      out.field[i] = (uint32_t)ps->shellshockTime;
-      found |= 2;
-      break;
-    case 0x598:
-      out.field[i] = (uint32_t)ps->shellshockDuration;
-      found |= 4;
-      break;
-    case 0x59c:
-      out.field[i] = ext && ext->poisoned ? 1u : 0u;
-      found |= 16;
-      break;
-    case 0x00c:
-      found |= 8;
-      break;
-    }
-  }
-  if (found != 31)
+  if (player_field_at(0x00c) >= CODOL_PLAYER_FIELDS ||
+      !put(&out, 0x590, (uint32_t)ps->shellshockIndex) ||
+      !put(&out, 0x594, (uint32_t)ps->shellshockTime) ||
+      !put(&out, 0x598, (uint32_t)ps->shellshockDuration) ||
+      !put(&out, 0x59c, ext && ext->poisoned ? 1u : 0u))
     return 0;
   *wire = out;
   return 1;
@@ -2807,21 +2737,36 @@ int CODOL_OverlayEngineTurret(codol_entity_state_t *wire,
    * 0x41de50. The weapon selector is es+0xd4, which C1's spin update
    * 0x57b0f0, heat update 0x57b1f0, fire gate 0x57b050 and shot builder
    * 0x57acf0 all read; the model selector is the CoDOL +98 slot. */
-  if (!entity_float(&out, 0x058, es->lerp.u.turret.gunAngles[0]) ||
-      !entity_float(&out, 0x05c, es->lerp.u.turret.gunAngles[1]) ||
-      !entity_float(&out, 0x060, es->lerp.u.turret.gunAngles[2]) ||
-      !put_entity(&out, 0x064,
-                  (uint32_t)es->lerp.u.turret.lastBarrelRotChangeTime) ||
-      !put_entity(&out, 0x068,
-                  (uint32_t)es->lerp.u.turret.lastBarrelRotChangeRate) ||
-      !put_entity(&out, 0x06c,
-                  (uint32_t)es->lerp.u.turret.lastHeatChangeLevel) ||
-      !put_entity(&out, 0x070,
-                  (uint32_t)es->lerp.u.turret.lastHeatChangeTime) ||
-      !put_entity(&out, 0x074, bytes) || !put_entity(&out, 0x098, model) ||
-      !put_entity(&out, 0x0d4, (uint32_t)weapon) ||
-      !put_entity(&out, 0x080, owner) || !put_entity(&out, 0x008, flags))
-    return 0;
+  {
+    static const codol_es_copy_desc_t turret_fields[] = {
+        {0x058, (uint16_t)offsetof(entityState_t, lerp.u.turret.gunAngles[0]),
+         ES_COPY_FLOAT},
+        {0x05c, (uint16_t)offsetof(entityState_t, lerp.u.turret.gunAngles[1]),
+         ES_COPY_FLOAT},
+        {0x060, (uint16_t)offsetof(entityState_t, lerp.u.turret.gunAngles[2]),
+         ES_COPY_FLOAT},
+        {0x064,
+         (uint16_t)offsetof(entityState_t,
+                            lerp.u.turret.lastBarrelRotChangeTime),
+         ES_COPY_U32},
+        {0x068,
+         (uint16_t)offsetof(entityState_t,
+                            lerp.u.turret.lastBarrelRotChangeRate),
+         ES_COPY_U32},
+        {0x06c,
+         (uint16_t)offsetof(entityState_t, lerp.u.turret.lastHeatChangeLevel),
+         ES_COPY_U32},
+        {0x070,
+         (uint16_t)offsetof(entityState_t, lerp.u.turret.lastHeatChangeTime),
+         ES_COPY_U32},
+    };
+    if (!apply_es_descriptors(&out, es, turret_fields,
+                              sizeof(turret_fields) / sizeof(turret_fields[0])) ||
+        !put_entity(&out, 0x074, bytes) || !put_entity(&out, 0x098, model) ||
+        !put_entity(&out, 0x0d4, (uint32_t)weapon) ||
+        !put_entity(&out, 0x080, owner) || !put_entity(&out, 0x008, flags))
+      return 0;
+  }
   *wire = out;
   return 1;
 }
@@ -2851,7 +2796,6 @@ int CODOL_OverlayEngineVehicleIdentity(codol_entity_state_t *wire,
 int CODOL_OverlayEngineVehicleAssets(codol_entity_state_t *wire,
                                      const entityState_t *es, unsigned model) {
   codol_entity_state_t out;
-  unsigned i;
   int weapon;
   if (!wire || !es || (es->eType != ET_HELICOPTER && es->eType != ET_VEHICLE) ||
       wire->type != (unsigned)CODOL_EntityTypeToWire(es->eType) ||
@@ -2862,25 +2806,16 @@ int CODOL_OverlayEngineVehicleAssets(codol_entity_state_t *wire,
   out = *wire;
   /* Retained SpawnVehicle publishes the turret weapon at native+c4.
    * C1 67a5bb..67a5f5 resolves VehicleDef+194 and writes only WORD+d4;
-   * do not replace its adjacent word with native weaponModel. */
-  for (i = 0; i < CODOL_ENTITY_FIELDS; ++i)
-    if (CODOL_EntityField(out.type, i)->offset == 0x0d4) {
-      out.field[i] = (out.field[i] & UINT32_C(0xffff0000)) | (unsigned)weapon;
-      break;
-    }
-  if (i == CODOL_ENTITY_FIELDS)
-    return 0;
-  /* Native G_DObjUpdate_90 publishes vehicle visual models in un2 (+d8),
+   * do not replace its adjacent word with native weaponModel.
+   * Native G_DObjUpdate_90 publishes vehicle visual models in un2 (+d8),
    * not index (+88), which is reserved for the collision brush. C1's
    * corresponding 57121d..571227 writes WORD+e4 for types12/14; its
    * collision-template setup6748d5 writes the brush at+98. Preserve the
    * adjacent, independently owned upper word of the model field. */
-  for (i = 0; i < CODOL_ENTITY_FIELDS; ++i)
-    if (CODOL_EntityField(out.type, i)->offset == 0x0e4) {
-      out.field[i] = (out.field[i] & UINT32_C(0xffff0000)) | model;
-      break;
-    }
-  if (i == CODOL_ENTITY_FIELDS || !put_entity(&out, 0x098, (unsigned)es->index))
+  if (!modify_entity_field(&out, 0x0d4, UINT32_C(0x0000ffff),
+                           (unsigned)weapon) ||
+      !modify_entity_field(&out, 0x0e4, UINT32_C(0x0000ffff), model) ||
+      !put_entity(&out, 0x098, (unsigned)es->index))
     return 0;
   *wire = out;
   return 1;
@@ -2908,19 +2843,31 @@ int CODOL_OverlayEngineVehiclePose(codol_entity_state_t *wire,
    * Steering update 678680 writes block+10. Client pose 67d080
    * independently interpolates these same five network values.
    * The retained materialTime between steerYaw and gunPitch is not
-   * part of this mapping; copying the native union would misalign it. */
-  if (!entity_float(&out, 0x060, es->lerp.u.vehicle.bodyPitch) ||
-      !entity_float(&out, 0x064, es->lerp.u.vehicle.bodyRoll) ||
-      !entity_float(&out, 0x068, es->lerp.u.vehicle.steerYaw) ||
-      !entity_float(&out, 0x06c, es->lerp.u.vehicle.gunPitch) ||
-      !entity_float(&out, 0x070, es->lerp.u.vehicle.gunYaw) ||
-      /* Retained G_VehEntHandler_Think publishes suspensionTravel*1000
-       * into time2. C1 67b3a4..67b3b8 does the same from VehicleDef+160
-       * into +7c; 67d703..67d73f uses the decoded travel to extend the
-       * wheel trace along the negative body-up axis. It is distance in
-       * fixed-point units, despite this field using a time delta codec. */
-      !put_entity(&out, 0x07c, (uint32_t)es->time2))
-    return 0;
+   * part of this mapping; copying the native union would misalign it.
+   * Retained G_VehEntHandler_Think publishes suspensionTravel*1000
+   * into time2. C1 67b3a4..67b3b8 does the same from VehicleDef+160
+   * into +7c; 67d703..67d73f uses the decoded travel to extend the
+   * wheel trace along the negative body-up axis. It is distance in
+   * fixed-point units, despite this field using a time delta codec. */
+  {
+    static const codol_es_copy_desc_t vehicle_pose_fields[] = {
+        {0x060, (uint16_t)offsetof(entityState_t, lerp.u.vehicle.bodyPitch),
+         ES_COPY_FLOAT},
+        {0x064, (uint16_t)offsetof(entityState_t, lerp.u.vehicle.bodyRoll),
+         ES_COPY_FLOAT},
+        {0x068, (uint16_t)offsetof(entityState_t, lerp.u.vehicle.steerYaw),
+         ES_COPY_FLOAT},
+        {0x06c, (uint16_t)offsetof(entityState_t, lerp.u.vehicle.gunPitch),
+         ES_COPY_FLOAT},
+        {0x070, (uint16_t)offsetof(entityState_t, lerp.u.vehicle.gunYaw),
+         ES_COPY_FLOAT},
+        {0x07c, (uint16_t)offsetof(entityState_t, time2), ES_COPY_U32},
+    };
+    if (!apply_es_descriptors(&out, es, vehicle_pose_fields,
+                              sizeof(vehicle_pose_fields) /
+                                  sizeof(vehicle_pose_fields[0])))
+      return 0;
+  }
   /* C1 0x443540 hands eType 12 and 14 the realm-0 animtree named by +094
    * when it builds the DObj (0x44372b), exactly as for script movers. A
    * vehicle whose wheels are server-animated (codol_vehicle_wheel_anim.c)
@@ -2939,28 +2886,24 @@ int CODOL_OverlayEngineVehiclePose(codol_entity_state_t *wire,
 }
 int CODOL_OverlayEnginePlayerEntityFlags(codol_entity_state_t *wire,
                                          const entityState_t *es) {
-  unsigned i;
+  uint32_t native;
   if (!wire || !es || wire->type != 1 || es->eType != ET_PLAYER)
     return 0;
-  for (i = 0; i < CODOL_ENTITY_FIELDS; ++i)
-    if (CODOL_EntityField(wire->type, i)->offset == 0x008) {
-      /* The CoDOL radar carriers must not reach C1 as themselves. C1's
-       * compass actor update 0x433979..0x4339e8 reads these very bits on
-       * every other player's es+8: 0x04000000 skips the actor, 0x08000000
-       * shows it (actor flag 0x10, or 0x20 with 0x20000000), 0x10000000
-       * sets 0x40/0x80. The team radar block rides 0x08000000 on each
-       * jammed player, so a counter-UAV drew every jammed enemy on the
-       * caller team's compass. Native 0x200000 is EF_TALK (Pmove, talk
-       * button), which C1 measures as a radar jammer (0x45ba83); C1's
-       * jammer bit is produced only from the CoDOL jammer carrier. */
-      uint32_t native = (uint32_t)es->lerp.eFlags;
-      wire->field[i] =
-          (native &
-           ~((uint32_t)CODOL_PS_EF_RADAR_CARRIERS | UINT32_C(0x200000))) |
-          ((native & CODOL_PS_EF_RADAR_JAMMER) ? UINT32_C(0x200000) : 0u);
-      return 1;
-    }
-  return 0;
+  /* The CoDOL radar carriers must not reach C1 as themselves. C1's
+   * compass actor update 0x433979..0x4339e8 reads these very bits on
+   * every other player's es+8: 0x04000000 skips the actor, 0x08000000
+   * shows it (actor flag 0x10, or 0x20 with 0x20000000), 0x10000000
+   * sets 0x40/0x80. The team radar block rides 0x08000000 on each
+   * jammed player, so a counter-UAV drew every jammed enemy on the
+   * caller team's compass. Native 0x200000 is EF_TALK (Pmove, talk
+   * button), which C1 measures as a radar jammer (0x45ba83); C1's
+   * jammer bit is produced only from the CoDOL jammer carrier. */
+  native = (uint32_t)es->lerp.eFlags;
+  return put_entity(
+      wire, 0x008,
+      (native &
+       ~((uint32_t)CODOL_PS_EF_RADAR_CARRIERS | UINT32_C(0x200000))) |
+          ((native & CODOL_PS_EF_RADAR_JAMMER) ? UINT32_C(0x200000) : 0u));
 }
 int CODOL_OverlayEnginePlayerEntityWeapons(codol_entity_state_t *wire,
                                            const entityState_t *es,
@@ -3065,24 +3008,19 @@ int CODOL_OverlayEnginePlayerEntityPose(codol_entity_state_t *wire,
   }
   /* Read-back of the pose words as they leave, on a change of stance
    * direction, ground or turret only (codol_debugTrace). */
-  {
+  if (CODOL_TRACE_ON()) {
     static uint32_t last[64][3];
     static int lines;
-    unsigned n = (unsigned)es->number, k;
-    uint32_t now[3];
-    for (k = 0; k < 3; ++k)
-      now[k] = 0;
-    for (k = 0; k < CODOL_ENTITY_FIELDS; ++k) {
-      unsigned o = CODOL_EntityField(out.type, k)->offset;
-      if (o == 0x05c)
-        now[0] = out.field[k];
-      else if (o == 0x088)
-        now[1] = out.field[k];
-      else if (o == 0x080)
-        now[2] = out.field[k];
-    }
-    if (CODOL_TRACE_ON() && n < 64 && lines < 400 &&
-        memcmp(last[n], now, sizeof(now))) {
+    unsigned n = (unsigned)es->number;
+    unsigned idx_dir = entity_field_at(out.type, 0x05c);
+    unsigned idx_gnd = entity_field_at(out.type, 0x088);
+    unsigned idx_tur = entity_field_at(out.type, 0x080);
+    uint32_t now[3] = {
+        idx_dir < CODOL_ENTITY_FIELDS ? out.field[idx_dir] : 0u,
+        idx_gnd < CODOL_ENTITY_FIELDS ? out.field[idx_gnd] : 0u,
+        idx_tur < CODOL_ENTITY_FIELDS ? out.field[idx_tur] : 0u,
+    };
+    if (n < 64 && lines < 400 && memcmp(last[n], now, sizeof(now))) {
       float lean, waist, torso;
       memcpy(last[n], now, sizeof(now));
       ++lines;
@@ -3137,7 +3075,7 @@ int CODOL_OverlayEnginePartBits(codol_entity_state_t *wire,
 int CODOL_OverlayEngineCorpseIdentity(codol_entity_state_t *wire,
                                       const entityState_t *es) {
   codol_entity_state_t out;
-  unsigned i, ground;
+  unsigned ground;
   if (!wire || !es || wire->type != 2 || es->eType != ET_PLAYER_CORPSE ||
       es->number < 19 || es->number > 26 || es->clientNum < 0 ||
       es->clientNum >= 18 || es->legsAnim < 0 || es->legsAnim > 2047 ||
@@ -3149,25 +3087,17 @@ int CODOL_OverlayEngineCorpseIdentity(codol_entity_state_t *wire,
    * the original player identity, and51c897 adds the dead/copy flags.
    * Reset46b901 uses that identity and bit80000 to copy the player's
    * appearance into this corpse's own client record. Read only the saved
-   * entity state: the original player may already have respawned. */
-  for (i = 0; i < CODOL_ENTITY_FIELDS; ++i) {
-    if (CODOL_EntityField(out.type, i)->offset != 0x008)
-      continue;
-    /* A clone copies the player's flags, radar carriers included. */
-    out.field[i] =
-        (uint32_t)es->lerp.eFlags & ~(uint32_t)CODOL_PS_EF_RADAR_CARRIERS;
-    out.field[i] = (out.field[i] & ~UINT32_C(0x80000)) |
-                   ((uint32_t)es->lerp.eFlags & UINT32_C(0x80000));
-    break;
-  }
-  if (i == CODOL_ENTITY_FIELDS)
-    return 0;
+   * entity state: the original player may already have respawned.
+   * A clone copies the player's flags, radar carriers included. */
   /* Native clone ground7c and C1 clone51caa5 ground88 both use the
    * 0x7ff NONE sentinel; WORLD is one below NONE. */
   ground = (unsigned)es->groundEntityNum;
   /* C1 clone51cb46..51cb58 preserves both animation words just as the
    * retained producer does. These are already CoDOL animation indices. */
-  if (!put_entity(&out, 0x09c, (unsigned)es->clientNum) ||
+  if (!put_entity(&out, 0x008,
+                  (uint32_t)es->lerp.eFlags &
+                      ~(uint32_t)CODOL_PS_EF_RADAR_CARRIERS) ||
+      !put_entity(&out, 0x09c, (unsigned)es->clientNum) ||
       !put_entity(&out, 0x0d8, (unsigned)es->legsAnim) ||
       !put_entity(&out, 0x0dc, (unsigned)es->torsoAnim) ||
       !put_entity(&out, 0x088, ground))
@@ -3267,6 +3197,21 @@ static int overlay_entity_visible(codol_entity_state_t *wire,
    * Use this saved entityState, so archived lighting survives later edits.
    * Native intensity is union-relative+4, not C1's absolute offset. */
   if (es->eType == ET_PRIMARY_LIGHT) {
+    static const codol_es_copy_desc_t light_fields[] = {
+        {0x05c,
+         (uint16_t)offsetof(entityState_t, lerp.u.primaryLight.intensity),
+         ES_COPY_FLOAT},
+        {0x060, (uint16_t)offsetof(entityState_t, lerp.u.primaryLight.radius),
+         ES_COPY_FLOAT},
+        /* C1 setlightfov5554df/5554e6 stores outer/inner cosine words.
+         * Retained SP_light initializes these in the native union too. */
+        {0x064,
+         (uint16_t)offsetof(entityState_t, lerp.u.primaryLight.cosHalfFovOuter),
+         ES_COPY_FLOAT},
+        {0x068,
+         (uint16_t)offsetof(entityState_t, lerp.u.primaryLight.cosHalfFovInner),
+         ES_COPY_FLOAT},
+    };
     const byte *color = es->lerp.u.primaryLight.colorAndExp;
     /* C1 getlightcolor555030 reads58..5b; exponent5554fc reads5b.
      * Pack saved bytes explicitly instead of reading an unaligned word. */
@@ -3278,12 +3223,8 @@ static int overlay_entity_visible(codol_entity_state_t *wire,
     if (es->index < 0 || es->index >= 2048 ||
         !put_entity(&out, 0x058, packedColor) ||
         !put_entity(&out, 0x098, (unsigned)es->index) ||
-        !entity_float(&out, 0x05c, es->lerp.u.primaryLight.intensity) ||
-        !entity_float(&out, 0x060, es->lerp.u.primaryLight.radius) ||
-        /* C1 setlightfov5554df/5554e6 stores outer/inner cosine words.
-         * Retained SP_light initializes these in the native union too. */
-        !entity_float(&out, 0x064, es->lerp.u.primaryLight.cosHalfFovOuter) ||
-        !entity_float(&out, 0x068, es->lerp.u.primaryLight.cosHalfFovInner))
+        !apply_es_descriptors(&out, es, light_fields,
+                              sizeof(light_fields) / sizeof(light_fields[0])))
       return 0;
   }
   if (es->eType == ET_PLAYER) {
