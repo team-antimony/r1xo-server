@@ -192,14 +192,6 @@ static void load(void)
     fclose(f);
 }
 
-void CODOL_QAResetConfigstringMap(void)
-{
-    unsigned i;
-    for (i = 0; i < QA_CS_COUNT; ++i) { free(dynamic[i]); dynamic[i] = NULL; }
-    sync_from_v461_if_loaded();
-    ++qa_names_generation;
-}
-
 /* QA replicated dvars: CG init (sub_448070 -> sub_579250, every map load) sets the dvar named by
  * CS 24+k to CS 344+k. Names always come from the client's own net-consts (type 18); a value
  * slot (type 19) takes the server's string when it is non-empty. C1 keeps names 24..223 and
@@ -531,12 +523,14 @@ void CODOL_QASetRewriteClient(int client)
     qa_rewrite_client = client;
 }
 
+static int qa_rewrite_configstring_command(const char *cmd, char *out, size_t out_size);
+
 int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
 {
     int rewritten;
     if (!cmd || !cmd[0]) return 0;
     if (cmd[1] != ' ' && cmd[1] != '\0') return 0;     /* multi-letter: not a C1 command */
-    rewritten = CODOL_QARewriteConfigstringCommand(cmd, out, out_size);
+    rewritten = qa_rewrite_configstring_command(cmd, out, out_size);
     if (rewritten >= 0) return rewritten;
     /* p <n>: C1 local sound (ScrCmd_PlayLocalSound: "p %i" with the C1 sound configstring slot,
      * e.g. MP_hit_alert from _damagefeedback.gsc). QA 'p' takes its own sound slot (cs 3107+n). */
@@ -971,28 +965,6 @@ int CODOL_QAComposedVariant(unsigned plain, const unsigned short *parts, unsigne
     return (int)(first + v);
 }
 
-int CODOL_QAPlainVariant(const char *name, int *created)
-{
-    unsigned v, first;
-    if (created) *created = 0;
-    if (!composed_loaded) load_composed();
-    if (!name || !name[0] || name[0] == '*' || strlen(name) >= sizeof(variant_plain[0])) return -1;
-    first = composed_first + composed_count;
-    for (v = 0; v < variant_count; ++v)
-        if (variant_plain[v][0] && !Q_stricmp(variant_plain[v], name)) return (int)(first + v);
-    if (variant_count + 1 > QA_VARIANT_MAX || composed_count + variant_count + 1 > QA_COMPOSED_MAX ||
-        first + variant_count + 1 > 900)
-        return -1;
-    v = variant_count++;
-    Q_strncpyz(variant_plain[v], name, sizeof(variant_plain[0]));
-    variant_base[v] = 0;
-    variant_nparts[v] = 0;
-    variant_alt_slot[v] = 0;
-    variant_camo[v] = 0;
-    if (created) *created = 1;
-    return (int)(first + v);
-}
-
 int CODOL_QAComposedVariantCommands(unsigned id, char *slot_cmd, size_t slot_size,
                                     char *count_cmd, size_t count_size)
 {
@@ -1005,33 +977,6 @@ int CODOL_QAComposedVariantCommands(unsigned id, char *slot_cmd, size_t slot_siz
     Com_sprintf(slot_cmd, slot_size, "d %u %s", QA_WEAPON_BASE + id, name);
     Com_sprintf(count_cmd, count_size, "d %u %s", QA_CS_WEAPON_COUNT, qa_weapon_count_value());
     return 1;
-}
-
-int CODOL_QAConfigstringName(unsigned qa_index, const char **name)
-{
-    if (!name || qa_index >= QA_CS_COUNT || !dynamic[qa_index]) return 0;
-    *name = dynamic[qa_index];
-    return 1;
-}
-
-int CODOL_QAWeaponModelSlot(unsigned id, int *created)
-{
-    char name[200];
-    unsigned qa, first;
-    int constant;
-    if (created) *created = 0;
-    if (!composed_loaded) load_composed();
-    first = composed_first + composed_count;
-    if (id >= composed_first && id < first) composed_name(id - composed_first, name, sizeof(name));
-    else if (id >= first && id < first + variant_count) variant_name(id - first, name, sizeof(name));
-    else return 0;
-    /* QA CG_ConfigStringModified keeps a model slot whose name starts with '*' unregistered
-     * (handle 0, 0x57A300 "a1 >= 0x803 ... *result == 42"); the script-model path builds the
-     * composed gun from that name (0x4E8690 -> sub_42E630 / sub_42E6D0). */
-    if (qa_translate(CODOL_CS_MODELS + 1, name, &qa, &constant, 0)) return qa >= 2051 && qa < 2051 + 1024 ? (int)qa : 0;
-    if (!qa_translate(CODOL_CS_MODELS + 1, name, &qa, &constant, 1)) return 0;
-    if (created) *created = 1;
-    return qa >= 2051 && qa < 2051 + 1024 ? (int)qa : 0;
 }
 
 /* mp part table of the client (dword_17E5848: index -> name "<attachment><base>"), from
@@ -1226,7 +1171,7 @@ const char *CODOL_QAMenuName(unsigned qa_slot)
     return constants[index] ? constants[index] : dynamic[index];
 }
 
-int CODOL_QARewriteConfigstringCommand(const char *cmd, char *out, size_t out_size)
+static int qa_rewrite_configstring_command(const char *cmd, char *out, size_t out_size)
 {
     const char *p, *value;
     unsigned long index;

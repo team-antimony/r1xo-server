@@ -36,7 +36,6 @@ const char *CODOL_319ArmsName(void) { return "none"; }
 int CODOL_319ArmsModel(void) { return 0; }
 const char *CODOL_319WeaponName(unsigned w) { (void)w; return NULL; }
 int CODOL_319AnimSlot(const char *w, const char *c) { (void)w; (void)c; return -1; }
-unsigned CODOL_QAEventParamBits(unsigned ev) { return CODOL_319EventParamBits(ev); }
 
 void CODOL_319CharacterLook(int slot, unsigned *op, uint32_t mask[12], int *gender)
 {

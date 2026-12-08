@@ -120,13 +120,6 @@ static int build_registry(void)
     return registered > 0;
 }
 
-void CODOL_QAResetInventory(void)
-{
-    CODOL_DestroyWeaponRegistry(registry);
-    registry = NULL;
-    build_failed = 0;
-}
-
 /* C1 builds an attachment-equipped weapon as a composed definition named
  * "*<tag> <baseWireIndex> <flag> [<item> <variant>]..." (BG_BuildCustomWeaponDef 0x421590).
  * QA names weapons by their base net-const and carries attachments elsewhere, so a composed
@@ -208,7 +201,7 @@ int CODOL_QAWeaponFromEngine(unsigned engine)
     return qa_id_for_def_name(def->szInternalName);
 }
 
-int CODOL_QAWeaponToEngine(unsigned qa_id)
+static int CODOL_QAWeaponToEngine(unsigned qa_id)
 {
     const char *name;
     int i, count;
@@ -269,7 +262,7 @@ static struct {
 } published[QA_PUBLISHED_MAX];
 static unsigned published_count;
 
-void CODOL_QAMarkAnnounced(int id)
+static void CODOL_QAMarkAnnounced(int id)
 {
     unsigned c, p, pending = 0;
     int seq[MAX_CLIENTS];
@@ -402,7 +395,7 @@ void CODOL_QATickAnnouncements(void)
     }
 }
 
-int CODOL_QAAnnouncedUsable(int id)
+static int CODOL_QAAnnouncedUsable(int id)
 {
     unsigned p;
     for (p = 0; p < published_count && published[p].id != id; ++p) {}
@@ -820,34 +813,6 @@ static int qa_held_id(unsigned engine, const char *extra_part, const char *skin)
     return CODOL_QAAnnouncedUsable(id) ? id : composed;
 }
 
-/* QA weapon id requested by a QA client -> C1 wire id of the weapon this player actually owns
- * with that QA id. The server's loadout weapons are often its own composed variants
- * ("*tag base ..."), which share the base's QA id but not the plain definition's engine index;
- * mapping by name alone asked for the plain definition the player does not own, and the switch
- * was ignored (client predicted the drop, server held the old weapon: empty hands). Falls back
- * to the name mapping when no owned weapon matches. */
-int CODOL_QAWeaponToC1WireOwned(const playerState_t *ps, unsigned qa_id)
-{
-    unsigned plain, weapon;
-    if (!qa_id) return 0;
-    plain = CODOL_QAPlainWeapon(qa_id);
-    if (ps) {
-        if (ps->weapon && CODOL_QAWeaponFromEngine((unsigned)ps->weapon) == (int)plain)
-            return CODOL_WeaponToWire((unsigned)ps->weapon);
-        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
-            if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_QAWeaponFromEngine(weapon) == (int)plain)
-                return CODOL_WeaponToWire(weapon);
-        /* a gun this player sees under ids of its own (a skin only the client defines, CODOL_QAPlayerSkin) */
-        for (weapon = 1; weapon < CODOL_WEAPON_SLOTS && (int)weapon < BG_GetNumWeapons(); ++weapon)
-            if (CODOL_WeaponBitsOwned(ps, weapon) && CODOL_QAPlayerSkin(ps->clientNum, weapon)) {
-                int held = CODOL_QAWeaponHeldIdFor(ps->clientNum, weapon);
-                if (held == (int)qa_id || (held > 0 && CODOL_QAPlainWeapon((unsigned)held) == plain))
-                    return CODOL_WeaponToWire(weapon);
-            }
-    }
-    return CODOL_QAWeaponToC1Wire(qa_id);
-}
-
 /* Per-client alias table mapping the server's reserved composed alt-fire slot (parent + 1)
  * to the weapon index the 3.19 client actually allocated for that alt-fire. */
 #define ALT_WIRE_MAX 8
@@ -937,12 +902,6 @@ int CODOL_319WeaponToEngineOwned(const playerState_t *ps, unsigned id319)
         if (def && def->szInternalName && !Q_stricmp(def->szInternalName, name)) return (int)weapon;
     }
     return 0;
-}
-
-int CODOL_319WeaponToC1WireOwned(const playerState_t *ps, unsigned id319)
-{
-    int engine = CODOL_319WeaponToEngineOwned(ps, id319);
-    return engine > 0 ? CODOL_WeaponToWire((unsigned)engine) : 0;
 }
 
 /* The 3.19 weapon number a player's held engine weapon goes out as. A gun the server composes from parts (its held
@@ -1371,13 +1330,6 @@ int CODOL_319WeaponFromEngine(unsigned engine)
         if (engine < 2048) alt_cache[engine] = result;
         return result > 0 ? result : 0;
     }
-}
-
-int CODOL_QAWeaponToC1Wire(unsigned qa_id)
-{
-    int engine = CODOL_QAWeaponToEngine(qa_id);
-    if (engine <= 0) return engine;
-    return CODOL_WeaponToWire((unsigned)engine);
 }
 
 int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_updates_t *out)

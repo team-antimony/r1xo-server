@@ -146,7 +146,7 @@ _Static_assert(sizeof(codol_weapon_timing_extensions_t) == 10 * sizeof(int), "ti
  * Same slot through 19; QA inserts an alt-raise variant at 20, so alt drop .. sprint out move up by one;
  * empty-sprint 29..31; detonate 35 (C4_detonator_fire_offhand, event 32 as in 1.1.1.13); ADS fire, last shot and
  * rechamber 38..40; dive to prone 41..46 and ADS up/down 54/55 have no 1.1.1.13 slot. */
-int CODOL_QAAnimationSlot(unsigned qa)
+static int CODOL_QAAnimationSlot(unsigned qa)
 {
     if (qa <= 19) return (int)qa;
     if (qa >= 21 && qa <= 28) return (int)qa - 1;

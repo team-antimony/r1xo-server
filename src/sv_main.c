@@ -5326,7 +5326,6 @@ static struct {
     unsigned long long bytesAtReset, packetsAtReset, usecAtReset;
 } sv_ft;
 extern unsigned long long codol_net_bytes_out, codol_net_packets_out;
-void CODOL_QADeltaFailures(char *out, size_t size, int reset);
 extern unsigned long long codol_qa_delta_snapshots, codol_qa_full_snapshots, codol_qa_delta_fallbacks,
                           codol_qa_delta_carried, codol_qa_delta_written, codol_qa_full_reason[7];
 
@@ -5361,7 +5360,6 @@ void SV_FrameTimes_f(void)
         codol_qa_delta_snapshots = codol_qa_full_snapshots = codol_qa_delta_fallbacks = 0;
         codol_qa_delta_carried = codol_qa_delta_written = 0;
         memset(codol_qa_full_reason, 0, sizeof(codol_qa_full_reason));
-        CODOL_QADeltaFailures(NULL, 0, 1);
         Com_Printf(CON_CHANNEL_DONT_FILTER, "sv_frametimes: cleared\n");
         return;
     }
@@ -5402,11 +5400,6 @@ void SV_FrameTimes_f(void)
         Com_Printf(CON_CHANNEL_DONT_FILTER, "full because: no ack %llu, ack too old %llu, record not held %llu, other message %llu, other connection %llu, client entries changed %llu, baseline %llu\n",
                    codol_qa_full_reason[0], codol_qa_full_reason[1], codol_qa_full_reason[2], codol_qa_full_reason[3],
                    codol_qa_full_reason[4], codol_qa_full_reason[5], codol_qa_full_reason[6]);
-    {
-        char why[512];
-        CODOL_QADeltaFailures(why, sizeof(why), 0);
-        if (why[0]) Com_Printf(CON_CHANNEL_DONT_FILTER, "delta refused: %s\n", why);
-    }
     Com_Printf(CON_CHANNEL_DONT_FILTER, "frames starting more than half a frame late: %u (%.2f %%); frames that ran more than one game step: %u\n",
                late, 100.0 * late / n, multi);
 }

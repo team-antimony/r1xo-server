@@ -1,7 +1,6 @@
 /* QA 3.3.3.3 playerState field writer. See codol_qa_playerstate.h.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_qa_playerstate.h"
-#include "codol_qa_entities.h"
 #include "codol_319_csmap.h"
 #include "codol_319_entities.h"
 #include <math.h>
@@ -11,7 +10,7 @@
 /* QA field codes (net field table, tests/qa_oracle/qa_netfields_aligned.json). */
 enum { QA_TIME = -97, QA_FLOAT = -88, QA_ANGLE = -87, QA_S8 = -8, QA_S16 = -16, QA_FLAGS30 = -98,
        QA_DELTA_ANGLE = -100, QA_ZERO_BIT_101 = -101, QA_ZERO_BIT_57 = -57, QA_FLOAT0 = 0,
-       QA_EVENT = -94, QA_EVSEQ = -75, QA_FLAGS31_319 = -102, QA_EVENT319 = -194 /* internal */ };
+       QA_EVSEQ = -75, QA_FLAGS31_319 = -102, QA_EVENT319 = -194 /* internal */ };
 
 /* Fields with change hint 2 are not gap-coded when below the last written index:
  * they follow the gap-coded list, always present (index, code). */
@@ -60,16 +59,6 @@ static void width_value(codol_msg_t *m, unsigned n, uint32_t value)
 static void field(codol_msg_t *m, int code, uint32_t value, uint32_t param)
 {
     switch (code) {
-    case QA_EVENT: {                            /* MSG_ReadField_TypeAndParam 0x5A2240 */
-        unsigned bits = CODOL_QAEventParamBits(value);
-        if (value >= CODOL_QA_EVENTS) { m->failed = 1; break; }
-        CODOL_WriteBits(m, 1, 1); CODOL_WriteByte(m, (uint8_t)value);
-        if (bits) {
-            if (bits < 32) param &= (UINT32_C(1) << bits) - 1;
-            CODOL_WriteBits(m, 1, 1); CODOL_WriteBits(m, param, bits);
-        }
-        break;
-    }
     case QA_EVENT319: {                         /* 3.19: the same form, 3.19's event numbers and widths */
         unsigned bits = CODOL_319EventParamBits(value);
         if (value >= CODOL_319_EVENTS) { m->failed = 1; break; }
@@ -171,8 +160,9 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(18, QA_ANGLE, fangle(ps->yaw));
     ADD(19, QA_ANGLE, fangle(ps->pitch));
     ADD(20, 32, (ps->pm_flags & ~ps->pm_flags_clear) | ps->link_pm_flags);       /* pm_flags (+ controls linked) */
-    for (k = 0; k < 4; ++k)                              /* events[4] (248..272) */
-        if (ps->events[k]) { ADD(21 + k, QA_EVENT, ps->events[k]); f[n - 1].param = ps->event_params[k]; }
+    if (ps->events319)
+        for (k = 0; k < 4; ++k)                          /* events[4] (248..272) */
+            if (ps->events[k]) { ADD(21 + k, QA_EVENT319, ps->events[k]); f[n - 1].param = ps->event_params[k]; }
     if (ps->torso_anim) ADD(27, 11, ps->torso_anim & 0x7FFu);         /* torsoAnim */
     if (ps->eflags) ADD(28, QA_FLAGS30, ps->eflags);     /* eFlags (C1 +0xec) */
     if (ps->legs_timer) ADD(31, 16, ps->legs_timer & 0xFFFFu);        /* legsTimer */
@@ -321,10 +311,6 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
         const int send_anims = CODOL_319SendWeaponAnims();
         for (i = 0; i < n; ++i) {
             qa_field_t g = f[i];
-            if (g.code == QA_EVENT) {
-                if (!ps->events319) continue;
-                g.code = QA_EVENT319;
-            }
             if (!send_anims)
                 switch (g.index) {
                 case 3: case 9: case 17: case 44: case 87: case 121: case 189:

@@ -64,7 +64,6 @@
 #include "codol_killcam_state.h"
 #include "codol_loop_sound.h"
 #include "codol_pmove_c1_mantle.h"
-#include "codol_qa_anims.h"
 #include "codol_qa_csmap.h"
 #include "codol_qa_gamestate.h"
 #include "codol_qa_inventory.h"
@@ -93,58 +92,6 @@ extern struct XAnimTree_s *CODOL_ActorOwnedTree(gentity_t *entity);
 #include "codol_weapon_state.h"
 int CODOL_QASeedEntity(const entityState_t *source, unsigned recipient,
                        codol_entity_state_t *out, unsigned *primary_weapon);
-
-/* Sound / effect configstring slots carried as event parameters, C1 numbering
- * -> QA numbering. QA events 3/4/10 (EV_SOUND_ALIAS, _AS_MASTER, EV_STOPSOUND)
- * name a sound slot (cs 3107+n), 100/101 (EV_PLAY_FX, EV_TIMED_FX) an effect
- * slot (cs 3619+n). Returns 0 when the parameter has no QA counterpart; -1 when
- * the event packs more than a slot (FX on tag) and is not sent. */
-/* the client whose playerState events are being translated (-1: an entity's),
- * for its per-player held ids */
-static int sv_qa_event_client = -1;
-static int SV_QAEventParam(unsigned qa_event, uint32_t c1_param,
-                           uint32_t *out) {
-  unsigned slot;
-  *out = c1_param;
-  if (qa_event == 3 || qa_event == 4 || qa_event == 10) {
-    if (!c1_param)
-      return 1;
-    if (!CODOL_QALookupSlot(CODOL_CS_SOUNDS + c1_param, 3107, &slot) ||
-        slot >= 512)
-      return 0;
-    *out = slot;
-    return 1;
-  }
-  if (qa_event == 100 || qa_event == 101) {
-    if (!c1_param)
-      return 1;
-    if (!CODOL_QALookupConstantSlot(CODOL_CS_EFFECTS + c1_param, 3619, &slot))
-      return 0;
-    *out = slot;
-    return 1;
-  }
-  if (qa_event >= 102 && qa_event <= 117)
-    return -1;
-  /* weapon parameters, QA weapon ids: 16/17 EV_ITEM_PICKUP / EV_AMMO_PICKUP
-   * carry the native item index (weapon + CODOL_ITEM_STRIDE * model); 34/35
-   * weapon switch / pullback and 63..65 offhand prep / use / switch carry a
-   * weapon index. QA switches the held weapon on the pickup event, so an
-   * untranslated index left the old gun in hand until a manual swap. */
-  if (qa_event == 16 || qa_event == 17 || qa_event == 34 || qa_event == 35 ||
-      (qa_event >= 63 && qa_event <= 65)) {
-    unsigned weapon =
-        qa_event <= 17 ? CODOL_ItemIndexWeapon(c1_param) : c1_param;
-    int offhand = qa_event >= 63 && qa_event <= 65;
-    int w = !weapon   ? 0
-            : offhand ? CODOL_QAWeaponFromEngine(weapon)
-                      : CODOL_QAWeaponHeldIdFor(sv_qa_event_client, weapon);
-    if (w < 0)
-      return 0;
-    *out = (uint32_t)w;
-    return 1;
-  }
-  return 1;
-}
 
 /* Any other entity kind: the C1 wire state (same seed as the C1 path), retyped
  * and copied field by field into QA's table for that type (QA offset = C1
@@ -3371,31 +3318,15 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
                 mantle_reset[ps->clientNum] = 0;
             }
           }
-          /* playerState events in QA numbering (same name map as the entities)
-           */
+          /* playerState events (3.19 numbering) */
           {
             unsigned k;
             placement.event_sequence = (uint32_t)ps->eventSequence & 0xFFu;
-            for (k = 0; k < 4; ++k) {
-              int qa = ps->events[k]
-                           ? CODOL_QAEventFromEngine((unsigned)ps->events[k])
-                           : 0;
-              uint32_t param = 0;
-              sv_qa_event_client = ps->clientNum;
-              if (qa > 0 &&
-                  SV_QAEventParam((unsigned)qa, (uint32_t)ps->eventParms[k],
-                                  &param) != 1)
-                qa = 0;
-              sv_qa_event_client = -1;
-              placement.events[k] = qa > 0 ? (uint32_t)qa : 0;
-              placement.event_params[k] = qa > 0 ? param : 0;
-            }
-            /* 3.19 clients: the QA numbers are never sent. A viewer who does
-             * not predict this player state (following another player, or in a
-             * killcam) plays its fire / reload / switch events only from here:
-             * the player's own entity is left out of its snapshot, so without
-             * them a spectated or replayed gun fired silently with no flash
-             * (2026-11-18 audit). */
+            /* A viewer who does not predict this player state (following
+             * another player, or in a killcam) plays its fire / reload /
+             * switch events only from here: the player's own entity is left
+             * out of its snapshot, so without them a spectated or replayed gun
+             * fired silently with no flash (2026-11-18 audit). */
             placement.events319 = 0;
             /* not in a killcam: there the killer's own entity carries them (see
              * the entity loop) */
@@ -3904,17 +3835,7 @@ static int SV_QASnapshotStats(client_t *cl, int ok, const msg_t *msg) {
                      : "no reason recorded (keepalive path or probe disabled)");
     }
   } else {
-    unsigned skipped = CODOL_QAEntitiesSkipped();
     ++stats[slot].sent;
-    if (skipped) {
-      stats[slot].skipped += skipped;
-      if (svs.time - stats[slot].last_note >= 2000) {
-        stats[slot].last_note = svs.time;
-        Com_Printf(CON_CHANNEL_SERVER,
-                   "QA snapshot to client %d left out %u entities: %s\n", slot,
-                   skipped, CODOL_QAEntitiesFailure());
-      }
-    }
     if (size > 1154)
       ++stats[slot].big;
     if ((unsigned)size > stats[slot].largest)

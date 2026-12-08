@@ -58,8 +58,6 @@ typedef struct {
     codol_weapon_tail_t tail;
     codol_weapon_hide_tags_t hide_tags;
 } codol_qa_weapon_views_t;
-/* 1.1.1.13 animation slot for a QA first-set slot, -1 when the role has no 1.1.1.13 slot. */
-int CODOL_QAAnimationSlot(unsigned qa_slot);
 /* 1 on success; 0 when a required slot is missing or malformed (out unchanged). */
 int CODOL_QAWeaponViews(const codol_qa_mounted_weapon_t *, codol_qa_weapon_views_t *out);
 /* Build the engine core from a mounted QA weapon: scalars from CODOL_ApplyQANativeWeaponScalars, pointer roles

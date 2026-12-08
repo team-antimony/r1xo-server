@@ -2,7 +2,6 @@
 #include "codol_engine_state.h"
 #include "codol_playerstate.h"
 #include "codol_pmove_c1_mantle.h"
-#include "codol_qa_anims.h"
 #include "codol_weapon_state.h"
 #include "player.h"
 #include "qcommon.h"
@@ -285,11 +284,10 @@ void CODOL_UpdateAnimConditionsFromPlayerState(int client,
         const char *mantle = CODOL_MantleAnimName(ps);
         Com_Printf(CON_CHANNEL_SERVER,
                    "CoDOL action anims: client %d mantle flags 0x%x timer %d "
-                   "trans %d -> %s (QA %u)\n",
+                   "trans %d -> %s\n",
                    client, (unsigned)ps->mantleState.flags,
                    ps->mantleState.timer, ps->mantleState.transIndex,
-                   mantle ? mantle : "-",
-                   mantle ? CODOL_QAPlayerAnimByName(mantle) : 0u);
+                   mantle ? mantle : "-");
       }
     }
     memcpy(last[client], now, sizeof(now));

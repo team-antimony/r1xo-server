@@ -2,7 +2,6 @@
 #ifndef CODOL_QA_GAMESTATE_H
 #define CODOL_QA_GAMESTATE_H
 #include "codol_configstrings.h"
-#include "codol_qa_entities.h"
 #include "codol_qa_playerstate.h"
 #include "msg.h"
 #ifdef __cplusplus
@@ -31,17 +30,6 @@ int CODOL_WriteQAGamestateProbeMessage(msg_t *msg, const char *types_path,
 /* Acknowledgement plus svc_EOF only. This is NOT a populated/empty snapshot.
  * Requires a new, unsplit message; invalid input fails closed. */
 int CODOL_WriteQAKeepaliveMessage(msg_t *msg, uint32_t reliable_ack);
-/* Minimal QA snapshot (svc 0): a FULL snapshot (deltaNum 0) with an all-zero playerstate,
- * no actor animation commands, no actors, no entities, no clients and no glass, followed by
- * svc_EOF. Layout follows QA CL_ParseSnapshot 0x46D170 and is checked against the independent
- * decoder tests/qa_oracle/codol_snapshot.py. It carries no gameplay state. Requires a new, unsplit
- * message; invalid input fails closed. */
-int CODOL_WriteQAEmptySnapshotMessage(msg_t *msg, uint32_t reliable_ack,
-    uint32_t server_time, uint8_t snap_flags);
-/* Same, optionally with client slot 0 present as an all-zero clients76 struct
- * (index 0, not removed, struct unchanged from the zero baseline). */
-int CODOL_WriteQASnapshotMessage(msg_t *msg, uint32_t reliable_ack,
-    uint32_t server_time, uint8_t snap_flags, int with_client0);
 /* ---- full configstring bank ---------------------------------------------------------
  * The probe above sends only slots 0/2/3/16. A bank file supplies the rest of a
  * QA map's configstrings, one "index<TAB>value" line per non-empty slot. Values
@@ -100,23 +88,6 @@ int CODOL_WriteQASnapshotMessageEx(msg_t *msg, uint32_t reliable_ack,
     uint32_t server_time, uint8_t snap_flags, int with_client0,
     const codol_qa_bincmd_t *cmds, size_t ncmds);
 
-/* Same, plus the placement playerState (time/origin/view/height/speed/gravity).
- * A NULL ps keeps the all-zero baseline of the probe above. No weapon, ammo,
- * perk, event, HUD, objective or actor state is implied. */
-int CODOL_WriteQASnapshotMessagePs(msg_t *msg, uint32_t reliable_ack,
-    uint32_t server_time, uint8_t snap_flags, int with_client0,
-    const codol_qa_bincmd_t *cmds, size_t ncmds,
-    const codol_qa_playerstate_t *ps);
-
-/* Same, plus one client entry carrying the local client's team (QA client
- * field 23, offset 4, width 3). client_slot < 0 omits the entry entirely.
- * Nothing else in the 76-field client struct is written, so name/model/rank
- * remain absent rather than being invented. */
-int CODOL_WriteQASnapshotMessageGame(msg_t *msg, uint32_t reliable_ack,
-    uint32_t server_time, uint8_t snap_flags, const codol_qa_playerstate_t *ps,
-    int client_slot, unsigned client_team,
-    const codol_qa_bincmd_t *cmds, size_t ncmds);
-
 /* One entry per client, ascending slot, each carrying only field 23 (team).
  * Other client fields remain absent; name/model/rank are not invented. */
 #define CODOL_QA_MAX_CLIENTS 32
@@ -159,31 +130,9 @@ int CODOL_QAOperatorAppearance(const char *operator_name, codol_qa_client_t *out
  * slot, a presence bit then key-1 in the slot's width (7,4,8,8,6,7,8,5,0,8,0).
  * Returns 0 when a key does not fit its slot. */
 int CODOL_QAPackAppearance(const uint16_t keys[11], uint16_t look[21]);
-int CODOL_WriteQASnapshotMessageClients(msg_t *msg, uint32_t reliable_ack,
-    uint32_t server_time, uint8_t snap_flags, const codol_qa_playerstate_t *ps,
-    const codol_qa_client_t *clients, size_t nclients,
-    const codol_qa_bincmd_t *cmds, size_t ncmds);
 
 /* Why the last QA snapshot body was not written (empty after a success). */
 const char *CODOL_QASnapshotFailure(void);
-/* Full scene: placement playerState, client team entries and an ET_GENERAL
- * entity list. `map_center` is configstring 16 (the client's origin decode
- * reference) and is required when `entities` is non-empty. */
-int CODOL_WriteQASnapshotMessageScene(msg_t *msg, uint32_t reliable_ack,
-    uint32_t server_time, uint8_t snap_flags, const codol_qa_playerstate_t *ps,
-    const codol_qa_client_t *clients, size_t nclients,
-    const float map_center[3], const codol_qa_entity_t *entities, size_t nentities,
-    const codol_qa_bincmd_t *cmds, size_t ncmds);
-/* The same scene as a delta from the snapshot `delta_num` messages back: `old_entities` is the entity list that
- * snapshot carried, and the client entries must be that snapshot's. Returns 0 when it cannot be written as a
- * delta (msg->overflowed is set; clear it and send the full scene). counts: entities carried over, changed, new,
- * removed. */
-int CODOL_WriteQASnapshotMessageSceneDelta(msg_t *msg, uint32_t reliable_ack,
-    uint32_t server_time, uint8_t snap_flags, const codol_qa_playerstate_t *ps,
-    const codol_qa_client_t *clients, size_t nclients,
-    const float map_center[3], const codol_qa_entity_t *entities, size_t nentities,
-    const codol_qa_bincmd_t *cmds, size_t ncmds,
-    uint8_t delta_num, const codol_qa_entity_t *old_entities, size_t old_n, unsigned counts[4]);
 #ifdef CODOL_SERVER
 int CODOL_QAGamestateProbeEnabled(void);
 /* Also requires cvar codol_qaSnapshotProbe 1: send the empty QA snapshot instead of ACK+EOF

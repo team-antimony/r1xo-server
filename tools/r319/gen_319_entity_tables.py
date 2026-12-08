@@ -83,8 +83,7 @@ for x in report: print('  type %d offset %d code %d' % x)
 
 # engine BGEvent -> 3.19 event, by the QA event name the QA map already settled on (codol_qa_event_map.inc)
 import re
-qa_map = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'codol', 'snapshot',
-                           'codol_qa_event_map.inc')).read()
+qa_map = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'codol_qa_event_map.inc')).read()
 idx = {n: i for i, n in enumerate(names)}
 rows, lost = [], []
 for eng, qa, eng_name, qa_name in re.findall(r'case (\d+): return (-?\d+); /\* (\S+) -> (\S+) \*/', qa_map):

@@ -27,9 +27,6 @@ extern "C" {
  * QA net-const the client already holds (nothing needs sending, but the slot is known). */
 int CODOL_QATranslateConfigstring(unsigned c1_index, const char *value, unsigned *qa_index,
     int *already_constant);
-/* Rewrite a "d <c1 index> <value>" command into "d <qa index> <value>". Returns 1 with the
- * rewritten text in out, 0 when the command must be dropped, -1 when cmd is not a "d". */
-int CODOL_QARewriteConfigstringCommand(const char *cmd, char *out, size_t out_size);
 /* Any reliable text command for a QA client: 1 with the QA form in out, 0 to drop it
  * (a letter QA reads differently, or an index with no QA counterpart). */
 int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size);
@@ -57,20 +54,10 @@ unsigned CODOL_QAPlainWeapon(unsigned qa);
  * *alt_id (if given) receives it; announcing it gives the client the alt's assembled model. */
 int CODOL_QAComposedVariant(unsigned plain, const unsigned short *parts, unsigned nparts, unsigned alt_plain,
                             unsigned camo, int *created, int *alt_id);
-/* A variant slot holding a plain weapon name (a skin only the client defines): the client registers that name
- * there, and composed variants can take the slot as their base. The slot's QA id, -1 when none is left;
- * *created = 1 the first time (announce it with CODOL_QAComposedVariantCommands). */
-int CODOL_QAPlainVariant(const char *name, int *created);
 /* QA configstring commands publishing variant `id` mid-match: its weapon slot and the weapon
  * count (cs 6800). 0 when id is not a variant. */
 int CODOL_QAComposedVariantCommands(unsigned id, char *slot_cmd, size_t slot_size,
                                     char *count_cmd, size_t count_size);
-/* QA model configstring (2051..3074) named after composed weapon `id` ("** ..."), placed on
- * first use (*created = 1: publish it); 0 when id is not composed. A script model with that
- * model is drawn as the assembled gun. */
-int CODOL_QAWeaponModelSlot(unsigned id, int *created);
-/* The name this server placed in QA configstring qa_index (a dynamic slot); 0 if none. */
-int CODOL_QAConfigstringName(unsigned qa_index, const char **name);
 /* Client part-table index for a part name ("<attachment><base>", e.g. red_rmracr), 0 if none
  * (codol_qaPartsPath). */
 int CODOL_QAPartIndex(const char *name);
@@ -93,8 +80,6 @@ const char *CODOL_QAMenuName(unsigned qa_slot);
 int CODOL_QALookupSlot(unsigned c1_index, unsigned qa_base, unsigned *qa_slot);
 struct codol_hud_state_s;
 int CODOL_QATranslateHud(struct codol_hud_state_s *hud, unsigned *missing);
-/* Forget dynamic slot assignments (map change). */
-void CODOL_QAResetConfigstringMap(void);
 
 const char *CODOL_QAPartNameOf(unsigned index);
 #ifdef __cplusplus
