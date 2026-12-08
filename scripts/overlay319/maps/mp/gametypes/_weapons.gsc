@@ -4,25 +4,81 @@
 
 attachmentGroup( attachmentName )
 {
-	return tableLookup( "mp/attachmentTable.csv", 4, attachmentName, 2 );
+	switch ( attachmentName )
+	{
+		case "acog":
+		case "reflex":
+		case "thermal":
+		case "eotech":
+			return "rail";
+		case "silencer":
+			return "barrel";
+		case "grip":
+		case "gl":
+		case "shotgun":
+		case "tactical":
+			return "undermount";
+		case "akimbo":
+		case "heartbeat":
+		case "fmj":
+		case "rof":
+		case "xmags":
+		case "lockair":
+		case "boom":
+			return "unique";
+		case "none":
+		case "done":
+			return "none";
+		default:
+			return "";
+	}
 }
 
 getAttachmentList()
 {
 	attachmentList = [];
-	
-	index = 0;
-	attachmentName = tableLookup( "mp/attachmentTable.csv", 9, index, 4 );
-	
-	while ( attachmentName != "" )
+	attachmentList[0] = "acog";
+	attachmentList[1] = "akimbo";
+	attachmentList[2] = "boom";
+	attachmentList[3] = "done";
+	attachmentList[4] = "eotech";
+	attachmentList[5] = "fmj";
+	attachmentList[6] = "gl";
+	attachmentList[7] = "grip";
+	attachmentList[8] = "heartbeat";
+	attachmentList[9] = "lockair";
+	attachmentList[10] = "none";
+	attachmentList[11] = "reflex";
+	attachmentList[12] = "rof";
+	attachmentList[13] = "shotgun";
+	attachmentList[14] = "silencer";
+	attachmentList[15] = "tactical";
+	attachmentList[16] = "thermal";
+	attachmentList[17] = "xmags";
+	return attachmentList;
+}
+
+attachmentComboAllowed( a, b )
+{
+	if ( a == b )
+		return false;
+
+	ga = attachmentGroup( a );
+	gb = attachmentGroup( b );
+	if ( ( ga == "rail" && gb == "rail" ) || ( ga == "undermount" && gb == "undermount" ) )
+		return false;
+
+	if ( a == "akimbo" || b == "akimbo" || a == "tactical" || b == "tactical" )
 	{
-		attachmentList[attachmentList.size] = attachmentName;
-		
-		index++;
-		attachmentName = tableLookup( "mp/attachmentTable.csv", 9, index, 4 );
+		other = a;
+		if ( a == "akimbo" || a == "tactical" )
+			other = b;
+		if ( other == "silencer" || other == "fmj" || other == "rof" || other == "xmags" )
+			return true;
+		return false;
 	}
-	
-	return alphabetize( attachmentList );
+
+	return true;
 }
 
 init()
@@ -119,10 +175,9 @@ init()
 		attachmentCombos = [];
 		for ( i = 0; i < (attachments.size - 1); i++ )
 		{
-			colIndex = tableLookupRowNum( "mp/attachmentCombos.csv", 0, attachments[i] );
 			for ( j = i + 1; j < attachments.size; j++ )
 			{
-				if ( tableLookup( "mp/attachmentCombos.csv", 0, attachments[j], colIndex ) == "no" )
+				if ( !attachmentComboAllowed( attachments[i], attachments[j] ) )
 					continue;
 					
 				attachmentCombos[attachmentCombos.size] = attachments[i] + "_" + attachments[j];
@@ -2860,10 +2915,9 @@ buildWeaponData( filterPerks )
 
 		for ( i = 0; i < (attachments.size - 1); i++ )
 		{
-			colIndex = tableLookupRowNum( "mp/attachmentCombos.csv", 0, attachments[i] );
 			for ( j = i + 1; j < attachments.size; j++ )
 			{
-				if ( tableLookup( "mp/attachmentCombos.csv", 0, attachments[j], colIndex ) == "no" )
+				if ( !attachmentComboAllowed( attachments[i], attachments[j] ) )
 					continue;
 					
 				weaponInfo.variants[weaponInfo.variants.size] = baseName + "_" + attachments[i] + "_" + attachments[j] + "_mp";

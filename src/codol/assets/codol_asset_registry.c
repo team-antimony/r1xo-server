@@ -4237,6 +4237,44 @@ static int find_zone_named_asset(const archive_t *archive, unsigned type,
   return 0;
 }
 
+/* Built-in fallback for maps/mp/gametypes/_gametypes.txt and <mode>.txt so the
+ * gametype registry does not depend on loose files under data/scripts/. Any
+ * mounted zone rawfile checked in load_engine_rawfile() still wins. */
+static int load_builtin_gametype_rawfile(const char *name,
+                                         const codol_engine_rawfile_t **out) {
+  static const codol_engine_rawfile_t table[] = {
+      {"maps/mp/gametypes/_gametypes.txt", 104,
+       "dm\ndom\nsd\nsab\nwar\nkoth\noneflag\narena\ndd\nvip\nctf\ngtnw\ncoop\ncombat\nclanwars\nzm\nconf\ninfect\nhp\n"},
+      {"maps/mp/gametypes/dm.txt", 17, "\"MPUI_DEATHMATCH\""},
+      {"maps/mp/gametypes/dom.txt", 17, "\"MPUI_DOMINATION\""},
+      {"maps/mp/gametypes/sd.txt", 33, "\"MPUI_SEARCH_AND_DESTROY_CLASSIC\""},
+      {"maps/mp/gametypes/sab.txt", 15, "\"MPUI_SABOTAGE\""},
+      {"maps/mp/gametypes/war.txt", 10, "\"MPUI_WAR\""},
+      {"maps/mp/gametypes/koth.txt", 19, "\"MPUI_HEADQUARTERS\""},
+      {"maps/mp/gametypes/oneflag.txt", 15, "\"MPUI_ONE_FLAG\""},
+      {"maps/mp/gametypes/arena.txt", 12, "\"MPUI_ARENA\""},
+      {"maps/mp/gametypes/dd.txt", 9, "\"MPUI_DD\""},
+      {"maps/mp/gametypes/vip.txt", 10, "\"MPUI_VIP\""},
+      {"maps/mp/gametypes/ctf.txt", 23, "\"MPUI_CAPTURE_THE_FLAG\""},
+      {"maps/mp/gametypes/gtnw.txt", 11, "\"MPUI_GTNW\""},
+      {"maps/mp/gametypes/coop.txt", 18, "\"MPUI_COOPERATIVE\""},
+      {"maps/mp/gametypes/combat.txt", 22, "\"MPUI_COMBAT_TRAINING\""},
+      {"maps/mp/gametypes/clanwars.txt", 15, "\"MPUI_CLANWARS\""},
+      {"maps/mp/gametypes/zm.txt", 13, "\"MPUI_ZOMBIE\""},
+      {"maps/mp/gametypes/conf.txt", 11, "\"MPUI_CONF\""},
+      {"maps/mp/gametypes/infect.txt", 13, "\"MPUI_INFECT\""},
+      {"maps/mp/gametypes/hp.txt", 17, "\"MPUI_HARD_POINT\""},
+  };
+  size_t i;
+  for (i = 0; i < sizeof(table) / sizeof(table[0]); ++i) {
+    if (asset_name_equal(table[i].name, name)) {
+      *out = &table[i];
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static int load_engine_rawfile(const char *name, uint32_t version,
                                const codol_engine_rawfile_t **out) {
   archive_t *archive;
@@ -4284,6 +4322,8 @@ static int load_engine_rawfile(const char *name, uint32_t version,
     *out = &cached->as.rawfile;
     return 1;
   }
+  if (version == 0 && load_builtin_gametype_rawfile(name, out) == 1)
+    return 1;
   if ((from_script = load_script_rawfile(name, out)) != 0)
     return from_script;
   return 0;
