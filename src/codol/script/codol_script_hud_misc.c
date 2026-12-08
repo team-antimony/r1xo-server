@@ -759,17 +759,12 @@ void CODOL_Scr_PrecacheVehicle(void)
 /* ==================== codol_script_weapon_asset_queries.c ==================== */
 extern int BG_GetNumWeapons(void);
 
-/* Mounted CoDOL definitions store sound names; native definitions store
- * alias assets. Resolve the mounted views first, exactly like the existing
- * fire-sound queries, and fall back to the native alias names. */
+/* C1 mounted weapon sound-name view is retired on 3.19; return 0 so callers
+ * use the native alias names directly. */
 static int weapon_sound_names(const struct WeaponDef *definition,codol_native_weapon_sounds_t *out)
 {
-    codol_weapon_sounds_t sounds; codol_weapon_tail_t tail; int status;
-    status=CODOL_LoadMountedWeaponSounds(definition->szInternalName,&sounds);
-    if(status!=1) return status;
-    status=CODOL_LoadMountedWeaponTail(definition->szInternalName,&tail);
-    if(status!=1) return status;
-    return CODOL_ApplyNativeWeaponSoundNames(&sounds,&tail,out) ? 1 : -1;
+    (void)definition; (void)out;
+    return 0;
 }
 
 static void weapon_pickup_sound(int player)

@@ -1,5 +1,5 @@
 #include "codol_xmodel.h"
-#include "codol_asset_stream.h"
+#include "codol_load_blocks.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,8 +95,8 @@ int CODOL_ReadXModelExtent(const codol_asset_t *asset, size_t *consumed)
     if (!consumed || !CODOL_ReadXModelBounds(asset,&result)) return 0;
     p=result.consumed; preset=result.physics_preset_reference; map=result.physics_map_reference;
     CODOL_FreeXModelBounds(&result);
-    if (preset>=UINT32_MAX-1 && !CODOL_AdvanceAssetStream(0,asset->version,asset->data,asset->size,&p)) return 0;
-    if (map>=UINT32_MAX-1 && !CODOL_AdvanceAssetStream(1,asset->version,asset->data,asset->size,&p)) return 0;
+    if (preset>=UINT32_MAX-1 && !CODOL_MeasureAssetStream(0,asset->version,asset->data,asset->size,&p)) return 0;
+    if (map>=UINT32_MAX-1 && !CODOL_MeasureAssetStream(1,asset->version,asset->data,asset->size,&p)) return 0;
     *consumed=p; return 1;
 }
 int CODOL_XModelInlinePhysicsAssets(const codol_asset_t *asset,codol_asset_t out[2])
@@ -107,8 +107,8 @@ int CODOL_XModelInlinePhysicsAssets(const codol_asset_t *asset,codol_asset_t out
     p=bounds.consumed; CODOL_FreeXModelBounds(&bounds);
     for (i=0;i<2;++i) if (u32(asset->data+0x160+4*i)>=UINT32_MAX-1) {
         start=p;
-        if (!(i ? CODOL_AdvanceAssetStream(1,asset->version,asset->data,extent,&p) :
-                  CODOL_AdvanceAssetStream(0,asset->version,asset->data,extent,&p))) return 0;
+        if (!(i ? CODOL_MeasureAssetStream(1,asset->version,asset->data,extent,&p) :
+                  CODOL_MeasureAssetStream(0,asset->version,asset->data,extent,&p))) return 0;
         result[i]=(codol_asset_t){i,asset->data+start,p-start};
     }
     memcpy(out,result,sizeof(result)); return 1;
@@ -125,13 +125,13 @@ int CODOL_XModelInlineSurfaceAssets(const codol_asset_t *asset,codol_asset_t out
     if (u32(b+0x44)) {
         materials=p; p+=(size_t)b[6]*4;
         for (i=0;i<b[6];++i)
-            if (u32(b+materials+4*i)>=UINT32_MAX-1 && !CODOL_AdvanceAssetStream(5,asset->version,b,extent,&p)) return 0;
+            if (u32(b+materials+4*i)>=UINT32_MAX-1 && !CODOL_MeasureAssetStream(5,asset->version,b,extent,&p)) return 0;
     }
     for (i=0;i<4;++i) {
         const uint8_t *lod=b+0x48+56*i;
         if (u32(lod+8)>=UINT32_MAX-1) {
             size_t start=p;
-            if (!CODOL_AdvanceAssetStream(3,asset->version,b,extent,&p)) return 0;
+            if (!CODOL_MeasureAssetStream(3,asset->version,b,extent,&p)) return 0;
             result[i]=(codol_asset_t){3,b+start,p-start};
         }
         if (u32(lod+12)==UINT32_MAX) {
@@ -164,7 +164,7 @@ int CODOL_ReadXModelMaterials(const codol_asset_t *asset,codol_xmodel_materials_
             slot->reference=u32(asset->data+refs+4*i);
             if(slot->reference>=UINT32_MAX-1) {
                 size_t start=p;
-                if(!CODOL_AdvanceAssetStream(5,asset->version,asset->data,extent,&p)) goto fail;
+                if(!CODOL_MeasureAssetStream(5,asset->version,asset->data,extent,&p)) goto fail;
                 slot->inline_asset=(codol_asset_t){5,asset->data+start,p-start,asset->version};
             }
         }

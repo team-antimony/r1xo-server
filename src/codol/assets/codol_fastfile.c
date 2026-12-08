@@ -1,4 +1,4 @@
-/* CoDOL 1.1.1.13 (version 334) and QA 3.3.3.3 (version 423) native fastfile
+/* CoDOL QA 3.3.3.3 (version 423) and 3.19.26.22 (version 461) native fastfile
  * decryption and inflation. The archive contents remain user-owned; only format
  * code lives here. SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_assets.h"
@@ -14,7 +14,6 @@
 #include <string.h>
 
 #define FF_HEADER 0x115u
-#define FF_VERSION_C1 334u
 #define FF_VERSION_QA 423u
 #define FF_VERSION_319                                                         \
   461u /* CoD Online 3.19.26.22: same container and key as QA (checked         \
@@ -121,20 +120,15 @@ int CODOL_OpenFastFileImage(codol_zone_t *out, const uint8_t *raw,
   version = (uint32_t)raw[8] | (uint32_t)raw[9] << 8 | (uint32_t)raw[10] << 16 |
             (uint32_t)raw[11] << 24;
   if ((!unsigned_file && memcmp(raw, "IWff0100", 8)) ||
-      (version != FF_VERSION_C1 && version != FF_VERSION_QA &&
-       version != FF_VERSION_319))
+      (version != FF_VERSION_QA && version != FF_VERSION_319))
     goto done;
   body_size = file_size - FF_HEADER;
   if (!body_size ||
       (!unsigned_file && (body_size % FF_BLOCK || body_size < 3 * FF_BLOCK)))
     goto done;
-  /* Same container and key; the 256-byte key blob at 0x15 is OAEP in 1.1.1.13,
-   * PKCS #1 v1.5 in QA. */
-  unwrapped = version == FF_VERSION_QA || version == FF_VERSION_319
-                  ? CODOL_DecryptClientMaterialPkcs1(client_exe, raw + 0x15,
-                                                     key_iv, sizeof(key_iv))
-                  : CODOL_DecryptClientMaterial(client_exe, raw + 0x15, key_iv,
-                                                sizeof(key_iv));
+  /* The 256-byte key blob at 0x15 is RSA PKCS #1 v1.5 wrapped in QA / 3.19. */
+  unwrapped = CODOL_DecryptClientMaterialPkcs1(client_exe, raw + 0x15, key_iv,
+                                               sizeof(key_iv));
   if (!unwrapped || mbedtls_aes_setkey_enc(&aes, key_iv, 192))
     goto done;
   compressed = malloc(body_size);

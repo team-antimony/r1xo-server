@@ -109,28 +109,6 @@ int CODOL_ApplyWeaponAttachments(codol_weapon_source_image_t *,
 /* Resolved name for one source pointer slot, after overrides. 1 found, 0 not a
  * slot this image resolves; *out may be null for a null slot. */
 int CODOL_WeaponSourceName(const codol_weapon_source_image_t *,unsigned,const char **);
-/* The 32 tags in slot order, with C1's appends. Absent slots stay null. */
-int CODOL_WeaponSourceHideTags(const codol_weapon_source_image_t *,codol_weapon_hide_tags_t *);
-/* A mounted view over the patched image for the existing native converters.
- * The four leading strings come from the name table, so an overridden internal
- * name is what the converters see. The view borrows the image; dependency
- * offsets are unchanged because no override ever moves inline data. */
-int CODOL_WeaponSourceView(const codol_weapon_source_image_t *,codol_mounted_weapon_t *);
-/* Resolved dependencies from this image, including name overrides. These
- * borrow image lifetime; they do not re-read a possibly replaced base asset.
- * dependency_offset is zero: these are resolved views, not traversal cursors. */
-int CODOL_WeaponSourceAnimations(const codol_weapon_source_image_t *,codol_weapon_animations_t *);
-int CODOL_WeaponSourceAmmoNames(const codol_weapon_source_image_t *,codol_weapon_ammo_names_t *);
-int CODOL_WeaponSourceSounds(const codol_weapon_source_image_t *,codol_weapon_sounds_t *);
-/* Model returns 0 for a null slot without changing out, 1 for a named slot,
- * -1 for invalid input. Effects preserves both slots, including nulls. */
-int CODOL_WeaponSourceModel(const codol_weapon_source_image_t *,unsigned,codol_weapon_model_t *);
-int CODOL_WeaponSourceEffects(const codol_weapon_source_image_t *,codol_weapon_effects_t *);
-/* Changed asset names invalidate the old asset bytes; the native loader must
- * resolve the returned name before using an asset dependency. Graph arrays
- * remain borrowed from this image's original archive generation. */
-int CODOL_WeaponSourceTail(const codol_weapon_source_image_t *,codol_weapon_tail_t *);
-int CODOL_WeaponSourceVisuals(const codol_weapon_source_image_t *,codol_weapon_visuals_t *);
 #ifdef __cplusplus
 }
 #endif

@@ -22,11 +22,6 @@ typedef struct {
     unsigned char stick_to_player_or_actor;
 } codol_missile_stickiness_t;
 
-/* Atomic read of verified C1 WeaponDef +7c8/+bde. Store with the owning native
- * weapon core, including composed cores; no process pointers or name rules. */
-int CODOL_ReadMissileStickiness(const codol_mounted_weapon_t *source,
-    codol_missile_stickiness_t *out);
-
 struct WeaponDef;
 int CODOL_GetNativeWeaponMissileStickiness(const struct WeaponDef *definition,
     codol_missile_stickiness_t *out);

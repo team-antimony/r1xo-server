@@ -278,60 +278,35 @@ int CODOL_LoadMountedNullWeapon(const char *, const struct WeaponDef **);
 typedef struct {
   const char *names[32];
 } codol_weapon_hide_tags_t;
-/* Resolve source +0x3c's 32 script-string indices using the defining archive.
- * Zero is absent. Preserve all slots, including after gaps, for composition.
- * Names borrow archive/retired-group lifetime; no native handles are acquired.
- * 1=ready, 0=absent weapon, -1=invalid; output is unchanged on failure. */
+/* Resolve 3.19 (v461) +0x38's 32 script-string indices using the defining
+ * archive. Zero is absent. Preserve all slots, including after gaps, for
+ * composition. Names borrow archive/retired-group lifetime; no native handles
+ * are acquired. 1=ready, 0=absent weapon, -1=invalid; output is unchanged on
+ * failure. */
 int CODOL_LoadMountedWeaponHideTags(const char *, codol_weapon_hide_tags_t *);
 typedef struct {
   const char *name;
   codol_asset_t asset;
 } codol_weapon_model_t;
-/* Resolves one of the eleven leading model slots (source +0x10..+0x38),
- * including inline definitions, pooled aliases and newest named overrides.
- * 1=ready, 0=null slot/absent weapon, -1=invalid; output unchanged unless
- * ready. These are source slots; their native gun/hand/world roles need
- * separate mapping. */
-int CODOL_LoadMountedWeaponModel(const char *, unsigned,
-                                 codol_weapon_model_t *);
 typedef struct {
   const char *names[144];
   size_t dependency_offset; /* After names, before inline flash effects. */
 } codol_weapon_animations_t;
-/* Resolves the complete serialized animation-name block after inline models.
- * Borrowed until full unmount. Preserves source slot order and null/empty
- * names; it does not map 144 source slots onto IW3's 33 animation slots or load
- * XAnims. 1=ready, 0=absent weapon, -1=invalid; failure leaves out unchanged.
- */
-int CODOL_LoadMountedWeaponAnimations(const char *,
-                                      codol_weapon_animations_t *);
 typedef struct {
   const char *names[2];
   codol_asset_t assets[2];
   size_t dependency_offset; /* After leading effects, before sound names. */
 } codol_weapon_effects_t;
-/* Resolves source +0x35c/+0x360, including inline/pooled FX and named
- * overrides. Null slots stay null. Borrowed until full unmount. Source views,
- * not native FX. 1=ready, 0=absent weapon, -1=invalid; output unchanged unless
- * ready. */
-int CODOL_LoadMountedWeaponEffects(const char *, codol_weapon_effects_t *);
 typedef struct {
   const char *names[53];
   const char *arrays[2][31];
   size_t dependency_offset; /* After both sound arrays, before further FX. */
 } codol_weapon_sounds_t;
-/* Resolves indirect sound-name slots +0x364..+0x434 and arrays +0x438/+0x43c.
- * Borrowed source names,
- * not native sound aliases. 1/0/-1; failed calls preserve the whole output. */
 int CODOL_LoadMountedWeaponSounds(const char *, codol_weapon_sounds_t *);
 typedef struct {
   const char *ammo, *clip, *shared_cap;
   size_t dependency_offset;
 } codol_weapon_ammo_names_t;
-/* Traverses intervening FX/materials and resolves +0x564/+0x56c/+0x57c.
- * Borrowed until full unmount; 1/0/-1, failure preserves out. No registration.
- */
-int CODOL_LoadMountedWeaponAmmoNames(const char *, codol_weapon_ammo_names_t *);
 enum {
   CODOL_WEAPON_DEP_STRING,
   CODOL_WEAPON_DEP_SOUND,
@@ -349,19 +324,11 @@ typedef struct {
   codol_weapon_dependency_t entries[14]; /* Four FX, then ten materials. */
   size_t dependency_offset;
 } codol_weapon_visuals_t;
-/* Resolves +0x440..+0x450 and the intervening material groups through +0x550.
- * Original offsets and null slots are retained. Named overrides apply after
- * advancing over inline source data. Borrowed lifetime; atomic 1/0/-1. */
-int CODOL_LoadMountedWeaponVisuals(const char *, codol_weapon_visuals_t *);
 typedef struct {
   codol_weapon_dependency_t entries[64];
   unsigned count;
   size_t dependency_offset;
 } codol_weapon_tail_t;
-/* Resolves the remaining dependencies after ammo names in loader order.
- * Includes null slots; offset identifies the original header field. Named
- * assets use the winning mounted definition. Borrowed through retired archive
- * lifetime; 1/0/-1, atomic output, exact final source extent required. */
 int CODOL_LoadMountedWeaponTail(const char *, codol_weapon_tail_t *);
 /* QA 3.3.3.3 weapon (zone version 423): the 0xE28-byte definition walked once
  * in the qa3333 sub_4915B0 order that replay_weapon_qa replays. entries holds
@@ -533,10 +500,6 @@ void CODOL_ForgetMountedMapArchives(void);
  * differently). Not a no-op: callers gate it on an actual category change. */
 void CODOL_UnloadCategoryAssets(const char *from_type);
 void CODOL_InitAssetCommands(void);
-/* Report one still-supported 1.1.1.13 or QA 3.3.3.3 input path that was
- * actually opened. Logs it, counts it, and fails the run when
- * codol_319OnlyStrict is set. Call only on a real open, not on a probe. */
-void CODOL_ReportLegacyInput(const char *kind, const char *path);
 int CODOL_LoadStartupArchives(void);
 /* The asset category a map name PROVES, or NULL when the name proves nothing.
  * C1 0x612850 derives its own category from a case-insensitive prefix test on

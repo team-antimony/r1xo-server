@@ -1,5 +1,5 @@
 #include "codol_effects.h"
-#include "codol_asset_stream.h"
+#include "codol_load_blocks.h"
 #include <stdlib.h>
 #include <string.h>
 static uint32_t u32(const uint8_t *p)
@@ -61,7 +61,7 @@ static int visual(const codol_asset_t *asset,const codol_model_block_t blocks[8]
         codol_asset_t model={4,asset->data+start,asset->size-start};
         if(!CODOL_ReadXModelExtent(&model,&extent)) return 0;
         *pos+=extent;
-    } else if(!CODOL_AdvanceAssetStream(5,asset->version,asset->data,asset->size,pos)) return 0;
+    } else if(!CODOL_MeasureAssetStream(5,asset->version,asset->data,asset->size,pos)) return 0;
     out->inline_asset=(codol_asset_t){type==9 ? 4 : 5,asset->data+start,*pos-start}; return 1;
 }
 void CODOL_FreeEffectSource(codol_effect_source_t *out)

@@ -1,6 +1,4 @@
 #include "codol_weapon_compose.h"
-#include "codol_weapon_attachment.h"
-#include "codol_xmodel_native.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -604,247 +602,56 @@ int CODOL_ComposedAttachmentAssetName(const char *base_name,unsigned item_index,
     }
     return 0;
 }
-/* One owned entry per composed name. Each retains its adjusted source image,
- * converted core and graphs, acquired tag refs and stable sound bindings.
- * Native models, effects, animations and aliases borrow mounted archives.
- *
- * Two lists, mirroring the archive registry: entries built against the current
- * mount, and entries retired when their archives were replaced. Retired
- * entries are never freed at retirement, because live native code holds their
- * definition pointers exactly as it holds the retired archives' own weapon
- * cores; both are released together at unmount. Name lookups only ever see the
- * current list, so a replacement mount rebuilds against the new assets, while
- * definition-pointer lookups walk both, in the same generation order the
- * archive query walk uses. */
-typedef struct composed_entry {
-    struct composed_entry *next;
-    char *name;
-    codol_composed_weapon_t record;
-    codol_native_weapon_core_t core;
-    codol_weapon_source_image_t image;
-    codol_weapon_hide_tag_handles_t owned_tags;
-    codol_weapon_sound_bindings_t sounds;
-    const struct WeaponDef *base;
-    int adjusted; /* 1 once attachment overrides were applied to the source. */
-    /* The mp/coweapmodels/<base>.csv row this name's flag selects: the CoDOL
-     * runtime art the client assembles the composed gun from. Borrowed from
-     * the mounted recipe table; null when the weapon has no table or the flag
-     * has no row, which is the same thing the client would find. */
-    const char *base_world_model,*base_view_model;
-} composed_entry_t;
-static composed_entry_t *composed,*retired_composed;
-static char compose_error[192];
-const char *CODOL_ComposedWeaponError(void){ return compose_error; }
-static composed_entry_t *find_by_name(const char *name)
-{
-    composed_entry_t *e;
-    for(e=composed;e;e=e->next)if(!strcmp(e->name,name))return e;
-    return NULL;
-}
-static composed_entry_t *find_by_definition(const struct WeaponDef *definition)
-{
-    composed_entry_t *e;unsigned generation;
-    if(!definition)return NULL;
-    for(generation=0;generation<2;++generation)
-        for(e=generation ? retired_composed : composed;e;e=e->next)
-            if(definition==&e->core.definition)return e;
-    return NULL;
-}
-/* Read every attachment definition this name carries, in its own order, and
- * apply them to the image as one transaction. The attachment module owns both
- * the type-43 reader and C1's grouped ordering; this only resolves which
- * definitions belong to the pair (base weapon, attachment item) and hands them
- * over together, because the ordering rules span the whole set. */
-static int apply_attachments(const codol_composed_weapon_t *record,const char *base_name,
-    codol_weapon_source_image_t *image)
-{
-    codol_weapon_attachment_t loaded[CODOL_COMPOSED_ATTACHMENTS];
-    const codol_weapon_attachment_t *pointers[CODOL_COMPOSED_ATTACHMENTS];
-    unsigned i,count=0;int status=1;
-    memset(loaded,0,sizeof(loaded));
-    for(i=0;i<record->count;++i) {
-        const char *asset=NULL;
-        int found=CODOL_ComposedAttachmentAssetName(base_name,record->items[i],&asset);
-        if(found<0){status=-1;break;}
-        /* A pair with no row for this weapon resolves to no attachment, which
-         * is what bg_attachIdx holds for it; C1 keeps the item in the record
-         * and resolves nothing. It is not an error and nothing is invented. */
-        if(found!=1)continue;
-        if(CODOL_ReadWeaponAttachment(asset,&loaded[count])!=1){status=-1;break;}
-        pointers[count]=&loaded[count];++count;
-    }
-    if(status==1 && count && CODOL_ApplyWeaponAttachments(image,pointers,count)!=1)status=-1;
-    for(i=0;i<count;++i)CODOL_FreeWeaponAttachment(&loaded[i]);
-    return status;
-}
-static int load_composed_with_base(const char *name,const char *base_name,const struct WeaponDef **out)
-{
-    composed_entry_t *entry;codol_composed_weapon_t record;
-    const struct WeaponDef *base=NULL;codol_weapon_source_image_t image={0};
-    const XModel *world_model=NULL,*view_model=NULL;
-    int status;size_t n;
-    if(!name || !out || !base_name || !*base_name || base_name[0]=='*')return -1;
-    status=CODOL_ParseComposedWeaponName(name,&record);
-    if(status!=1)return status;
-    /* Identity is the canonical spelling, so the same weapon written with
-     * different spacing resolves to one definition and one published slot. */
-    entry=find_by_name(record.canonical);
-    if(entry){
-        if(strcmp(entry->image.base,base_name)) return -1;
-        *out=&entry->core.definition;return 1;
-    }
-    /* The base must exist as a real mounted weapon; a composed name over an
-     * unknown base is rejected instead of resolving to something else. */
-    if(CODOL_LoadMountedNativeWeapon(base_name,CODOL_LoadEngineWeaponCore,&base)!=1)return -1;
-    entry=calloc(1,sizeof(*entry));if(!entry)return -1;
-    n=strlen(record.canonical)+1;
-    entry->name=malloc(n);
-    if(!entry->name){free(entry);return -1;}
-    memcpy(entry->name,record.canonical,n);
-    /* Take the base's serialized image, apply this name's attachments to it as
-     * one transaction, and convert the patched image. The overrides address the
-     * CoDOL source layout, which is why they are applied here and not to a
-     * converted WeaponDef. */
-    if(CODOL_BeginWeaponSourceImage(base_name,&image)!=1) {
-        snprintf(compose_error,sizeof(compose_error),
-            "%s: base weapon %s has no readable source image",record.canonical,base_name);
-        free(entry->name);free(entry);return -1;
-    }
-    status=apply_attachments(&record,base_name,&image);
-    if(status!=1)
-        snprintf(compose_error,sizeof(compose_error),
-            "%s: attachment definitions for %s were rejected",record.canonical,base_name);
-    else if(CODOL_LoadEngineWeaponCoreFromImage(&image,&entry->owned_tags,
-              &entry->sounds,&entry->core)!=1) {
-        status=-1;
-        snprintf(compose_error,sizeof(compose_error),
-            "%s: the patched source image did not convert",record.canonical);
-    }
-    else if(CODOL_ComposedBaseModelRow(base_name,record.flag,
-              &entry->base_world_model,&entry->base_view_model)!=1 ||
-            !entry->base_world_model || !*entry->base_world_model ||
-            !entry->base_view_model || !*entry->base_view_model) {
-        status=-1;
-        snprintf(compose_error,sizeof(compose_error),
-            "%s: %s camo %u has no complete base-model recipe",
-            record.canonical,base_name,record.flag);
-    }
-    else if(CODOL_LoadEnginePhysicsXModel(entry->base_world_model,&world_model)!=1 || !world_model ||
-            CODOL_LoadEnginePhysicsXModel(entry->base_view_model,&view_model)!=1 || !view_model ||
-            !CODOL_BindNativeComposedWeaponModels(world_model,view_model,&entry->core)) {
-        status=-1;
-        snprintf(compose_error,sizeof(compose_error),
-            "%s: recipe models %s / %s did not resolve",
-            record.canonical,entry->base_world_model,entry->base_view_model);
-    }
-    if(status!=1) {
-        CODOL_FreeNativeWeaponCore(&entry->core);
-        CODOL_ReleaseEngineWeaponHideTags(&entry->owned_tags);
-        CODOL_FreeWeaponSourceImage(&image);
-        free(entry->name);free(entry);return -1;
-    }
-    compose_error[0]=0;
-    entry->adjusted=1;
-    /* C1 0x421712: the copy's internal name is the composed name itself. */
-    entry->core.definition.szInternalName=entry->name;
-    entry->record=record;
-    /* The selected recipe names and their native model bindings were resolved
-     * transactionally above; publishing a definition without them would make
-     * G_GivePlayerWeapon reject the composed weapon. */
-    /* Transfer the image without moving its allocations. The core borrows
-     * adjusted names from it until this generation is finally released. */
-    entry->image=image;
-    entry->base=base;
-    entry->next=composed;composed=entry;
-    *out=&entry->core.definition;
-    return 1;
-}
+/* C1 composed-weapon core construction is retired on 3.19 (no C1 0xbfc source
+ * images or type-43 weaponattach assets exist). Exported entrypoints stay as
+ * clean fallbacks returning 0/NULL/"" so callers fall back to stock weapons. */
+const char *CODOL_ComposedWeaponError(void) { return ""; }
 int CODOL_LoadComposedWeapon(const char *name,const struct WeaponDef **out)
 {
-    codol_composed_weapon_t record; const char *base_name; int status;
-    if(!out) return -1;
-    status=CODOL_ParseComposedWeaponName(name,&record);
-    if(status!=1) return status;
-    if(CODOL_ComposedWeaponBaseName(record.base,&base_name)!=1) return -1;
-    return load_composed_with_base(name,base_name,out);
+    (void)name; (void)out;
+    return 0;
 }
 int CODOL_RegisterComposedWeaponKeys(codol_weapon_registry_t *registry,unsigned wire,const char *name)
 {
-    codol_composed_weapon_t record; const char *base_name;
-    const struct WeaponDef *definition; composed_entry_t *entry;
-    codol_weapon_ammo_names_t ammo;
-    if(!registry || CODOL_ParseComposedWeaponName(name,&record)!=1 ||
-       strcmp(name,record.canonical) || record.base>=wire ||
-       CODOL_RegisteredWeaponName(registry,record.base,&base_name)!=1 ||
-       load_composed_with_base(name,base_name,&definition)!=1) return 0;
-    entry=find_by_definition(definition);
-    if(!entry || entry->image.size<CODOL_WEAPON_SOURCE_HEADER ||
-       CODOL_WeaponSourceAmmoNames(&entry->image,&ammo)!=1) return 0;
-    return CODOL_RegisterWeaponKeys(registry,wire,name,ammo.ammo,ammo.clip,
-        entry->image.data[0xbbc],entry->image.data[0x560],(int)record.base);
+    (void)registry; (void)wire; (void)name;
+    return 0;
 }
 int CODOL_ComposedWeaponRecord(const struct WeaponDef *definition,const codol_composed_weapon_t **out)
 {
-    composed_entry_t *e=find_by_definition(definition);
-    if(!e || !out)return 0;
-    *out=&e->record;return 1;
+    (void)definition; (void)out;
+    return 0;
 }
 int CODOL_ComposedWeaponTail(const char *name,codol_weapon_tail_t *out)
 {
-    composed_entry_t *entry;
-    if(!name || !out) return -1;
-    entry=find_by_name(name);
-    return entry ? CODOL_WeaponSourceTail(&entry->image,out) : 0;
+    (void)name; (void)out;
+    return 0;
 }
 int CODOL_ComposedWeaponBaseDefinition(const struct WeaponDef *definition,const struct WeaponDef **out)
 {
-    composed_entry_t *e=find_by_definition(definition);
-    if(!e || !out || !e->base)return 0;
-    /* The base definition was resolved in the same call that built this core,
-     * so it belongs to the same archive generation and stays alive for exactly
-     * as long: both are released only when every archive is unmounted. */
-    *out=e->base;return 1;
+    (void)definition; (void)out;
+    return 0;
 }
 int CODOL_ComposedWeaponBaseArt(const struct WeaponDef *definition,
     const char **world,const char **view)
 {
-    composed_entry_t *e=find_by_definition(definition);
-    if(!e)return 0;
-    if(world)*world=e->base_world_model;
-    if(view)*view=e->base_view_model;
-    return e->base_view_model || e->base_world_model ? 1 : 0;
+    (void)definition; (void)world; (void)view;
+    return 0;
 }
 const codol_native_weapon_core_t *CODOL_ComposedWeaponCore(const struct WeaponDef *definition)
 {
-    composed_entry_t *e=find_by_definition(definition);
-    return e ? &e->core : NULL;
+    (void)definition;
+    return NULL;
 }
 int CODOL_ComposedWeaponAdjusted(const struct WeaponDef *definition,int *out)
 {
-    composed_entry_t *e=find_by_definition(definition);
-    if(!e || !out)return 0;
-    *out=e->adjusted;return 1;
+    (void)definition; (void)out;
+    return 0;
 }
 void CODOL_RetireComposedWeapons(void)
 {
-    composed_entry_t *e;
     reset_lookup_indexes();
-    if(!composed)return;
-    for(e=composed;e->next;e=e->next) {}
-    e->next=retired_composed;retired_composed=composed;composed=NULL;
 }
 void CODOL_ResetComposedWeapons(void)
 {
-    unsigned generation;
     reset_lookup_indexes();
-    for(generation=0;generation<2;++generation) {
-        composed_entry_t **list=generation ? &retired_composed : &composed;
-        while(*list) {
-            composed_entry_t *e=*list;*list=e->next;
-            CODOL_FreeNativeWeaponCore(&e->core);
-            CODOL_ReleaseEngineWeaponHideTags(&e->owned_tags);
-            CODOL_FreeWeaponSourceImage(&e->image);
-            free(e->name);free(e);
-        }
-    }
 }

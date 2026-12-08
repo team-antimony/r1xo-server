@@ -4,11 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define QA_ZONE(s) CODOL_QA_LAYOUT((s)->version)
 #define R319_ZONE(s) CODOL_319_LAYOUT((s)->version)
 #define WORLD_SHIFT(s) (R319_ZONE(s) ? 4u : 0u)
-#define WORLD_LATE(s) (QA_ZONE(s) ? 980u + WORLD_SHIFT(s) : 0u)
-#define QA_MENU_SHIFT(s) (QA_ZONE(s) ? 4u : 0u)
+#define WORLD_LATE(s) (980u + WORLD_SHIFT(s))
 
 static uint32_t read32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -111,7 +109,7 @@ typedef struct { br_loader_fn fn; int8_t alias_type; } br_loader_t;
 enum {
     AT_PRESET = 0, AT_PHYS_MAP = 1, AT_ANIM = 2, AT_SURFACES = 3, AT_MODEL = 4, AT_MATERIAL = 5,
     AT_SHADER = 6, AT_DECL = 8, AT_TECHSET = 9, AT_IMAGE = 10, AT_SOUND_ALIAS = 11,
-    AT_SOUND_CURVE = 12, AT_LOADED_SOUND = 13, AT_COLLISION = 14, AT_MAPENTS = 19,
+    AT_SOUND_CURVE = 12, AT_LOADED_SOUND = 13,
     AT_MENU = 26, AT_WEAPON = 28, AT_EFFECT = 30, AT_TRACER = 40, AT_ADDON_ENTS = 42
 };
 
@@ -399,11 +397,11 @@ static void replay_surfaces(codol_block_reader_t *r, uint32_t *reference) {
 }
 int CODOL_ReplayModelSurfaces(codol_load_blocks_t *s, uint32_t *ref) { return run_two_pass(s, 0, 1, replay_surfaces, ref); }
 
-/* Image 0x4b92d0/load-def 0x4b9250; water 0x4b95a0. QA sub_487CC0: 52 bytes, name at +48. */
+/* Image (QA sub_487CC0: 52 bytes, name at +48); water 0x4b95a0. */
 static void replay_image(codol_block_reader_t *r, uint32_t *reference) {
-    const uint8_t *h = br_enter(r, QA_ZONE(r->s) ? 52 : 36, reference), *def;
+    const uint8_t *h = br_enter(r, 52, reference), *def;
     if (!h) return;
-    br_opt_string(r, read32(h + (QA_ZONE(r->s) ? 48 : 32)));
+    br_opt_string(r, read32(h + 48));
     if ((def = br_inline_bytes(r, read32(h), 1, 16, 4))) br_bytes(r, read32(def + 12), 1, 1);
     br_pop(r);
 }
@@ -436,16 +434,16 @@ static void replay_shader(codol_block_reader_t *r, int declaration, uint32_t *re
 static void replay_shader_asset(codol_block_reader_t *r, uint32_t *ref) { replay_shader(r, 0, ref); }
 static void replay_declaration_asset(codol_block_reader_t *r, uint32_t *ref) { replay_shader(r, 1, ref); }
 
-/* C1 0x4ba130/0x4ba0c0/0x4b9ef0: technique names follow passes. QA sub_488A80: 208B, +16.
+/* QA sub_488A80: 208B, +16.
  * 3.19 (461): 49 technique slots, 212 bytes (new technique at 46; private zone319.c techniques461). */
 static void replay_technique_set(codol_block_reader_t *r, uint32_t *reference) {
-    const unsigned techniques = QA_ZONE(r->s) ? 16 : 12, slots = R319_ZONE(r->s) ? 49 : 48;
-    const uint8_t *h = br_enter(r, R319_ZONE(r->s) ? 212 : QA_ZONE(r->s) ? 208 : 204, reference);
+    const unsigned slots = R319_ZONE(r->s) ? 49 : 48;
+    const uint8_t *h = br_enter(r, R319_ZONE(r->s) ? 212 : 208, reference);
     unsigned i, j, k;
     if (!h) return;
     br_opt_string(r, read32(h));
     for (i = 0; i < slots; ++i) {
-        const uint8_t *tech = br_inline_bytes(r, read32(h + techniques + 4 * i), 1, 8, 4), *passes;
+        const uint8_t *tech = br_inline_bytes(r, read32(h + 16 + 4 * i), 1, 8, 4), *passes;
         unsigned count;
         if (!tech) continue;
         count = read16(tech + 6);
@@ -472,15 +470,14 @@ int CODOL_ReplayTechniqueSet(codol_load_blocks_t *s, uint32_t *ref) { return run
 /* QA sub_488BD0: 104B; name +16, techset +88, arrays +92/+96/+100, counts +80/+81/+82.
  * 3.19 (461): 49 state-bits entries shifts the three counts to +81. */
 static void replay_material(codol_block_reader_t *r, uint32_t *reference) {
-    const unsigned qa = QA_ZONE(r->s), name = qa ? 16 : 0, techset = qa ? 88 : 80,
-                   arrays = qa ? 92 : 84, counts = R319_ZONE(r->s) ? 81 : qa ? 80 : 72;
-    const uint8_t *h = br_enter(r, qa ? 104 : 96, reference), *textures;
+    const unsigned counts = R319_ZONE(r->s) ? 81 : 80;
+    const uint8_t *h = br_enter(r, 104, reference), *textures;
     uint32_t ignored;
     unsigned i;
     if (!h) return;
-    br_opt_string(r, read32(h + name));
-    br_asset_ref(r, read32(h + techset), AT_TECHSET);
-    if ((textures = br_inline_bytes(r, read32(h + arrays), h[counts], 12, 4))) {
+    br_opt_string(r, read32(h + 16));
+    br_asset_ref(r, read32(h + 88), AT_TECHSET);
+    if ((textures = br_inline_bytes(r, read32(h + 92), h[counts], 12, 4))) {
         for (i = 0; i < h[counts]; ++i) {
             const uint8_t *tex = textures + 12 * i;
             uint32_t ref = read32(tex + 8);
@@ -488,8 +485,8 @@ static void replay_material(codol_block_reader_t *r, uint32_t *reference) {
             else br_asset_ref(r, ref, AT_IMAGE);
         }
     }
-    br_inline_bytes(r, read32(h + arrays + 4), h[counts + 1], 32, 16);
-    br_inline_bytes(r, read32(h + arrays + 8), h[counts + 2], 8, 4);
+    br_inline_bytes(r, read32(h + 96), h[counts + 1], 32, 16);
+    br_inline_bytes(r, read32(h + 100), h[counts + 2], 8, 4);
     br_pop(r);
 }
 int CODOL_ReplayMaterial(codol_load_blocks_t *s, uint32_t *ref) { return run_two_pass(s, 0, 1, replay_material, ref); }
@@ -519,9 +516,7 @@ static void replay_model(codol_block_reader_t *r, uint32_t *reference) {
     if ((surfaces = br_opt_bytes(r, read32(h + 0x12c), count, 44, 4))) {
         for (i = 0; i < count; ++i) {
             /* QA sub_48A660 reads entries only for -1; any other nonzero value is a back-reference. */
-            uint32_t entries = read32(surfaces + 44 * i);
-            br_opt_bytes(r, QA_ZONE(r->s) ? (entries == UINT32_MAX) : (entries != 0),
-                         read32(surfaces + 44 * i + 4), 48, 4);
+            br_inline_bytes(r, read32(surfaces + 44 * i), read32(surfaces + 44 * i + 4), 48, 4);
         }
     }
     br_opt_bytes(r, read32(h + 0x138), h[4], 28, 4);
@@ -530,27 +525,7 @@ static void replay_model(codol_block_reader_t *r, uint32_t *reference) {
     br_pop(r);
 }
 
-int CODOL_ReplayXModel(codol_load_blocks_t *stream, uint32_t *reference) {
-    codol_load_blocks_t plan;
-    codol_asset_t asset;
-    size_t extent = 0;
-    uint32_t result = 0;
-    unsigned pass;
-    if (!stream || !reference || stream->active != 0 || !stream->source ||
-        stream->source_position > stream->source_size || stream->depth >= CODOL_LOAD_STACK) return 0;
-    asset = (codol_asset_t){4, stream->source + stream->source_position,
-                            stream->source_size - stream->source_position, 0};
-    if (!QA_ZONE(stream) && !CODOL_ReadXModelExtent(&asset, &extent)) return 0;
-    for (pass = 0; pass < 2; ++pass) {
-        codol_block_reader_t rd;
-        plan = *stream;
-        rd = (codol_block_reader_t){&plan, (int)pass, 0};
-        replay_model(&rd, &result);
-        if (rd.failed || (!QA_ZONE(stream) && plan.source_position - stream->source_position != extent)) return 0;
-    }
-    *stream = plan; *reference = result;
-    return 1;
-}
+int CODOL_ReplayXModel(codol_load_blocks_t *s, uint32_t *ref) { return run_two_pass(s, 0, 1, replay_model, ref); }
 
 /* C1 XAnimParts 0x4b7a50, delta parts 0x4b7690 and track loaders. */
 static void replay_animation(codol_block_reader_t *r, uint32_t *reference) {
@@ -611,8 +586,8 @@ static void replay_effect(codol_block_reader_t *r, uint32_t *reference) {
             const uint8_t *e = elements + 260 * (size_t)i;
             type = e[176]; n = e[177];
             br_opt_bytes(r, read32(e + 180), e[178] + 1, 96, 4);
-            /* visual-state samples: 64 bytes each in QA (sub_48B6E0: (n+1) << 6), 48 in C1 */
-            br_opt_bytes(r, read32(e + 184), e[179] + 1, QA_ZONE(r->s) ? 64 : 48, 4);
+            /* visual-state samples: 64 bytes each in QA/3.19 (sub_48B6E0: (n+1) << 6) */
+            br_opt_bytes(r, read32(e + 184), e[179] + 1, 64, 4);
             if (type == 13) {
                 if (read32(e + 188)) {
                     visual_slots = block_three_reference(r->s);
@@ -698,11 +673,11 @@ int CODOL_ReplaySoundAsset(codol_load_blocks_t *stream, unsigned type, uint32_t 
     return run_two_pass(stream, 0, 1, ZONE_LOADERS[type].fn, reference);
 }
 
-/* GfxWorld: C1 0x4c7fe0, QA 0x4993c0 (1608B, 48B cells), 3.19 (461) sub_498120 (1612B, +4 shift
+/* GfxWorld: QA 0x4993c0 (1608B, 48B cells), 3.19 (461) sub_498120 (1612B, +4 shift
  * from +52 onward). Leaves block 3 entered for draw-data stage. */
 static void replay_world_visibility(codol_block_reader_t *r, uint32_t *reference) {
-    const unsigned qa = QA_ZONE(r->s), cell_stride = qa ? 48 : 40, w = WORLD_SHIFT(r->s);
-    const uint8_t *h = br_enter(r, qa ? 1608 + w : 628, reference);
+    const unsigned w = WORLD_SHIFT(r->s);
+    const uint8_t *h = br_enter(r, 1608 + w, reference);
     const uint8_t *skies, *counts, *trees, *nodes, *cells, *portals;
     uint32_t count, i, j;
     if (!h) return;
@@ -732,30 +707,27 @@ static void replay_world_visibility(codol_block_reader_t *r, uint32_t *reference
                     br_inline_bytes(r, read32(nodes + (size_t)j * 44 + 36), read16(nodes + (size_t)j * 44 + 34), 2, 2);
         }
     }
-    if ((cells = br_opt_bytes(r, read32(h + w + 76), count, cell_stride, 4))) {
+    if ((cells = br_opt_bytes(r, read32(h + w + 76), count, 48, 4))) {
         for (i = 0; i < count; ++i) {
-            const uint8_t *cell = cells + (size_t)i * cell_stride;
+            const uint8_t *cell = cells + (size_t)i * 48;
             uint32_t n = read32(cell + 24);
             if ((portals = br_opt_checked(r, read32(cell + 28), n, 60, 4)))
                 for (j = 0; j < n; ++j)
                     br_opt_bytes(r, read32(portals + (size_t)j * 60 + 28), portals[(size_t)j * 60 + 34], 12, 4);
             br_opt_bytes(r, read32(cell + 36), cell[32], 1, 1);
-            if (qa) br_opt_bytes(r, read32(cell + 44), cell[40], 1, 1);
+            br_opt_bytes(r, read32(cell + 44), cell[40], 1, 1);
         }
     }
 }
 
-/* GfxWorldDraw: C1 0x4c7d20, QA 0x498fd0 (20B probe records + 12B/1B pair shifts lightmaps by +12). */
-static void replay_world_draw_body(codol_block_reader_t *r, const uint8_t *d, int qa) {
+/* GfxWorldDraw: QA 0x498fd0 (20B probe records + 12B/1B pair shifts lightmaps by +12). */
+static void replay_world_draw_body(codol_block_reader_t *r, const uint8_t *d) {
     const uint8_t *probes, *lists;
-    const unsigned shift = qa ? 12 : 0;
     uint32_t count, i, j, n;
     if (r->failed) return;
     count = read32(d); br_require(r, count <= INT32_MAX);
     br_array_assets(r, read32(d + 4), count, 4, 0, AT_IMAGE, 0);
-    if (!qa) {
-        br_opt_bytes(r, read32(d + 8), count, 12, 4);
-    } else if ((probes = br_opt_bytes(r, read32(d + 8), count, 20, 4))) {
+    if ((probes = br_opt_bytes(r, read32(d + 8), count, 20, 4))) {
         for (i = 0; i < count; ++i) {
             const uint8_t *probe = probes + (size_t)i * 20;
             n = read32(probe + 16);
@@ -765,11 +737,9 @@ static void replay_world_draw_body(codol_block_reader_t *r, const uint8_t *d, in
         }
     }
     br_zero(r, read32(d + 12), count, 4, 4);
-    if (qa) {
-        br_opt_bytes(r, read32(d + 20), read32(d + 16), 12, 4);
-        br_opt_bytes(r, read32(d + 24), read32(d + 16), 1, 1);
-    }
-    d += shift;
+    br_opt_bytes(r, read32(d + 20), read32(d + 16), 12, 4);
+    br_opt_bytes(r, read32(d + 24), read32(d + 16), 1, 1);
+    d += 12;
     count = read32(d + 16); br_require(r, count <= INT32_MAX);
     if (read32(d + 20)) {
         const uint8_t *images = br_bytes(r, count, 8, 4);
@@ -802,19 +772,19 @@ static void replay_world_light_grid(codol_block_reader_t *r, const uint8_t *g) {
     br_opt_bytes(r, read32(g + 52), read32(g + 48), 168, 4);
 }
 
-/* C1 0x4c81e3..0x4c86c8; QA 0x4993c0 moves models/materials by +12 and loads 4 sun materials. */
+/* QA 0x4993c0 moves models/materials by +12 and loads 4 sun materials. */
 static void replay_world_scene(codol_block_reader_t *r, const uint8_t *h) {
     static const unsigned strides[8] = {4, 4, 6, 4, 32768, 4, 4, 1};
     const uint8_t *records, *hulls, *early;
     uint64_t counts[8], cells, words, non_sun = 0;
-    uint32_t i, j, n, lights, sun, suns;
+    uint32_t i, j, n, lights, sun;
     if (r->failed) return;
-    early = h + (QA_ZONE(r->s) ? 12 + WORLD_SHIFT(r->s) : 0);
+    early = h + 12 + WORLD_SHIFT(r->s);
     cells = read32(h + WORLD_SHIFT(r->s) + 52); words = (cells + 31) / 32;
-    lights = read32(h + 32); sun = read32(h + 28); suns = QA_ZONE(r->s) ? 4 : 2;
+    lights = read32(h + 32); sun = read32(h + 28);
     br_opt_bytes(r, read32(early + 212), read32(early + 208), 60, 4);
     br_array_assets(r, read32(early + 248), read32(early + 244), 8, 0, AT_MATERIAL, 1);
-    for (i = 0; i < suns; ++i) br_asset_ref(r, read32(early + 256 + 4 * i), AT_MATERIAL);
+    for (i = 0; i < 4; ++i) br_asset_ref(r, read32(early + 256 + 4 * i), AT_MATERIAL);
     h += WORLD_LATE(r->s);
     br_asset_ref(r, read32(h + 412), AT_IMAGE);
     if (read32(h + 432) || read32(h + 436) || read32(h + 440)) {
@@ -864,7 +834,7 @@ static void replay_world_dpvs(codol_block_reader_t *r, const uint8_t *h) {
         for (i = 0; records && i < models; ++i)
             br_slotted_asset_ref(r, read32(records + (size_t)i * 76 + 52), slots + 76 * i + 52, AT_MODEL);
     }
-    br_zero(r, read32(p + 96), surfaces, QA_ZONE(r->s) ? 16 : 8, 8);
+    br_zero(r, read32(p + 96), surfaces, 16, 8);
     br_zero(r, read32(p + 100), read32(p + 48), 4, 128);
     for (i = 0; i < 2; ++i)
         br_zero(r, read32(d + 16 + 4 * i), (uint64_t)read32(h + WORLD_SHIFT(r->s) + 52) * read32(d + 4 * i), 4, 4);
@@ -876,32 +846,18 @@ static void replay_world_dpvs(codol_block_reader_t *r, const uint8_t *h) {
 
 static void replay_world(codol_block_reader_t *r, uint32_t *reference) {
     const uint8_t *h;
-    const unsigned qa = QA_ZONE(r->s), late = WORLD_LATE(r->s);
+    const unsigned w = WORLD_SHIFT(r->s), late = WORLD_LATE(r->s);
     if (r->failed) return;
     h = r->s->source + r->s->source_position;
     replay_world_visibility(r, reference);
-    replay_world_draw_body(r, h + (qa ? WORLD_SHIFT(r->s) : 0u) + 80, (int)qa);
-    replay_world_light_grid(r, h + (qa ? 164 + WORLD_SHIFT(r->s) : 152));
+    replay_world_draw_body(r, h + w + 80);
+    replay_world_light_grid(r, h + 164 + w);
     replay_world_scene(r, h);
     replay_world_dpvs(r, h);
     br_opt_bytes(r, read32(h + late + 620), read32(h + late + 616), 56, 4);
     br_pop(r);
 }
-static void replay_world_prefix_draw(codol_block_reader_t *r, uint32_t *reference) {
-    const uint8_t *h = r->s->source + r->s->source_position;
-    replay_world_visibility(r, reference);
-    replay_world_draw_body(r, h + 80, 0);
-    replay_world_light_grid(r, h + 152);
-}
-static void replay_world_prefix_scene(codol_block_reader_t *r, uint32_t *reference) {
-    const uint8_t *h = r->s->source + r->s->source_position;
-    replay_world_prefix_draw(r, reference);
-    replay_world_scene(r, h);
-}
 int CODOL_ReplayWorld(codol_load_blocks_t *s, uint32_t *ref) { return run_two_pass(s, 0, 1, replay_world, ref); }
-int CODOL_ReplayWorldVisibility(codol_load_blocks_t *s, uint32_t *ref) { return run_two_pass(s, 0, 1, replay_world_visibility, ref); }
-int CODOL_ReplayWorldDraw(codol_load_blocks_t *s, uint32_t *ref) { return run_two_pass(s, 0, 1, replay_world_prefix_draw, ref); }
-int CODOL_ReplayWorldScene(codol_load_blocks_t *s, uint32_t *ref) { return run_two_pass(s, 0, 1, replay_world_prefix_scene, ref); }
 
 /* C1 FxWorld 0x4be220 and glass system 0x4bdb50. */
 static void replay_effect_world(codol_block_reader_t *r, uint32_t *reference) {
@@ -1063,51 +1019,7 @@ static void br_replay_dynents(codol_block_reader_t *r, const uint8_t *h, unsigne
             br_zero(r, read32(h + base + 12 + 8 * i + 4 * j), read16(h + base + 2 * j), zero_strides[i], 4);
 }
 
-/* C1 clipMap_t 0x4bf410: leaf brushes before leaf-brush nodes, MapEnts after static nodes. */
-static void replay_collision(codol_block_reader_t *r, uint32_t *reference) {
-    static const unsigned fields[][5] = {
-        {16,20,76,4,1},{24,28,12,4,2},{32,36,8,4,3},{40,44,1,1,0},
-        {48,52,8,4,3},{56,60,40,4,0},{72,76,2,2,0},{64,68,20,4,4},
-        {80,84,4,4,0},{88,92,12,4,0},{96,100,6,2,0},{96,104,4,1,5},
-        {108,112,28,4,0},{116,120,12,4,6},{124,128,32,16,0},{132,136,68,4,0},
-        {140,144,36,128,7},{140,148,24,128,0},{140,152,4,4,0},{160,164,28,4,0}
-    };
-    const uint8_t *h = br_enter(r, 256, reference), *records;
-    uint32_t count, i, j, k;
-    if (!h) return;
-    br_opt_string(r, read32(h));
-    br_inline_bytes(r, read32(h + 12), read32(h + 8), 20, 4);
-    for (i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
-        unsigned off = fields[i][0], kind = fields[i][4];
-        if (!read32(h + fields[i][1])) continue;
-        count = (off == 140 || off == 160) ? read16(h + off) : read32(h + off);
-        if (kind == 5) count = (uint32_t)(((uint64_t)count * 3 + 31) / 32);
-        if (!(records = br_bytes(r, count, fields[i][2], fields[i][3])) || kind == 0 || kind == 5) continue;
-        for (j = 0; j < count; ++j) {
-            const uint8_t *rec = records + (size_t)j * fields[i][2];
-            switch (kind) {
-            case 1: br_asset_ref(r, read32(rec), AT_MODEL); break;
-            case 2: br_opt_string(r, read32(rec)); break;
-            case 3: br_inline_bytes(r, read32(rec), 1, 20, 4); break;
-            case 4: if ((int16_t)read16(rec + 2) > 0) br_inline_bytes(r, read32(rec + 8), read16(rec + 2), 2, 2); break;
-            case 6: br_inline_bytes(r, read32(rec + 8), 1, 28, 4); break;
-            case 7: {
-                unsigned edges = 0;
-                br_array_inline(r, read32(rec + 4) == UINT32_MAX, read16(rec), 8, 0, 20, 4);
-                for (k = 30; k < 36; ++k) edges += rec[k];
-                br_inline_bytes(r, read32(rec + 8), edges, 1, 1);
-                break;
-            }
-            default: break;
-            }
-        }
-    }
-    br_asset_ref(r, read32(h + 156), AT_MAPENTS);
-    br_replay_dynents(r, h, 168);
-    br_pop(r);
-}
-
-/* QA 3.3.3.3 collision (qa3333 sub_48E560 -> sub_48DEA0): MW3 clipMap_t, 256 bytes. */
+/* QA 3.3.3.3 / 3.19 collision (qa3333 sub_48E560 -> sub_48DEA0): MW3 clipMap_t, 256 bytes. */
 static void replay_qa_clip_info(codol_block_reader_t *r, const uint8_t *c) {
     const uint8_t *records;
     uint32_t i, count;
@@ -1169,15 +1081,14 @@ static void replay_collision_qa(codol_block_reader_t *r, uint32_t *reference) {
     br_replay_dynents(r, h, 196);
     br_pop(r);
 }
-int CODOL_ReplayCollision(codol_load_blocks_t *s, uint32_t *ref) { return run_two_pass(s, 0, 1, replay_collision, ref); }
 
-/* C1 TracerDef 0x4c23d0; QA sub_4912F0: 116B, adds effect at +8. Sound-name indirection 0x4b7160. */
+/* TracerDef: QA sub_4912F0 (116B, effect at +8). Sound-name indirection 0x4b7160. */
 static void replay_tracer(codol_block_reader_t *r, uint32_t *reference) {
-    const uint8_t *h = br_enter(r, QA_ZONE(r->s) ? 116 : 112, reference);
+    const uint8_t *h = br_enter(r, 116, reference);
     if (!h) return;
     br_opt_string(r, read32(h));
     br_asset_ref(r, read32(h + 4), AT_MATERIAL);
-    if (QA_ZONE(r->s)) br_asset_ref(r, read32(h + 8), AT_EFFECT);
+    br_asset_ref(r, read32(h + 8), AT_EFFECT);
     br_pop(r);
 }
 static void br_sound_name(codol_block_reader_t *r, uint32_t ref) {
@@ -1251,20 +1162,8 @@ static void replay_weapon(codol_block_reader_t *r, uint32_t *reference) {
         {0xc84,9,WF_SOUND},{0xca8,2,WF_SOUND},{0xcf0,6,WF_SOUND},{0xd20,1,WF_STRING},{0xd30,2,WF_STRING},
         {0xd3c,3,WF_MATERIAL},{0xd60,1,WF_POINTS0},{0xd64,1,WF_POINTS1},{0xe08,1,WF_STRING},{0xe18,1,WF_STRING}
     };
-    static const weapon_field_t fields_c1[] = {
-        {0,4,WF_STRING},{0x10,11,WF_MODEL},{0x7c,144,WF_STRING},{0x35c,2,WF_EFFECT},{0x364,53,WF_SOUND},
-        {0x438,2,WF_SOUND_ARRAY},{0x440,4,WF_EFFECT},{0x450,2,WF_MATERIAL},{0x52c,6,WF_MATERIAL},
-        {0x548,1,WF_MATERIAL},{0x550,1,WF_MATERIAL},{0x564,1,WF_STRING},{0x56c,1,WF_STRING},{0x57c,1,WF_STRING},
-        {0x684,4,WF_MATERIAL},{0x758,1,WF_PHYSICS},{0x7b0,1,WF_MODEL},{0x7b8,2,WF_EFFECT},{0x7c0,2,WF_SOUND},
-        {0x8cc,2,WF_EFFECT},{0x8ec,1,WF_EFFECT},{0x8f0,1,WF_SOUND},{0x9a0,1,WF_STRING},{0x9a8,1,WF_POINTS0},
-        {0x9a4,1,WF_STRING},{0x9ac,1,WF_POINTS1},{0x9fc,2,WF_STRING},{0xa20,2,WF_STRING},{0xaa0,2,WF_STRING},
-        {0xaa8,1,WF_TRACER},{0xac4,1,WF_SOUND},{0xac8,1,WF_EFFECT},{0xacc,1,WF_STRING},{0xadc,9,WF_SOUND},
-        {0xb00,2,WF_SOUND},{0xb48,6,WF_SOUND},{0xb78,1,WF_STRING},{0xb84,2,WF_STRING},{0xb90,3,WF_MATERIAL},
-        {0xbb4,1,WF_POINTS0},{0xbb8,1,WF_POINTS1}
-    };
     if (R319_ZONE(r->s)) replay_weapon_table(r, 4124, fields_461, sizeof(fields_461) / sizeof(fields_461[0]), 0xec4, 0xec6, reference);
-    else if (QA_ZONE(r->s)) replay_weapon_table(r, 0xe28, fields_qa, sizeof(fields_qa) / sizeof(fields_qa[0]), 0xd5c, 0xd5e, reference);
-    else replay_weapon_table(r, 0xbfc, fields_c1, sizeof(fields_c1) / sizeof(fields_c1[0]), 0xbb0, 0xbb2, reference);
+    else replay_weapon_table(r, 0xe28, fields_qa, sizeof(fields_qa) / sizeof(fields_qa[0]), 0xd5c, 0xd5e, reference);
 }
 
 /* C1 menu Statement 0x4c0260, event sets 0x4c0630, key handlers 0x4c0980, itemDef 0x4c0c90, menuDef 0x4c12b0. */
@@ -1335,15 +1234,15 @@ static void replay_menu_window(codol_block_reader_t *r, const uint8_t *h) {
     br_opt_string(r, read32(h));
     br_opt_string(r, read32(h + 44));
     br_asset_ref(r, read32(h + 160), AT_MATERIAL);
-    if (QA_ZONE(r->s)) br_asset_ref(r, read32(h + 164), AT_IMAGE);
+    br_asset_ref(r, read32(h + 164), AT_IMAGE);
 }
 static void replay_menu_item(codol_block_reader_t *r) {
-    const uint8_t *h = br_bytes(r, 1, QA_ZONE(r->s) ? 392 : 380, 4), *payload, *expressions;
+    const uint8_t *h = br_bytes(r, 1, 392, 4), *payload, *expressions;
     uint32_t child, count;
     unsigned i;
     if (!h) return;
     replay_menu_window(r, h);
-    h += QA_MENU_SHIFT(r->s); /* QA fields follow windowDef 4 bytes later */
+    h += 4; /* QA/3.19 fields follow windowDef 4 bytes later */
     br_opt_string(r, read32(h + 0xe4));
     for (i = 0xf0; i <= 0x10c; i += 4) if (read32(h + i)) replay_menu_events_depth(r, &child, 0);
     br_opt_string(r, read32(h + 0x110)); br_opt_string(r, read32(h + 0x114));
@@ -1374,17 +1273,17 @@ static void replay_menu_item(codol_block_reader_t *r) {
     if ((expressions = br_opt_checked(r, read32(h + 0x140), count, 8, 4)))
         for (i = 0; i < count; ++i)
             if (read32(expressions + 8 * i + 4) == UINT32_MAX) replay_menu_expression_depth(r, &child, 0);
-    for (i = 0x144; i <= (QA_ZONE(r->s) ? 0x158u : 0x150u); i += 4)
+    for (i = 0x144; i <= 0x158u; i += 4)
         if (read32(h + i) == UINT32_MAX) replay_menu_expression_depth(r, &child, 0);
 }
 static void replay_menu(codol_block_reader_t *r, uint32_t *reference) {
     static const unsigned events[4] = {0xd0, 0xd8, 0xd4, 0xdc};
-    const uint8_t *h = br_enter(r, QA_ZONE(r->s) ? 404 : 400, reference), *items;
+    const uint8_t *h = br_enter(r, 404, reference), *items;
     uint32_t child, count;
     unsigned i;
     if (!h) return;
     replay_menu_window(r, h);
-    h += QA_MENU_SHIFT(r->s);
+    h += 4;
     br_opt_string(r, read32(h + 0xa4));
     for (i = 0; i < 4; ++i) if (read32(h + events[i])) replay_menu_events_depth(r, &child, 0);
     if (read32(h + 0xe0)) replay_menu_keys(r);
@@ -1454,7 +1353,7 @@ static void replay_font(codol_block_reader_t *r, uint32_t *reference) {
     br_pop(r);
 }
 
-/* C1 WeaponAttach 0x4c3dd0; QA sub_492E30; 3.19 sub_491A80. */
+/* WeaponAttach: QA sub_492E30; 3.19 sub_491A80. */
 static void replay_weapon_attachment(codol_block_reader_t *r, uint32_t *reference) {
     const uint8_t *h = br_enter(r, 12, reference), *fields;
     uint32_t count, i;
@@ -1463,16 +1362,10 @@ static void replay_weapon_attachment(codol_block_reader_t *r, uint32_t *referenc
     count = read32(h + 4);
     if ((fields = br_opt_checked(r, read32(h + 8), count, 12, 4))) {
         for (i = 0; i < count; ++i) {
-            int is_str;
-            if (QA_ZONE(r->s)) {
-                uint32_t t = fields[12 * i];
-                int base = t < 16 && (t < 4 || t > 9);
-                is_str = R319_ZONE(r->s) ? (base || t == 40 || t == 41 || t == 43 || t == 44)
+            uint32_t t = fields[12 * i];
+            int base = t < 16 && (t < 4 || t > 9);
+            int is_str = R319_ZONE(r->s) ? (base || t == 40 || t == 41 || t == 43 || t == 44)
                                          : (base || t == 39 || t == 42 || t == 43);
-            } else {
-                uint32_t t = read32(fields + 12 * i + 4);
-                is_str = t < 16 || t > INT32_MAX || t == 39;
-            }
             if (is_str) br_opt_string(r, read32(fields + 12 * i + 8));
         }
     }
@@ -1499,10 +1392,10 @@ static void replay_vehicle(codol_block_reader_t *r, uint32_t *reference) {
 }
 static void replay_impact_table(codol_block_reader_t *r, uint32_t *reference) {
     const uint8_t *h = br_enter(r, 8, reference);
-    const unsigned records = QA_ZONE(r->s) ? 19 : 16, per = R319_ZONE(r->s) ? 39 : 35;
+    const unsigned per = R319_ZONE(r->s) ? 39 : 35;
     if (!h) return;
     br_opt_string(r, read32(h));
-    br_array_assets(r, read32(h + 4), per * records, 4, 0, AT_EFFECT, 0);
+    br_array_assets(r, read32(h + 4), per * 19, 4, 0, AT_EFFECT, 0);
     br_pop(r);
 }
 static void replay_localize(codol_block_reader_t *r, uint32_t *reference) {
@@ -1545,9 +1438,9 @@ static const br_loader_t ZONE_LOADERS[45] = {
     [3]  = {replay_surfaces, 3},           [4]  = {replay_model, 4},              [5]  = {replay_material, 5},
     [6]  = {replay_shader_asset, -1},      [7]  = {replay_shader_asset, -1},      [8]  = {replay_declaration_asset, -1},
     [9]  = {replay_technique_set, -1},     [10] = {replay_image, -1},             [11] = {replay_sound_alias, 11},
-    [12] = {replay_sound_curve, 12},       [13] = {replay_loaded_sound, 13},      [14] = {replay_collision, -1},
-    [15] = {replay_collision, -1},         [16] = {replay_common_world, -1},      [18] = {replay_game_world_mp, -1},
-    [19] = {replay_map_entities, -1},      [20] = {replay_effect_world, -1},      [21] = {replay_world, -1},
+    [12] = {replay_sound_curve, 12},       [13] = {replay_loaded_sound, 13},
+    [15] = {replay_collision_qa, -1},      [16] = {replay_common_world, -1},      [18] = {replay_game_world_mp, -1},
+    [19] = {replay_addon_map_entities, -1},[20] = {replay_effect_world, -1},      [21] = {replay_world, -1},
     [22] = {replay_light_definition, -1},  [24] = {replay_font, -1},              [25] = {replay_menu_list, -1},
     [26] = {replay_menu, -1},              [27] = {replay_localize, -1},          [28] = {replay_weapon, 28},
     [30] = {replay_effect, 30},            [31] = {replay_impact_table, -1},      [36] = {replay_rawfile, -1},
@@ -1619,16 +1512,15 @@ static int grow_array(void **ptr, size_t *cap, size_t needed, size_t elem_size) 
 }
 
 int CODOL_ReplayZoneAsset(const codol_zone_t *zone, unsigned index, codol_load_blocks_t *stream) {
-    /* C1 0x4c8ed0 no-ops (23, 29, 32..35); QA sub_49A320 no-ops (14, 17, 18). */
-    static const uint64_t NOOP_MASK = (1ULL<<23)|(1ULL<<29)|(1ULL<<32)|(1ULL<<33)|(1ULL<<34)|(1ULL<<35);
-    static const uint64_t QA_NOOP_MASK = (1ULL<<14)|(1ULL<<17)|(1ULL<<18);
+    /* QA/3.19 sub_49A320 no-ops (14, 17, 18, 23, 29, 32..35). */
+    static const uint64_t NOOP_MASK = (1ULL<<14)|(1ULL<<17)|(1ULL<<18)|(1ULL<<23)|(1ULL<<29)|(1ULL<<32)|(1ULL<<33)|(1ULL<<34)|(1ULL<<35);
     static const uint64_t DIR_ALIAS_MASK = (1ULL<<0)|(1ULL<<1)|(1ULL<<2)|(1ULL<<3)|(1ULL<<4)|(1ULL<<5)|
         (1ULL<<11)|(1ULL<<12)|(1ULL<<13)|(1ULL<<16)|(1ULL<<18)|(1ULL<<20)|(1ULL<<28)|(1ULL<<30)|
         (1ULL<<39)|(1ULL<<40)|(1ULL<<41)|(1ULL<<43);
     codol_load_blocks_t plan;
     const uint8_t *entry;
     uint32_t type, extent, ref;
-    unsigned pass, qa;
+    unsigned pass;
     br_loader_t loader;
     if (!zone || !stream || !zone->data || index >= zone->asset_count ||
         stream->source != zone->data || stream->source_size != zone->size || stream->active != 3 ||
@@ -1637,8 +1529,7 @@ int CODOL_ReplayZoneAsset(const codol_zone_t *zone, unsigned index, codol_load_b
     type = read32(entry); extent = read32(entry + 12); ref = read32(entry + 8);
     if ((size_t)read32(entry + 4) + 40 != stream->source_position ||
         stream->source_position > zone->size || extent > zone->size - stream->source_position) return -1;
-    qa = CODOL_QA_LAYOUT(zone->version);
-    if (type < 64 && (((qa ? QA_NOOP_MASK : 0ULL) | NOOP_MASK) & (1ULL << type))) return extent == 0 ? 1 : -1;
+    if (type < 64 && (NOOP_MASK & (1ULL << type))) return extent == 0 ? 1 : -1;
     /* 3.19 MarketplaceData (type 45): parsed out-of-band by v461_attach; consume top-level extent. */
     if (type == 45) {
         if (ref < UINT32_MAX - 1 || stream->source_position > stream->source_size ||
@@ -1646,17 +1537,10 @@ int CODOL_ReplayZoneAsset(const codol_zone_t *zone, unsigned index, codol_load_b
         stream->source_position += extent;
         return 1;
     }
-    if (type >= 45 || (type == 44 && !qa)) return 0;
+    if (type >= 45) return 0;
     loader = ZONE_LOADERS[type];
-    if (qa && type == 15) loader = (br_loader_t){replay_collision_qa, -1};
-    else if (qa && type == 19) loader = ZONE_LOADERS[AT_ADDON_ENTS];
     if (!loader.fn) return 0;
-    if (type == 4 && !qa) {
-        codol_asset_t asset = {4, zone->data + stream->source_position, extent, 0};
-        size_t consumed;
-        if (!CODOL_ReadXModelExtent(&asset, &consumed) || consumed != extent) return -1;
-    }
-    if (ref < UINT32_MAX - 1) return (qa && extent == 0) ? 1 : -1;
+    if (ref < UINT32_MAX - 1) return extent == 0 ? 1 : -1;
     for (pass = 0; pass < 2; ++pass) {
         codol_block_reader_t rd;
         plan = *stream;

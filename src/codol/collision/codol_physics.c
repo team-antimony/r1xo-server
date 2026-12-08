@@ -1,5 +1,5 @@
 #include "codol_physics.h"
-#include "codol_asset_stream.h"
+#include "codol_load_blocks.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,7 +35,7 @@ int CODOL_ReadPhysicsMap(const codol_mounted_model_physics_t *source,codol_physi
     codol_physics_map_t result={0};
     const uint8_t *b,*records; size_t extent=0,p=72; uint32_t ref,i,j;
     if (!source || !out || source->asset.type!=1 ||
-        !CODOL_AdvanceAssetStream(1,source->asset.version,source->asset.data,source->asset.size,&extent) ||
+        !CODOL_MeasureAssetStream(1,source->asset.version,source->asset.data,source->asset.size,&extent) ||
         extent!=source->asset.size) return 0;
     b=source->asset.data; ref=read32(b); result.header=b;
     if (ref==UINT32_MAX) { result.name=(const char *)b+p; p+=strlen(result.name)+1; }
@@ -100,7 +100,7 @@ int CODOL_ReadPhysicsPreset(const codol_mounted_model_physics_t *source,codol_ph
     const uint8_t *b; const char *name,*sound=NULL;
     size_t extent=0,p=68,name_size,sound_size=0; uint32_t ref; unsigned i;
     if (!source || !out || source->asset.type!=0 ||
-        !CODOL_AdvanceAssetStream(0,source->asset.version,source->asset.data,source->asset.size,&extent) ||
+        !CODOL_MeasureAssetStream(0,source->asset.version,source->asset.data,source->asset.size,&extent) ||
         extent!=source->asset.size) return 0;
     b=source->asset.data; ref=read32(b);
     if (ref==UINT32_MAX) { name=(const char *)b+p; p+=strlen(name)+1; }

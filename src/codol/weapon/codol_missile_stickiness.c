@@ -1,26 +1,5 @@
 #include "codol_missile_stickiness.h"
 #include <math.h>
-#include <stdint.h>
-
-int CODOL_ReadMissileStickiness(const codol_mounted_weapon_t *source,
-    codol_missile_stickiness_t *out)
-{
-    codol_missile_stickiness_t result;
-    const uint8_t *data;
-    uint32_t mode;
-    if (!source || !out || source->asset.type != 28 ||
-        !source->asset.data || source->asset.size < 0xbfc)
-        return 0;
-    data = source->asset.data;
-    mode = (uint32_t)data[0x7c8] | ((uint32_t)data[0x7c9] << 8) |
-        ((uint32_t)data[0x7ca] << 16) | ((uint32_t)data[0x7cb] << 24);
-    if (mode > CODOL_STICK_FLESH || data[0xbde] > 1)
-        return 0;
-    result.mode = (codol_missile_stickiness_mode_t)mode;
-    result.stick_to_player_or_actor = data[0xbde];
-    *out = result;
-    return 1;
-}
 
 int CODOL_MissileSupportsAttachment(const codol_missile_stickiness_t *definition)
 {

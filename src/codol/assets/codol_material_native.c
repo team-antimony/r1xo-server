@@ -1,6 +1,6 @@
 /* CPU material identity for IW4OL's existing dedicated/null renderer. */
 #include "codol_material_native.h"
-#include "codol_asset_stream.h"
+#include "codol_load_blocks.h"
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,7 +21,7 @@ int CODOL_BuildNativeMaterial(const codol_mounted_model_material_t *source,codol
     codol_native_material_t result={0}; size_t extent=0,length;
     const uint8_t *h;
     if (!source || !out || source->asset.type!=5 || !source->name || !*source->name ||
-        source->name[0]==',' || !CODOL_AdvanceAssetStream(5,source->asset.version,source->asset.data,source->asset.size,&extent) ||
+        source->name[0]==',' || !CODOL_MeasureAssetStream(5,source->asset.version,source->asset.data,source->asset.size,&extent) ||
         extent!=source->asset.size) return 0;
     length=strlen(source->name)+1;
     result.owned_name=malloc(length); if (!result.owned_name) return 0;

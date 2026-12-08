@@ -1,5 +1,5 @@
 #include "codol_xsurface.h"
-#include "codol_asset_stream.h"
+#include "codol_load_blocks.h"
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -77,7 +77,7 @@ int CODOL_ReadModelSurfaces(const codol_asset_t *asset,codol_model_surfaces_t *o
     unsigned i,j;
     const uint8_t *b;
     if (!asset || !out || asset->type!=3 ||
-        !CODOL_AdvanceAssetStream(3,asset->version,asset->data,asset->size,&extent)) return 0;
+        !CODOL_MeasureAssetStream(3,asset->version,asset->data,asset->size,&extent)) return 0;
     m.storage=malloc(extent);
     if (!m.storage) return 0;
     memcpy(m.storage,asset->data,extent); b=m.storage;

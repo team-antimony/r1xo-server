@@ -1,5 +1,5 @@
 #include "codol_xmodel.h"
-#include "codol_asset_stream.h"
+#include "codol_load_blocks.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,11 +28,11 @@ int CODOL_ReadXModelCollision(const codol_asset_t *asset,codol_xmodel_collision_
         size_t materials=p;
         p+=4*b[6];
         for (i=0;i<b[6];++i)
-            if (u32(b+materials+4*i)>=UINT32_MAX-1 && !CODOL_AdvanceAssetStream(5,asset->version,b,asset->size,&p)) return 0;
+            if (u32(b+materials+4*i)>=UINT32_MAX-1 && !CODOL_MeasureAssetStream(5,asset->version,b,asset->size,&p)) return 0;
     }
     for (i=0;i<4;++i) {
         size_t lod=0x48+0x38*i;
-        if (u32(b+lod+8)>=UINT32_MAX-1 && !CODOL_AdvanceAssetStream(3,asset->version,b,asset->size,&p)) return 0;
+        if (u32(b+lod+8)>=UINT32_MAX-1 && !CODOL_MeasureAssetStream(3,asset->version,b,asset->size,&p)) return 0;
         if (u32(b+lod+12)==UINT32_MAX) {
             const uint8_t *end=memchr(b+p,0,asset->size-p);
             if (!end) return 0;

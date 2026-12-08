@@ -152,27 +152,12 @@ int CODOL_ReplayEffect(codol_load_blocks_t *, uint32_t *);
 /* Types 11 alias list, 12 curve, 13 loaded sound; includes serialized audio
  * payloads without audio-device initialization or runtime pointer patching. */
 int CODOL_ReplaySoundAsset(codol_load_blocks_t *, unsigned, uint32_t *);
-/* GfxWorld header, skies, BSP, cell trees and portals only. Starts in block 0
- * and leaves block 3 entered for draw data. Atomic on failure; does not finish
- * the world or install runtime visibility. */
-int CODOL_ReplayWorldVisibility(codol_load_blocks_t *, uint32_t *);
-/* Extends the same prefix through draw data and the light grid, leaving block
- * 3 entered for world models. Includes visibility; starts in block 0. No GPU
- * calls. */
-int CODOL_ReplayWorldDraw(codol_load_blocks_t *, uint32_t *);
-/* Extends the draw prefix through scene allocations, shadow geometry and
- * light regions. Leaves block 3 entered for static/dynamic DPVS data. */
-int CODOL_ReplayWorldScene(codol_load_blocks_t *, uint32_t *);
 /* Complete serialized GfxWorld with dependencies and runtime allocations.
  * Starts/ends in block 0; does not install engine world pointers. */
 int CODOL_ReplayWorld(codol_load_blocks_t *, uint32_t *);
 /* Entity text, trigger geometry and map stages. Serialized replay only;
  * CODOL_ReadMapEntities separately validates and owns runtime-facing data. */
 int CODOL_ReplayMapEntities(codol_load_blocks_t *, uint32_t *);
-/* Complete clipMap serialized replay, including MapEnts and dynamic assets.
- * Starts/ends in block 0; owned collision conversion/installation is separate.
- */
-int CODOL_ReplayCollision(codol_load_blocks_t *, uint32_t *);
 /* Menu statement trees in block 3; bounded recursion, strings and nested
  * inline statements. Atomic on failure; does not evaluate or finish a menu. */
 int CODOL_ReplayMenuExpression(codol_load_blocks_t *, uint32_t *);
