@@ -252,20 +252,8 @@ int CODOL_WeaponIsDualWieldFor(const playerState_t *ps, unsigned weapon);
  * contract: unavailable means the ordinary iRechamberTime is used. */
 typedef int (*codol_weapon_rechamber_resolver_t)(const struct WeaponDef *, int *);
 void CODOL_SetWeaponRechamberDualWieldResolver(codol_weapon_rechamber_resolver_t resolver);
-/* C1 4190a4: selected primary uses the alternate duration while akimbo. */
-int CODOL_WeaponRechamberTime(const playerState_t *ps);
-/* Spin-up fire type 6 charges over def+0xb3c milliseconds while the trigger is
- * held and decays over def+0xb40 (C1 0x418414/0x418420); the retained WeaponDef
- * has neither field, so the asset side supplies them. Without a resolver a
- * spin-up weapon cannot charge and therefore cannot fire, which is reported
- * rather than silently degraded to full auto. */
 typedef int (*codol_weapon_spinup_resolver_t)(const struct WeaponDef *, int *up_ms, int *down_ms);
 void CODOL_SetWeaponSpinUpResolver(codol_weapon_spinup_resolver_t resolver);
-/* Two serialized booleans of a grenade-type weapon that the retained WeaponDef
- * has no field for, both read beside def+0x340 in C1: +0xbe0 makes the weapon
- * fire on the second trigger alone (0x41b207, the remote-detonated equipment),
- * and +0xbe4 makes it pin its weapon time regardless of the trigger quota
- * (0x41ae09, the briefcase-bomb plant weapons). Unresolved means neither. */
 typedef int (*codol_weapon_flag_resolver_t)(const struct WeaponDef *, int *);
 void CODOL_SetWeaponDetonateTriggerResolver(codol_weapon_flag_resolver_t resolver);
 void CODOL_SetWeaponHoldPinResolver(codol_weapon_flag_resolver_t resolver);
@@ -273,99 +261,12 @@ void CODOL_SetWeaponHoldPinResolver(codol_weapon_flag_resolver_t resolver);
 /* C1 ps+0x5c0, wire field 171 at offset 0x5c0. Zero unless a spin-up weapon is
  * held. Fails only on unusable input. */
 int CODOL_WeaponStateSpinUpCharge(const playerState_t *ps, float *charge);
-/* C1 0x4183e0 at 0x41dbf1: advance the charge at PM_Weapon's entry. */
-void CODOL_WeaponStateSpinUpFrame(struct pmove_t *pm, struct pml_t *pml);
-/* C1 0x41b2e0..0x41b301: hand 0's trigger is withheld until the charge is 1. */
-int CODOL_WeaponStateSpinUpWithholds(const playerState_t *ps);
 /* The armed barrel of a double-barrel weapon, published to the CoDOL weapon
- * flags. It selects which barrel the next shot uses and, through the arms at
- * C1 0x41ae5a..0x41ae6c, whether that hand's weapon time is pinned. */
+ * flags. */
 int CODOL_WeaponStateSecondBarrelArmed(const playerState_t *ps);
-/* The retained request chain asks this instead of testing cmd.buttons bit 0,
- * because C1 0x41b1f0 resolves which button fires a hand from the weapon and
- * the akimbo flag: an akimbo first hand fires on 0x100000, remote-detonated
- * equipment fires on 0x100000 for any hand, and everything else keeps bit 0. */
-int CODOL_WeaponStateFireRequest(const playerState_t *ps, unsigned hand);
-/* C1 0x41b1f0's trigger mask for hand 0, for the retained gate
- * PM_Weapon_840 and the two old-command edges: bit 0 for a single weapon,
- * 0x100000 while dual wielding. */
-unsigned CODOL_WeaponStateHandZeroMask(const playerState_t *ps);
 /* C1 BG_PlayerCanAds 0x418140: akimbo off a turret never aims down sights. */
 int CODOL_WeaponStateBlocksAds(const playerState_t *ps);
-/* C1 0x41ae37..0x41ae6c: the double-barrel arm of the pin decision. 1 when
- * the trigger asking is not the one that took the last shot, which is what
- * clears the quota flag so the other barrel can leave on the same magazine.
- * Every other term of the pin belongs to the retained chain. */
-int CODOL_WeaponStateDoubleBarrelReleasesPin(const playerState_t *ps, unsigned hand);
-/* C1 0x41bb20, called from the fire dispatch at 0x41daf7 before the hand gate
- * 0x41b240 at 0x41db03: a non-akimbo double barrel (fireType 5) whose second
- * trigger 0x100000 is down fires hand 0 outright. The retained fire gate at
- * PM_Weapon_840 only sees the native fire bit -- CODOL_ToEngineUsercmd masks
- * the CoDOL word with 0xff3f -- so it asks this for the other trigger. */
-int CODOL_WeaponStateSecondTriggerFires(const playerState_t *ps);
-/* The request term the semi-automatic pin is gated on: the hand request plus
- * the second trigger of a non-akimbo double barrel, C1 0x41ae73 feeding
- * 0x41ae9f. The plain CODOL_WeaponStateFireRequest stays the term that keeps
- * the shot counter alive (C1 0x41af3d). */
-int CODOL_WeaponStatePinRequest(const playerState_t *ps, unsigned hand);
-/* The rest of 0x41bb20: with BOTH triggers down the dispatch calls the fire
- * routine 0x41b930 twice off one command, so both barrels leave in the same
- * pmove frame. The retained machine fires once per hand per frame, so this
- * takes the second round -- magazine, shot counter, shot record and fire
- * event -- right after PM_Weapon_1370/1380 queued the first one's event. */
-void CODOL_WeaponStateDoubleBarrelSecondShot(playerState_t *ps);
-/* Whether this weapon carries C1's serialized hold byte, WeaponDef +0xbe4.
- *
- * This is one of the two terms C1's hand decision takes at 0x41ae8f..0x41ae99:
- * a grenade-type weapon with that byte reaches the hold even when the fire
- * quota is not spent. It is *not* the hold itself. C1 still requires a live
- * trigger request (0x41ae9f), the pmove's weapon to match the playerState's
- * (0x41aeae) and ammo in that hand's magazine (0x41aec3) before it writes the
- * weapon time at 0x41aed5, and the retained chain already tests all three in
- * PM_Weapon_1600/1620. The retained engine builds the same term from its own
- * WeaponDef field +0x5b4 (PM_Weapon_1580), which is a different field from
- * C1's; this reports the CoDOL one so a weapon only the CoDOL asset marks is
- * not silently dropped from the term. */
-int CODOL_WeaponStateWeaponHoldsFire(const playerState_t *ps, unsigned hand);
-/* C1 def+0x560: shots never spend a round (0x41e3cf). Called by the retained
- * PM_Weapon_2210 decrement as well as the second hand's. */
-int __cdecl CODOL_WeaponUnlimitedAmmo(const struct WeaponDef *def);
-/* CoDOL-only native weaponstate: the offhand detonation phase.
- *
- * C1's per-hand machine has six offhand phases where the retained engine has
- * five. Its state 20 is a detonation the retained engine cannot reach at all,
- * and the two sequences line up exactly once that is accounted for:
- *
- *   native 15 init      -> C1 16      native 19 attack -> C1 19
- *   native 16 prepare   -> C1 17      native 20 end    -> C1 21
- *   native 17 release   -> C1 19      native 21 weapon detonation -> C1 22
- *   native 18 hold      -> C1 18      (C1 20 offhand detonation: no native)
- *
- * That is also why the retained hold excludes 15..20 where C1 excludes 16..21,
- * and why PM_Weapon_CheckForOffHand refuses 15..19 where C1 refuses 16..20:
- * the native ranges are the preimage of the C1 ranges minus the missing state,
- * not an off-by-one. This number gives that state a native home. It is above
- * every value the retained engine writes (0..24) and above every value it
- * compares (its jump table and bound stop at 26), so no existing branch can
- * see it; the branches that must are extended explicitly beside it. */
 #define CODOL_WEAPONSTATE_OFFHAND_DETONATE 27
-/* Whether the offhand this playerState has raised should detonate instead of
- * throw, asked by PM_Weapon_OffHandPrepare. C1 0x41c41b..0x41c431: the
- * definition carries the serialized byte +0xbe0 and the total ammo helper
- * 0x41def0 answers zero. */
-int CODOL_WeaponStateOffhandDetonates(const playerState_t *ps);
-/* Offhand selection, replacing the retained class scan.
- *
- * C1 does not search the inventory: PM_Weapon_CheckForOffHand 0x41cb41..
- * 0x41cba2 reads one of three selected weapons out of the playerState,
- * choosing between them with CoDOL buttons 0x4000, 0x8000 and 0x10000, each
- * required to be a rising edge against the previous command and each gated by
- * the same bit of the playerState weapon-flags word. The class-to-slot
- * grouping is measured at 0x40c7e0. The two gates that follow are the empty
- * magazine allowed only for a +0xbe0 weapon (0x41cbaf) and the ground
- * requirement of a +0xbe5 weapon (0x41cbcd). Returns the weapon to raise, or 0
- * to select nothing at all. */
-unsigned CODOL_WeaponStateSelectOffhand(const playerState_t *ps, const struct pmove_t *pm);
 /* The producer for those three words.
  *
  * They are 32-bit playerState wire fields the server authors and the client
@@ -446,25 +347,6 @@ void CODOL_ResetWeaponStates(void);
  * legitimately carries no reload-perk metadata because it does not reload. */
 void CODOL_ResetWeaponTimingReports(void);
 
-/* Producers, called from the retained pmove (src/asmsource/_bg_weapons.asm).
- *
- * SelectWeapon runs where PM_Weapon assigns ps->weapon: it resolves the cached
- * primary from the weapon actually being left, exactly as IW4's and C1's
- * PM_BeginWeaponChange receive it from their caller, and starts the second
- * hand's own raise.
- * BeginChange runs at the end of PM_BeginWeaponChange and starts the second
- * hand's drop with the same quick/alternate selection the retained code made,
- * matching C1 initiating the change once for both hands.
- * Update runs at PM_Weapon's single exit: it mirrors the retained machine into
- * hand 0 and runs the second hand's own machine for this frame.
- * ResetHands is the PM_ResetWeaponState counterpart. */
-/* PM_Weapon_CheckForReload consumes the queued reload request in weapFlags bit
- * 0 for the engine hand; the retained code forwards it here so the second hand
- * sees the same request instead of inferring one. */
-void CODOL_WeaponStateReloadRequest(playerState_t *ps);
-/* The retained fire path records its own shot so the recoil consumer below can
- * tell whose kick-restriction window applies to each queued fire event. */
-void CODOL_WeaponStateRecordShot(playerState_t *ps, unsigned hand, unsigned last_shot);
 /* Going prone (QA 3.3.3.3 only): the stance code notes the command time its prone
  * request ran (QA ps+0x1ac, field 97); the hand gate refuses the shot for 500 ms
  * of that while the view still lowers (QA 0x425250). */
@@ -475,10 +357,7 @@ int CODOL_WeaponStateProneWithholds(const playerState_t *ps);
  * hand that produced the fire event now being served, consuming that record;
  * with nothing recorded it is the engine's own ps->weaponRestrictKickTime. */
 int CODOL_WeaponStateRecoilRestrictTime(const playerState_t *ps);
-void CODOL_WeaponStateSelectWeapon(playerState_t *ps, unsigned previous, unsigned next);
-void CODOL_WeaponStateBeginChange(playerState_t *ps, int alternate, int quick);
-void CODOL_WeaponStateUpdate(struct pmove_t *pm, struct pml_t *pml);
-/* C1 41ab80: ability-scaled phase/delay step for the primary hand. */
+/* C1 41ab80: ability-scaled phase/delay step (retained for timing metadata tests). */
 int CODOL_WeaponFrameMsec(const playerState_t *ps, int msec);
 void CODOL_WeaponStateResetHands(playerState_t *ps);
 /* BG_TakePlayerWeapon: drop the state that referred to a weapon being removed,
@@ -508,50 +387,13 @@ int CODOL_WeaponStateClipAmmoByIndex(const playerState_t *ps, int clip_index, un
 int CODOL_WeaponStateIsSwitching(const playerState_t *ps);
 int CODOL_WeaponStateIsReloading(const playerState_t *ps);
 int CODOL_WeaponStateIsDualWielding(const playerState_t *ps);
-/* Consumers of the per-hand result C1's PM_Weapon combines with max() at
- * 0x41dcb4 and feeds to the melee check 0x41c070, and of the burst-continuation
- * helper 0x41aa70 it asks for every hand at 0x41dc56/0x41dc66. Both are the
- * second hand's half of gates the retained PM_Weapon already applies to its own
- * hand; they are called from it, not from a parallel machine. */
-int CODOL_WeaponStateSecondHandBlocksMelee(const playerState_t *ps);
-int CODOL_WeaponStateSecondHandBursting(const playerState_t *ps);
-/* C1 0x418ec0: this hand's magazine of the held bullet weapon is empty, so
- * the burst-continuation helper 0x41aa70 reports nothing owed. */
-int CODOL_WeaponStateHandClipSpent(const playerState_t *ps, unsigned hand);
 
-/* CoDOL-only native weaponstates: the dolphin-dive weapon phases, C1 31..33.
- * C1 0x41d4b0 enters dive-in (0x41d1f0: time +0x630) while PMF_DIVETOPRONE is
- * up and the dive is not yet sliding; its expiry enters the zero-time loop
- * (0x41d350), which leaves through dive-out (0x41d2a0: time +0x638) once the
- * dive slides or ends (0x41d967), and dive-out ends in the ready state
- * (0x41c1c0). Fire, switch, reload, melee, offhand, detonation and sprint all
- * refuse these states in C1, and the retained branches are extended beside
- * CODOL_WEAPONSTATE_OFFHAND_DETONATE. The native animation carries one of two
- * dive IDs (normal / empty magazine); the phase selects C1's 35..40. */
+/* CoDOL-only native weaponstates: the dolphin-dive weapon phases, C1 31..33. */
 #define CODOL_WEAPONSTATE_DTP_IN 28
 #define CODOL_WEAPONSTATE_DTP_LOOP 29
 #define CODOL_WEAPONSTATE_DTP_OUT 30
 #define CODOL_ANIM_DIVE 30
 #define CODOL_ANIM_DIVE_EMPTY 31
-/* PM_Weapon's dive check, run between its sprint and offhand checks. */
-void CODOL_WeaponStateDiveCheck(struct pmove_t *pm);
-/* Jump-table arms for the dive-in expiry and the loop. */
-void CODOL_WeaponStateDiveInDone(playerState_t *ps);
-void CODOL_WeaponStateDiveLoop(playerState_t *ps);
-/* C1 0x41c394: a throwing knife (serialized class 9) prepares at init. */
-int CODOL_WeaponStateOffhandPreparesAtInit(const playerState_t *ps);
-/* C1 0x41c5f0, the offhand hold: 0 throw now, 1 keep holding, 2 the hold was
- * cancelled (the offhand already ended back to the weapon). */
-int CODOL_WeaponStateOffhandHold(playerState_t *ps, const struct pmove_t *pm);
-/* C1 0x41ce70: releasing a held-pin offhand or pressing the cancel button
- * (0x400000, def +0xbec) during init/prepare ends the offhand. */
-void CODOL_WeaponStateOffhandCancelCheck(struct pmove_t *pm);
-/* Queues CODOL_EV_OFFHAND_END_NOTIFY; called where the retained machine ends
- * an offhand (PM_Weapon_2010, PM_Weapon_1780, the detonation end). */
-void __cdecl CODOL_WeaponStateOffhandEndNotify(playerState_t *ps);
-/* C1 0x41b18a: a drop cancelled back to the held weapon readies every hand
- * with animation 1; this is the second hand's half. */
-void __cdecl CODOL_WeaponStateCancelChange(playerState_t *ps);
 
 #ifdef __cplusplus
 }

@@ -128,7 +128,6 @@ extern void __cdecl PM_playerTrace(struct pmove_t *pm, trace_t *result,
     const float *start, const float *mins, const float *maxs, const float *end,
     int passEntityNum, int contentMask);
 extern void __cdecl PM_AddEvent(playerState_t *ps, int event);
-extern void __cdecl PM_Weapon(struct pmove_t *pm, struct pml_t *pml);
 extern void __cdecl PM_UpdatePronePitch(struct pmove_t *pm,struct pml_t *pml);
 extern void REGPARM(2) PM_MeleeChargeUpdate(struct pmove_t *pm,struct pml_t *pml);
 extern void __cdecl BG_AnimUpdatePlayerStateConditions(struct pmove_t *pm);
@@ -1437,23 +1436,8 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
          * Its CoDOL tail advances/publishes hand 1 exactly once. */
         if(move.ps->pm_type!=C1_PM_NOCLIP && move.ps->pm_type!=C1_PM_UFO &&
            move.ps->pm_type!=C1_PM_SPECTATOR &&
-           move.ps->pm_type!=C1_PM_INTERMISSION
-           /* codoMP_319: 3.19's own PM_Weapon (its ADS, zoom and hold breath included) runs instead when
-            * bg_weaponDispatch is not 1, i.e. 3.19 retail (codol_319_pmweapon_bridge.c) */
-           && !BG_WeaponFrame(pm,&move.local)
-           ) {
-            codol_hold_breath_save_t breath;
-            update_ads_lerp_c1(&move);
-            /* C1 PM_Weapon 0x41dbfb: PM_UpdateVariableZoom 0x418480 runs
-             * after the ADS lerp and before the hold-breath update. */
-            CODOL_PM_UpdateVariableZoomC1(&move);
-            /* C1 PM_Weapon calls PM_UpdateHoldBreath 0x4188b0 at 0x41dc02,
-             * after the ADS lerp. The retained unit still runs IW3's own
-             * hold-breath integration over the same words; capture them first
-             * and let the C1 port recompute from that capture afterwards. */
-            CODOL_HoldBreathSaveC1(move.ps,&breath);
-            PM_Weapon(pm,&move.local);
-            CODOL_PM_UpdateHoldBreathC1(&move,&breath);
+           move.ps->pm_type!=C1_PM_INTERMISSION) {
+            (void)BG_WeaponFrame(pm,&move.local);
         }
         /* C1 PmoveSingle 0x416662..0x41667b: after the linked arm's
          * PM_Weapon a dive still in flight is aborted. */

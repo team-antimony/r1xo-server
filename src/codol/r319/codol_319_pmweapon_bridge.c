@@ -297,16 +297,6 @@ static void cmd_dumpdef(void) {
              count, first, last);
 }
 
-/* bg_weaponDispatch: 0 = 3.19's own PM_Weapon (retail, the default), 1 = the
- * retained IW3 weapon code. A developer debug switch only; serverinfo keeps
- * telling 3.19 clients that the 3.19 dispatcher is authoritative. */
-static int weapon_dispatch_retained(void) {
-  static const cvar_t *flag;
-  if (!flag)
-    flag = Cvar_FindVar("bg_weaponDispatch");
-  return flag && flag->integer == 1;
-}
-
 /* The 3.19 weapon definitions, once (the files sit next to codol_319TypesPath,
  * like r1-mod_ncs319.tsv).  Called from the weapon mapping as well as the first
  * PM_Weapon: loaded only at the first pmove, a joining player's first snapshots
@@ -317,7 +307,7 @@ void BG_WeaponDefEnsureLoaded(void) {
   const cvar_t *types;
   char dir[260] = "";
   const char *slash;
-  if (loaded || weapon_dispatch_retained())
+  if (loaded)
     return;
   types = CODOL_319TypesPathCvar();
   if (types && types->string[0] &&
@@ -2350,7 +2340,7 @@ int BG_WeaponFrame(struct pmove_t *pm, struct pml_t *pml) {
   unsigned seq_before;
 
   register_bridge_commands();
-  if (weapon_dispatch_retained() || !pm || !pm->ps)
+  if (!pm || !pm->ps)
     return 0;
   BG_WeaponLegacyTimingsUpdate(); /* bg_legacyTimings (codol_319_iw4_timings.c)
                                    */
@@ -2467,7 +2457,7 @@ static void history_record(int client, int command_time,
 const unsigned char *BG_WeaponStateAt(int client, int command_time) {
   const history_t *h;
   unsigned best = HISTORY_SLOTS, oldest = HISTORY_SLOTS;
-  if (weapon_dispatch_retained() || client < 0 || client >= MAX_CLIENTS ||
+  if (client < 0 || client >= MAX_CLIENTS ||
       !(h = history[client]) || !h->count)
     return NULL;
   for (unsigned k = 0; k < h->count; ++k) {
@@ -2486,7 +2476,7 @@ const unsigned char *BG_WeaponStateAt(int client, int command_time) {
 /* the client's 3.19 weapon block, for the snapshot writer (NULL when the native
  * path is off or not started) */
 const unsigned char *BG_WeaponState(int client) {
-  if (weapon_dispatch_retained() || client < 0 || client >= MAX_CLIENTS ||
+  if (client < 0 || client >= MAX_CLIENTS ||
       !started[client])
     return NULL;
   return ps319[client].raw;

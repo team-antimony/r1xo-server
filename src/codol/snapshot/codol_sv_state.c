@@ -130,18 +130,11 @@ int CODOL_SetServerInfo(const char *map, const char *gametype,
    * the only serverinfo a 3.19 client keeps, so the key goes here (without it
    * cx_weappredict stayed on and reloads / rechambers ran ~1.43x fast,
    * 2026-11-18). The key name is the client contract and stays
-   * `codol_319NativeWeapons`; bg_weaponDispatch is only the server's debug
-   * switch. The value can only change on a map load (a new gamestate), so a
-   * mid-match cvar flip cannot reach the client: reload the map after changing
-   * it. */
+   * `codol_319NativeWeapons`, always emitted now that 3.19 is the sole weapon
+   * dispatcher. */
   if (length >= 0 && (size_t)length < sizeof(info)) {
-    extern const char *Cvar_VariableStringBuffer(const char *var_name,
-                                                 char *buffer, int bufsize);
-    char dispatch[8];
-    Cvar_VariableStringBuffer("bg_weaponDispatch", dispatch, sizeof(dispatch));
-    if (dispatch[0] != '1')
-      length += snprintf(info + length, sizeof(info) - (size_t)length,
-                         "\\codol_319NativeWeapons\\1");
+    length += snprintf(info + length, sizeof(info) - (size_t)length,
+                       "\\codol_319NativeWeapons\\1");
   }
   /* A 3.19 client gets no systeminfo (configstring 1), so its own sv_cheats
    * stays 0 and r1-mod's cheats-only tools (DevGui, collision, path, strafe
