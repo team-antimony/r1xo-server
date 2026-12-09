@@ -273,6 +273,9 @@ set -- \
 if [ -d "$DATA/scripts" ]; then
     set -- "$@" +set codol_scriptPath "$(wpath "$DATA/scripts")"
 fi
+if [ -d "$ROOT/userraw" ]; then
+    set -- "$@" +set codol_scriptMods "$(wpath "$ROOT/userraw")"
+fi
 if [ "$OldKeys" = 0 ] && [ -f "$KeyExe" ]; then
     set -- "$@" +set codol_clientExe "$(wpath "$KeyExe")"
 fi

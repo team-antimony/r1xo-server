@@ -116,6 +116,7 @@ foreach ($sub in 'models', 'rawfiles', 'home-template') {
 }
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory
 New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
+New-Item -ItemType Directory -Force "$s\userraw\scripts" | Out-Null
 @{ GameDir = '..\game' } | ConvertTo-Json -Compress | Set-Content "$s\data\local.json" -Encoding ascii
 $commit = git -C $tree rev-parse --short HEAD
 if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }

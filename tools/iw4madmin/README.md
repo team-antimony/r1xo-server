@@ -36,8 +36,8 @@ The Game Interface lets admin commands act in the game (`!giveweapon`, `!takewea
 `!setspectator`, `!lockcontrols`, `!playertome`, `!goto`, `!gotoplayer`, `!alert`, `!hide`, `!noclip`).
 
 1. Copy `_integration_base.gsc` and `_integration_shared.gsc` from IW4M-Admin's `GameFiles/GameInterface` into
-   `server/scripts/r1/scripts/` (right next to `_integration_r1.gsc`, which is already shipped there under
-   `codol_scriptR1Path`).
+   `server/userraw/scripts/` (the server automatically loads `userraw/` via `codol_scriptMods`, and launcher updates
+   preserve it). `_integration_r1.gsc` is already shipped in `server/scripts/r1/scripts/`.
 2. The server starts the three scripts itself on every map, when all three are found. They set
    `sv_iw4madmin_integration_enabled 1` and talk to IW4M-Admin over the dvars `sv_iw4madmin_in` /
    `sv_iw4madmin_out` (bus mode `rcon`); set `sv_iw4madmin_integration_enabled 0` to turn it off.

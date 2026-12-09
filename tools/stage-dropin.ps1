@@ -137,6 +137,7 @@ if ($Part -in 'both', 'server') {
     }
     if (Test-Path "$s\data\base\client_shipRetail") { Remove-Item -LiteralPath "$s\data\base\client_shipRetail" -Recurse -Force }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
+    New-Item -ItemType Directory -Force "$s\userraw\scripts" | Out-Null
 
 
     $commit = git -C $tree rev-parse --short HEAD

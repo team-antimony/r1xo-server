@@ -13,7 +13,7 @@
 //   - IW4x's guid persistence in playerdata is left out: an r1-server guid is the player's stable xuid already
 //
 // Install: copy _integration_base.gsc and _integration_shared.gsc from IW4M-Admin's GameFiles/GameInterface into
-// server/scripts/r1/scripts/ right next to this file. The server loads all three automatically when present.
+// server/userraw/scripts/. The server loads all three automatically when present.
 
 Init()
 {

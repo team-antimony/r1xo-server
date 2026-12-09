@@ -194,6 +194,9 @@ $a = @(
 if (Test-Path -LiteralPath "$data\scripts") {
     $a += "+set codol_scriptPath $(Q "$rData\scripts")"
 }
+if (Test-Path -LiteralPath "$root\userraw") {
+    $a += "+set codol_scriptMods $(Q "$rRoot\userraw")"
+}
 if (Test-Path -LiteralPath "$rData\overlays\r1dbg") {
     $a += "+set codol_scriptOverlay $(Q "$rData\overlays\r1dbg")"
 }
