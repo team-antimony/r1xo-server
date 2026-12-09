@@ -196,7 +196,10 @@ if ($Mod) {
     if ($Mod -notmatch '^[A-Za-z0-9_.-]+$' -or $Mod -match '\.\.') { throw "Invalid -Mod name: $Mod" }
     $modDir = @("$root\mods\$Mod", "$data\overlays\$Mod", "$above\client\mods\$Mod", "$above\mods\$Mod") |
         Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if ($modDir) { $a += "+set codol_scriptOverlay $(Q (Rel $modDir))" }
+    if ($modDir) {
+        $a += "+set codol_scriptOverlay $(Q (Rel $modDir))"
+        $a += "+set codol_modPath $(Q (Rel $modDir))"
+    }
     $a += "+set r1_clientMod $(Q $Mod)"
 }
 if ($FastDl) {

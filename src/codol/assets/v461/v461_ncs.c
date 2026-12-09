@@ -58,6 +58,7 @@ typedef struct {
   char zone_dir[260];
   char cat_name[32];
   char map_name[64];
+  char mod_ff[260];
 } v461_ncs_state_t;
 
 static v461_ncs_state_t g_base_state; /* cached base common zones */
@@ -103,6 +104,7 @@ static int copy_state(v461_ncs_state_t *dst, const v461_ncs_state_t *src) {
   snprintf(dst->zone_dir, sizeof(dst->zone_dir), "%s", src->zone_dir);
   snprintf(dst->cat_name, sizeof(dst->cat_name), "%s", src->cat_name);
   snprintf(dst->map_name, sizeof(dst->map_name), "%s", src->map_name);
+  snprintf(dst->mod_ff, sizeof(dst->mod_ff), "%s", src->mod_ff);
   for (c = 0; c < V461_NCS_CAT_COUNT; ++c) {
     unsigned n = src->cats[c].count;
     if (!n)
@@ -401,6 +403,7 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
                   const char *mapname) {
   const char *cat = (zone_type && zone_type[0]) ? zone_type : "mp";
   const char *map = (mapname && mapname[0]) ? mapname : "";
+  const char *mod_ff = (paths && paths->mod_ff && paths->mod_ff[0]) ? paths->mod_ff : "";
   /* zarena's gametype fastfile is common_gametype_zombie_arena; the category
    * token itself names the map family (za_*), not the zone. */
   const char *cat_zone = !strcmp(cat, "zarena") ? "zombie_arena" : cat;
@@ -413,7 +416,8 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
   if (g_live_state.loaded &&
       strcmp(g_live_state.zone_dir, paths->zone_dir) == 0 &&
       strcmp(g_live_state.cat_name, cat) == 0 &&
-      strcmp(g_live_state.map_name, map) == 0) {
+      strcmp(g_live_state.map_name, map) == 0 &&
+      strcmp(g_live_state.mod_ff, mod_ff) == 0) {
     return 1;
   }
 
@@ -424,6 +428,7 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
     return 0;
   snprintf(g_live_state.cat_name, sizeof(g_live_state.cat_name), "%s", cat);
   snprintf(g_live_state.map_name, sizeof(g_live_state.map_name), "%s", map);
+  snprintf(g_live_state.mod_ff, sizeof(g_live_state.mod_ff), "%s", mod_ff);
 
   {
     codol_zone_t z;
@@ -473,6 +478,16 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
     }
   }
 
+  if (mod_ff[0]) {
+    codol_zone_t z;
+    memset(&z, 0, sizeof(z));
+    if (CODOL_OpenFastFile(&z, mod_ff,
+                           paths->client_exe ? paths->client_exe : "")) {
+      apply_zone_ncs(&g_live_state, &z);
+      CODOL_CloseZone(&z);
+    }
+  }
+
   rebuild_cstypes(&g_live_state);
   g_live_state.loaded = 1;
   ++g_live_gen;
@@ -482,6 +497,7 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
 int V461_FillPathsFromCvars(v461_ncs_paths_t *out, char *exe_buf,
                             size_t exe_buf_sz) {
 #ifdef CODOL_SERVER
+  static char mod_ff_buf[512];
   const cvar_t *zdir = Cvar_FindVar("codol_319ZonePath");
   const cvar_t *mdir = Cvar_FindVar("codol_319MapZonePath");
   const cvar_t *udir = Cvar_FindVar("codol_usermapsPath");
@@ -494,6 +510,11 @@ int V461_FillPathsFromCvars(v461_ncs_paths_t *out, char *exe_buf,
   out->zone_dir = (zdir && zdir->string[0]) ? zdir->string : "";
   out->map_zone_dirs = mdir ? mdir->string : "";
   out->usermap_dirs = udir ? udir->string : "";
+  mod_ff_buf[0] = 0;
+  if (CODOL_ResolveModFastFile(mod_ff_buf, sizeof(mod_ff_buf)))
+    out->mod_ff = mod_ff_buf;
+  else
+    out->mod_ff = "";
   if (CODOL_ResolveKeySource(cexe && cexe->string[0] ? cexe->string : "",
                              base && base->string[0] ? base->string : "",
                              exe_buf, exe_buf_sz)) {

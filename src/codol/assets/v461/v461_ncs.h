@@ -41,6 +41,7 @@ typedef struct {
   char *usermap_dirs;  /* semicolon-separated usermap roots
                           (<root>/<map>/<map>.ff) */
   char *client_exe;    /* path to client exe/key source */
+  char *mod_ff;        /* optional active mod.ff path (applied after map) */
 } v461_ncs_paths_t;
 
 /* Resolve a 3.19 zone LOOSE file using usermaps -> zone_dir -> map_zone_dirs

@@ -454,6 +454,11 @@ int CODOL_LoadStartupArchives(void) {
         CVAR_INIT,
         "Usermaps roots (semicolon list): <root>/<map>/<map>.ff is the map's "
         "zone, found before any other");
+    Com_StartupVariable("codol_modPath");
+    Cvar_RegisterString(
+        "codol_modPath", "", 0,
+        "Active mod directory (or direct .ff path) searched for mod.ff / "
+        "zone/mod.ff; mounted above stock and map zones");
   }
   Com_StartupVariable("codol_319ReferencePath");
   Cvar_RegisterString(
@@ -506,8 +511,10 @@ int CODOL_LoadStartupArchives(void) {
 static char mounted_map[MAX_QPATH];
 static char mounted_session[MAX_QPATH];
 static char mounted_zone[16];
+static char mounted_mod_ff[MAX_OSPATH];
 void CODOL_ForgetMountedMapArchives(void) {
   mounted_map[0] = 0;
+  mounted_mod_ff[0] = 0;
   mounted_session[0] = 0;
   mounted_zone[0] = 0;
 }
@@ -746,17 +753,89 @@ int CODOL_MapZoneExists(const char *name) {
     return 0;
   return src.open ? 1 : FS_FileExistsOSPath(src.path);
 }
+
+static int try_mod_dir_ff(const char *dir, char *out, size_t capacity) {
+  int n;
+  if (!dir || !dir[0] || !out || !capacity)
+    return 0;
+  n = snprintf(out, capacity, "%s/mod.ff", dir);
+  if (n > 0 && (size_t)n < capacity && FS_FileExistsOSPath(out))
+    return 1;
+  n = snprintf(out, capacity, "%s/zone/mod.ff", dir);
+  if (n > 0 && (size_t)n < capacity && FS_FileExistsOSPath(out))
+    return 1;
+  return 0;
+}
+
+static int safe_mod_folder_name(const char *name) {
+  size_t len, i;
+  if (!name || !name[0])
+    return 0;
+  len = strlen(name);
+  if (len == 0 || len >= 64 || strstr(name, "..") != NULL)
+    return 0;
+  for (i = 0; i < len; ++i) {
+    unsigned char ch = (unsigned char)name[i];
+    if (!(isalnum(ch) || ch == '_' || ch == '-' || ch == '.'))
+      return 0;
+  }
+  return 1;
+}
+
+int CODOL_ResolveModFastFile(char *out, size_t capacity) {
+  const cvar_t *mod_path, *overlay, *cmod, *base;
+  if (!out || !capacity)
+    return 0;
+  out[0] = 0;
+  mod_path = Cvar_FindVar("codol_modPath");
+  if (mod_path && mod_path->string && mod_path->string[0]) {
+    const char *p = mod_path->string;
+    size_t len = strlen(p);
+    if (len > 3 && !Q_stricmp(p + len - 3, ".ff") && FS_FileExistsOSPath(p)) {
+      Q_strncpyz(out, p, (int)capacity);
+      return 1;
+    }
+    if (try_mod_dir_ff(p, out, capacity))
+      return 1;
+  }
+  overlay = Cvar_FindVar("codol_scriptOverlay");
+  if (overlay && overlay->string && overlay->string[0]) {
+    if (try_mod_dir_ff(overlay->string, out, capacity))
+      return 1;
+  }
+  cmod = Cvar_FindVar("r1_clientMod");
+  if (cmod && cmod->string && safe_mod_folder_name(cmod->string)) {
+    char cand[MAX_OSPATH];
+    int n = snprintf(cand, sizeof(cand), "mods/%s", cmod->string);
+    if (n > 0 && (size_t)n < sizeof(cand) &&
+        try_mod_dir_ff(cand, out, capacity))
+      return 1;
+    base = Cvar_FindVar("fs_basepath");
+    if (base && base->string && base->string[0]) {
+      n = snprintf(cand, sizeof(cand), "%s/mods/%s", base->string,
+                   cmod->string);
+      if (n > 0 && (size_t)n < sizeof(cand) &&
+          try_mod_dir_ff(cand, out, capacity))
+        return 1;
+    }
+  }
+  out[0] = 0;
+  return 0;
+}
+
 int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
                             const char *zone_type) {
   char names[8][MAX_QPATH], paths[16][MAX_OSPATH], patch[MAX_QPATH],
-      exe[MAX_OSPATH], labels[16][192];
+      exe[MAX_OSPATH], labels[16][192], mod_ff[MAX_OSPATH];
   char previous_zone[16];
   codol_zone_source_t sources[16];
   const char *level, *session, *key_path, *proven;
   cvar_t *client_exe;
   size_t roots, count = 0, i, failed = 0;
   unsigned asset = UINT32_MAX;
-  int n, category_changed, zarena;
+  int n, category_changed, zarena, has_mod_ff;
+  mod_ff[0] = 0;
+  has_mod_ff = CODOL_ResolveModFastFile(mod_ff, sizeof(mod_ff));
   if (!map || !*map || !zone_type ||
       (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
        strcmp(zone_type, "zm") && strcmp(zone_type, "zarena")))
@@ -816,7 +895,8 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   }
   if (*mounted_map && !strcmp(mounted_map, level) &&
       !strcmp(mounted_zone, zone_type) &&
-      !strcmp(mounted_session, session ? session : "")) {
+      !strcmp(mounted_session, session ? session : "") &&
+      !strcmp(mounted_mod_ff, mod_ff)) {
     unsigned live = CODOL_MountedArchiveCount(1);
     if (live) {
       Com_Printf(CON_CHANNEL_SYSTEM,
@@ -947,6 +1027,16 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
                               sizeof(labels[count])))
         ++count;
   }
+  /* Mount the active mod's mod.ff last so it lands at the head of the archive
+   * list and overrides stock IIPS + map assets (weapons, models, stringtables,
+   * rawfiles, etc.). Unsigned IWffu100 zones are accepted by CODOL_OpenFastFile. */
+  if (has_mod_ff && count < (sizeof(sources) / sizeof(sources[0]))) {
+    Q_strncpyz(paths[count], mod_ff, sizeof(paths[count]));
+    codol_path_source(&sources[count], paths[count], labels[count],
+                      sizeof(labels[count]));
+    ++count;
+    Com_Printf(CON_CHANNEL_SYSTEM, "CoDOL mod fastfile queued: %s\n", mod_ff);
+  }
   /* Captured before the mount: CODOL_ReplaceRuntimeZoneSources moves the old
    * group aside, it does not free it, and it cannot fail after that point
    * (every zone is opened and replayed first). */
@@ -971,6 +1061,7 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   Q_strncpyz(mounted_map, level, sizeof(mounted_map));
   Q_strncpyz(mounted_session, session ? session : "", sizeof(mounted_session));
   Q_strncpyz(mounted_zone, zone_type, sizeof(mounted_zone));
+  Q_strncpyz(mounted_mod_ff, mod_ff, sizeof(mounted_mod_ff));
   Com_Printf(CON_CHANNEL_SYSTEM,
              "CoDOL native map archives mounted: %u (%s%s%s, %s)\n",
              (unsigned)count, level, session ? " + " : "",

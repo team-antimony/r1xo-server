@@ -1512,10 +1512,21 @@ __optimize3 __regparm1 void SVC_Info( netadr_t *from ) {
     {
         cvar_t *um = Cvar_FindVar("codol_usermapsPath");
         if ( um && um->string && um->string[0] && sv_mapname && sv_mapname->string && sv_mapname->string[0] ) {
-            char um_ff[MAX_OSPATH];
-            Com_sprintf(um_ff, sizeof(um_ff), "%s/%s/%s.ff", um->string, sv_mapname->string, sv_mapname->string);
-            if ( FS_FileExistsOSPath(um_ff) )
-                Info_SetValueForKey( infostring, "r1_usermap", "1" );
+            const char *s = um->string;
+            while ( s && *s ) {
+                const char *end = strchr(s, ';');
+                size_t len = end ? (size_t)(end - s) : strlen(s);
+                if ( len > 0 ) {
+                    char um_ff[MAX_OSPATH];
+                    int n = snprintf(um_ff, sizeof(um_ff), "%.*s/%s/%s.ff",
+                                     (int)len, s, sv_mapname->string, sv_mapname->string);
+                    if ( n > 0 && (size_t)n < sizeof(um_ff) && FS_FileExistsOSPath(um_ff) ) {
+                        Info_SetValueForKey( infostring, "r1_usermap", "1" );
+                        break;
+                    }
+                }
+                s = end ? end + 1 : NULL;
+            }
         }
     }
 #endif

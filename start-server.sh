@@ -183,6 +183,13 @@ sed -i "s|^set g_gametype .*|set g_gametype $Gametype|" "$cfg"
 if [ -n "$Motd" ]; then
     printf 'set sv_motd "%s"\n' "$(printf '%s' "$Motd" | sed 's/"/'"'"'/g')" >> "$cfg"
 fi
+if [ -n "$FastDl" ]; then
+    case "$FastDl" in
+        http://*|https://*) ;;
+        *) echo "Invalid -FastDl URL (must start with http:// or https://): $FastDl" >&2; exit 2 ;;
+    esac
+    printf 'set sv_wwwDownload 1\nset sv_wwwBaseURL "%s"\n' "${FastDl%/}" >> "$cfg"
+fi
 
 # Build argument list
 set -- \
@@ -231,15 +238,8 @@ if [ -n "$Mod" ]; then
     for candidate in "$ROOT/mods/$Mod" "$DATA/overlays/$Mod" "$ROOT/../client/mods/$Mod" "$ROOT/../mods/$Mod"; do
         if [ -d "$candidate" ]; then modDir=$candidate; break; fi
     done
-    [ -n "$modDir" ] && set -- "$@" +set codol_scriptOverlay "$(wpath "$modDir")"
+    [ -n "$modDir" ] && set -- "$@" +set codol_scriptOverlay "$(wpath "$modDir")" +set codol_modPath "$(wpath "$modDir")"
     set -- "$@" +set r1_clientMod "$Mod"
-fi
-if [ -n "$FastDl" ]; then
-    case "$FastDl" in
-        http://*|https://*) ;;
-        *) echo "Invalid -FastDl URL (must start with http:// or https://): $FastDl" >&2; exit 2 ;;
-    esac
-    set -- "$@" +set sv_wwwDownload 1 +set sv_wwwBaseURL "${FastDl%/}"
 fi
 case "$Gametype" in coop|survival) set -- "$@" +set fs_game coop ;; esac
 [ "$Cheats" = 1 ] && set -- "$@" +devmap "$levelMap" || set -- "$@" +map "$levelMap"

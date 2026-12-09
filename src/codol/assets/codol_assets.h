@@ -539,6 +539,10 @@ int CODOL_BuildMapZonePath(const char *name, char *out, size_t capacity);
 /* 1 when the map zone is mountable from the 3.19 loose directories, usermaps,
  * or IIPS. */
 int CODOL_MapZoneExists(const char *name);
+/* Resolve the active mod's mod.ff (or zone/mod.ff) from codol_modPath,
+ * codol_scriptOverlay, or r1_clientMod. Returns 1 and writes the path to out
+ * when an existing .ff file is found, 0 otherwise. */
+int CODOL_ResolveModFastFile(char *out, size_t capacity);
 
 /* Bounded zlib stream helper shared with the fastfile reader. */
 int CODOL_Inflate(const uint8_t *in, size_t input_size, uint8_t **out,
