@@ -88,6 +88,25 @@ void CODOL_SlowMotionReset(void)
     slowmotion.start = slowmotion.end = slowmotion.scale = 1.0f;
 }
 
+void CODOL_SlowMotionClearAndBroadcast(void)
+{
+    codol_configstrings_t *bank;
+    char value[64];
+    int i;
+
+    CODOL_SlowMotionReset();
+    snprintf(value, sizeof(value), "%i 0 1 1", level.time);
+    bank = CODOL_ServerConfigstrings();
+    if (bank)
+        CODOL_SetConfigstring(bank, CODOL_CS_SLOWMOTION, value);
+    if (!sv_maxclients)
+        return;
+    for (i = 0; i < sv_maxclients->integer; ++i)
+        if (svs.clients[i].state >= CS_PRIMED && svs.clients[i].gamestateSent)
+            SV_SendServerCommandNoLoss(&svs.clients[i], "d %u %s",
+                                       CODOL_CS_SLOWMOTION, value);
+}
+
 unsigned CODOL_SlowMotionScaleTime(unsigned rawUsec, float operatorScale,
                                  unsigned fixedUsec)
 {

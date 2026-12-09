@@ -4832,6 +4832,23 @@ void SV_MapRestart( qboolean fastRestart ){
 
     SV_PreFastRestart();
 
+#ifdef CODOL_SERVER
+    /* Reset server + client slow-motion timescale so a fast_restart during
+     * final killcam never leaves the restarted match stuck in slow-motion. */
+    CODOL_SlowMotionClearAndBroadcast();
+    /* Non-persistent fast_restart clears player.pers[], which strips
+     * codolCombatBot from surviving NA_BOT clients and leaves unmanaged
+     * duplicate bots. Drop bots here so _codol_bots.gsc spawns a clean set. */
+    if (!pers) {
+        for (client = svs.clients, i = 0; i < sv_maxclients->integer; i++, client++) {
+            if (client->state >= CS_CONNECTED &&
+                client->netchan.remoteAddress.type == NA_BOT) {
+                SV_DropClient(client, NULL);
+            }
+        }
+    }
+#endif
+
     // connect and begin all the clients
     for ( client = svs.clients, i = 0 ; i < sv_maxclients->integer ; i++, client++ ) {
 

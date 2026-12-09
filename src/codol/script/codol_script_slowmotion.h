@@ -10,4 +10,5 @@ float CODOL_SlowMotionAdvance(unsigned rawUsec);
 unsigned CODOL_SlowMotionScaleTime(unsigned rawUsec, float operatorScale,
                                  unsigned fixedUsec);
 void CODOL_SlowMotionReset(void);
+void CODOL_SlowMotionClearAndBroadcast(void);
 #endif
