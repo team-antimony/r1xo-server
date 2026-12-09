@@ -220,7 +220,7 @@ void CODOL_NetworkInit(void) {
   Cvar_RegisterInt(
       "codol_319EntityWeapon104", 0, 0, 1, 0,
       "1 sends a player's / corpse's held gun in 3.19 entity field +104 too");
-  Cvar_RegisterInt("codol_319KillcamKillerEntity", 1, 0, 1, 0,
+  Cvar_RegisterInt("codol_319KillcamKillerEntity", 0, 0, 1, 0,
                    "3.19 killcams: 1 = send the killer's own entity (body "
                    "hidden): its events are the killcam's gunfire sounds");
   Cvar_RegisterInt("codol_319WorldGunLink", 0, 0, 1, 0,

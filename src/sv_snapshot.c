@@ -3345,34 +3345,43 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             unsigned k;
             placement.event_sequence = (uint32_t)ps->eventSequence & 0xFFu;
             /* A viewer who does not predict this player state (following
-             * another player, or in a killcam) plays its fire / reload /
-             * switch events only from here: the player's own entity is left
-             * out of its snapshot, so without them a spectated or replayed gun
-             * fired silently with no flash (2026-11-18 audit). */
+             * another player, or in a killcam — including final killcam of
+             * one's own kill) plays 1P fire / reload / switch events from here.
+             * Verified in 3.19 CG_EntityEvent (0x532910): cases 54/55
+             * (EV_SV_FIRE_WEAPON*) at 0x5338db require isPlayerView != 0 and
+             * call CG_FireWeapon(..., isPlayerView=1) for 1P muzzle flash +
+             * sound, whereas 3P entity events 41/42 at 0x533973 require
+             * isPlayerView == 0 (no 1P muzzle flash). */
             placement.events319 = 0;
-            /* not in a killcam: there the killer's own entity carries them (see
-             * the entity loop) */
-            if (ps->clientNum != (int)(cl - svs.clients) &&
-                G_GetClientArchiveTime((int)(cl - svs.clients)) <= 0) {
-              placement.events319 = 1;
-              for (k = 0; k < 4; ++k) {
-                /* Retail CG_EntityEvent (0x532910) skips case 41/42
-                 * (EV_FIRE_WEAPON*) when isPlayerView (a4) != 0; 1P playerState
-                 * fire events must use EV_SV_FIRE_WEAPON* (54/55). */
-                int n = ps->events[k] == 26   ? 54
-                        : ps->events[k] == 27 ? 55
-                        : ps->events[k]
-                            ? CODOL_319EventFromEngine((unsigned)ps->events[k])
-                            : 0;
-                uint32_t param = 0;
-                sv_319_event_client = ps->clientNum;
-                if (n > 0 &&
-                    !SV_319EventParam((unsigned)n, (uint32_t)ps->eventParms[k],
-                                      &param))
-                  n = 0;
-                sv_319_event_client = -1;
-                placement.events[k] = n > 0 ? (uint32_t)n : 0;
-                placement.event_params[k] = n > 0 ? param : 0;
+            {
+              int is_killcam =
+                  G_GetClientArchiveTime((int)(cl - svs.clients)) > 0;
+              int killer_ent_override =
+                  is_killcam && SV_QA_FLAG("codol_319KillcamKillerEntity");
+              if ((ps->clientNum != (int)(cl - svs.clients) || is_killcam) &&
+                  !killer_ent_override) {
+                placement.events319 = 1;
+                for (k = 0; k < 4; ++k) {
+                  /* Retail CG_EntityEvent (0x532910) skips case 41/42
+                   * (EV_FIRE_WEAPON*) when isPlayerView (a4) != 0; 1P
+                   * playerState fire events must use EV_SV_FIRE_WEAPON*
+                   * (54/55). */
+                  int n = ps->events[k] == 26   ? 54
+                          : ps->events[k] == 27 ? 55
+                          : ps->events[k]
+                              ? CODOL_319EventFromEngine(
+                                    (unsigned)ps->events[k])
+                              : 0;
+                  uint32_t param = 0;
+                  sv_319_event_client = ps->clientNum;
+                  if (n > 0 &&
+                      !SV_319EventParam((unsigned)n, (uint32_t)ps->eventParms[k],
+                                        &param))
+                    n = 0;
+                  sv_319_event_client = -1;
+                  placement.events[k] = n > 0 ? (uint32_t)n : 0;
+                  placement.event_params[k] = n > 0 ? param : 0;
+                }
               }
             }
           }
