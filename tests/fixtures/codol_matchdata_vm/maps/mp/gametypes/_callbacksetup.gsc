@@ -11,16 +11,16 @@ CodeCallback_StartGameType()
     c = getClientMatchData("players", 18, "kills");
     d = getClientMatchData("players", 18, "xuid");
     if(a == 2 && b == -12345 && c == -1 && d == "native-matchdata")
-        print("SH1X_MATCHDATA_VM_PASS\n");
+        print("R1XO_MATCHDATA_VM_PASS\n");
     else
-        print("SH1X_MATCHDATA_VM_FAIL\n");
+        print("R1XO_MATCHDATA_VM_FAIL\n");
 }
 CodeCallback_PlayerConnect()
 {
     // Let the synthetic peer finish stats, pure validation and its first move.
     wait 2;
     sendClientMatchData();
-    print("SH1X_MATCHDATA_SEND_REQUESTED\n");
+    print("R1XO_MATCHDATA_SEND_REQUESTED\n");
 }
 CodeCallback_PlayerDisconnect() {}
 CodeCallback_PlayerDamage() {}

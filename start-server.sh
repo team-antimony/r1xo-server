@@ -205,9 +205,9 @@ ServerHome="$DATA/home/$name"
 mkdir -p "$DATA/base/main"
 BasePack="$DATA/base/main/r1xo_svr_scripts.iwd"
 if [ ! -f "$BasePack" ]; then
-    for legacy in "$DATA/home-template/common/main/r1xo_svr_scripts.iwd" "$DATA/home-template/common/main/sh1x_svr_scripts.iwd"; do
-        if [ -f "$legacy" ]; then cp -f "$legacy" "$BasePack"; break; fi
-    done
+    if [ -f "$DATA/home-template/common/main/r1xo_svr_scripts.iwd" ]; then
+        cp -f "$DATA/home-template/common/main/r1xo_svr_scripts.iwd" "$BasePack"
+    fi
 fi
 if [ ! -f "$DATA/base/main/botnames.txt" ]; then
     for legacyBot in "$DATA/home-template/common/main/botnames.txt" "$ROOT/tools/botnames.txt"; do
@@ -226,7 +226,7 @@ fi
 
 # home: ephemeral runtime directory (logs + generated codomp319.cfg); shared packs live in data/base/main/
 mkdir -p "$ServerHome/main"
-rm -f "$ServerHome/main/sh1x_svr_scripts.iwd" "$ServerHome/main/r1xo_svr_scripts.iwd"
+rm -f "$ServerHome/main/r1xo_svr_scripts.iwd"
 
 cfgTemplate="$ROOT/config/codomp319.$([ "$zm" = 1 ] && echo zm || echo mp).cfg.in"
 if [ ! -f "$cfgTemplate" ]; then

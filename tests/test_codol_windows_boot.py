@@ -72,7 +72,7 @@ def main():
                 receiver.bind(("127.0.0.1", 0))
                 receiver.settimeout(0.5)
                 status = (b"\xff" * 4 + b'rcon "' + password.encode("ascii") +
-                          b'" sh1x_status')
+                          b'" r1xo_status')
                 while time.monotonic() < deadline:
                     if process.poll() is not None:
                         raise AssertionError("server exited before map startup (code %s)" % process.returncode)
@@ -84,7 +84,7 @@ def main():
                     except ConnectionResetError:
                         # Windows reports ICMP port-unreachable while the process boots.
                         continue
-                    if b"sh1x_status map=mp_rust" in reply:
+                    if b"r1xo_status map=mp_rust" in reply:
                         break
                 else:
                     raise AssertionError("server did not report mp_rust through loopback RCON")

@@ -101,7 +101,7 @@ try {
             $ErrorActionPreference = $priorErrorAction
         }
         $outputText = $output -join "`n"
-        if ($outputText -notmatch 'sh1x server: mp_cargoship_sh war \(mp\)' -or
+        if ($outputText -notmatch 'r1xo server: mp_cargoship_sh war \(mp\)' -or
             $outputText -notmatch '(?m)^  session   mp_cargoship_sh\r?$') {
             throw ('Launcher did not apply the lobby map, gametype, zone and session together. Output: ' +
                 (($outputText -split "`n" | Select-Object -Last 10) -join ' | '))
@@ -117,7 +117,7 @@ try {
             $ErrorActionPreference = $priorErrorAction
         }
         $pinnedText = $pinnedOutput -join "`n"
-        if ($pinnedText -notmatch 'sh1x server: mp_rust dm \(mp\)' -or
+        if ($pinnedText -notmatch 'r1xo server: mp_rust dm \(mp\)' -or
             $pinnedText -notmatch '(?m)^  session   mp_rust\r?$') {
             throw 'Explicit CODOL_MAP did not keep the manual match selection.'
         }

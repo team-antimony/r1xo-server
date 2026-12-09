@@ -60,7 +60,7 @@ def run_tier(root, install, client, exe, tier):
             while time.monotonic() < deadline:
                 if process.poll() is not None:
                     raise AssertionError(f"{tier} server exited during startup ({process.returncode})")
-                status = rcon(port, password, "sh1x_status")
+                status = rcon(port, password, "r1xo_status")
                 text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
                 classes = [int(value) for value in re.findall(
                     rf"CoDOL bot difficulty: {tier} class (\d+) for Training \d+", text)]

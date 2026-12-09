@@ -415,7 +415,7 @@ static const char *CrashReport_ExceptionName(DWORD code)
         case EXCEPTION_SINGLE_STEP: return "EXCEPTION_SINGLE_STEP";
         case EXCEPTION_STACK_OVERFLOW: return "EXCEPTION_STACK_OVERFLOW";
         case 0xE06D7363: return "C++ exception";
-        case CODOL_LOAD_WATCHDOG_EXCEPTION: return "sh1x load watchdog: the main thread was stuck in a map load";
+        case CODOL_LOAD_WATCHDOG_EXCEPTION: return "r1xo load watchdog: the main thread was stuck in a map load";
         default: break;
     }
     return "unknown exception";

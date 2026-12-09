@@ -8,9 +8,9 @@ CodeCallback_PlayerConnect()
     c = self isItemUnlocked("ghillie_desert");
     d = self isItemUnlocked("cardtitle_ghilliemist");
     if(a && b && !c && d)
-        print("SH1X_UNLOCK_VM_PASS\n");
+        print("R1XO_UNLOCK_VM_PASS\n");
     else
-        print("SH1X_UNLOCK_VM_FAIL\n");
+        print("R1XO_UNLOCK_VM_FAIL\n");
 }
 CodeCallback_PlayerDisconnect() {}
 CodeCallback_PlayerDamage() {}

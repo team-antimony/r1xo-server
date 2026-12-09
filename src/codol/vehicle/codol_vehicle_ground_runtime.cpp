@@ -2,7 +2,7 @@
  * cadence explicitly; generic C1 client-world cadence is not an RC assumption. */
 #include "codol_vehicle_ground_runtime.h"
 #include "codol_vehicle_ground_publish.h"
-#include "codol_vehicle_sh1x_policy.h"
+#include "codol_vehicle_r1xo_policy.h"
 #include "codol_rc_lifecycle.h"
 #include "codol_vehicle_controls.h"
 #include "codol_vehicle_graph.h"
@@ -66,7 +66,7 @@ void release(ground_owner_t &o) {
  * 0 the older one-byte-per-axis guess (sh1x_rcRemoteFwdAxis / SteerAxis). */
 static bool rcRemoteMix() {
     static cvar_t *mix;
-    if(!mix) mix=Cvar_RegisterInt("sh1x_rcRemoteMix",1,0,1,0,"RC-XD keys: 1 = throttle/steer from sum/difference of both remote bytes");
+    if(!mix) mix=Cvar_RegisterInt("r1xo_rcRemoteMix",1,0,1,0,"RC-XD keys: 1 = throttle/steer from sum/difference of both remote bytes");
     return mix->integer!=0;
 }
 bool demand(ground_owner_t &o,int now,float seconds) {
@@ -112,10 +112,10 @@ bool demand(ground_owner_t &o,int now,float seconds) {
             if(!forward&&!right&&(command.buttons&0x200000u)) {
                 static cvar_t *fwdAxis,*fwdSign,*rightAxis,*rightSign;
                 if(!fwdAxis) {
-                    fwdAxis=Cvar_RegisterInt("sh1x_rcRemoteFwdAxis",1,-1,1,0,"RC-XD throttle from this remote-angle byte (-1 off)");
-                    fwdSign=Cvar_RegisterInt("sh1x_rcRemoteFwdSign",-1,-1,1,0,"RC-XD throttle sign (+1 / -1)");
-                    rightAxis=Cvar_RegisterInt("sh1x_rcRemoteRightAxis",1,-1,1,0,"RC-XD steering from this remote-angle byte (-1 off)");
-                    rightSign=Cvar_RegisterInt("sh1x_rcRemoteRightSign",1,-1,1,0,"RC-XD steering sign (+1 / -1)");
+                    fwdAxis=Cvar_RegisterInt("r1xo_rcRemoteFwdAxis",1,-1,1,0,"RC-XD throttle from this remote-angle byte (-1 off)");
+                    fwdSign=Cvar_RegisterInt("r1xo_rcRemoteFwdSign",-1,-1,1,0,"RC-XD throttle sign (+1 / -1)");
+                    rightAxis=Cvar_RegisterInt("r1xo_rcRemoteRightAxis",1,-1,1,0,"RC-XD steering from this remote-angle byte (-1 off)");
+                    rightSign=Cvar_RegisterInt("r1xo_rcRemoteRightSign",1,-1,1,0,"RC-XD steering sign (+1 / -1)");
                 }
                 /* sh1x_rcRemoteMix 1 (default): the keys arrive mixed across both bytes (W/S move both the same way, A/D
                  * opposite ways: (127,127) (-127,-127) (127,-127) (-127,127) with ramps between, trace 2026-11-25), so
@@ -143,9 +143,9 @@ bool demand(ground_owner_t &o,int now,float seconds) {
         if(haveCommand&&(command.buttons&0x200000u)&&!command.direction) {
             static cvar_t *steerAxis,*steerSign,*steerDeg;
             if(!steerAxis) {
-                steerAxis=Cvar_RegisterInt("sh1x_rcRemoteSteerAxis",0,-1,1,0,"RC-XD left/right key from this remote-angle byte (-1 off)");
-                steerSign=Cvar_RegisterInt("sh1x_rcRemoteSteerSign",1,-1,1,0,"RC-XD left/right sign (+1: positive byte = right)");
-                steerDeg=Cvar_RegisterFloat("sh1x_rcRemoteSteerDeg",45.0f,0.0f,90.0f,0,"RC-XD steering aim off the car heading at full key");
+                steerAxis=Cvar_RegisterInt("r1xo_rcRemoteSteerAxis",0,-1,1,0,"RC-XD left/right key from this remote-angle byte (-1 off)");
+                steerSign=Cvar_RegisterInt("r1xo_rcRemoteSteerSign",1,-1,1,0,"RC-XD left/right sign (+1: positive byte = right)");
+                steerDeg=Cvar_RegisterFloat("r1xo_rcRemoteSteerDeg",45.0f,0.0f,90.0f,0,"RC-XD steering aim off the car heading at full key");
             }
             if(rcRemoteMix()||steerAxis->integer>=0) {
                 const float key=rcRemoteMix()
@@ -160,7 +160,7 @@ bool demand(ground_owner_t &o,int now,float seconds) {
      * human driver. 0 (default) leaves the driver's input alone. */
     {
         static cvar_t *testThrottle;
-        if(!testThrottle)testThrottle=Cvar_RegisterFloat("sh1x_rcTestThrottle",0.0f,-1.0f,1.0f,0,
+        if(!testThrottle)testThrottle=Cvar_RegisterFloat("r1xo_rcTestThrottle",0.0f,-1.0f,1.0f,0,
             "Test only: throttle forced onto every driven RC car (-1 reverse .. 1 forward); 0 = driver input");
         if(driverNow&&testThrottle->value!=0)forward=(int)(127.0f*testThrottle->value);
     }
@@ -272,9 +272,9 @@ extern "C" int CODOL_GroundVehicleOwned(const gentity_t *e) {
     int index=slot(e);return index>=0&&owned(owners[index],e);
 }
 static int attach(gentity_t *e,const codol_vehicle_frame_wheel_t supplied[6],
-    const codol_vehicle_t5_suspension_t *tuning,const codol_vehicle_sh1x_tuning_t *sh1x,float gravity,
+    const codol_vehicle_t5_suspension_t *tuning,const codol_vehicle_r1xo_tuning_t *r1xo,float gravity,
     const codol_vehicle_frame_settings_t *settings) {
-    int index=slot(e);if(index<0||((supplied!=NULL)+(tuning!=NULL)+(sh1x!=NULL))!=1||!settings||owners[index].physics.body)return 0;
+    int index=slot(e);if(index<0||((supplied!=NULL)+(tuning!=NULL)+(r1xo!=NULL))!=1||!settings||owners[index].physics.body)return 0;
     const codol_vehicle_raw_t *d=CODOL_NativeGroundVehicleDefinition(e->scr_vehicle->infoIdx);
     if(!d||!d->ground.remote_control||!d->common.physics_enabled)return 0;
     if(world&&!sameSettings(worldSettings,*settings))return 0;
@@ -308,24 +308,24 @@ static int attach(gentity_t *e,const codol_vehicle_frame_wheel_t supplied[6],
     if(!next.physics.body)return discard();
     codol_vehicle_frame_wheel_t converted[6];
     const codol_vehicle_frame_wheel_t *normalized=supplied;
-    if(tuning||sh1x) {
+    if(tuning||r1xo) {
         float mass,center[3];
         if(!CODOL_VehicleODEMass(next.physics.body,&mass)||
            !CODOL_VehicleODECenterOfMass(next.physics.body,center)||
            !(tuning?CODOL_BuildT5VehicleSuspension(tuning,&next.layout,mass,center,gravity,converted):
-              CODOL_BuildSh1xVehicleSuspension(sh1x,d,&next.layout,mass,center,gravity,converted))) {
+              CODOL_BuildR1xoVehicleSuspension(r1xo,d,&next.layout,mass,center,gravity,converted))) {
             return discard();
         }
         normalized=converted;
     }
     std::memcpy(next.physics.wheels,normalized,sizeof(next.physics.wheels));
     std::memcpy(next.normalized,normalized,sizeof(next.normalized));
-    if(sh1x) {
+    if(r1xo) {
         /* T5 NitrousVehicle installs its orientation constraint with the
          * per-mass parameters times m_body_mass (nitrous_vehicle.cpp:1892). */
         float mass=0;
         if(!CODOL_VehicleODEMass(next.physics.body,&mass)||
-           !CODOL_ResolveSh1xVehicleOrientation(sh1x,d,mass,&next.physics.orientation))return discard();
+           !CODOL_ResolveR1xoVehicleOrientation(r1xo,d,mass,&next.physics.orientation))return discard();
     }
     if(createdWorld)worldSettings=*settings;
     {
@@ -371,8 +371,8 @@ extern "C" int CODOL_AttachSpawnedRCVehicle(gentity_t *e) {
     int index=slot(e);if(index<0)return 0;
     const codol_vehicle_raw_t *d=CODOL_NativeGroundVehicleDefinition(e->scr_vehicle->infoIdx);
     if(!d||(std::strcmp(d->common.name,"rc_car_medium_mp")&&std::strcmp(d->common.name,"disposal_robot_mp")))return 0;
-    codol_vehicle_sh1x_tuning_t tuning;codol_vehicle_frame_settings_t settings;
-    if(!CODOL_ReadSh1xVehiclePolicy(&tuning,&settings))return -1;
+    codol_vehicle_r1xo_tuning_t tuning;codol_vehicle_frame_settings_t settings;
+    if(!CODOL_ReadR1xoVehiclePolicy(&tuning,&settings))return -1;
     return attach(e,NULL,NULL,&tuning,-settings.solver.gravity[2],&settings)?1:-1;
 }
 static void releaseEmptyWorld() {

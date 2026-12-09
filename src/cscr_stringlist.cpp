@@ -208,7 +208,7 @@ static void SL_NoteFreedString(unsigned int stringValue, const char *str, unsign
   if ( !traceRead )
   {
     traceRead = true;
-    trace = getenv("SH1X_SL_TRACE_FREE");
+    trace = getenv("R1XO_SL_TRACE_FREE");
   }
   if ( trace && trace[0] && !strncmp(str, trace, len) && strlen(trace) + 1 == len )
   {

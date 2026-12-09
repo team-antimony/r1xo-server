@@ -59,9 +59,9 @@ def main():
     parser.add_argument("--pattern", default="codolqa_")
     args = parser.parse_args()
 
-    status = rcon(args.port, args.password, "sh1x_status")
-    if "sh1x_status" not in status:
-        raise SystemExit(f"no sh1x_status reply on 127.0.0.1:{args.port}")
+    status = rcon(args.port, args.password, "r1xo_status")
+    if "r1xo_status" not in status:
+        raise SystemExit(f"no r1xo_status reply on 127.0.0.1:{args.port}")
     humans = int(re.search(r"humans=(\d+)", status).group(1))
     print(status)
     if humans < 1:

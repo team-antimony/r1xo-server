@@ -14,7 +14,7 @@ class PresenceTest(unittest.TestCase):
         log.feed("StartGameRecv")
         log.feed("map:            mp_rust")
         log.feed("type:           dom")
-        live = parse_status("sh1x_status map=mp_rust session_map=mp_rust gametype=dom "
+        live = parse_status("r1xo_status map=mp_rust session_map=mp_rust gametype=dom "
                             "type=mp running=1 humans=1 bots=7 maxclients=16 uids=123")
         self.assertIsNone(verified_match(log, live))
         log.feed("CA_PRIMED -> CA_ACTIVE (game views should be displayed)")
@@ -38,9 +38,9 @@ class PresenceTest(unittest.TestCase):
         self.assertEqual(log.map_name, "")
 
     def test_rejects_stopped_or_inconsistent_server(self):
-        self.assertIsNone(parse_status("sh1x_status map=mp_rust session_map=mp_nuked "
+        self.assertIsNone(parse_status("r1xo_status map=mp_rust session_map=mp_nuked "
                                        "gametype=dom type=mp running=1 humans=1 bots=7 maxclients=16"))
-        self.assertIsNone(parse_status("sh1x_status map=mp_rust session_map=mp_rust "
+        self.assertIsNone(parse_status("r1xo_status map=mp_rust session_map=mp_rust "
                                        "gametype=dom type=mp running=0 humans=1 bots=7 maxclients=16"))
 
     def test_official_icon_remains_fixed_across_lobby_and_maps(self):

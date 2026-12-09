@@ -354,7 +354,7 @@ void CODOL_CaptureSpawnedVehicle(gentity_s *entity)
         (unsigned)((address - base) / sizeof(scr_vehicle_s)), (unsigned)slot, 1);
     /* SpawnVehicle calls this after model/DObj and wheel tags exist. */
     if(CODOL_AttachSpawnedRCVehicle(entity)<0)
-        Com_Error(ERR_DROP,"RC physics construction failed: check actual model wheel tags, preset, travel and sh1x tuning");
+        Com_Error(ERR_DROP,"RC physics construction failed: check actual model wheel tags, preset, travel and r1xo tuning");
 }
 void CODOL_CaptureVehicleSpawnClient(gentity_s *entity, const gentity_s *owner)
 {

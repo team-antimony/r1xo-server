@@ -26,7 +26,7 @@ def unused_udp_port():
 
 
 def status(port, password):
-    request = b'\xff\xff\xff\xffrcon "' + password.encode("ascii") + b'" sh1x_status'
+    request = b'\xff\xff\xff\xffrcon "' + password.encode("ascii") + b'" r1xo_status'
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.bind(("127.0.0.1", 0))
         sock.settimeout(0.4)

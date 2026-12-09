@@ -686,7 +686,7 @@ static void* Sys_LoadWatchdogThread(void* arg)
 			continue;
 
 		Com_sprintf(sys_loadWatchFired, sizeof(sys_loadWatchFired),
-			"sh1x load watchdog: loading map '%s' has not finished after %d s (phase '%s' for %d s); "
+			"r1xo load watchdog: loading map '%s' has not finished after %d s (phase '%s' for %d s); "
 			"the main thread is stuck. Interrupting it to record its stack, then exiting so the server can be restarted.",
 			sys_loadWatchWhat, elapsed / 1000, (const char*)sys_loadWatchPhaseName,
 			(Sys_Milliseconds() - sys_loadWatchPhaseStart) / 1000);
@@ -697,13 +697,13 @@ static void* Sys_LoadWatchdogThread(void* arg)
 		fflush(stdout);
 		if(!Sys_LoadWatchdogInterruptMain())
 		{
-			fprintf(stderr, "sh1x load watchdog: could not interrupt the main thread; exiting\n");
+			fprintf(stderr, "r1xo load watchdog: could not interrupt the main thread; exiting\n");
 			fflush(stderr);
 			_exit(-65);
 		}
 		/* The crash handler exits the process; if it cannot, do it here. */
 		Sys_SleepSec(60);
-		fprintf(stderr, "sh1x load watchdog: the main thread did not exit after the interrupt; exiting\n");
+		fprintf(stderr, "r1xo load watchdog: the main thread did not exit after the interrupt; exiting\n");
 		fflush(stderr);
 		_exit(-65);
 	}

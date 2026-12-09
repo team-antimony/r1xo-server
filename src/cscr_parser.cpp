@@ -427,7 +427,7 @@ static int Scr_ReadInsertHeader(const char *name, char **out, size_t *length)
   char own_default[MAX_OSPATH];
   cvar_t *base = Cvar_RegisterString("codol_scriptPath", CODOL_DefaultScriptSubdir("data/scripts", "", base_default, sizeof(base_default)), 0, "Native server GSC source root (mp subdirectory before common files)");
   cvar_t *overlay = Cvar_RegisterString("codol_scriptOverlay", "", 0, "Native server GSC source overrides");
-  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", CODOL_DefaultScriptSubdir("scripts/overlay319", "scripts/codol", native_default, sizeof(native_default)), 0, "sh1x script adaptations, above the user overlay");
+  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", CODOL_DefaultScriptSubdir("scripts/overlay319", "scripts/codol", native_default, sizeof(native_default)), 0, "r1xo script adaptations, above the user overlay");
   int status;
   Scr_SyncModRoots();
   status = CODOL_ReadScriptSourceWithNativeOverlayForZone(base->string, overlay->string, nativeOverlay->string,
@@ -632,7 +632,7 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
   char own_default[MAX_OSPATH];
   cvar_t *base = Cvar_RegisterString("codol_scriptPath", CODOL_DefaultScriptSubdir("data/scripts", "", base_default, sizeof(base_default)), 0, "Native server GSC source root (mp subdirectory before common files)");
   cvar_t *overlay = Cvar_RegisterString("codol_scriptOverlay", "", 0, "Native server GSC source overrides");
-  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", CODOL_DefaultScriptSubdir("scripts/overlay319", "scripts/codol", native_default, sizeof(native_default)), 0, "sh1x script adaptations, above the user overlay");
+  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", CODOL_DefaultScriptSubdir("scripts/overlay319", "scripts/codol", native_default, sizeof(native_default)), 0, "r1xo script adaptations, above the user overlay");
   char *payload = NULL; size_t length = 0;
   int status;
   Scr_SyncModRoots();

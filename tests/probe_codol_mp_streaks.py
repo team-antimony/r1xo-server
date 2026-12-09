@@ -86,7 +86,7 @@ def main():
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise AssertionError(f"server exited during startup: {process.returncode}")
-            if "bots=2" in rcon(port, password, "sh1x_status"):
+            if "bots=2" in rcon(port, password, "r1xo_status"):
                 break
             time.sleep(0.5)
         else:

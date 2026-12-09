@@ -162,11 +162,9 @@ $baseMain = "$data\base\main"
 New-Item -ItemType Directory -Force $baseMain | Out-Null
 $basePack = "$baseMain\r1xo_svr_scripts.iwd"
 if (-not (Test-Path -LiteralPath $basePack)) {
-    foreach ($legacy in "$data\home-template\common\main\r1xo_svr_scripts.iwd", "$data\home-template\common\main\sh1x_svr_scripts.iwd") {
-        if (Test-Path -LiteralPath $legacy) {
-            Copy-Item -LiteralPath $legacy -Destination $basePack -Force
-            break
-        }
+    $legacy = "$data\home-template\common\main\r1xo_svr_scripts.iwd"
+    if (Test-Path -LiteralPath $legacy) {
+        Copy-Item -LiteralPath $legacy -Destination $basePack -Force
     }
 }
 if (-not (Test-Path -LiteralPath "$baseMain\botnames.txt")) {
@@ -289,9 +287,8 @@ if (Test-UdpPortInUse $Port) {
 
 # the home: ephemeral runtime directory (logs + generated codomp319.cfg); shared packs live in data\base\main\
 New-Item -ItemType Directory -Force "$serverHome\main" | Out-Null
-foreach ($stalePack in "$serverHome\main\sh1x_svr_scripts.iwd", "$serverHome\main\r1xo_svr_scripts.iwd") {
-    if (Test-Path -LiteralPath $stalePack) { Remove-Item -LiteralPath $stalePack -Force }
-}
+$stalePack = "$serverHome\main\r1xo_svr_scripts.iwd"
+if (Test-Path -LiteralPath $stalePack) { Remove-Item -LiteralPath $stalePack -Force }
 $cfg = Get-Content "$root\config\codomp319.$(if ($zm) { 'zm' } else { 'mp' }).cfg.in" -Raw
 # g_gametype is latched and the config runs last: the chosen mode goes into the config itself
 $cfg = $cfg -replace '(?m)^set g_gametype .*$', "set g_gametype $Gametype"

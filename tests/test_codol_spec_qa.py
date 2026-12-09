@@ -258,7 +258,7 @@ def wait_for_status(port, password, predicate, process, seconds, label):
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise AssertionError(f"server exited with {process.returncode} while waiting for {label}")
-        last = rcon(port, password, "sh1x_status")
+        last = rcon(port, password, "r1xo_status")
         if predicate(last):
             return last
         time.sleep(0.5)
@@ -709,7 +709,7 @@ def main():
             time.sleep(5)
         demo = None
         if args.demo_probe:
-            live = rcon(port, password, "sh1x_status")
+            live = rcon(port, password, "r1xo_status")
             humans = int(re.search(r"humans=(\d+)", live).group(1)) if "humans=" in live else 0
             if humans < 1 and not args.demo_force:
                 # SV_SendClientMessages skips NA_BOT before building a snapshot,

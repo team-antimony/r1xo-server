@@ -1991,7 +1991,7 @@ void CODOL_InitAssetCommands(void) {
   Cmd_AddCommand("codol_checkconstants", CODOL_CheckConstants_f);
   /* One-line match state the lobby polls to place players
    * (codol_match_status.c). */
-  Cmd_AddCommand("sh1x_status", CODOL_MatchStatus_f);
+  Cmd_AddCommand("r1xo_status", CODOL_MatchStatus_f);
   Cmd_AddCommand("codol_checkcharvariant", CODOL_CheckCharacterVariant_f);
   Cmd_AddCommand("codol_checkcharacter", CODOL_CheckCharacter_f);
   {

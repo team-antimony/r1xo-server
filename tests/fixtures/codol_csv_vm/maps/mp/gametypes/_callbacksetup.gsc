@@ -4,9 +4,9 @@ CodeCallback_StartGameType()
     b = tableLookup("mp/unlocktable.csv", 0, "ghillie_desert", 2);
     c = tableLookup("mp/unlocktable.csv", 0, "ghillie_urban", 3);
     if(a == "ch_ghillie" && b == "4" && c == "ch_ghillie_2")
-        print("SH1X_REFERENCE_TABLE_VM_PASS\n");
+        print("R1XO_REFERENCE_TABLE_VM_PASS\n");
     else
-        print("SH1X_REFERENCE_TABLE_VM_FAIL\n");
+        print("R1XO_REFERENCE_TABLE_VM_FAIL\n");
 }
 CodeCallback_PlayerConnect() {}
 CodeCallback_PlayerDisconnect() {}

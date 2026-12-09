@@ -2,7 +2,7 @@
  * this module deliberately does NOT reinterpret C1 spring/damping coefficients.
  * Static loads balance weight and pitch/roll moments at the actual body COM.
  * k=load*g/sag, c=2*zeta*sqrt(k*load), in engine mass/inch/second units. */
-#include "codol_vehicle_sh1x_policy.h"
+#include "codol_vehicle_r1xo_policy.h"
 #include "cvar.h"
 #include <cmath>
 #include <cstring>
@@ -48,32 +48,32 @@ bool support(const codol_vehicle_wheel_layout_t &l,const float com[3],double out
     return false;
 }
 }
-extern "C" int CODOL_ReadSh1xVehiclePolicy(codol_vehicle_sh1x_tuning_t *t,codol_vehicle_frame_settings_t *s) {
+extern "C" int CODOL_ReadR1xoVehiclePolicy(codol_vehicle_r1xo_tuning_t *t,codol_vehicle_frame_settings_t *s) {
     if(!t||!s)return 0;
-    codol_vehicle_sh1x_tuning_t n={};codol_vehicle_frame_settings_t w={};
+    codol_vehicle_r1xo_tuning_t n={};codol_vehicle_frame_settings_t w={};
 #define VALUE(name,def,min,max,description) Cvar_RegisterFloat(name,def,min,max,0,description)->value
-    n.sag_fraction=VALUE("sh1x_rcSag",0.5f,0.1f,0.9f,"sh1x policy: loaded sag as fraction of authored suspension travel; next RC spawn");
-    n.damping_ratio=VALUE("sh1x_rcDamping",1.0f,0.1f,3.0f,"sh1x policy: suspension damping ratio; next RC spawn");
-    n.grip=VALUE("sh1x_rcGrip",1.2f,0.05f,5.0f,"sh1x policy: wheel friction coefficient; next RC spawn");
-    n.brake_g=VALUE("sh1x_rcBrakeG",1.0f,0.0f,5.0f,"sh1x policy: normal braking in gravities; next RC spawn");
-    n.handbrake_g=VALUE("sh1x_rcHandbrakeG",2.0f,0.0f,10.0f,"sh1x policy: handbrake force in gravities; next RC spawn");
-    n.coast_g=VALUE("sh1x_rcCoastG",0.08f,0.0f,2.0f,"sh1x policy: rolling resistance in gravities; next RC spawn");
-    n.stability_inches=VALUE("sh1x_rcStability",10.0f,0.0f,60.0f,"T5 wheel roll/pitch stability lever in inches (NitrousVehicle default 10); next RC spawn");
+    n.sag_fraction=VALUE("r1xo_rcSag",0.5f,0.1f,0.9f,"r1xo policy: loaded sag as fraction of authored suspension travel; next RC spawn");
+    n.damping_ratio=VALUE("r1xo_rcDamping",1.0f,0.1f,3.0f,"r1xo policy: suspension damping ratio; next RC spawn");
+    n.grip=VALUE("r1xo_rcGrip",1.2f,0.05f,5.0f,"r1xo policy: wheel friction coefficient; next RC spawn");
+    n.brake_g=VALUE("r1xo_rcBrakeG",1.0f,0.0f,5.0f,"r1xo policy: normal braking in gravities; next RC spawn");
+    n.handbrake_g=VALUE("r1xo_rcHandbrakeG",2.0f,0.0f,10.0f,"r1xo policy: handbrake force in gravities; next RC spawn");
+    n.coast_g=VALUE("r1xo_rcCoastG",0.08f,0.0f,2.0f,"r1xo policy: rolling resistance in gravities; next RC spawn");
+    n.stability_inches=VALUE("r1xo_rcStability",10.0f,0.0f,60.0f,"T5 wheel roll/pitch stability lever in inches (NitrousVehicle default 10); next RC spawn");
     /* T5 orientation constraint strengths per unit body mass, multiplied by
      * the body mass when installed (nitrous_vehicle.cpp:1892-1897). T5's
      * NitrousVehicle defaults are 50 pitch/roll resistance, 0 yaw, 50 upright
      * (:95-97). -1 takes the RC-XD asset's own authored value (C1 VehicleDef
      * 0x10c..0x11c, see CODOL_ResolveSh1xVehicleOrientation). */
-    n.orientation.pitch_resistance=VALUE("sh1x_rcPitchResistance",-1.0f,-1.0f,100000.0f,"T5 orientation constraint pitch angular resistance per unit mass; -1 = vehicle asset value; next RC spawn");
-    n.orientation.roll_resistance=VALUE("sh1x_rcRollResistance",-1.0f,-1.0f,100000.0f,"T5 orientation constraint roll angular resistance per unit mass; -1 = vehicle asset value; next RC spawn");
-    n.orientation.yaw_resistance=VALUE("sh1x_rcYawResistance",0.0f,-1.0f,100000.0f,"T5 orientation constraint yaw angular resistance per unit mass (NitrousVehicle default 0); -1 = vehicle asset value; next RC spawn");
-    n.orientation.upright_pitch=VALUE("sh1x_rcUprightPitch",-1.0f,-1.0f,100000.0f,"T5 orientation constraint upright strength about the pitch axis per unit mass; -1 = vehicle asset value; next RC spawn");
-    n.orientation.upright_roll=VALUE("sh1x_rcUprightRoll",-1.0f,-1.0f,100000.0f,"T5 orientation constraint upright strength about the roll axis per unit mass; -1 = vehicle asset value; next RC spawn");
-    w.solver.gravity[2]=-VALUE("sh1x_rcGravity",800.0f,1.0f,4000.0f,"sh1x RC gravity in inches/sec squared; change after all RC bodies leave");
-    w.solver.max_angular_velocity=VALUE("sh1x_rcAngularLimit",10.0f,0.1f,100.0f,"sh1x RC angular speed cap in radians/sec; T5 ordinary vehicle default10");
-    w.solver.angular_drag=VALUE("sh1x_rcAngularDrag",0.1f,0.0f,10.0f,"sh1x RC angular drag per second; next empty physics world");
-    w.solver.iterations=Cvar_RegisterInt("sh1x_rcSolverIterations",16,1,64,0,"sh1x RC velocity solver passes; next empty physics world")->integer;
-    w.position_iterations=Cvar_RegisterInt("sh1x_rcPositionIterations",4,0,32,0,"sh1x RC position correction passes; next empty physics world")->integer;
+    n.orientation.pitch_resistance=VALUE("r1xo_rcPitchResistance",-1.0f,-1.0f,100000.0f,"T5 orientation constraint pitch angular resistance per unit mass; -1 = vehicle asset value; next RC spawn");
+    n.orientation.roll_resistance=VALUE("r1xo_rcRollResistance",-1.0f,-1.0f,100000.0f,"T5 orientation constraint roll angular resistance per unit mass; -1 = vehicle asset value; next RC spawn");
+    n.orientation.yaw_resistance=VALUE("r1xo_rcYawResistance",0.0f,-1.0f,100000.0f,"T5 orientation constraint yaw angular resistance per unit mass (NitrousVehicle default 0); -1 = vehicle asset value; next RC spawn");
+    n.orientation.upright_pitch=VALUE("r1xo_rcUprightPitch",-1.0f,-1.0f,100000.0f,"T5 orientation constraint upright strength about the pitch axis per unit mass; -1 = vehicle asset value; next RC spawn");
+    n.orientation.upright_roll=VALUE("r1xo_rcUprightRoll",-1.0f,-1.0f,100000.0f,"T5 orientation constraint upright strength about the roll axis per unit mass; -1 = vehicle asset value; next RC spawn");
+    w.solver.gravity[2]=-VALUE("r1xo_rcGravity",800.0f,1.0f,4000.0f,"r1xo RC gravity in inches/sec squared; change after all RC bodies leave");
+    w.solver.max_angular_velocity=VALUE("r1xo_rcAngularLimit",10.0f,0.1f,100.0f,"r1xo RC angular speed cap in radians/sec; T5 ordinary vehicle default10");
+    w.solver.angular_drag=VALUE("r1xo_rcAngularDrag",0.1f,0.0f,10.0f,"r1xo RC angular drag per second; next empty physics world");
+    w.solver.iterations=Cvar_RegisterInt("r1xo_rcSolverIterations",16,1,64,0,"r1xo RC velocity solver passes; next empty physics world")->integer;
+    w.position_iterations=Cvar_RegisterInt("r1xo_rcPositionIterations",4,0,32,0,"r1xo RC position correction passes; next empty physics world")->integer;
 #undef VALUE
     // Explicit backend settings, not a claim of recovered C1 RC cadence.
     w.solver.erp=0.8f;w.solver.cfm=0.0001f;w.solver.max_correcting_velocity=300;
@@ -82,7 +82,7 @@ extern "C" int CODOL_ReadSh1xVehiclePolicy(codol_vehicle_sh1x_tuning_t *t,codol_
     w.contents_mask=0x280e491;w.velocity_error_squared=1e-6f;w.position_error_squared=1e-6f;
     *t=n;*s=w;return 1;
 }
-extern "C" int CODOL_ResolveSh1xVehicleOrientation(const codol_vehicle_sh1x_tuning_t *p,
+extern "C" int CODOL_ResolveR1xoVehicleOrientation(const codol_vehicle_r1xo_tuning_t *p,
     const codol_vehicle_raw_t *d,float mass,codol_vehicle_orientation_t *out) {
     if(!p||!d||!out||!positive(mass))return 0;
     const float policy[5]={p->orientation.pitch_resistance,p->orientation.roll_resistance,
@@ -100,7 +100,7 @@ extern "C" int CODOL_ResolveSh1xVehicleOrientation(const codol_vehicle_sh1x_tuni
     out->upright_pitch=result[3];out->upright_roll=result[4];
     return 1;
 }
-extern "C" int CODOL_BuildSh1xVehicleSuspension(const codol_vehicle_sh1x_tuning_t *p,
+extern "C" int CODOL_BuildR1xoVehicleSuspension(const codol_vehicle_r1xo_tuning_t *p,
     const codol_vehicle_raw_t *d,const codol_vehicle_wheel_layout_t *l,float mass,const float com[3],
     float gravity,codol_vehicle_frame_wheel_t out[6]) {
     if(!p||!d||!l||!com||!out||!positive(mass)||!positive(gravity)||

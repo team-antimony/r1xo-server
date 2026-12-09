@@ -3491,7 +3491,7 @@ void FS_AddIwdFilesForGameDirectory(const char *path, const char *dir)
 		    /* CoDOL: r1xo_svr_*.iwd (and legacy sh1x_svr_*.iwd) is the server's own script pack (server-only, see FS_IsServerOnlyPack). */
 		    if ( !Q_stricmp(dir, BASEGAME) && !Q_stricmp(path, fs_basepath->string) && Q_stricmpn(sorted[i], "iw_", 3) && Q_stricmpn(sorted[i], "jcod4x_", 7) && Q_stricmpn(sorted[i], "xbase_", 6)
 #ifdef CODOL_SERVER
-		        && Q_stricmpn(sorted[i], "r1xo_svr_", 9) && Q_stricmpn(sorted[i], "sh1x_svr_", 9)
+		        && Q_stricmpn(sorted[i], "r1xo_svr_", 9)
 #endif
 		       )
 			{

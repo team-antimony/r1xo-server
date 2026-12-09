@@ -71,7 +71,7 @@ try {
     $ErrorActionPreference = 'Continue'
     try { $output = & $isolatedLauncher 2>&1 }
     finally { $ErrorActionPreference = $priorErrorAction }
-    if (($output -join "`n") -notmatch 'sh1x server: mp_rust dm \(mp\)' -or
+    if (($output -join "`n") -notmatch 'r1xo server: mp_rust dm \(mp\)' -or
         -not [System.IO.File]::Exists($rconFile)) {
         throw ('Launcher did not accept split asset and client paths: ' + ($output -join "`n"))
     }
@@ -84,7 +84,7 @@ try {
     $ErrorActionPreference = 'Continue'
     try { $output = & $isolatedLauncher 2>&1 }
     finally { $ErrorActionPreference = $priorErrorAction }
-    if (($output -join "`n") -notmatch 'sh1x server: mp_rust dm \(mp\)') {
+    if (($output -join "`n") -notmatch 'r1xo server: mp_rust dm \(mp\)') {
         throw 'Launcher did not accept a separate c1_keys.bin path.'
     }
 
@@ -102,7 +102,7 @@ try {
     $ErrorActionPreference = 'Continue'
     try { $output = & $isolatedLauncher 2>&1 }
     finally { $ErrorActionPreference = $priorErrorAction }
-    if (($output -join "`n") -notmatch 'sh1x server: mp_rust dm \(mp\)' -or
+    if (($output -join "`n") -notmatch 'r1xo server: mp_rust dm \(mp\)' -or
         -not [System.IO.File]::Exists($rconFile)) {
         throw 'Launcher did not accept separate lobby state and profile paths without alpha0022.'
     }

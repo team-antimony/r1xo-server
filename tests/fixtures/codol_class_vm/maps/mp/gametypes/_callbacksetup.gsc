@@ -12,9 +12,9 @@ CodeCallback_PlayerConnect()
     c = getClassPerk(1, 2);
     d = getClassPerk(7, 5);
     if(index == 1 && invalid == -1 && a == "" && b == EXPECTED_PERK && c == "" && d == "")
-        print("SH1X_CLASS_PERK_VM_PASS\n");
+        print("R1XO_CLASS_PERK_VM_PASS\n");
     else
-        print("SH1X_CLASS_PERK_VM_FAIL\n");
+        print("R1XO_CLASS_PERK_VM_FAIL\n");
 }
 CodeCallback_PlayerDisconnect() {}
 CodeCallback_PlayerDamage() {}

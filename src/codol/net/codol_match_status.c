@@ -57,7 +57,7 @@ void CODOL_MatchStatus_f(void)
         }
     }
     Com_Printf(CON_CHANNEL_DONT_FILTER,
-        "sh1x_status map=%s session_map=%s gametype=%s type=%s running=%d humans=%d bots=%d maxclients=%d uids=%s\n",
+        "r1xo_status map=%s session_map=%s gametype=%s type=%s running=%d humans=%d bots=%d maxclients=%d uids=%s\n",
         map, session_map,
         token("g_gametype", "none"), token("codol_zoneType", "mp"),
         running, humans, bots, max, uids[0] ? uids : "-");

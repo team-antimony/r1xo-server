@@ -19,7 +19,7 @@ from urllib.request import urlopen
 
 
 def rcon_status(port, password):
-    request = b'\xff\xff\xff\xffrcon "' + password.encode("ascii") + b'" sh1x_status'
+    request = b'\xff\xff\xff\xffrcon "' + password.encode("ascii") + b'" r1xo_status'
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(0.5)
         sock.sendto(request, ("127.0.0.1", port))

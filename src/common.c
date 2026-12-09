@@ -715,7 +715,7 @@ void Com_Init(char *commandLine) {
 
   Com_StartupVariable(NULL);
 
-  Cvar_RegisterString("_sh1x", PRODUCT_NAME, CVAR_ROM | CVAR_SERVERINFO,
+  Cvar_RegisterString("_r1xo", PRODUCT_NAME, CVAR_ROM | CVAR_SERVERINFO,
                       "Server project");
 
   cvar_modifiedFlags &= ~CVAR_ARCHIVE;

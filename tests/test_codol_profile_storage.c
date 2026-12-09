@@ -10,7 +10,7 @@ static void write_bytes(const char *path,const uint8_t *data,size_t n)
 { FILE *f=fopen(path,"wb");assert(f);assert(fwrite(data,1,n,f)==n);assert(!fclose(f)); }
 static void selection(const uint8_t *compressed,size_t n)
 {
-    char root[]="/tmp/sh1x-profile-XXXXXX",seed[256],shared[256],user[256];
+    char root[]="/tmp/r1xo-profile-XXXXXX",seed[256],shared[256],user[256];
     uint8_t out[CODOL_STATS_SIZE],saved[CODOL_STATS_SIZE];
     assert(mkdtemp(root));memset(out,0xa5,sizeof(out));memcpy(saved,out,sizeof(out));
     snprintf(seed,sizeof(seed),"%s/seed",root);snprintf(shared,sizeof(shared),"%s/mpdata_s",root);
