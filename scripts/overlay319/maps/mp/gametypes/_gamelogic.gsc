@@ -1283,6 +1283,8 @@ Callback_StartGameType()
 	// no longer resets what the last match left.  Reset explicitly: a stale 1/2 hides every HUD menu
 	// gated on dvarint( "scr_gameended" ) (compass, ammo, score).
 	setDvar( "scr_gameended", 0 );
+	// Clear any postgame mpOutro vision left over from a prior match or fast_restart.
+	visionSetNaked( getDvar( "mapname" ), 0 );
 
 	if ( !isDefined( game["gamestarted"] ) )
 	{

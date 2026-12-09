@@ -684,6 +684,13 @@ spawnPlayer()
 	else
 		self freezeControlsWrapper( false );
 
+	if ( !hadSpawned )
+	{
+		self visionSetNakedForPlayer( "", 0 );
+		self closepopupMenu();
+		self closeInGameMenu();
+	}
+
 	if ( !gameFlag( "prematch_done" ) || !hadSpawned && game["state"] == "playing" )
 	{
 		self setClientDvar( "scr_objectiveText", getObjectiveHintText( self.pers["team"] ) );
