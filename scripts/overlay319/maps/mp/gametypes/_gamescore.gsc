@@ -111,7 +111,7 @@ _setTeamScore( team, teamScore )
 updateTeamScore( team )
 {
 	teamScore = _getTeamScore( team );
-	if ( level.roundLimit > 1 )
+	if ( isRoundBased() )
 		teamScore = game[ "roundsWon" ][ team ];
 
 	setTeamScore( team, teamScore );
