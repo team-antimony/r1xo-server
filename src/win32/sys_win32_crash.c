@@ -750,6 +750,59 @@ static void CODOL_CrashAtExit(void)
     }
 }
 
+static volatile LONG g_gracefulShutdownRequested = 0;
+static volatile LONG g_gracefulShutdownConsumed = 0;
+
+int Sys_ConsumeShutdownRequest(void)
+{
+    if (g_gracefulShutdownRequested &&
+        InterlockedCompareExchange(&g_gracefulShutdownConsumed, 1, 0) == 0)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+static void CODOL_RequestGracefulShutdown(const char *reason)
+{
+    LONG count = InterlockedIncrement(&g_gracefulShutdownRequested);
+    if (count == 1)
+    {
+        fprintf(stderr, "\n%s: shutting down cleanly (press Ctrl+C again to force exit)...\n",
+                reason ? reason : "Shutdown signal");
+        fflush(stderr);
+        return;
+    }
+    /* Second signal: exit immediately without writing a crash report. */
+    Sys_MarkQuitExpected();
+    Com_CloseLogFiles();
+    _exit(0);
+}
+
+static BOOL WINAPI CODOL_ConsoleCtrlHandler(DWORD ctrlType)
+{
+    switch (ctrlType)
+    {
+        case CTRL_C_EVENT:
+            CODOL_RequestGracefulShutdown("Ctrl+C");
+            return TRUE;
+        case CTRL_BREAK_EVENT:
+            CODOL_RequestGracefulShutdown("Ctrl+Break");
+            return TRUE;
+        case CTRL_CLOSE_EVENT:
+        case CTRL_SHUTDOWN_EVENT:
+            CODOL_RequestGracefulShutdown("Console close/shutdown");
+            return TRUE;
+        default:
+            return FALSE;
+    }
+}
+
+static void __cdecl CODOL_GracefulSignalHandler(int sig)
+{
+    CODOL_RequestGracefulShutdown(sig == SIGINT ? "SIGINT" : "SIGTERM");
+}
+
 void Sys_MarkQuitExpected(void)
 {
     quitExpected = qtrue;
@@ -782,6 +835,9 @@ void Sys_InstallCrashHandler(void)
     signal(SIGSEGV, CODOL_CrashSignalHandler);
     signal(SIGILL, CODOL_CrashSignalHandler);
     signal(SIGFPE, CODOL_CrashSignalHandler);
+    signal(SIGINT, CODOL_GracefulSignalHandler);
+    signal(SIGTERM, CODOL_GracefulSignalHandler);
+    SetConsoleCtrlHandler(CODOL_ConsoleCtrlHandler, TRUE);
 
     atexit(CODOL_CrashAtExit);
 

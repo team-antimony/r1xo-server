@@ -139,6 +139,7 @@ if ($Part -in 'both', 'server') {
     New-Item -ItemType Directory -Force "$s\data\base\main" | Out-Null
     Copy-One $packSrc "$s\data\base\main\r1xo_svr_scripts.iwd"
     Copy-One "$tree\tools\botnames.txt" "$s\data\base\main\botnames.txt"
+    Copy-One "$tree\config\server.cfg" "$s\data\base\main\server.cfg"
     if (Test-Path "$s\data\base\client_shipRetail") { Remove-Item -LiteralPath "$s\data\base\client_shipRetail" -Recurse -Force }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
     New-Item -ItemType Directory -Force "$s\userraw\scripts" | Out-Null

@@ -143,6 +143,7 @@ void Sys_PrintBacktrace();
  * map change (Com_Quit_f / Cmd_ExecuteString). */
 void Sys_InstallCrashHandler(void);
 void Sys_MarkQuitExpected(void);
+int Sys_ConsumeShutdownRequest(void);
 int Sys_CaptureBacktrace(void **frames, int maxframes);
 const char *Sys_SymbolizeAddress(const void *addr, char *out, int outlen);
 void Sys_SleepMSec(int msec);

@@ -942,6 +942,13 @@ __optimize3 void Com_Frame(void) {
   /* Progress for the map-load watchdog (sys_main.c): a new frame means the
    * previous one, and any load it ran, is over. */
   Sys_LoadWatchdogFrame();
+#if defined(_WIN32) && defined(CODOL_SERVER)
+  if (Sys_ConsumeShutdownRequest()) {
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "Received shutdown signal, quitting cleanly...\n");
+    Com_Quit_f();
+  }
+#endif
   //
   // main event loop
   //

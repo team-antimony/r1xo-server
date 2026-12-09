@@ -95,6 +95,8 @@ void CODOL_SlowMotionClearAndBroadcast(void)
     int i;
 
     CODOL_SlowMotionReset();
+    if (com_timescale && com_timescale->value != 1.0f)
+        Cvar_SetFloat(com_timescale, 1.0f);
     snprintf(value, sizeof(value), "%i 0 1 1", level.time);
     bank = CODOL_ServerConfigstrings();
     if (bank)
