@@ -5,6 +5,16 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## Unreleased
+
+- Fixed a startup crash (`BG_IndexForString: unknown token 'adsturret': (mp/playeranim.script, line 85)`) when
+  `<GameDir>\client_shipRetail\chinese\` contains stale, stub, or non-3.19 loose `.ff` files that shadowed the
+  patched 3.19 IIPS archives: `V461_OpenZone` now prefers IIPS for base zones and falls back to IIPS whenever a loose
+  file fails to open or is not v461, `map_zone_source_319` validates the v461 fastfile header before choosing a loose
+  `.ff`, and `read_319_raw_or_zone` falls back to the mounted startup v461 zone so `mp/playeranim.script` is always
+  stripped. Verified on `mp_nuked` (`codoMP_319_debug.exe`) with poisoned non-v461/0-byte files in `codol_319ZonePath`.
+  (`src/codol/assets/v461/v461_ncs.c`, `src/codol/assets/codol_asset_commands.c`, `src/db_load.cpp`)
+
 ## 0.6.2 - 2026-12-09
 
 - Server-side `mod.ff` mounting and FastDL/usermap fixes: added `codol_modPath` and `CODOL_ResolveModFastFile()` to

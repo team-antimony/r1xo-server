@@ -141,7 +141,9 @@ static int strip_319_unknown_blocks(char *text, int len)
   return (int)(out - text);
 }
 /* Read a 3.19 rawfile: prefer loose <codol_319PlayerAnimDir>/<relative> when present,
- * otherwise read directly from the user's 3.19 common_mp.ff via V461_TablesRawFile(). */
+ * otherwise read directly from the user's 3.19 common_mp.ff via V461_TablesRawFile(),
+ * falling back to the already-mounted v461 startup zone so mp/playeranim.script is
+ * never handed to the parser unstripped. */
 static int read_319_raw_or_zone(const char *dir, const char *relative, char **text, int *len, const char **src_label)
 {
   if (dir && dir[0]) {
@@ -163,6 +165,21 @@ static int read_319_raw_or_zone(const char *dir, const char *relative, char **te
         *text = copy;
         *len = (int)zlen;
         if (src_label) *src_label = "common_mp.ff";
+        return 1;
+      }
+    }
+  }
+  {
+    const codol_engine_rawfile_t *raw = NULL;
+    if (CODOL_LoadEngineRawFileFromVersion(relative, 461u, &raw) == 1 &&
+        raw && raw->buffer && raw->len > 0 && (size_t)raw->len <= (16u << 20)) {
+      char *copy = (char *)malloc((size_t)raw->len + 1);
+      if (copy) {
+        memcpy(copy, raw->buffer, (size_t)raw->len);
+        copy[raw->len] = 0;
+        *text = copy;
+        *len = raw->len;
+        if (src_label) *src_label = "mounted v461 zone";
         return 1;
       }
     }

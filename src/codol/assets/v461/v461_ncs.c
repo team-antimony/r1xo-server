@@ -312,12 +312,41 @@ int V461_OpenZone(const v461_ncs_paths_t *paths, const char *zone_name,
   if (!paths || !zone_name || !zone_name[0] || !out)
     return 0;
   exe = paths->client_exe ? paths->client_exe : "";
-  if (V461_ResolveZonePath(paths, zone_name, is_map_zone, ff, sizeof(ff)))
-    return CODOL_OpenFastFile(out, ff, exe);
+
+  /* Base/startup zones (code_post_gfx_mp, common_mp, common_marketplace_lite):
+   * match CODOL_LoadStartupArchives by preferring IIPS when configured, so
+   * stale or non-3.19 loose .ff files in client_shipRetail\chinese\ cannot
+   * shadow the patched IIPS archives. */
+  if (!is_map_zone && exe[0] && V461_IfsIsConfigured() &&
+      V461_IfsReadZoneImage(zone_name, &image, &length)) {
+    ok = CODOL_OpenFastFileImage(out, image, length, exe);
+    free(image);
+    image = NULL;
+    length = 0;
+    if (ok && out->version == V461_FF_VERSION)
+      return 1;
+    if (ok)
+      CODOL_CloseZone(out);
+  }
+
+  if (V461_ResolveZonePath(paths, zone_name, is_map_zone, ff, sizeof(ff))) {
+    if (CODOL_OpenFastFile(out, ff, exe)) {
+      if (out->version == V461_FF_VERSION)
+        return 1;
+      CODOL_CloseZone(out);
+    }
+    /* Loose file failed to open or is not a 3.19 (v461) fastfile; fall back
+     * to IIPS instead of failing with a shadowed zone. */
+  }
+
   if (!exe[0] || !V461_IfsReadZoneImage(zone_name, &image, &length))
     return 0;
   ok = CODOL_OpenFastFileImage(out, image, length, exe);
   free(image);
+  if (ok && out->version != V461_FF_VERSION) {
+    CODOL_CloseZone(out);
+    return 0;
+  }
   return ok;
 }
 

@@ -668,6 +668,30 @@ const char *CODOL_ZoneTypeForMap(const char *map) {
   return NULL;
 }
 
+/* Verify a loose .ff file carries a valid 3.19 (v461) fastfile header so
+ * stale QA/1.1.1.13, stub, or corrupt files in client_shipRetail\chinese\
+ * do not shadow the real 3.19 IIPS archives. */
+static int is_v461_fastfile_header(const char *path) {
+  FILE *f;
+  uint8_t hdr[12];
+  uint32_t version;
+  if (!path || !*path)
+    return 0;
+  f = fopen(path, "rb");
+  if (!f)
+    return 0;
+  if (fread(hdr, 1, sizeof(hdr), f) != sizeof(hdr)) {
+    fclose(f);
+    return 0;
+  }
+  fclose(f);
+  if (memcmp(hdr, "IWff0100", 8) != 0 && memcmp(hdr, "IWffu100", 8) != 0)
+    return 0;
+  version = (uint32_t)hdr[8] | ((uint32_t)hdr[9] << 8) |
+            ((uint32_t)hdr[10] << 16) | ((uint32_t)hdr[11] << 24);
+  return version == 461u;
+}
+
 /* A map zone source from the 3.19.26.22 client's own files: usermaps first,
  * then codol_319ZonePath (its client_shipRetail/<language>), then each
  * directory of codol_319MapZonePath (semicolon list), then the ff_*.ifs archive
@@ -697,7 +721,8 @@ static int map_zone_source_319(const char *name, const char *client_exe,
       if (len) {
         int n =
             snprintf(path, path_sz, "%.*s/%s/%s.ff", (int)len, s, name, name);
-        if (n > 0 && (size_t)n < path_sz && FS_FileExistsOSPath(path)) {
+        if (n > 0 && (size_t)n < path_sz && FS_FileExistsOSPath(path) &&
+            is_v461_fastfile_header(path)) {
           codol_path_source(src, path, label, label_sz);
           return 1;
         }
@@ -716,8 +741,14 @@ static int map_zone_source_319(const char *name, const char *client_exe,
       if (len) {
         int n = snprintf(path, path_sz, "%.*s/%s.ff", (int)len, s, name);
         if (n > 0 && (size_t)n < path_sz && FS_FileExistsOSPath(path)) {
-          codol_path_source(src, path, label, label_sz);
-          return 1;
+          if (is_v461_fastfile_header(path)) {
+            codol_path_source(src, path, label, label_sz);
+            return 1;
+          }
+          Com_PrintWarning(CON_CHANNEL_SYSTEM,
+                           "3.19 map zone: ignoring non-v461/invalid loose "
+                           "file %s (falling back to IIPS)\n",
+                           path);
         }
       }
       s = end ? end + 1 : NULL;
