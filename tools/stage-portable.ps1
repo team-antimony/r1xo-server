@@ -99,7 +99,7 @@ New-Item -ItemType Directory -Force "$s\bin" | Out-Null
 Copy-One "$tree\bin\codoMP_319.exe" "$s\bin\codoMP_319.exe"
 Copy-Tree "$tree\config" "$s\config"
 Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
-foreach ($file in 'start-server.ps1', 'start-server.sh', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
+foreach ($file in 'start-server.ps1', 'start-server.sh', 'License.md', 'copying.md', 'Copyright.md') { Copy-One "$tree\$file" "$s\$file" }
 # Unified server data layout (same in dev and staged builds):
 #   base\          optional c1_keys.bin only; the 3.19 IIPS set supplies every zone and
 #                  streamed model, and first_run.py exports the keys from the host's own program

@@ -58,6 +58,6 @@ if ((Test-Path $exe) -and (Test-Path $objdump)) {
 
 Write-Host ''
 Write-Host 'Next steps:' -ForegroundColor Gray
-Write-Host '  Run debug server : powershell -ExecutionPolicy Bypass -File tools\START-DEBUG-SERVER.ps1'
+Write-Host '  Run debug server : powershell -ExecutionPolicy Bypass -File start-server.ps1 -Debug'
 Write-Host '  Symbolize crash  : powershell -ExecutionPolicy Bypass -File tools\symbolize-crash.ps1'
 exit 0

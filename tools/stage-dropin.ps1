@@ -127,7 +127,7 @@ if ($Part -in 'both', 'server') {
     Copy-Tree "$tree\config" "$s\config"
     Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
     Copy-One "$tree\start-server.sh" "$s\start-server.sh"
-    foreach ($file in 'start-server.ps1', 'START-PRIVATE.cmd', 'License.md', 'copying.md', 'Copyright.md') {
+    foreach ($file in 'start-server.ps1', 'License.md', 'copying.md', 'Copyright.md') {
         Copy-One "$tree\$file" "$s\$file"
     }
 
@@ -172,7 +172,6 @@ zones it needs on demand into `server\data\cache\zones\`. No Python required.
 3. Subsequent launches:
    - `host.cmd` (multiplayer, `war` on `mp_nuked`, UDP 28962)
    - `host.cmd -Map mp_raid -Gametype dm`
-   - Zombies (`-Mode zm`) is not supported yet: the ZM constant-configstring set is not shipped.
 4. Use `stop.cmd` to stop all servers started from this folder.
 '@
     [IO.File]::WriteAllText("$sRoot\README.md", ($serverReadme -replace "`r?`n", "`r`n"), [Text.Encoding]::UTF8)

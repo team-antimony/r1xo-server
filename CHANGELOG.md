@@ -5,6 +5,17 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## Unreleased
+
+- Simplified server startup scripts: `start-server.ps1` now includes debug mode (`-Debug`, `-Build`, `-Production`,
+  `-StrictAsserts`, `-StrictSpec`, `-NoWait`, `-Trace move,verbose,net,weapon,entities,all`) with isolated
+  `data\home\debug-<port>` homes and automatic crash symbolization, and both `start-server.ps1` and `start-server.sh`
+  drop legacy/unused flags (`-Mode zm`, `-OldKeys`, `-First319`, `-LegacyAssetOrder`, `home-template` migration, and
+  `r1-mod.ini` fallbacks). Removed redundant wrappers (`start_28962_319.bat`, `START-PRIVATE.cmd`, repo-root `host.sh`,
+  and `tools/START-DEBUG-SERVER.ps1`) and pointed portable `r1xo.ini` at `..\server\start-server.ps1`.
+  (`start-server.ps1`, `start-server.sh`, `tools/portable/host.cmd`, `tools/portable/r1xo.ini`,
+  `tools/stage-portable.ps1`, `tools/stage-dropin.ps1`, `tools/BUILD-CODOL-DEBUG.ps1`)
+
 ## 0.6.1 - 2026-12-09
 
 - Removed the disabled legacy IW4OL auto-updater (`sec_update`), in-game update proxy (`IW4OL_UPDATE`), and residual

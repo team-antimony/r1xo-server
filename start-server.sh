@@ -1,21 +1,14 @@
 #!/bin/sh
-# r1xo dedicated server launcher for POSIX hosts.
-#
-# Mirrors start-server.ps1: same defaults, same preflight, same argument list, but paths are absolute
-# POSIX paths and the server runs in the foreground so systemd/supervisors can own it.
+# r1xo dedicated server launcher for POSIX hosts (native bin/codoMP_319 or Wine codoMP_319.exe).
 #
 #   ./start-server.sh -GameDir /games/CODOL_3.19.26.22     first time (saved in data/local.json)
 #   ./start-server.sh                                      mp, war on mp_nuked, UDP 28962
 #   ./start-server.sh -Map mp_raid -Gametype dm
-#   ./start-server.sh -Mode zm                             reserved; ZM configstrings not shipped
 #   ./start-server.sh -Mode private                        UDP 28970
 #   ./start-server.sh -BindIp 0.0.0.0 -Rcon 'change-me'    public listing on the default master
 #   ./start-server.sh -NoMaster                            no master listing
-#   ./start-server.sh -DryRun                              print the command line, start nothing
+#   ./start-server.sh -DryRun                              print command line without starting
 #   ./start-server.sh -PrepareOnly                         write home/config, print exe and arguments
-#
-# A native bin/codoMP_319 is used when present. Otherwise bin/codoMP_319.exe is run through Wine
-# (WoW64) with CODOL_HEADLESS=1 and Z:-mapped paths; no native Linux build is required.
 
 set -u
 
@@ -25,8 +18,8 @@ BIN="$ROOT/bin"
 
 Mode=mp
 Port=
-Map=
-Gametype=
+Map=mp_nuked
+Gametype=war
 BindIp=127.0.0.1
 Rcon=r1modlocal
 Master=
@@ -39,14 +32,13 @@ GameDir=
 Exe=
 Runner=
 WineBin=${R1_WINE:-wine}
-OldKeys=0
 Mod=
 FastDl=
 PrepareOnly=0
 DryRun=0
 
 usage() {
-    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -62,11 +54,9 @@ while [ $# -gt 0 ]; do
         -JoinPassword|--joinpassword) JoinPassword=${2:-}; shift 2 ;;
         -Motd|--motd) Motd=${2:-}; shift 2 ;;
         -Cheats|--cheats) Cheats=1; shift ;;
-        -Background|--background) Background=1; shift ;;
-        -Hidden|--hidden) Background=1; shift ;;
+        -Background|--background|-Hidden|--hidden) Background=1; shift ;;
         -GameDir|--gamedir) GameDir=${2:-}; shift 2 ;;
         -Exe|--exe) Exe=${2:-}; shift 2 ;;
-        -OldKeys|--oldkeys) OldKeys=1; shift ;;
         -Mod|--mod) Mod=${2:-}; shift 2 ;;
         -FastDl|--fastdl) FastDl=${2:-}; shift 2 ;;
         -PrepareOnly|--prepareonly) PrepareOnly=1; shift ;;
@@ -77,8 +67,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$Mode" in
-    mp|zm|private) ;;
-    *) echo "invalid -Mode '$Mode' (mp, zm, private)" >&2; exit 2 ;;
+    mp|private) ;;
+    *) echo "invalid -Mode '$Mode' (mp, private)" >&2; exit 2 ;;
 esac
 
 if [ ! -d "$DATA" ]; then
@@ -86,18 +76,12 @@ if [ ! -d "$DATA" ]; then
     exit 1
 fi
 
-# first value of an ini/json style key:  key = "value"  /  "Key":"value"
-ini_value() {
-    # ini:  game_dir_319 = "path"      json:  {"GameDir":"path"}
-    sed -n -e "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*\"\{0,1\}\([^\"]*\)\"\{0,1\}[[:space:]]*$/\1/p" \
-           -e "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$1" 2>/dev/null | head -n 1
-}
-
+# Resolve 3.19 game directory: -GameDir -> R1_GAME_DIR -> data/local.json
 if [ -z "$GameDir" ] && [ -n "${R1_GAME_DIR:-}" ]; then
     GameDir=$R1_GAME_DIR
 fi
 if [ -z "$GameDir" ] && [ -f "$DATA/local.json" ]; then
-    GameDir=$(ini_value "$DATA/local.json" 'GameDir')
+    GameDir=$(sed -n 's/.*"GameDir"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$DATA/local.json" 2>/dev/null | head -n 1)
     case "$GameDir" in
         /*) ;;
         *) [ -n "$GameDir" ] && GameDir="$ROOT/$GameDir" ;;
@@ -117,7 +101,7 @@ if [ ! -f "$DATA/local.json" ]; then
     printf '{"GameDir":"%s"}\n' "$GameDir" > "$DATA/local.json"
 fi
 
-# shared login key: the portable folder keeps the backend's copy beside the server
+# Shared login key
 SecurityKey="$DATA/state/securitykey.bin"
 for candidate in "$ROOT/../backend/state/securitykey.bin" "$ROOT/../client/backend/state/securitykey.bin"; do
     if [ -f "$candidate" ]; then SecurityKey=$candidate; break; fi
@@ -128,59 +112,39 @@ if [ ! -f "$SecurityKey" ]; then
 fi
 mkdir -p "$DATA/state/profiles"
 
-zm=0; private=0
-[ "$Mode" = zm ] && zm=1
+private=0
 [ "$Mode" = private ] && private=1
 defaultPort=28962
-[ "$zm" = 1 ] && defaultPort=28966
 [ "$private" = 1 ] && defaultPort=28970
 Port=${Port:-$defaultPort}
-if [ -z "$Map" ]; then
-    if [ "$zm" = 1 ]; then Map=zm_asylum_sh; else Map=mp_nuked; fi
-fi
-if [ -z "$Gametype" ]; then
-    if [ "$zm" = 1 ]; then Gametype=zm; else Gametype=war; fi
-fi
 
 if [ -z "$Master" ] && [ "$private" = 0 ] && [ "$NoMaster" = 0 ]; then
     Master=${R1_MASTER:-master.imaginary.network:20810}
 fi
-[ "$Mode" = mp ] && [ "$Cheats" = 1 ] && Master=
+[ "$private" = 0 ] && [ "$Cheats" = 1 ] && Master=
 
-if [ -z "$Exe" ] && [ "$private" = 1 ]; then
-    Exe=${R1_PRIVATE_EXE:-}
-fi
+if [ -z "$Exe" ] && [ "$private" = 1 ]; then Exe=${R1_PRIVATE_EXE:-}; fi
 if [ -z "$Exe" ]; then
     if [ -x "$BIN/codoMP_319" ]; then
-        Exe="$BIN/codoMP_319"
-        Runner=native
+        Exe="$BIN/codoMP_319"; Runner=native
     elif [ -f "$BIN/codoMP_319.exe" ]; then
-        Exe="$BIN/codoMP_319.exe"
-        Runner=wine
+        Exe="$BIN/codoMP_319.exe"; Runner=wine
     else
-        echo "not built: $BIN/codoMP_319 or $BIN/codoMP_319.exe (run tools/BUILD-CODOL.ps1 or copy bin/)" >&2
+        echo "not built: $BIN/codoMP_319 or $BIN/codoMP_319.exe" >&2
         exit 1
     fi
 elif [ "${Exe#/}" = "$Exe" ] && [ -f "$BIN/$Exe" ]; then
     Exe="$BIN/$Exe"
 fi
-if [ ! -f "$Exe" ]; then
-    echo "not built: $Exe" >&2
-    exit 1
-fi
+[ -f "$Exe" ] || { echo "not built: $Exe" >&2; exit 1; }
 if [ -z "$Runner" ]; then
-    case "$Exe" in
-        *.exe|*.EXE) Runner=wine ;;
-        *) Runner=native ;;
-    esac
+    case "$Exe" in *.exe|*.EXE) Runner=wine ;; *) Runner=native ;; esac
 fi
 if [ "$Runner" = wine ] && ! command -v "$WineBin" >/dev/null 2>&1; then
     echo "$Exe needs Wine: '$WineBin' is not in PATH (install wine, or set R1_WINE)" >&2
     exit 1
 fi
 
-# A Wine program cannot use POSIX paths. Wine's Z: drive maps the POSIX root, so every path that
-# reaches argv or codomp319.cfg is converted when the Windows binary is selected.
 wpath() {
     if [ "$Runner" = wine ]; then
         case "$1" in
@@ -192,28 +156,8 @@ wpath() {
     fi
 }
 
-if [ "$private" = 1 ]; then
-    name="private-$Port"
-elif [ "$Port" != "$defaultPort" ]; then
-    name="$Mode-$Port"
-else
-    name=$Mode
-fi
-ServerHome="$DATA/home/$name"
-
-# Shared read-only base pack (mounted once via fs_basepath/main/, never copied per port).
-mkdir -p "$DATA/base/main"
+# Base pack & archive keys preflight
 BasePack="$DATA/base/main/r1xo_svr_scripts.iwd"
-if [ ! -f "$BasePack" ]; then
-    if [ -f "$DATA/home-template/common/main/r1xo_svr_scripts.iwd" ]; then
-        cp -f "$DATA/home-template/common/main/r1xo_svr_scripts.iwd" "$BasePack"
-    fi
-fi
-if [ ! -f "$DATA/base/main/botnames.txt" ]; then
-    for legacyBot in "$DATA/home-template/common/main/botnames.txt" "$ROOT/tools/botnames.txt"; do
-        if [ -f "$legacyBot" ]; then cp -f "$legacyBot" "$DATA/base/main/botnames.txt"; break; fi
-    done
-fi
 if [ ! -f "$BasePack" ]; then
     echo "missing server script pack: $BasePack (use the release package)" >&2
     exit 1
@@ -224,15 +168,15 @@ if [ ! -f "$DATA/base/c1_keys.bin" ] && [ ! -f "$KeyExe" ]; then
     exit 1
 fi
 
-# home: ephemeral runtime directory (logs + generated codomp319.cfg); shared packs live in data/base/main/
-mkdir -p "$ServerHome/main"
-rm -f "$ServerHome/main/r1xo_svr_scripts.iwd"
+if [ "$private" = 1 ]; then name="private-$Port"
+elif [ "$Port" != "$defaultPort" ]; then name="$Mode-$Port"
+else name=$Mode; fi
+ServerHome="$DATA/home/$name"
 
-cfgTemplate="$ROOT/config/codomp319.$([ "$zm" = 1 ] && echo zm || echo mp).cfg.in"
-if [ ! -f "$cfgTemplate" ]; then
-    echo "missing $cfgTemplate" >&2
-    exit 1
-fi
+# Ephemeral runtime home & config
+mkdir -p "$ServerHome/main"
+cfgTemplate="$ROOT/config/codomp319.mp.cfg.in"
+[ -f "$cfgTemplate" ] || { echo "missing $cfgTemplate" >&2; exit 1; }
 cfg="$ServerHome/main/codomp319.cfg"
 cp -f "$cfgTemplate" "$cfg"
 sed -i "s|^set g_gametype .*|set g_gametype $Gametype|" "$cfg"
@@ -240,48 +184,34 @@ if [ -n "$Motd" ]; then
     printf 'set sv_motd "%s"\n' "$(printf '%s' "$Motd" | sed 's/"/'"'"'/g')" >> "$cfg"
 fi
 
-# argument list: each +set is three argv words, so quoting stays intact
+# Build argument list
 set -- \
     +set rcon_password "$Rcon" +set dedicated 1 \
     +set fs_basepath "$(wpath "$DATA/base")" +set fs_homepath "$(wpath "$ServerHome")" \
     +set net_enabled 1 +set net_ip "$BindIp" +set net_port "$Port" \
-    +set logfile 1 +set developer 0 \
-    +set sv_fps "$([ "$zm" = 1 ] && echo 20 || echo 30)" \
+    +set logfile 1 +set developer 0 +set sv_fps 30 \
     +set codol_securityKeyPath "$(wpath "$SecurityKey")" \
     +set codol_admissionPath "$(wpath "$DATA/state/game_admissions.txt")" \
-    +set codol_zoneType "$([ "$zm" = 1 ] && echo zm || echo mp)"
-if [ -d "$DATA/overlays/r1dbg" ]; then
-    set -- "$@" +set codol_scriptOverlay "$(wpath "$DATA/overlays/r1dbg")"
-fi
-if [ "$OldKeys" = 1 ]; then
-    set -- "$@" +set codol_clientExe ""
-fi
-if [ -d "$DATA/models" ]; then
-    set -- "$@" +set codol_319ModelPath "$(wpath "$DATA/models")"
-fi
+    +set codol_zoneType mp
+[ -d "$DATA/overlays/r1dbg" ] && set -- "$@" +set codol_scriptOverlay "$(wpath "$DATA/overlays/r1dbg")"
+[ -d "$DATA/models" ] && set -- "$@" +set codol_319ModelPath "$(wpath "$DATA/models")"
 if [ "$private" = 1 ]; then
-    if [ "$Cheats" = 1 ]; then hostname='r1xo private match'; else hostname='r1xo hosted match'; fi
+    [ "$Cheats" = 1 ] && hostname='r1xo private match' || hostname='r1xo hosted match'
     set -- +set sv_hostname "$hostname" "$@"
 fi
 
 levelMap=$Map
+case "$Map" in coop_survival_*) levelMap=${Map#coop_survival_} ;; esac
 case "$Map" in
-    coop_survival_*) levelMap=${Map#coop_survival_} ;;
+    coop_survival_*) sessionMap=$Map ;;
+    *) [ "$Gametype" = coop ] && sessionMap="coop_survival_$Map" || sessionMap=$Map ;;
 esac
-if [ "$zm" = 0 ]; then
-    case "$Map" in
-        coop_survival_*) sessionMap=$Map ;;
-        *) if [ "$Gametype" = coop ]; then sessionMap="coop_survival_$Map"; else sessionMap=$Map; fi ;;
-    esac
-    set -- "$@" +set codol_sessionMap "$sessionMap"
-fi
 
 usermaps=${R1_USERMAPS:-$GameDir/usermaps}
-case "$usermaps" in
-    /*) ;;
-    *) usermaps="$ROOT/$usermaps" ;;
-esac
+case "$usermaps" in /*) ;; *) usermaps="$ROOT/$usermaps" ;; esac
+
 set -- "$@" \
+    +set codol_sessionMap "$sessionMap" \
     +exec codomp319.cfg \
     +set codol_319IipsPath "$(wpath "$GameDir")" \
     +set codol_319ZonePath "$(wpath "$GameDir/client_shipRetail/chinese")" \
@@ -292,27 +222,16 @@ if [ "$private" = 1 ]; then
     case "$Exe" in *_debug*) [ -n "${R1_PRIVATE_TRACE:-}" ] || trace=1 ;; esac
     set -- "$@" +set codol_319TracePmWeapon "$trace" +set codol_quitAfterMatch 1
 fi
-if [ "$zm" = 1 ]; then
-    set -- "$@" +set sv_mapRotation "map $Map" +set sv_mapRotationCurrent "map $Map" +set scr_codol_bots 0
-fi
 set -- "$@" +set g_gametype "$Gametype"
-if [ -n "$Master" ] && [ "$Master" != - ]; then
-    set -- "$@" +set sv_master1 "$Master"
-fi
-if [ -n "$JoinPassword" ] && [ "$JoinPassword" != - ]; then
-    set -- "$@" +set r1_joinPassword "$JoinPassword"
-fi
+[ -n "$Master" ] && [ "$Master" != - ] && set -- "$@" +set sv_master1 "$Master"
+[ -n "$JoinPassword" ] && [ "$JoinPassword" != - ] && set -- "$@" +set r1_joinPassword "$JoinPassword"
 if [ -n "$Mod" ]; then
-    case "$Mod" in
-        *[!A-Za-z0-9_.-]*|*..*) echo "Invalid -Mod name: $Mod" >&2; exit 2 ;;
-    esac
+    case "$Mod" in *[!A-Za-z0-9_.-]*|*..*) echo "Invalid -Mod name: $Mod" >&2; exit 2 ;; esac
     modDir=
     for candidate in "$ROOT/mods/$Mod" "$DATA/overlays/$Mod" "$ROOT/../client/mods/$Mod" "$ROOT/../mods/$Mod"; do
         if [ -d "$candidate" ]; then modDir=$candidate; break; fi
     done
-    if [ -n "$modDir" ]; then
-        set -- "$@" +set codol_scriptOverlay "$(wpath "$modDir")"
-    fi
+    [ -n "$modDir" ] && set -- "$@" +set codol_scriptOverlay "$(wpath "$modDir")"
     set -- "$@" +set r1_clientMod "$Mod"
 fi
 if [ -n "$FastDl" ]; then
@@ -322,14 +241,8 @@ if [ -n "$FastDl" ]; then
     esac
     set -- "$@" +set sv_wwwDownload 1 +set sv_wwwBaseURL "${FastDl%/}"
 fi
-case "$Gametype" in
-    coop|survival) set -- "$@" +set fs_game coop ;;
-esac
-if [ "$Cheats" = 1 ]; then
-    set -- "$@" +devmap "$levelMap"
-else
-    set -- "$@" +map "$levelMap"
-fi
+case "$Gametype" in coop|survival) set -- "$@" +set fs_game coop ;; esac
+[ "$Cheats" = 1 ] && set -- "$@" +devmap "$levelMap" || set -- "$@" +map "$levelMap"
 
 if [ "$PrepareOnly" = 1 ]; then
     printf '%s\n' "$Exe"
@@ -348,12 +261,9 @@ if [ "$DryRun" = 1 ]; then
     exit 0
 fi
 
-# UDP port check where the tools exist; the server itself fails cleanly if a port is taken
-if command -v ss >/dev/null 2>&1; then
-    if ss -lun 2>/dev/null | awk '{print $5}' | grep -q ":$Port\$"; then
-        echo "UDP port $Port is already in use (another server?). Pick another with -Port." >&2
-        exit 1
-    fi
+if command -v ss >/dev/null 2>&1 && ss -lun 2>/dev/null | awk '{print $5}' | grep -q ":$Port\$"; then
+    echo "UDP port $Port is already in use (another server?). Pick another with -Port." >&2
+    exit 1
 fi
 
 cd "$BIN" || exit 1
