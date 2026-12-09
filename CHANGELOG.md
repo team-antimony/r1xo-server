@@ -5,6 +5,25 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.6.0 - 2026-12-09
+
+- GSC VM modding builtins (Batch 1 & Batch 2): adds `getFunction`, `onPlayerSay`, player identity, `int64` helpers,
+  sandboxed File/Storage KV APIs, and Bot `usercmd` control for custom server mods. (`src/codol/script/`)
+
+- Zero-config 3.19 startup and graceful shutdown: bakes 3.19 defaults, auto-resolves `game_dir`, retires
+  `home-template`, adds clean Ctrl+C/SIGTERM shutdown with timescale reset, and generates a clean `server.cfg`.
+  (`start-server.ps1`, `start-server.sh`, `src/common.c`, `src/win32/sys_win32_crash.c`,
+  `src/codol/script/codol_script_slowmotion.c`)
+
+- Private match bot cap aligned to 17: raises `scr_codol_bots` maximum from 16 to 17 to match the client room-options
+  cap in 18-slot rooms. (`scripts/overlay319/maps/mp/gametypes/_codol_bots.gsc`)
+
+- Server identity cleanup (`sh1x` -> `r1xo`): renames the `_sh1x` serverinfo cvar to `_r1xo`, `sh1x_status` RCON
+  command/output to `r1xo_status`, `sh1x_rc*` vehicle cvars to `r1xo_rc*`, `SH1X_SL_TRACE_FREE` to
+  `R1XO_SL_TRACE_FREE`, and `sh1x load watchdog` diagnostics to `r1xo load watchdog`. External RCON callers polling
+  `sh1x_status` must switch to `r1xo_status`. (`src/common.c`, `src/codol/assets/codol_asset_commands.c`,
+  `src/codol/net/codol_match_status.c`, `src/codol/vehicle/codol_vehicle_r1xo_policy.cpp`, `src/sys_main.c`)
+
 ## 0.2.0 - 2026-12-05
 
 - The server reads mounted 3.19 StringTable cells the way the client does: a
