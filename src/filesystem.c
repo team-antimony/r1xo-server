@@ -213,6 +213,7 @@ or configs will never get loaded from disk!
 #include "codol_iwd_fs.h"
 #include "codol_iwd_crypto.h"
 #include "codol_client_crypto.h"
+#include "codol_paths.h"
 #include "codol_script_source.h"
 #define FS_OpenArchive CODOL_OpenIwdArchive
 #else
@@ -3077,13 +3078,36 @@ void FS_InitCvars()
 	Com_StartupVariable("loc_language");
 
     fs_cdpath = Cvar_RegisterString("fs_cdpath", Sys_DefaultCDPath(), 16, "CD path");
+#ifdef CODOL_SERVER
+    {
+        char defaultBase[MAX_OSPATH];
+        const char *baseDefault = CODOL_DefaultBasePath(defaultBase, sizeof(defaultBase));
+        fs_basepath = Cvar_RegisterString("fs_basepath", baseDefault ? baseDefault : Sys_DefaultInstallPath(), 528, "Base game path");
+    }
+#else
     fs_basepath = Cvar_RegisterString("fs_basepath", Sys_DefaultInstallPath(), 528, "Base game path");
+#endif
     fs_basegame = Cvar_RegisterString("fs_basegame", "", 16, "Base game name");
     fs_gameDirVar = Cvar_RegisterString("fs_game", "", 28, "Game data directory. Must be \"\" or a sub directory of 'mods/'.");
+#ifdef CODOL_SERVER
+    {
+        char defaultHome[MAX_OSPATH];
+        const char *homeDefault = CODOL_DefaultHomePath(defaultHome, sizeof(defaultHome));
+        if (homeDefault && homeDefault[0]) {
+            fs_homepath = Cvar_RegisterString("fs_homepath", homeDefault, 528, "Game home path");
+        } else {
+            homePath = (char *)Sys_DefaultHomePath();
+            if (!homePath || !homePath[0])
+                homePath = Sys_Cwd();
+            fs_homepath = Cvar_RegisterString("fs_homepath", homePath, 528, "Game home path");
+        }
+    }
+#else
     homePath = (char *)Sys_DefaultHomePath();
     if (!homePath || !homePath[0])
         homePath = Sys_Cwd();
     fs_homepath = Cvar_RegisterString("fs_homepath", homePath, 528, "Game home path");
+#endif
 
     FS_SetDirSep(fs_homepath);
     FS_SetDirSep(fs_basepath);
@@ -3143,9 +3167,10 @@ void FS_Startup(const char *gameName)
     FS_InitCvars();
 #ifdef CODOL_SERVER
     {
-        cvar_t *client_exe; char automatic[MAX_OSPATH]; const char *path;
+        cvar_t *client_exe; char automatic[MAX_OSPATH]; char default_exe[MAX_OSPATH]; const char *path;
+        Com_StartupVariable("codol_319IipsPath");
         Com_StartupVariable("codol_clientExe");
-        client_exe=Cvar_RegisterString("codol_clientExe","",0,"Program or c1_keys.bin the archive keys are read from (the 3.19 client's codoMP_client_shipRetail.exe works, packed or unpacked); empty uses fs_basepath/c1_keys.bin");
+        client_exe=Cvar_RegisterString("codol_clientExe",CODOL_DefaultClientExe(default_exe,sizeof(default_exe)),0,"Program or c1_keys.bin the archive keys are read from (the 3.19 client's codoMP_client_shipRetail.exe works, packed or unpacked); empty uses fs_basepath/c1_keys.bin");
         if (CODOL_ResolveKeySource(client_exe->string,fs_basepath->string,automatic,sizeof(automatic)))
             path=automatic;
         else {
@@ -3463,10 +3488,10 @@ void FS_AddIwdFilesForGameDirectory(const char *path, const char *dir)
 			}
 			islocalized = qtrue;
 		}else{
-		    /* CoDOL: sh1x_svr_*.iwd is the server's own script pack (server-only, see FS_IsServerOnlyPack). */
+		    /* CoDOL: r1xo_svr_*.iwd (and legacy sh1x_svr_*.iwd) is the server's own script pack (server-only, see FS_IsServerOnlyPack). */
 		    if ( !Q_stricmp(dir, BASEGAME) && !Q_stricmp(path, fs_basepath->string) && Q_stricmpn(sorted[i], "iw_", 3) && Q_stricmpn(sorted[i], "jcod4x_", 7) && Q_stricmpn(sorted[i], "xbase_", 6)
 #ifdef CODOL_SERVER
-		        && Q_stricmpn(sorted[i], "sh1x_svr_", 9)
+		        && Q_stricmpn(sorted[i], "r1xo_svr_", 9) && Q_stricmpn(sorted[i], "sh1x_svr_", 9)
 #endif
 		       )
 			{

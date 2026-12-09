@@ -112,9 +112,10 @@ if ($Part -in 'both', 'server') {
     $s = Join-Path $sRoot 'server'
     if ((Test-Path $sRoot) -and (Get-ChildItem $sRoot -Force)) { throw "$sRoot is not empty" }
     $dataSrc = if ($DataRoot) { $DataRoot } else { "$tree\data" }
-    foreach ($need in "$dataSrc\home-template", "$tree\scripts\overlay319") {
-        if (-not (Test-Path -LiteralPath $need)) { throw "missing staging data: $need (use the release checkout or pass -DataRoot)" }
-    }
+    $packSrc = @("$dataSrc\base\main\r1xo_svr_scripts.iwd", "$dataSrc\home-template\common\main\r1xo_svr_scripts.iwd") |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $packSrc) { throw "missing staging data: r1xo_svr_scripts.iwd under $dataSrc (pass -DataRoot)" }
+    if (-not (Test-Path -LiteralPath "$tree\scripts\overlay319")) { throw "missing staging data: $tree\scripts\overlay319" }
     # c1_keys.bin is not shipped: the server reads the two key blocks from the hoster's own 3.19 program
     # (codoMP_client_shipRetail.exe, packed or unpacked), and tools\codol_export_c1_keys.py writes a byte-identical
     # file if one is wanted instead.
@@ -132,9 +133,12 @@ if ($Part -in 'both', 'server') {
 
     $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                        '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-    foreach ($sub in 'models', 'home-template', 'rawfiles') {
+    foreach ($sub in 'models', 'rawfiles') {
         if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
     }
+    New-Item -ItemType Directory -Force "$s\data\base\main" | Out-Null
+    Copy-One $packSrc "$s\data\base\main\r1xo_svr_scripts.iwd"
+    Copy-One "$tree\tools\botnames.txt" "$s\data\base\main\botnames.txt"
     if (Test-Path "$s\data\base\client_shipRetail") { Remove-Item -LiteralPath "$s\data\base\client_shipRetail" -Recurse -Force }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
     New-Item -ItemType Directory -Force "$s\userraw\scripts" | Out-Null

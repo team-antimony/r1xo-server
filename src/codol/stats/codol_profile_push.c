@@ -126,7 +126,7 @@ static void push_secure_profiles(int force)
     int i, limit;
     char command[PUSH_MAX_COMMAND];
     if (!push_enabled)
-        push_enabled = Cvar_RegisterBool("codol_pushSecureProfile", qtrue, CVAR_ARCHIVE,
+        push_enabled = Cvar_RegisterBool("codol_pushSecureProfile", qfalse, CVAR_ARCHIVE,
             "Send in-match rank/XP changes to the C1 client with its 'K' command");
     if (!sv_maxclients) return;
     limit = sv_maxclients->integer;

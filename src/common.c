@@ -1441,8 +1441,13 @@ void __cdecl Com_ErrorAbort() { Sys_Error("%s", &com_errorMessage); }
  * match down. */
 int Com_ScriptErrorsAbort(void) {
   const cvar_t *fatal = Cvar_FindVar("codol_scriptErrorsFatal");
+#ifdef CODOL_SERVER
+  return com_developer->integer && fatal &&
+         Cvar_VariableIntegerValue("codol_scriptErrorsFatal");
+#else
   return com_developer->integer &&
          (!fatal || Cvar_VariableIntegerValue("codol_scriptErrorsFatal"));
+#endif
 }
 
 void __cdecl Com_SetScriptSettings() {

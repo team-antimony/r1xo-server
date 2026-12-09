@@ -21,6 +21,7 @@
 #ifdef CODOL_SERVER
 #include "../codol_client_crypto.h"
 #include "../codol_iwd_crypto.h"
+#include "codol_paths.h"
 #include "cvar.h"
 #include "qcommon_io.h"
 #include "qcommon_parsecmdline.h"
@@ -660,18 +661,25 @@ static void build_index_once(const char *iips_root, const char *cache_dir) {
 }
 
 void V461_IfsRegisterCvars(void) {
+  char cache_default[MAX_OSPATH];
+  char mcache_default[MAX_OSPATH];
   Com_StartupVariable("codol_319IipsPath");
-  Cvar_RegisterString("codol_319IipsPath", "", CVAR_INIT,
+  Cvar_RegisterString("codol_319IipsPath", CODOL_DefaultIipsPath(), CVAR_INIT,
                       "3.19.26.22 client root holding IIPS\\IFS2.dll and "
                       "IIPS\\IIPSDownload\\ff_*.ifs / lf_*.ifs; zones and "
                       "streamed models are read from it in memory");
   Com_StartupVariable("codol_319CachePath");
-  Cvar_RegisterString("codol_319CachePath", "", CVAR_INIT,
+  Cvar_RegisterString("codol_319CachePath",
+                      CODOL_DefaultCachePath(cache_default,
+                                             sizeof(cache_default)),
+                      CVAR_INIT,
                       "Optional writable cache for on-demand .ff extraction "
                       "(the mount and streamed-model paths no longer need it)");
   Com_StartupVariable("codol_319ModelCachePath");
   Cvar_RegisterString(
-      "codol_319ModelCachePath", "", CVAR_INIT,
+      "codol_319ModelCachePath",
+      CODOL_DefaultModelCachePath(mcache_default, sizeof(mcache_default)),
+      CVAR_INIT,
       "Writable cache directory for on-demand decoded 3.19 streamed models "
       "from lf_*.ifs (empty derives <codol_319CachePath>/../models)");
 }
@@ -1372,18 +1380,26 @@ int V461_IfsEnsureModel(const char *model_name, char *out_path, size_t out_sz) {
 
 void V461_IfsRegisterCvars(void) {
 #ifdef CODOL_SERVER
+  char cache_default[MAX_OSPATH];
+  char mcache_default[MAX_OSPATH];
   Com_StartupVariable("codol_319IipsPath");
-  Cvar_RegisterString("codol_319IipsPath", "", CVAR_INIT,
+  Cvar_RegisterString("codol_319IipsPath", CODOL_DefaultIipsPath(), CVAR_INIT,
                       "3.19.26.22 client root holding IIPS\\IFS2.dll and "
                       "IIPS\\IIPSDownload\\ff_*.ifs / lf_*.ifs (Windows only)");
   Com_StartupVariable("codol_319CachePath");
-  Cvar_RegisterString("codol_319CachePath", "", CVAR_INIT,
+  Cvar_RegisterString("codol_319CachePath",
+                      CODOL_DefaultCachePath(cache_default,
+                                             sizeof(cache_default)),
+                      CVAR_INIT,
                       "Optional writable cache for on-demand .ff extraction "
                       "(Windows only)");
   Com_StartupVariable("codol_319ModelCachePath");
-  Cvar_RegisterString("codol_319ModelCachePath", "", CVAR_INIT,
-                      "Writable cache directory for on-demand decoded 3.19 "
-                      "streamed models from lf_*.ifs (Windows only)");
+  Cvar_RegisterString(
+      "codol_319ModelCachePath",
+      CODOL_DefaultModelCachePath(mcache_default, sizeof(mcache_default)),
+      CVAR_INIT,
+      "Writable cache directory for on-demand decoded 3.19 "
+      "streamed models from lf_*.ifs (Windows only)");
 #endif
 }
 

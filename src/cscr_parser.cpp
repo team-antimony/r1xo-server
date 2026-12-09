@@ -9,6 +9,7 @@
 #include "qcommon_mem.h"
 #ifdef CODOL_SERVER
 #include "codol_assets.h"
+#include "codol_paths.h"
 #include "codol_script_source.h"
 /* codol_sv_state.h pulls the snapshot/message headers and carries no C++
  * linkage guard; this one accessor is all the parser needs. */
@@ -410,7 +411,8 @@ static char *Scr_PrepareChildThreadSource(const char *name,const char *codePos,
  * switched with `set codol_scriptMods ...` and a map_restart. Searched above all other roots (codol_script_source.c). */
 static void Scr_SyncModRoots(void)
 {
-  cvar_t *mods = Cvar_RegisterString("codol_scriptMods", "", 0, "Script mod folders, '|'-separated, searched before every other script root");
+  char mods_default[MAX_OSPATH];
+  cvar_t *mods = Cvar_RegisterString("codol_scriptMods", CODOL_DefaultScriptSubdir("userraw", "", mods_default, sizeof(mods_default)), 0, "Script mod folders, '|'-separated, searched before every other script root");
   CODOL_SetScriptModRoots(mods->string);
 }
 #endif
@@ -420,15 +422,18 @@ static void Scr_SyncModRoots(void)
  * script file in Scr_ReadFile below. 1 with a malloc'd text, 0 when no root has it, -1 when it is unreadable. */
 static int Scr_ReadInsertHeader(const char *name, char **out, size_t *length)
 {
-  cvar_t *base = Cvar_RegisterString("codol_scriptPath", "", 0, "Native server GSC source root (mp subdirectory before common files)");
+  char base_default[MAX_OSPATH];
+  char native_default[MAX_OSPATH];
+  char own_default[MAX_OSPATH];
+  cvar_t *base = Cvar_RegisterString("codol_scriptPath", CODOL_DefaultScriptSubdir("data/scripts", "", base_default, sizeof(base_default)), 0, "Native server GSC source root (mp subdirectory before common files)");
   cvar_t *overlay = Cvar_RegisterString("codol_scriptOverlay", "", 0, "Native server GSC source overrides");
-  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", "scripts/codol", 0, "sh1x script adaptations, above the user overlay");
+  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", CODOL_DefaultScriptSubdir("scripts/overlay319", "scripts/codol", native_default, sizeof(native_default)), 0, "sh1x script adaptations, above the user overlay");
   int status;
   Scr_SyncModRoots();
   status = CODOL_ReadScriptSourceWithNativeOverlayForZone(base->string, overlay->string, nativeOverlay->string,
                                                               CODOL_ServerZoneType(), name, out, length);
   if (status == 0) {
-    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", "scripts/r1", 0, "r1-server's own GSC, read when no other script root has the file");
+    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", CODOL_DefaultScriptSubdir("scripts/r1", "scripts/r1", own_default, sizeof(own_default)), 0, "r1-server's own GSC, read when no other script root has the file");
     if (own->string[0])
       status = CODOL_ReadScriptSourceWithNativeOverlayForZone("", own->string, NULL, NULL, name, out, length);
   }
@@ -622,9 +627,12 @@ static int CODOL_ScriptBuiltinKind(const char *name)
 char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const char *codePos, bool archive)
 {
 #ifdef CODOL_SERVER
-  cvar_t *base = Cvar_RegisterString("codol_scriptPath", "", 0, "Native server GSC source root (mp subdirectory before common files)");
+  char base_default[MAX_OSPATH];
+  char native_default[MAX_OSPATH];
+  char own_default[MAX_OSPATH];
+  cvar_t *base = Cvar_RegisterString("codol_scriptPath", CODOL_DefaultScriptSubdir("data/scripts", "", base_default, sizeof(base_default)), 0, "Native server GSC source root (mp subdirectory before common files)");
   cvar_t *overlay = Cvar_RegisterString("codol_scriptOverlay", "", 0, "Native server GSC source overrides");
-  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", "scripts/codol", 0, "sh1x script adaptations, above the user overlay");
+  cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", CODOL_DefaultScriptSubdir("scripts/overlay319", "scripts/codol", native_default, sizeof(native_default)), 0, "sh1x script adaptations, above the user overlay");
   char *payload = NULL; size_t length = 0;
   int status;
   Scr_SyncModRoots();
@@ -670,7 +678,7 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
     /* r1-server's own scripts (scripts/r1 in its repository: the trophy system, the host commands, the IW4M-Admin
      * game script). Read last, so a file of the same name in any other root wins and a mod set as the native
      * overlay does not hide them. */
-    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", "scripts/r1", 0, "r1-server's own GSC, read when no other script root has the file");
+    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", CODOL_DefaultScriptSubdir("scripts/r1", "scripts/r1", own_default, sizeof(own_default)), 0, "r1-server's own GSC, read when no other script root has the file");
     if (own->string[0])
       status = CODOL_ReadScriptSourceWithNativeOverlayForZone("", own->string, NULL, NULL, extFilename, &payload, &length);
   }

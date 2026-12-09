@@ -150,22 +150,35 @@ if (-not [IO.Path]::IsPathRooted($Exe)) { $Exe = "$root\bin\$Exe" }
 if (-not (Test-Path -LiteralPath $Exe)) { throw "not built: $Exe" }
 
 # the server home (logs, config, progress). A second server of a kind gets its own, by port.
-$template = "$data\home-template\$(if ($zm) { 'zm' } else { 'mp' })"
 $name = if ($private) { "private-$Port" } elseif ($Port -ne $defaultPort) { "$Mode-$Port" } else { $Mode }
 $serverHome = "$data\home\$name"
 
 function Q([string] $value) { '"' + $value + '"' }
 $rData = Rel $data
 $rRoot = '..'   # bin\ is directly inside this folder
-$oldPack = "$data\home-template\common\main\sh1x_svr_scripts.iwd"
-$newPack = "$data\home-template\common\main\r1xo_svr_scripts.iwd"
-if ((Test-Path -LiteralPath $oldPack) -and -not (Test-Path -LiteralPath $newPack)) {
-    Move-Item -LiteralPath $oldPack -Destination $newPack
-}
-foreach ($need in "$data\home-template\common\main\r1xo_svr_scripts.iwd") {
-    if (-not (Test-Path -LiteralPath $need)) {
-        throw "missing unified server data: $need (use the release package, or tools\unify-data.ps1 for a legacy tree)"
+# Shared read-only base pack (mounted once via fs_basepath\main\, never copied per port).
+# One-time migration from legacy data\home-template\common\main\ if upgrading an older folder.
+$baseMain = "$data\base\main"
+New-Item -ItemType Directory -Force $baseMain | Out-Null
+$basePack = "$baseMain\r1xo_svr_scripts.iwd"
+if (-not (Test-Path -LiteralPath $basePack)) {
+    foreach ($legacy in "$data\home-template\common\main\r1xo_svr_scripts.iwd", "$data\home-template\common\main\sh1x_svr_scripts.iwd") {
+        if (Test-Path -LiteralPath $legacy) {
+            Copy-Item -LiteralPath $legacy -Destination $basePack -Force
+            break
+        }
     }
+}
+if (-not (Test-Path -LiteralPath "$baseMain\botnames.txt")) {
+    foreach ($legacyBot in "$data\home-template\common\main\botnames.txt", "$root\tools\botnames.txt") {
+        if (Test-Path -LiteralPath $legacyBot) {
+            Copy-Item -LiteralPath $legacyBot -Destination "$baseMain\botnames.txt" -Force
+            break
+        }
+    }
+}
+if (-not (Test-Path -LiteralPath $basePack)) {
+    throw "missing server script pack: $basePack (use the release package)"
 }
 # archive keys: data\base\c1_keys.bin, or the 3.19 program itself (every 3.19.26.22 build carries both key
 # blocks, packed or unpacked); tools\codol_export_c1_keys.py writes the file from either.
@@ -174,40 +187,24 @@ if (-not (Test-Path -LiteralPath "$data\base\c1_keys.bin") -and -not (Test-Path 
     throw "missing archive keys: neither $data\base\c1_keys.bin nor $keyExe (run `"tools\codol_export_c1_keys.py`" `"$keyExe`" `"$data\base\c1_keys.bin`")"
 }
 $a = @(
-    '+set codol_qaGamestateProbe 1', '+set codol_qaSnapshotProbe 1', '+set codol_qaUsermoveProbe 1',
-    '+set codol_qaConstChecksum 4290080126', '+set codol_pushSecureProfile 0',
-    '+set codol_qaEntityTypes 1', '+set codol_qaHud 1',
-    '+set codol_scriptErrorsFatal 0', '+set codol_dtlsQa 1', "+set rcon_password $(Q $Rcon)", '+set dedicated 1',
-    # these two must be full paths: with a relative one the server exits at once (code 3) before opening its log.
-    # They are worked out here from this folder, so no config file holds them
+    "+set rcon_password $(Q $Rcon)", '+set dedicated 1',
     "+set fs_basepath $(Q "$data\base")", "+set fs_homepath $(Q $serverHome)",
     '+set net_enabled 1', "+set net_ip $BindIp",
     "+set net_port $Port", '+set logfile 1', '+set developer 0',
     "+set sv_fps $(if ($zm) { 20 } else { 30 })",
-    "+set codol_scriptNativeOverlay $(Q "$rRoot\scripts\overlay319")",
-    "+set codol_scriptR1Path $(Q "$rRoot\scripts\r1")",
     "+set codol_securityKeyPath $(Q (Rel $securityKey))",
-    "+set codol_admissionPath $(Q "$rData\state\game_admissions.txt")", '+set codol_admissionRequired 0',
-    "+set codol_profilePath $(Q "$rData\state\profiles")", "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
+    "+set codol_admissionPath $(Q "$rData\state\game_admissions.txt")",
+    "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
 )
-if (Test-Path -LiteralPath "$data\scripts") {
-    $a += "+set codol_scriptPath $(Q "$rData\scripts")"
-}
-if (Test-Path -LiteralPath "$root\userraw") {
-    $a += "+set codol_scriptMods $(Q "$rRoot\userraw")"
-}
 if (Test-Path -LiteralPath "$rData\overlays\r1dbg") {
     $a += "+set codol_scriptOverlay $(Q "$rData\overlays\r1dbg")"
 }
-# the archive keys are read from the 3.19 client's own program: both the packed retail exe (~7.5 MB) and the
-# unpacked image carry the two key blocks, which the server locates by SHA-256. -OldKeys, or a program that
-# cannot supply them, leaves codol_clientExe unset so the server reads data\base\c1_keys.bin instead.
-if (-not $OldKeys -and (Test-Path -LiteralPath $keyExe)) {
-    $a += "+set codol_clientExe $(Q (Rel $keyExe))"
+# -OldKeys forces data\base\c1_keys.bin instead of auto-detected codoMP_client_shipRetail.exe
+if ($OldKeys) {
+    $a += '+set codol_clientExe ""'
 }
 # streamed models: prefer loose decoded data\models if present; otherwise decode lf_*.ifs in memory
 if (Test-Path "$data\models") { $a += "+set codol_319ModelPath $(Q "$rData\models")" }
-$a += "+set codol_319ModelCachePath $(Q "$rData\cache\models")"
 if ($private) { $a = @("+set sv_hostname $(Q $(if ($Cheats) { 'r1xo private match' } else { 'r1xo hosted match' }))") + $a }
 # the level is the map, or the mp_* level behind a coop_survival_<level> mission zone; the playlist may name
 # either the mission zone (coop_survival_mp_x) or the level (mp_x), so normalize both for every mode.
@@ -221,9 +218,10 @@ if (-not $zm) {
 $usermaps = if ($env:R1_USERMAPS) { $env:R1_USERMAPS } else { "$GameDir\usermaps" }
 $usermaps = Resolve-From $usermaps $root
 $a += @(
-    '+exec codomp319.cfg', "+set codol_319ZonePath $(Q "$(Rel $GameDir)\client_shipRetail\chinese")",
-    "+set codol_usermapsPath $(Q (Rel $usermaps))",
-    "+set codol_319IipsPath $(Q (Rel $GameDir))", "+set codol_319CachePath $(Q "$rData\cache\zones")"
+    '+exec codomp319.cfg',
+    "+set codol_319IipsPath $(Q (Rel $GameDir))",
+    "+set codol_319ZonePath $(Q "$(Rel $GameDir)\client_shipRetail\chinese")",
+    "+set codol_usermapsPath $(Q (Rel $usermaps))"
 )
 if ($private) {
     # weapon tracing floods the log on every weapon switch; a release private
@@ -241,7 +239,7 @@ if ($zm) {
         "+set sv_mapRotation `"map $Map`"", "+set sv_mapRotationCurrent `"map $Map`"", '+set scr_codol_bots 0'
     )
 }
-$a += @("+set g_gametype $Gametype", '+set codol_319WorldGunLink 1', '+set bg_bounces 0')
+$a += @("+set g_gametype $Gametype")
 if ($Master -and $Master -ne '-') { $a += "+set sv_master1 $Master" }
 if ($JoinPassword -and $JoinPassword -ne '-') { $a += "+set r1_joinPassword $(Q $JoinPassword)" }
 if ($Mod) {
@@ -266,12 +264,6 @@ if ($Gametype -match '^(coop|survival)$') {
     $a += '+set fs_game coop'
 }
 $a += if ($Cheats) { "+devmap $levelMap" } else { "+map $levelMap" }
-
-if (-not $LegacyAssetOrder) {
-    # each tried on its own and together on all 84 maps. Left on the old order: effects and weapons (new warnings)
-    # and model surfaces (a UAV model then fails to load)
-    $a = @('+set codol_319FirstTypes "physpreset collmap tracer vehicle attachment soundcurve loadedsound sound material xmodel xanim"') + $a
-}
 if ($DryRun) { $Exe; $a; return }
 function Test-UdpPortInUse([int] $p) {
     return [bool]([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners() | Where-Object { $_.Port -eq $p })
@@ -295,25 +287,12 @@ if (Test-UdpPortInUse $Port) {
     }
 }
 
-# the home: scripts archive, bot names, anim trees and raw files from the template, config written fresh
+# the home: ephemeral runtime directory (logs + generated codomp319.cfg); shared packs live in data\base\main\
 New-Item -ItemType Directory -Force "$serverHome\main" | Out-Null
-$mainSrc = "$data\home-template\common\main"
-$stalePack = "$serverHome\main\sh1x_svr_scripts.iwd"
-if (Test-Path -LiteralPath $stalePack) { Remove-Item -LiteralPath $stalePack -Force }
-foreach ($file in 'r1xo_svr_scripts.iwd', 'botnames.txt') {
-    $src = Get-Item "$mainSrc\$file"
-    $dstPath = "$serverHome\main\$file"
-    if (-not (Test-Path $dstPath) -or (Get-Item $dstPath).Length -ne $src.Length -or (Get-Item $dstPath).LastWriteTimeUtc -ne $src.LastWriteTimeUtc) {
-        Copy-Item $src.FullName $dstPath -Force
-    }
-}
-foreach ($sub in 'codol_animtrees', 'codol_rawfiles') {
-    if ((Test-Path "$template\$sub") -and -not (Test-Path "$serverHome\$sub")) {
-        Copy-Item "$template\$sub" "$serverHome\$sub" -Recurse
-    }
+foreach ($stalePack in "$serverHome\main\sh1x_svr_scripts.iwd", "$serverHome\main\r1xo_svr_scripts.iwd") {
+    if (Test-Path -LiteralPath $stalePack) { Remove-Item -LiteralPath $stalePack -Force }
 }
 $cfg = Get-Content "$root\config\codomp319.$(if ($zm) { 'zm' } else { 'mp' }).cfg.in" -Raw
-$cfg = $cfg.Replace('{DATA}', $rData).Replace('{GAME}', (Rel $GameDir))
 # g_gametype is latched and the config runs last: the chosen mode goes into the config itself
 $cfg = $cfg -replace '(?m)^set g_gametype .*$', "set g_gametype $Gametype"
 # multiplayer reads 3.19's animated-prop and vehicle animation trees (the config template; checked with a client on

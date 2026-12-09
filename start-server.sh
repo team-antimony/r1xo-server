@@ -200,40 +200,33 @@ else
     name=$Mode
 fi
 ServerHome="$DATA/home/$name"
-Template="$DATA/home-template/$([ "$zm" = 1 ] && echo zm || echo mp)"
 
-if [ -e "$DATA/home-template/common/main/sh1x_svr_scripts.iwd" ] && [ ! -e "$DATA/home-template/common/main/r1xo_svr_scripts.iwd" ]; then
-    mv "$DATA/home-template/common/main/sh1x_svr_scripts.iwd" "$DATA/home-template/common/main/r1xo_svr_scripts.iwd"
+# Shared read-only base pack (mounted once via fs_basepath/main/, never copied per port).
+mkdir -p "$DATA/base/main"
+BasePack="$DATA/base/main/r1xo_svr_scripts.iwd"
+if [ ! -f "$BasePack" ]; then
+    for legacy in "$DATA/home-template/common/main/r1xo_svr_scripts.iwd" "$DATA/home-template/common/main/sh1x_svr_scripts.iwd"; do
+        if [ -f "$legacy" ]; then cp -f "$legacy" "$BasePack"; break; fi
+    done
 fi
-for need in "$DATA/scripts" "$DATA/home-template/common/main/r1xo_svr_scripts.iwd"; do
-    if [ ! -e "$need" ]; then
-        echo "missing server data: $need (use the release package, or tools/unify-data.ps1 for a legacy tree)" >&2
-        exit 1
-    fi
-done
+if [ ! -f "$DATA/base/main/botnames.txt" ]; then
+    for legacyBot in "$DATA/home-template/common/main/botnames.txt" "$ROOT/tools/botnames.txt"; do
+        if [ -f "$legacyBot" ]; then cp -f "$legacyBot" "$DATA/base/main/botnames.txt"; break; fi
+    done
+fi
+if [ ! -f "$BasePack" ]; then
+    echo "missing server script pack: $BasePack (use the release package)" >&2
+    exit 1
+fi
 KeyExe="$GameDir/codoMP_client_shipRetail.exe"
 if [ ! -f "$DATA/base/c1_keys.bin" ] && [ ! -f "$KeyExe" ]; then
     echo "missing archive keys: neither $DATA/base/c1_keys.bin nor $KeyExe" >&2
     exit 1
 fi
 
-# home: copy the template main pack and mode extras, then write the config
+# home: ephemeral runtime directory (logs + generated codomp319.cfg); shared packs live in data/base/main/
 mkdir -p "$ServerHome/main"
-rm -f "$ServerHome/main/sh1x_svr_scripts.iwd"
-for f in r1xo_svr_scripts.iwd botnames.txt; do
-    src="$DATA/home-template/common/main/$f"
-    dst="$ServerHome/main/$f"
-    if [ -f "$src" ] && { [ ! -f "$dst" ] || ! cmp -s "$src" "$dst"; }; then
-        cp -f "$src" "$dst"
-    fi
-done
-if [ -d "$Template" ]; then
-    for sub in codol_animtrees codol_rawfiles; do
-        if [ -d "$Template/$sub" ] && [ ! -d "$ServerHome/$sub" ]; then
-            cp -R "$Template/$sub" "$ServerHome/$sub"
-        fi
-    done
-fi
+rm -f "$ServerHome/main/sh1x_svr_scripts.iwd" "$ServerHome/main/r1xo_svr_scripts.iwd"
 
 cfgTemplate="$ROOT/config/codomp319.$([ "$zm" = 1 ] && echo zm || echo mp).cfg.in"
 if [ ! -f "$cfgTemplate" ]; then
@@ -241,12 +234,7 @@ if [ ! -f "$cfgTemplate" ]; then
     exit 1
 fi
 cfg="$ServerHome/main/codomp319.cfg"
-sed_escape() { printf '%s' "$1" | sed 's/[\\&|]/\\&/g'; }
-cfgData=$(wpath "$DATA")
-cfgGame=$(wpath "$GameDir")
-sed -e "s|{DATA}|$(sed_escape "$cfgData")|g" \
-    -e "s|{GAME}|$(sed_escape "$cfgGame")|g" \
-    "$cfgTemplate" > "$cfg"
+cp -f "$cfgTemplate" "$cfg"
 sed -i "s|^set g_gametype .*|set g_gametype $Gametype|" "$cfg"
 if [ -n "$Motd" ]; then
     printf 'set sv_motd "%s"\n' "$(printf '%s' "$Motd" | sed 's/"/'"'"'/g')" >> "$cfg"
@@ -254,35 +242,23 @@ fi
 
 # argument list: each +set is three argv words, so quoting stays intact
 set -- \
-    +set codol_qaGamestateProbe 1 +set codol_qaSnapshotProbe 1 +set codol_qaUsermoveProbe 1 \
-    +set codol_qaConstChecksum 4290080126 +set codol_pushSecureProfile 0 \
-    +set codol_qaEntityTypes 1 +set codol_qaHud 1 \
-    +set codol_scriptErrorsFatal 0 +set codol_dtlsQa 1 \
     +set rcon_password "$Rcon" +set dedicated 1 \
     +set fs_basepath "$(wpath "$DATA/base")" +set fs_homepath "$(wpath "$ServerHome")" \
     +set net_enabled 1 +set net_ip "$BindIp" +set net_port "$Port" \
     +set logfile 1 +set developer 0 \
     +set sv_fps "$([ "$zm" = 1 ] && echo 20 || echo 30)" \
-    +set codol_scriptOverlay "$(wpath "$DATA/overlays/r1dbg")" \
-    +set codol_scriptNativeOverlay "$(wpath "$ROOT/scripts/overlay319")" \
-    +set codol_scriptR1Path "$(wpath "$ROOT/scripts/r1")" \
     +set codol_securityKeyPath "$(wpath "$SecurityKey")" \
-    +set codol_admissionPath "$(wpath "$DATA/state/game_admissions.txt")" +set codol_admissionRequired 0 \
-    +set codol_profilePath "$(wpath "$DATA/state/profiles")" \
+    +set codol_admissionPath "$(wpath "$DATA/state/game_admissions.txt")" \
     +set codol_zoneType "$([ "$zm" = 1 ] && echo zm || echo mp)"
-if [ -d "$DATA/scripts" ]; then
-    set -- "$@" +set codol_scriptPath "$(wpath "$DATA/scripts")"
+if [ -d "$DATA/overlays/r1dbg" ]; then
+    set -- "$@" +set codol_scriptOverlay "$(wpath "$DATA/overlays/r1dbg")"
 fi
-if [ -d "$ROOT/userraw" ]; then
-    set -- "$@" +set codol_scriptMods "$(wpath "$ROOT/userraw")"
-fi
-if [ "$OldKeys" = 0 ] && [ -f "$KeyExe" ]; then
-    set -- "$@" +set codol_clientExe "$(wpath "$KeyExe")"
+if [ "$OldKeys" = 1 ]; then
+    set -- "$@" +set codol_clientExe ""
 fi
 if [ -d "$DATA/models" ]; then
     set -- "$@" +set codol_319ModelPath "$(wpath "$DATA/models")"
 fi
-set -- "$@" +set codol_319ModelCachePath "$(wpath "$DATA/cache/models")"
 if [ "$private" = 1 ]; then
     if [ "$Cheats" = 1 ]; then hostname='r1xo private match'; else hostname='r1xo hosted match'; fi
     set -- +set sv_hostname "$hostname" "$@"
@@ -307,10 +283,9 @@ case "$usermaps" in
 esac
 set -- "$@" \
     +exec codomp319.cfg \
-    +set codol_319ZonePath "$(wpath "$GameDir/client_shipRetail/chinese")" \
-    +set codol_usermapsPath "$(wpath "$usermaps")" \
     +set codol_319IipsPath "$(wpath "$GameDir")" \
-    +set codol_319CachePath "$(wpath "$DATA/cache/zones")"
+    +set codol_319ZonePath "$(wpath "$GameDir/client_shipRetail/chinese")" \
+    +set codol_usermapsPath "$(wpath "$usermaps")"
 
 if [ "$private" = 1 ]; then
     trace=${R1_PRIVATE_TRACE:-0}
@@ -320,7 +295,7 @@ fi
 if [ "$zm" = 1 ]; then
     set -- "$@" +set sv_mapRotation "map $Map" +set sv_mapRotationCurrent "map $Map" +set scr_codol_bots 0
 fi
-set -- "$@" +set g_gametype "$Gametype" +set codol_319WorldGunLink 1 +set bg_bounces 0
+set -- "$@" +set g_gametype "$Gametype"
 if [ -n "$Master" ] && [ "$Master" != - ]; then
     set -- "$@" +set sv_master1 "$Master"
 fi

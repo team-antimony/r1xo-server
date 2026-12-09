@@ -19,6 +19,7 @@
 #include "codol_match_report.h"
 #include "codol_material_native.h"
 #include "codol_model_animation.h"
+#include "codol_paths.h"
 #include "codol_physics_native.h"
 #include "codol_pmove_c1_breath.h"
 #include "codol_profile.h"
@@ -392,10 +393,16 @@ int CODOL_LoadStartupArchives(void) {
   cvar_t *client_exe;
   size_t i, failed = 0;
   unsigned asset = UINT32_MAX;
-  Com_StartupVariable("codol_profilePath");
-  Cvar_RegisterString("codol_profilePath", "", 0,
-                      "Directory holding the lobby's mpdata_s secure profiles "
-                      "(per-uid, shared, seed); empty attaches nothing");
+  {
+    char profile_default[MAX_OSPATH];
+    Com_StartupVariable("codol_profilePath");
+    Cvar_RegisterString("codol_profilePath",
+                        CODOL_DefaultProfilePath(profile_default,
+                                                 sizeof(profile_default)),
+                        0,
+                        "Directory holding the lobby's mpdata_s secure profiles "
+                        "(per-uid, shared, seed); empty attaches nothing");
+  }
   /* The same directory carries the match result back to the lobby, so install
    * the server match-record delivery sink now that the path is registered. */
   CODOL_InstallMatchDataSink();
@@ -427,20 +434,27 @@ int CODOL_LoadStartupArchives(void) {
   }
   /* 3.19 path cvars, registered here even though the startup group is
    * IIPS-only: map zones and per-category gametype zones use them. */
-  Com_StartupVariable("codol_319ZonePath");
-  Cvar_RegisterString(
-      "codol_319ZonePath", "", CVAR_INIT,
-      "3.19.26.22 fastfile directory (client_shipRetail/<language>); empty "
-      "mounts no 3.19 zones");
-  Com_StartupVariable("codol_319MapZonePath");
-  Cvar_RegisterString("codol_319MapZonePath", "", CVAR_INIT,
-                      "More 3.19.26.22 map zone directories (semicolon "
-                      "list), searched after codol_319ZonePath");
-  Com_StartupVariable("codol_usermapsPath");
-  Cvar_RegisterString(
-      "codol_usermapsPath", "", CVAR_INIT,
-      "Usermaps roots (semicolon list): <root>/<map>/<map>.ff is the map's "
-      "zone, found before any other");
+  {
+    char zone_default[MAX_OSPATH];
+    char usermaps_default[MAX_OSPATH];
+    Com_StartupVariable("codol_319ZonePath");
+    Cvar_RegisterString(
+        "codol_319ZonePath",
+        CODOL_DefaultZonePath(zone_default, sizeof(zone_default)), CVAR_INIT,
+        "3.19.26.22 fastfile directory (client_shipRetail/<language>); empty "
+        "mounts no 3.19 zones");
+    Com_StartupVariable("codol_319MapZonePath");
+    Cvar_RegisterString("codol_319MapZonePath", "", CVAR_INIT,
+                        "More 3.19.26.22 map zone directories (semicolon "
+                        "list), searched after codol_319ZonePath");
+    Com_StartupVariable("codol_usermapsPath");
+    Cvar_RegisterString(
+        "codol_usermapsPath",
+        CODOL_DefaultUsermapsPath(usermaps_default, sizeof(usermaps_default)),
+        CVAR_INIT,
+        "Usermaps roots (semicolon list): <root>/<map>/<map>.ff is the map's "
+        "zone, found before any other");
+  }
   Com_StartupVariable("codol_319ReferencePath");
   Cvar_RegisterString(
       "codol_319ReferencePath", "", 0,

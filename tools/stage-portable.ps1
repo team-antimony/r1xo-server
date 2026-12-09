@@ -91,9 +91,9 @@ if (Test-Path "$Out\python\Lib\EXTERNALLY-MANAGED") { Remove-Item "$Out\python\L
 if ($LASTEXITCODE) { throw 'cryptography is not in the local package cache; run once with a network: uv pip download' }
 
 Write-Host 'server'
-foreach ($need in "$dataSrc\home-template") {
-    if (-not (Test-Path -LiteralPath $need)) { throw "missing staging data: $need (use the release checkout or pass -DataRoot)" }
-}
+$packSrc = @("$dataSrc\base\main\r1xo_svr_scripts.iwd", "$dataSrc\home-template\common\main\r1xo_svr_scripts.iwd") |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $packSrc) { throw "missing staging data: r1xo_svr_scripts.iwd under $dataSrc (pass -DataRoot)" }
 $s = "$Out\server"
 New-Item -ItemType Directory -Force "$s\bin" | Out-Null
 Copy-One "$tree\bin\codoMP_319.exe" "$s\bin\codoMP_319.exe"
@@ -111,9 +111,12 @@ foreach ($file in 'start-server.ps1', 'start-server.sh', 'START-PRIVATE.cmd', 'L
 # provenance measurements, player state, and keys of this PC.
 $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                    '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-foreach ($sub in 'models', 'rawfiles', 'home-template') {
-    Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles
+foreach ($sub in 'models', 'rawfiles') {
+    if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
 }
+New-Item -ItemType Directory -Force "$s\data\base\main" | Out-Null
+Copy-One $packSrc "$s\data\base\main\r1xo_svr_scripts.iwd"
+Copy-One "$tree\tools\botnames.txt" "$s\data\base\main\botnames.txt"
 # Profile directory starts empty: codoMP_319 synthesizes schema-valid default secure/public profiles in memory
 New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
 New-Item -ItemType Directory -Force "$s\userraw\scripts" | Out-Null

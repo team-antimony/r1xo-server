@@ -7,6 +7,7 @@
 #include "codol_crypto.h"
 #include "codol_debug_spec.h"
 #include "codol_handshake.h"
+#include "codol_paths.h"
 #include "qcommon.h"
 #include "qcommon_io.h"
 #include "server.h"
@@ -62,10 +63,13 @@ void CODOL_NetworkReset(void) {
   sessions_loaded = 0;
 }
 void CODOL_NetworkInit(void) {
+  char key_default[MAX_OSPATH];
   CODOL_SpecInit();
-  key_path = Cvar_RegisterString("codol_securityKeyPath", "", 0,
-                                 "Native bdDTLS session-key file (exactly 16 "
-                                 "bytes); empty enables plaintext diagnostics");
+  key_path = Cvar_RegisterString(
+      "codol_securityKeyPath",
+      CODOL_DefaultSecurityKeyPath(key_default, sizeof(key_default)), 0,
+      "Native bdDTLS session-key file (exactly 16 "
+      "bytes); empty enables plaintext diagnostics");
   session_id = Cvar_RegisterString(
       "codol_securityId", "4600000000000000", 0,
       "Trusted lobby bdDTLS security ID as 16 hexadecimal digits");
@@ -115,9 +119,9 @@ void CODOL_NetworkInit(void) {
    * of a lookup each time. */
   Cvar_RegisterInt("codol_qaNoBrushModels", 0, 0, 1, 0,
                    "QA snapshots: 1 leaves brush-model entities out");
-  Cvar_RegisterInt("codol_qaHud", 0, 0, 2, 0,
+  Cvar_RegisterInt("codol_qaHud", 1, 0, 2, 0,
                    "QA HUD elements: 0 none, 1 all, 2 material elements only");
-  Cvar_RegisterInt("codol_qaEntityTypes", 0, 0, 255, 0,
+  Cvar_RegisterInt("codol_qaEntityTypes", 1, 0, 255, 0,
                    "QA snapshots: 1 sends entity types the client knows");
   Cvar_RegisterInt("codol_qaDumpMore", 0, 0, 0x7fffffff, 0,
                    "With codol_qaDumpSnapshots: dump this many more messages");
@@ -134,8 +138,14 @@ void CODOL_NetworkInit(void) {
                       "Exact initialized QA csTypes file (7058 bytes), "
                       "required by QA gamestate probe");
   Cvar_RegisterString(
-      "codol_qaConstChecksum", "", 0,
+      "codol_qaConstChecksum", "2426699851", 0,
       "Explicit decimal QA constant checksum; empty means unset");
+  Cvar_RegisterString("codol_qaComposeWeapons", "all", 0,
+                      "Composed weapons to publish ('all' or space-separated ids)");
+  Cvar_RegisterString("codol_qaDefaultArms", "fja_redsnake_ss_f_vmchar", 0,
+                      "Fallback first-person arms model name");
+  Cvar_RegisterString("codol_qaAppearance", "1 0 0 1 1 71 54 1 0 0 0 0 0 0", 0,
+                      "Fallback player/bot appearance slot vector");
   Cvar_RegisterString("codol_qaConfigstringsPath", "", 0,
                       "QA map configstring bank, one 'index<TAB>value' line "
                       "per non-empty slot. "
@@ -223,9 +233,9 @@ void CODOL_NetworkInit(void) {
   Cvar_RegisterInt("codol_319KillcamKillerEntity", 0, 0, 1, 0,
                    "3.19 killcams: 1 = send the killer's own entity (body "
                    "hidden): its events are the killcam's gunfire sounds");
-  Cvar_RegisterInt("codol_319WorldGunLink", 0, 0, 1, 0,
+  Cvar_RegisterInt("codol_319WorldGunLink", 1, 0, 1, 0,
                    "3.19 third-person guns: 1 = link the hand gun to its "
-                   "player's hand tag (live 2026-11-18: the guns vanished), "
+                   "player's hand tag (default), "
                    "0 = send it unlinked at the server's hand position (lags "
                    "behind the body at snapshot rate)");
   Cvar_RegisterInt("codol_319TraceMove", CODOL_TRACE_DEFAULT, 0, 1, 0,
@@ -243,7 +253,11 @@ void CODOL_NetworkInit(void) {
       "named in codol_319Tables are read from there before the mounted zones");
   Cvar_RegisterString(
       "codol_319Tables",
-      "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv", 0,
+      "mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv "
+      "mp/coKillstreakStatsTable.csv mp/coKnifeStatsTable.csv "
+      "mp/camoTable.csv mp/coChestRigs.csv mp/coWeapModels/at4_mp.csv "
+      "mp/factionTable.csv",
+      0,
       "string tables taken from codol_319TablesPath (space separated): 3.19's "
       "perks and ability ids differ from QA's");
   Cvar_RegisterString(
