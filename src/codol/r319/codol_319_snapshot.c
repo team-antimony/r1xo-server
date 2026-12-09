@@ -114,17 +114,119 @@ static unsigned hud_elem_first_bad_field(const codol_hud_element_t *elem, const 
     return CODOL_HUD_FIELDS;
 }
 
-/* The 13 gates after the reserves (sub_671D80): 8 (stats blocks, objectives ...) empty, the 9th the HUD (archival
- * then current element list, sub_671B60 x2: hitmarkers, timers, splashes the scripts draw), then 4 empty lists.
- * The HUD is encoded from zero; unencodable elements are dropped individually so one bad splash/popup never wipes
- * out the hitmarker or the rest of the HUD. */
+static void write_objectives_gate(codol_msg_t *w, const codol_hud_state_t *hud,
+                                  uint32_t server_time, const float *center)
+{
+    /* 3.19 objective netfields (netfields_319.json "objective", 9 fields):
+     *   0..2: origin[0..2] (0 = float), 3: icon (12 bits), 4: entNum (11 bits),
+     *   5: teamNum (4 bits), 6..8: unused here (always 0).
+     * Gate 7 (oracle_319.py): 1-bit gate, then 32 slots of 3-bit state +
+     * 9-field delta_struct (4-bit last, mode=1 unary gaps). */
+    static const int obj_bits[6] = {0, 0, 0, 12, 11, 4};
+    static uint8_t obj_scratch[4096];
+    codol_msg_t trial;
+    codol_delta_context_t ctx;
+    unsigned k, any = 0;
+
+    if (!hud || !center) {
+        CODOL_WriteBits(w, 0, 1);
+        return;
+    }
+    for (k = 0; k < CODOL_OBJECTIVE_SLOTS; ++k) {
+        if (hud->objectives[k].state) {
+            any = 1;
+            break;
+        }
+    }
+    if (!any) {
+        CODOL_WriteBits(w, 0, 1);
+        return;
+    }
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.server_time = server_time;
+    if (!CODOL_SetDeltaPositionBase(&ctx, center)) {
+        CODOL_WriteBits(w, 0, 1);
+        return;
+    }
+    CODOL_MsgWriteInit(&trial, obj_scratch, sizeof(obj_scratch));
+    for (k = 0; k < CODOL_OBJECTIVE_SLOTS; ++k) {
+        const codol_objective_t *o = &hud->objectives[k];
+        int last = -1, prev = -1;
+        unsigned f;
+        CODOL_WriteBits(&trial, o->state & 7u, 3);
+        if (o->state) {
+            for (f = 0; f < 6; ++f)
+                if (o->field[f]) last = (int)f;
+        }
+        if (last < 0) {
+            CODOL_WriteBits(&trial, 0, 1);
+            continue;
+        }
+        CODOL_WriteBits(&trial, 1, 1);
+        CODOL_WriteBits(&trial, (uint32_t)last, 4); /* bitlen_for(9) == 4 */
+        for (f = 0; f <= (unsigned)last; ++f) {
+            unsigned delta;
+            if (!o->field[f]) continue;
+            delta = (unsigned)((int)f - prev);
+            while (delta > 1) {
+                CODOL_WriteBits(&trial, 0, 1);
+                --delta;
+            }
+            CODOL_WriteBits(&trial, 1, 1);
+            prev = (int)f;
+            if (!CODOL_WriteDeltaValue(&trial, obj_bits[f], 0u, o->field[f], &ctx)) {
+                CODOL_WriteBits(w, 0, 1);
+                return;
+            }
+        }
+    }
+    if (trial.failed) {
+        CODOL_WriteBits(w, 0, 1);
+        return;
+    }
+    CODOL_WriteBits(w, 1, 1);
+    for (k = 0; k < CODOL_OBJECTIVE_SLOTS; ++k) {
+        const codol_objective_t *o = &hud->objectives[k];
+        int last = -1, prev = -1;
+        unsigned f;
+        CODOL_WriteBits(w, o->state & 7u, 3);
+        if (o->state) {
+            for (f = 0; f < 6; ++f)
+                if (o->field[f]) last = (int)f;
+        }
+        if (last < 0) {
+            CODOL_WriteBits(w, 0, 1);
+            continue;
+        }
+        CODOL_WriteBits(w, 1, 1);
+        CODOL_WriteBits(w, (uint32_t)last, 4);
+        for (f = 0; f <= (unsigned)last; ++f) {
+            unsigned delta;
+            if (!o->field[f]) continue;
+            delta = (unsigned)((int)f - prev);
+            while (delta > 1) {
+                CODOL_WriteBits(w, 0, 1);
+                --delta;
+            }
+            CODOL_WriteBits(w, 1, 1);
+            prev = (int)f;
+            CODOL_WriteDeltaValue(w, obj_bits[f], 0u, o->field[f], &ctx);
+        }
+    }
+}
+
+/* The 13 gates after the reserves (sub_671D80): 7 empty pre-objective gates,
+ * gate 7 = objectives (32 slots, compass/minimap icons), gate 8 = HUD (archival
+ * then current element list, sub_671B60 x2: hitmarkers, timers, splashes),
+ * then 4 empty trailing lists. */
 static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, uint32_t server_time,
                              const float *center)
 {
     static uint8_t scratch[32768];
     unsigned i;
     int hud = 0;
-    for (i = 0; i < 8; ++i) CODOL_WriteBits(w, 0, 1);
+    for (i = 0; i < 7; ++i) CODOL_WriteBits(w, 0, 1);
+    write_objectives_gate(w, ps ? ps->hud : NULL, server_time, center);
     if (ps && ps->hud && center && (ps->hud->count[0] || ps->hud->count[1])) {
         /* 3.19 numbers the HUD types one higher from 4 on: its draw switch (sub_54B3F0, 0x562B97) takes 5 as the
          * image (sub_539740, material at +0x54), 6..11 as the timers, 12/13 as the clocks ("needle") and tests 14

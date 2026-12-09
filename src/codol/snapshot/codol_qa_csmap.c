@@ -1283,6 +1283,18 @@ int CODOL_QATranslateHud(codol_hud_state_t *hud, unsigned *missing)
                 }
                 *v = qa;
             }
+    for (e = 0; e < CODOL_OBJECTIVE_SLOTS; ++e) {
+        uint32_t icon = hud->objectives[e].field[3];
+        if (!hud->objectives[e].state || !icon) continue;
+        if (icon < CODOL_HUD_MATERIAL_SLOTS) {
+            const char *name = CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(),
+                CODOL_ServerInheritedConfigstrings(), CODOL_CS_MATERIALS + icon);
+            int id = CODOL_319MaterialId(name);
+            hud->objectives[e].field[3] = id > 0 ? (uint32_t)id : 0;
+        } else {
+            hud->objectives[e].field[3] = 0;
+        }
+    }
     if (missing) *missing = lost;
     return 1;
 }

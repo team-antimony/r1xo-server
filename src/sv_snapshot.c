@@ -66,6 +66,7 @@
 #include "codol_pmove_c1_mantle.h"
 #include "codol_qa_csmap.h"
 #include "codol_qa_gamestate.h"
+#include "codol_script_objectives.h"
 #include "codol_qa_inventory.h"
 #include "codol_sv_frame.h"
 #include "codol_sv_state.h"
@@ -3402,8 +3403,28 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
           /* typed read: a +set/set cvar is a string cvar, whose ->integer is
            * the string pointer (cvar_t value union), never 0 */
           int hud_mode = SV_QA_FLAG("codol_qaHud");
-          int ok = hud_mode && CODOL_CollectServerHud(&qa_hud, &ps->hud) &&
-                   CODOL_QATranslateHud(&qa_hud, &missing);
+          int ok = hud_mode && CODOL_CollectServerHud(&qa_hud, &ps->hud);
+          if (ok) {
+            objective_t high_obj[16];
+            unsigned oi;
+            memset(qa_hud.objectives, 0, sizeof(qa_hud.objectives));
+            memset(high_obj, 0, sizeof(high_obj));
+            CODOL_FillHighObjectives(ps->clientNum, high_obj);
+            for (oi = 0; oi < CODOL_OBJECTIVE_SLOTS; ++oi) {
+              const objective_t *o = oi < 16 ? &ps->objective[oi] : &high_obj[oi - 16];
+              codol_objective_t *slot = &qa_hud.objectives[oi];
+              if (o->state <= OBJST_EMPTY || o->state > 5)
+                continue;
+              slot->state = (uint32_t)o->state;
+              memcpy(&slot->field[0], &o->origin[0], sizeof(uint32_t));
+              memcpy(&slot->field[1], &o->origin[1], sizeof(uint32_t));
+              memcpy(&slot->field[2], &o->origin[2], sizeof(uint32_t));
+              slot->field[3] = o->icon > 0 ? (uint32_t)o->icon : 0u;
+              slot->field[4] = (o->entNum >= 0 && o->entNum < 2048) ? (uint32_t)o->entNum : 0u;
+              slot->field[5] = (o->teamNum >= 0 && o->teamNum < 16) ? (uint32_t)o->teamNum : 0u;
+            }
+            ok = CODOL_QATranslateHud(&qa_hud, &missing);
+          }
           /* codol_qaHud 2: material elements only (the hitmarker and other
            * shaders); the text/value/timer elements of the death screen
            * preceded a client EXE_CLIENT_TRANSMITERROR on 2026-10-30 and stay
