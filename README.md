@@ -4,11 +4,11 @@
 [![Game: Call of Duty: Online 3.19.26.22](https://img.shields.io/badge/game-3.19.26.22-555)](#requirements)
 [![Status: work in progress](https://img.shields.io/badge/status-work%20in%20progress-orange)](#status)
 
-Native dedicated server for **Call of Duty: Online 3.19.26.22** (build `1649370`) — the server half of the
-[r1xo](https://github.com/team-antimony/r1xo) preservation project.
+Native dedicated server for **Call of Duty: Online** (targeting the final retail release, `3.19.26.22`, build `1649370`) — the server half of the
+[r1xo](https://github.com/team-antimony/r1xo) preservation project. See the [Server Host Quick-Start](https://r1xo.imaginary.network/install/server) and [online documentation](https://r1xo.imaginary.network/docs) for setup and configuration.
 
-`r1xo-server` is a fork of [CoD4x](https://github.com/callofduty4x/CoD4x_Server) that ports the game's own server
-logic into the IW4OL engine and speaks the 3.19 wire protocol directly. The retail 3.19 client connects to it as it would to a
+`r1xo-server` is a fork of [CoD4x](https://github.com/callofduty4x/CoD4x_Server) that ports the game's server
+logic and speaks the retail wire protocol directly. The retail client connects to it as it would to a
 retail dedicated server: no client hooks, no injection, no proxy.
 
 ## Status
@@ -23,12 +23,12 @@ plugin sources were removed: plugins are not a supported surface of this server.
 
 ## Features
 
-- **3.19 gameplay code.** 3.19's own `PM_Weapon` is the default authority (`bg_weaponDispatch 0`), with the
-  engine's weapon machine kept only as a debug fallback. Player state, entity state and the entity-event map are
+- **Retail gameplay parity.** The game's own `PM_Weapon` is the default authority (`bg_weaponDispatch 0`), with the
+  legacy weapon machine kept only as a debug fallback. Player state, entity state and the entity-event map are
   translated to the engine; movement, spread, mantling, diving and the offhand/akimbo paths follow retail.
-- **3.19 assets, read in place.** `ff_*.ifs` zone members and `lf_*.ifs` streamed models are decoded in memory — no
+- **In-place asset loading.** `ff_*.ifs` zone members and `lf_*.ifs` streamed models are decoded in memory — no
   extraction, no cache writes. Start-up modules, engine tables and map zones all mount from the IIPS set; NCS,
-  weapon, attachment and table readers open 3.19 zones natively.
+  weapon, attachment and table readers open retail zones natively.
 - **Dynamic world entities.** Clipmap/prefab entities collide and take damage, and map spawn keys
   (`script_noteworthy`, `script_label`, `role`, `spawn_marker`, …) plus per-entity `modelscale` survive spawning, so
   GSC `getEntArray` queries and scaled props behave as authored.
@@ -58,10 +58,10 @@ Game files are **not** distributed here. To run the server you supply:
 
 | What | Used for |
 |---|---|
-| Call of Duty: Online **3.19.26.22** client install | maps, startup zones and streamed models, read from its IIPS set in place; `usermaps\`; the `r1-mod_*319*` table dumps; the archive keys, read from its own `codoMP_client_shipRetail.exe`. The server refuses to start without it |
-| the package's **`data\`** folder | the mandatory GSC baseline (`scripts\`), the home template and `319ref`; shipped inside `r1xo-server.zip` and never committed. Producing it from 3.19 assets alone is not supported yet: the GSC baseline is still the 1.1.1.13 tree |
+| Clean retail Call of Duty: Online install (`3.19.26.22`) | maps, startup zones and streamed models, read from its IIPS set in place; `usermaps\`; table dumps; and archive keys read from `codoMP_client_shipRetail.exe`. |
+| the package's **`data\`** folder | the GSC baseline (`scripts\`), home template, and reference data; shipped inside `r1xo-server.zip` and never committed. |
 
-Every other game input — startup zones, map zones, streamed models, keys, tables — is read from the 3.19 install's own IIPS set and program. A host needs only a clean 3.19.26.22 installation plus the release package.
+Every other game input — startup zones, map zones, streamed models, keys, and tables — is read directly from your game install's IIPS set and executable. A host needs only a clean retail installation plus the release package.
 
 ## Quick start
 
@@ -84,7 +84,7 @@ On Linux the launcher runs the Windows `bin/codoMP_319.exe` through Wine (WoW64)
 build is not required. A recent Wine with 32-bit PE support is enough (`wine --version`):
 
 ```sh
-./start-server.sh -GameDir /games/CODOL_3.19.26.22
+./start-server.sh -GameDir /games/codol
 # ./start-server.sh -Mode zm -BindIp 0.0.0.0 -Rcon 'change-me'   # ZM not shipped yet
 ```
 
@@ -94,7 +94,7 @@ Windows path, and defaults `WINEDEBUG=-all` / `WINEDLLOVERRIDES=mscoree,mshtml=`
 
 The switches are documented in the script's header: `-Map`, `-Gametype`, `-Port`,
 `-BindIp`, `-Master` / `-NoMaster`, `-JoinPassword`, `-Mod`, `-FastDl`, `-Motd`, `-Cheats`, `-Hidden`, `-Exe`.
-A retail 3.19 client connects with `+connect <host>:<port>` or through the r1xo launcher.
+Clients connect with `+connect <host>:<port>` or through the r1xo launcher.
 
 Headless/service mode: set `CODOL_HEADLESS=1` before starting the server to skip the Win32 console
 window and its message pump. Server output goes to stdout, console commands are read from stdin, and
