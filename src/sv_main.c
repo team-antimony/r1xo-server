@@ -6455,7 +6455,7 @@ void SV_SpawnServer(const char *mapname)
              * live 2026-09-28: 0x499450("combat") on a map_restart), which
              * only tests "zm" and "coop"; the gamestate names the same
              * category from codol_zoneType, resolved above for this map. */
-            if(cl->netchan.remoteAddress.type != NA_BOT)
+            if(cl->netchan.remoteAddress.type != NA_BOT && !CODOL_IsSentToLobby(i))
                 NET_OutOfBandPrint(NS_SERVER, &cl->netchan.remoteAddress,
                     "loadingnewmap\n%s\n%s\n", mapname,
                     codol_zoneType && codol_zoneType->string && *codol_zoneType->string ?

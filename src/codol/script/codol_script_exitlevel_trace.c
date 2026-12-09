@@ -5,6 +5,8 @@
 #include "qcommon.h"
 #include "qcommon_io.h"
 #include "server.h"
+#include "cmd.h"
+#include "sys_thread.h"
 #include "cvar.h"
 #include "codol_profile_push.h"
 void GScr_ExitLevel(void);
@@ -76,6 +78,7 @@ void GScr_ExitLevel(void);
 #define CODOL_MATCH_END_REASON "EXE_MATCHENDED"
 
 static cvar_t *codol_exitToLobby;
+static cvar_t *codol_quitAfterMatch;
 
 /* A client that got the leave is in the lobby, but nothing ever freed its slot: SV_SpawnServer carried it into the
  * next map (CS_CONNECTED, new gamestate: the client started loading that map before the lobby showed), its packets
@@ -83,6 +86,12 @@ static cvar_t *codol_exitToLobby;
  * and a later join from the same address was refused as an uncompleted connection: black screen, no snapshots
  * (live 2026-11-26). SV_SpawnServer drops these slots quietly instead. */
 static unsigned char codol_sentToLobby[MAX_CLIENTS];
+
+int CODOL_IsSentToLobby(int clientNum)
+{
+    if (clientNum < 0 || clientNum >= MAX_CLIENTS) return 0;
+    return codol_sentToLobby[clientNum] != 0;
+}
 
 int CODOL_TakeSentToLobby(int clientNum)
 {
@@ -100,7 +109,7 @@ void CODOL_ClearSentToLobby(int clientNum)
 
 void CODOL_Scr_ExitLevel(void)
 {
-    int i;
+    int i, pass;
 
     if (com_developer && com_developer->integer) {
         Com_Printf(CON_CHANNEL_SERVER, "exitLevel called from script:\n");
@@ -111,8 +120,12 @@ void CODOL_Scr_ExitLevel(void)
         codol_exitToLobby = Cvar_RegisterBool("codol_exitToLobby", qtrue, 0,
             "Return clients to the lobby at match end with t \"" CODOL_MATCH_END_REASON "\"; "
             "disable to keep them connected for a map rotation instead");
+    if (!codol_quitAfterMatch)
+        codol_quitAfterMatch = Cvar_RegisterBool("codol_quitAfterMatch", qfalse, 0,
+            "Shut down the server cleanly after match end once clients have been returned to the lobby "
+            "(used by on-demand private match servers)");
 
-    if (codol_exitToLobby->boolean && svs.clients && sv_maxclients) {
+    if (codol_exitToLobby->boolean && sv_maxclients) {
         int sent = 0;
         /* GSC has finished the match report and all rank writes.  Flush the
          * secure record through C1's reliable K command before its reliable t
@@ -126,10 +139,42 @@ void CODOL_Scr_ExitLevel(void)
             codol_sentToLobby[i] = 1;
             ++sent;
         }
-        if (sent) Com_Printf(CON_CHANNEL_SERVER,
-            "CoDOL match end: returned %d client(s) to the lobby with \"%s\" "
-            "(final secure profile flushed before the normal match-ended leave)\n",
-            sent, CODOL_MATCH_END_REASON);
+        /* Force-transmit two snapshots immediately (matching SV_FinalMessage)
+         * so K + t "EXE_MATCHENDED" hit the wire before map_rotate / quit runs
+         * on the next tick instead of waiting on nextSnapshotTime. */
+        if (sent) {
+            for (pass = 0; pass < 2; ++pass) {
+                for (i = 0; i < sv_maxclients->integer; ++i) {
+                    client_t *client = &svs.clients[i];
+                    if (!codol_sentToLobby[i] || client->state < CS_PRIMED) continue;
+                    client->nextSnapshotTime = -1;
+                    SV_SendClientSnapshot(client);
+                }
+            }
+            Com_Printf(CON_CHANNEL_SERVER,
+                "CoDOL match end: returned %d client(s) to the lobby with \"%s\" "
+                "(final secure profile flushed before the normal match-ended leave)\n",
+                sent, CODOL_MATCH_END_REASON);
+        }
+    }
+
+    if (codol_quitAfterMatch->boolean) {
+        /* Give clients a brief window to receive the forced EXE_MATCHENDED
+         * packets, then drop them silently so SV_Shutdown does not overwrite
+         * EXE_MATCHENDED with a "Server quit" error popup. */
+        if (sv_maxclients) {
+            Sys_SleepUSec(250000);
+            for (i = 0; i < sv_maxclients->integer; ++i) {
+                client_t *client = &svs.clients[i];
+                if (!CODOL_TakeSentToLobby(i)) continue;
+                if (client->state >= CS_CONNECTED)
+                    SV_DropClientNoNotify(client, "silent");
+            }
+        }
+        Com_Printf(CON_CHANNEL_SERVER,
+            "CoDOL match end: private match complete (codol_quitAfterMatch=1); shutting down server\n");
+        Cbuf_AddText("quit\n");
+        return;
     }
 
     GScr_ExitLevel();

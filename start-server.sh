@@ -315,7 +315,7 @@ set -- "$@" \
 if [ "$private" = 1 ]; then
     trace=${R1_PRIVATE_TRACE:-0}
     case "$Exe" in *_debug*) [ -n "${R1_PRIVATE_TRACE:-}" ] || trace=1 ;; esac
-    set -- "$@" +set codol_319TracePmWeapon "$trace"
+    set -- "$@" +set codol_319TracePmWeapon "$trace" +set codol_quitAfterMatch 1
 fi
 if [ "$zm" = 1 ]; then
     set -- "$@" +set sv_mapRotation "map $Map" +set sv_mapRotationCurrent "map $Map" +set scr_codol_bots 0

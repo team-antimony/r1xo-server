@@ -162,8 +162,7 @@ $newPack = "$data\home-template\common\main\r1xo_svr_scripts.iwd"
 if ((Test-Path -LiteralPath $oldPack) -and -not (Test-Path -LiteralPath $newPack)) {
     Move-Item -LiteralPath $oldPack -Destination $newPack
 }
-foreach ($need in "$data\scripts",
-                  "$data\home-template\common\main\r1xo_svr_scripts.iwd") {
+foreach ($need in "$data\home-template\common\main\r1xo_svr_scripts.iwd") {
     if (-not (Test-Path -LiteralPath $need)) {
         throw "missing unified server data: $need (use the release package, or tools\unify-data.ps1 for a legacy tree)"
     }
@@ -235,6 +234,7 @@ if ($private) {
                     elseif ($Exe -match '_debug\.exe$') { 1 }
                     else { 0 }
     $a += "+set codol_319TracePmWeapon $privateTrace"
+    $a += '+set codol_quitAfterMatch 1'
 }
 if ($zm) {
     $a += @(

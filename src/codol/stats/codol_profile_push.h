@@ -50,6 +50,7 @@ void CODOL_FlushSecureProfiles(void);
 
 /* Clients that exitLevel sent back to the lobby (t "EXE_MATCHENDED"); SV_SpawnServer drops them instead of carrying
  * them into the next map (codol_script_exitlevel_trace.c). */
+int CODOL_IsSentToLobby(int clientNum);
 int CODOL_TakeSentToLobby(int clientNum);
 void CODOL_ClearSentToLobby(int clientNum);
 /* Drops the per-client copy (connect, disconnect, map change). */
