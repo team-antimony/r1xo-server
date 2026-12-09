@@ -1415,6 +1415,53 @@ track:
  * that is not a combat bot still needs its presses to reach the engine. The
  * generation ties a hold to one entity lifetime. */
 static struct { unsigned mask; int until; int generation; } scripted_press[MAX_CLIENTS];
+/* Script-driven bot control (IW4x / Bot Warfare surface: botMovement,
+ * botAction, botWeapon, botStop). Feeds the same C1 usercmd + analog-move
+ * pipeline as combat bots and works on both plain and combat bots. */
+typedef struct {
+    int active;
+    int generation;
+    int has_move;
+    int forward;
+    int right;
+    unsigned held_buttons;
+    unsigned pulse_buttons;
+} bot_script_ctrl_t;
+static bot_script_ctrl_t script_ctrl[MAX_CLIENTS];
+
+static bot_script_ctrl_t *script_ctrl_active(int slot, const gentity_t *self)
+{
+    bot_script_ctrl_t *sc;
+    if (slot < 0 || slot >= MAX_CLIENTS || !self)
+        return NULL;
+    sc = &script_ctrl[slot];
+    if (!sc->active || sc->generation != self->useCount)
+        return NULL;
+    return sc;
+}
+
+static uint8_t move_to_direction(int forward, int right)
+{
+    uint8_t dir = 0;
+    if (forward > 0) dir |= 1u;
+    else if (forward < 0) dir |= 2u;
+    if (right > 0) dir |= 4u;
+    else if (right < 0) dir |= 8u;
+    return dir;
+}
+
+static void apply_script_ctrl(int slot, bot_script_ctrl_t *sc, int now, codol_usercmd_t *cmd)
+{
+    if (!sc)
+        return;
+    if (sc->has_move) {
+        cmd->direction = move_to_direction(sc->forward, sc->right);
+        CODOL_BotSetAnalogMove(slot, (uint32_t)now, (float)sc->forward, (float)sc->right);
+    }
+    cmd->buttons |= sc->held_buttons | sc->pulse_buttons;
+    sc->pulse_buttons = 0;
+}
+
 static unsigned scripted_press_mask(int slot,const gentity_t *self,int now)
 {
     if(slot<0||slot>=MAX_CLIENTS||!self)return 0;
@@ -1426,15 +1473,18 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
 {
     int slot=(int)(client-svs.clients),now=svs.time,clip=0;bot_t *b;gentity_t *self;playerState_t *ps;codol_usercmd_t cmd;const struct WeaponDef *def;const bot_difficulty_t *profile;float dx,dy,pitch,yaw,error;int seen=0;
     unsigned pressed;
+    bot_script_ctrl_t *sc;
     if(slot<0||slot>=MAX_CLIENTS)return 0;
     b=&bots[slot];self=client->gentity;
     pressed=scripted_press_mask(slot,self,now);
+    sc=script_ctrl_active(slot,self);
     if(!b->enabled) {
-        /* Not a combat bot: only a scripted hold drives it. */
-        if(!pressed||!self->r.inuse||!self->client||client->netchan.remoteAddress.type!=NA_BOT)return 0;
+        /* Not a combat bot: a scripted hold or botMovement/botAction drives it. */
+        if((!pressed && !sc)||!self->r.inuse||!self->client||client->netchan.remoteAddress.type!=NA_BOT)return 0;
         ps=&self->client->ps;
         if(!CODOL_DefaultWireUsercmd(ps,&cmd))memset(&cmd,0,sizeof(cmd));
         cmd.serverTime=now;cmd.buttons=pressed;cmd.direction=0;
+        apply_script_ctrl(slot,sc,now,&cmd);
         goto weapon_command;
     }
     if(!self||!self->r.inuse||!self->client||client->netchan.remoteAddress.type!=NA_BOT||self->useCount!=b->generation){memset(b,0,sizeof(*b));return 0;}
@@ -1622,8 +1672,9 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
         Com_Printf(CON_CHANNEL_AI,"botview %d %.2f %.2f %c %d\n",now,b->sentYaw,b->sentPitch,b->lookTag?b->lookTag:'?',b->enemy);
     if(now<b->useEnd){cmd.buttons=USE;cmd.direction=0;}
 done:
-    /* A scripted hold adds to whatever the AI chose this command. */
+    /* A scripted hold or botMovement/botAction overlays whatever the AI chose. */
     if(pressed)cmd.buttons|=pressed;
+    apply_script_ctrl(slot,sc,now,&cmd);
     b->lastTime=now;
     if(b->pendingNotify){
         int generation=self->useCount;unsigned notify=SL_GetString(b->pendingNotify==1?"goal":b->pendingNotify==3?"bot_wedged":"bad_path",0);
@@ -1877,6 +1928,7 @@ static void load_graph(void)
     int count;const char *path=Scr_GetString(0);count=CODOL_BotNavLoad(path);
     CODOL_ResetBotLoadout();
     memset(bots,0,sizeof(bots));
+    memset(script_ctrl,0,sizeof(script_ctrl));
     /* No waypoint CSV (every QA 3.3.3.3 map): route over the graph built from the map's own path nodes, as the
      * map load does for actors. The failed load above cleared it, so build it again. */
     if(!count){
@@ -1895,6 +1947,194 @@ int CODOL_ClientIsBotClient(unsigned client)
 {
     if(client>=(unsigned)MAX_CLIENTS) return 0;
     return svs.clients[client].netchan.remoteAddress.type==NA_BOT;
+}
+
+/* <player> isBot(): returns true if the player entity is a bot client. */
+static void bot_is_bot(scr_entref_t ref)
+{
+    if (ref.classnum || ref.entnum >= MAX_CLIENTS) {
+        Scr_ObjectError("not a player");
+        return;
+    }
+    if (!g_entities[ref.entnum].r.inuse || !g_entities[ref.entnum].client) {
+        Scr_ObjectError("not a player");
+        return;
+    }
+    Scr_AddBool(CODOL_ClientIsBotClient(ref.entnum) != 0);
+}
+
+static bot_script_ctrl_t *bot_ctrl_receiver(scr_entref_t ref)
+{
+    gentity_t *ent;
+    bot_script_ctrl_t *sc;
+    if (ref.classnum || ref.entnum >= MAX_CLIENTS) {
+        Scr_ObjectError("not a player");
+        return NULL;
+    }
+    ent = &g_entities[ref.entnum];
+    if (!ent->r.inuse || !ent->client ||
+        svs.clients[ref.entnum].netchan.remoteAddress.type != NA_BOT) {
+        Scr_ObjectError("player is not a bot");
+        return NULL;
+    }
+    sc = &script_ctrl[ref.entnum];
+    if (!sc->active || sc->generation != ent->useCount) {
+        memset(sc, 0, sizeof(*sc));
+        sc->active = 1;
+        sc->generation = ent->useCount;
+    }
+    return sc;
+}
+
+static int clamp_move_axis(float v)
+{
+    int iv;
+    if (!isfinite(v))
+        return 0;
+    iv = (int)lrintf(v);
+    if (iv > 127) iv = 127;
+    if (iv < -127) iv = -127;
+    return iv;
+}
+
+/* <bot> botMovement( <forward>, <right> ): set analog movement in -127..127. */
+static void bot_movement(scr_entref_t ref)
+{
+    bot_script_ctrl_t *sc = bot_ctrl_receiver(ref);
+    if (!sc)
+        return;
+    if (Scr_GetNumParam() != 2) {
+        Scr_Error("Usage: <bot> botMovement( <forward>, <right> )");
+        return;
+    }
+    sc->has_move = 1;
+    sc->forward = clamp_move_axis(Scr_GetFloat(0));
+    sc->right = clamp_move_axis(Scr_GetFloat(1));
+}
+
+static unsigned bot_action_mask(const char *name)
+{
+    if (!Q_stricmp(name, "attack") || !Q_stricmp(name, "fire"))
+        return FIRE;
+    if (!Q_stricmp(name, "melee") || !Q_stricmp(name, "melee_zoom"))
+        return MELEE;
+    if (!Q_stricmp(name, "reload"))
+        return RELOAD;
+    if (!Q_stricmp(name, "activate") || !Q_stricmp(name, "usereload") || !Q_stricmp(name, "use"))
+        return USE;
+    if (!Q_stricmp(name, "prone"))
+        return PRONE;
+    if (!Q_stricmp(name, "stance") || !Q_stricmp(name, "crouch") || !Q_stricmp(name, "gocrouch"))
+        return CROUCH;
+    if (!Q_stricmp(name, "gostand") || !Q_stricmp(name, "jump"))
+        return JUMP;
+    if (!Q_stricmp(name, "speed_throw") || !Q_stricmp(name, "toggleads_throw") || !Q_stricmp(name, "ads"))
+        return ADS | ADS_TRIGGER;
+    if (!Q_stricmp(name, "sprint") || !Q_stricmp(name, "breath_sprint") || !Q_stricmp(name, "holdbreath"))
+        return SPRINT;
+    if (!Q_stricmp(name, "frag"))
+        return 0x4000u;
+    if (!Q_stricmp(name, "smoke"))
+        return 0x8000u;
+    return 0u;
+}
+
+/* <bot> botAction( <action> ): "+action" holds, "-action" releases, bare pulses once. */
+static void bot_action(scr_entref_t ref)
+{
+    bot_script_ctrl_t *sc = bot_ctrl_receiver(ref);
+    const char *raw;
+    char prefix = 0;
+    unsigned mask;
+
+    if (!sc)
+        return;
+    if (Scr_GetNumParam() != 1) {
+        Scr_Error("Usage: <bot> botAction( <action> )");
+        return;
+    }
+    raw = Scr_GetString(0);
+    if (!raw || !raw[0]) {
+        Scr_ParamError(0, "botAction: action cannot be empty");
+        return;
+    }
+    if (raw[0] == '+' || raw[0] == '-') {
+        prefix = raw[0];
+        ++raw;
+    }
+    mask = bot_action_mask(raw);
+    if (!mask) {
+        Scr_ParamError(0, va("botAction: unknown action \"%s\"", raw));
+        return;
+    }
+    if (prefix == '+') {
+        sc->held_buttons |= mask;
+    } else if (prefix == '-') {
+        sc->held_buttons &= ~mask;
+    } else {
+        sc->pulse_buttons |= mask;
+    }
+}
+
+/* <bot> botWeapon( <weaponName> ): request an owned weapon on the bot's usercmds.
+ * Also matches 3.19 composed weapons whose base/internal name matches <weaponName>. */
+static void bot_weapon(scr_entref_t ref)
+{
+    bot_t *b = receiver(ref);
+    playerState_t *ps;
+    const char *name;
+    int idx, count, i;
+
+    if (!b)
+        return;
+    if (Scr_GetNumParam() != 1) {
+        Scr_Error("Usage: <bot> botWeapon( <weaponName> )");
+        return;
+    }
+    name = Scr_GetString(0);
+    if (!name || !name[0]) {
+        Scr_AddBool(0);
+        return;
+    }
+    ps = &g_entities[ref.entnum].client->ps;
+    count = BG_GetNumWeapons();
+    idx = G_GetWeaponIndexForName(name);
+    if (idx <= 0 || idx >= count || !CODOL_WeaponBitsOwned(ps, (unsigned)idx)) {
+        idx = 0;
+        for (i = 1; i < count; ++i) {
+            const struct WeaponDef *def;
+            if (!CODOL_WeaponBitsOwned(ps, (unsigned)i))
+                continue;
+            def = BG_GetWeaponDef(i);
+            if (def && def->szInternalName && !Q_stricmp(def->szInternalName, name)) {
+                idx = i;
+                break;
+            }
+        }
+    }
+    if (idx <= 0) {
+        Scr_AddBool(0);
+        return;
+    }
+    b->heldWeapon = (unsigned)idx;
+    g_botai[ref.entnum].weapon = idx;
+    Scr_AddBool(1);
+}
+
+/* <bot> botStop(): clear scripted movement and held actions for this bot. */
+static void bot_stop(scr_entref_t ref)
+{
+    if (ref.classnum || ref.entnum >= MAX_CLIENTS) {
+        Scr_ObjectError("not a player");
+        return;
+    }
+    if (!g_entities[ref.entnum].r.inuse || !g_entities[ref.entnum].client ||
+        svs.clients[ref.entnum].netchan.remoteAddress.type != NA_BOT) {
+        Scr_ObjectError("player is not a bot");
+        return;
+    }
+    memset(&script_ctrl[ref.entnum], 0, sizeof(script_ctrl[ref.entnum]));
+    memset(&scripted_press[ref.entnum], 0, sizeof(scripted_press[ref.entnum]));
 }
 
 void CODOL_RegisterBotMethods(void)
@@ -1921,4 +2161,10 @@ void CODOL_RegisterBotMethods(void)
     Scr_AddMethod("codol_botknownenemy",known_enemy,0);
     Scr_AddMethod("codol_deathgates",death_gates,0);
     Scr_AddMethod("codol_dumpownedammo",dump_owned_ammo,0);
+    /* IW4x / Bot Warfare GSC usercmd bot control surface */
+    Scr_AddMethod("isbot",bot_is_bot,0);
+    Scr_AddMethod("botmovement",bot_movement,0);
+    Scr_AddMethod("botaction",bot_action,0);
+    Scr_AddMethod("botweapon",bot_weapon,0);
+    Scr_AddMethod("botstop",bot_stop,0);
 }

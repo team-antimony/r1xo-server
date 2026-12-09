@@ -160,6 +160,7 @@ static void scr_botlookat(scr_entref_t ent_num)
 scr_botstop
 ==================
 */
+#ifndef CODOL_SERVER
 /* bot botStop(); */
 static void scr_botstop(scr_entref_t ent_num)
 {
@@ -288,6 +289,8 @@ static void scr_botaction(scr_entref_t ent_num)
         Scr_ParamError(0, va("Unknown action. Must be one of:%s.", buffer));
     }
 }
+#endif /* !CODOL_SERVER */
+
 /*
 ==================
 scr_botlookatplayer
@@ -363,10 +366,12 @@ void Scr_AddBotsMovement()
 {
     Scr_AddMethod("botmoveto",       scr_botmoveto,       qfalse);
     Scr_AddMethod("botlookat",       scr_botlookat,       qfalse);
+    Scr_AddMethod("botlookatplayer", scr_botlookatplayer, qfalse);
+#ifndef CODOL_SERVER
     Scr_AddMethod("botstop",         scr_botstop,         qfalse);
     Scr_AddMethod("botaction",       scr_botaction,       qfalse);
-    Scr_AddMethod("botlookatplayer", scr_botlookatplayer, qfalse);
     Scr_AddMethod("botweapon",       scr_botweapon,       qfalse);
+#endif
 }
 
 /*

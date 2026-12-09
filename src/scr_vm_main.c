@@ -109,6 +109,7 @@ void GScr_RestoreFunc(void);
 void GScr_IsFuncReplaced(void);
 #ifdef CODOL_SERVER
 #include "codol_script_extensions.h"
+#include "codol_script_storage.h"
 #endif
 void GScr_TypeOf(void);
 void GScr_StrFind(void);
@@ -190,6 +191,7 @@ void Scr_AddStockFunctions() {
   Scr_AddFunction("castfloat", GScr_CastFloat, 0);
   Scr_AddFunction("strtol", GScr_Strtol, 0);
   Scr_AddFunction("getchar", GScr_GetChar, 0);
+  CODOL_RegisterScriptStorageBuiltins();
 #endif
   /* codol_script_strings.c */
   Scr_AddFunction("typeof", GScr_TypeOf, 0);
