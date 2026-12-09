@@ -34,6 +34,105 @@
 #include <io.h>
 #include <stdio.h>
 
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004u
+#endif
+
+/* Headless TTY ANSI/VT rich-text support (Amber accent for Release, Red for Debug). */
+#define HEADLESS_LINE_MAX 4096
+static int s_headless_vt_checked;
+static int s_headless_vt_on;
+static char s_headless_line[HEADLESS_LINE_MAX];
+static size_t s_headless_len;
+
+static void con_headless_init_vt(void) {
+  HANDLE h;
+  DWORD mode = 0;
+  if (s_headless_vt_checked)
+    return;
+  s_headless_vt_checked = 1;
+  h = GetStdHandle(STD_OUTPUT_HANDLE);
+  if (h && h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode)) {
+    if (SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
+      SetConsoleOutputCP(CP_UTF8);
+      s_headless_vt_on = 1;
+    }
+  }
+}
+
+static void con_headless_flush_line(void) {
+  SYSTEMTIME st;
+  char clean[HEADLESS_LINE_MAX];
+  size_t i = 0, out = 0;
+  int saw_red = 0, saw_yellow = 0, saw_green = 0;
+  const char *lvl = "INFO ";
+  const char *lvl_ansi =
+#ifdef CODOL_DEBUG_BUILD
+      "\x1b[1;38;2;239;68;68m";  /* Red #ef4444 (debug server accent) */
+#else
+      "\x1b[1;38;2;245;158;11m"; /* Amber #f59e0b (release server accent) */
+#endif
+  const char *body_ansi = "\x1b[38;2;201;208;218m"; /* #c9d0da */
+
+  while (s_headless_len > 0 &&
+         (s_headless_line[s_headless_len - 1] == '\r' || s_headless_line[s_headless_len - 1] == ' '))
+    s_headless_len--;
+  if (s_headless_len == 0)
+    return;
+  s_headless_line[s_headless_len] = '\0';
+
+  while (i < s_headless_len && out + 1 < sizeof(clean)) {
+    if (s_headless_line[i] == '^' && i + 1 < s_headless_len &&
+        s_headless_line[i + 1] >= '0' && s_headless_line[i + 1] <= '9') {
+      char c = s_headless_line[i + 1];
+      if (c == '1') saw_red = 1;
+      else if (c == '3') saw_yellow = 1;
+      else if (c == '2') saw_green = 1;
+      i += 2;
+      continue;
+    }
+    clean[out++] = s_headless_line[i++];
+  }
+  clean[out] = '\0';
+  s_headless_len = 0;
+  if (out == 0)
+    return;
+
+  if (saw_red || strstr(clean, "Error:") || strstr(clean, "ERROR") || strstr(clean, "Sys_Error")) {
+    lvl = "ERROR";
+    lvl_ansi = "\x1b[1;38;2;248;113;113m";
+    body_ansi = "\x1b[38;2;248;113;113m";
+  } else if (saw_yellow || strstr(clean, "Warning:") || strstr(clean, "WARNING")) {
+    lvl = "WARN ";
+    lvl_ansi = "\x1b[1;38;2;245;158;11m";
+    body_ansi = "\x1b[38;2;245;158;11m";
+  } else if (saw_green) {
+    lvl = "OK   ";
+    lvl_ansi = "\x1b[1;38;2;52;211;153m";
+  }
+
+  GetLocalTime(&st);
+  if (s_headless_vt_on) {
+    fprintf(stdout,
+            "\x1b[38;2;98;107;120m[%02u:%02u:%02u.%03u]\x1b[0m "
+            "%s[%s]\x1b[0m "
+            "%s[server]\x1b[0m "
+            "%s%s\x1b[0m\n",
+            st.wHour, st.wMinute, st.wSecond, st.wMilliseconds,
+            lvl_ansi, lvl,
+#ifdef CODOL_DEBUG_BUILD
+            "\x1b[38;2;239;68;68m",
+#else
+            "\x1b[38;2;245;158;11m",
+#endif
+            body_ansi, clean);
+  } else {
+    fprintf(stdout, "[%02u:%02u:%02u.%03u] [%s] [server] %s\n",
+            st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, lvl, clean);
+  }
+  fflush(stdout);
+}
+
 #define SYSCON_DEFAULT_WIDTH 540
 #define SYSCON_DEFAULT_HEIGHT 450
 
@@ -772,11 +871,21 @@ void CON_Print(const char *pMsg) {
   *b = 0;
   bufLen = b - buffer;
 
-  /* Headless servers feed a wrapper (or systemd) through stdout. The buffer is
-     already colour-stripped and newline-normalised above. */
+  /* Headless servers feed a wrapper (or systemd) through stdout. When stdout is
+     an interactive Windows terminal, emit 24-bit ANSI styling; when piped/redirected,
+     emit clean plain structured lines. */
   if (Sys_IsHeadless()) {
-    fwrite(buffer, 1, (size_t)bufLen, stdout);
-    fflush(stdout);
+    const char *p = pMsg;
+    con_headless_init_vt();
+    while (*p) {
+      char c = *p++;
+      if (c == '\n') {
+        con_headless_flush_line();
+      } else if (c != '\r') {
+        if (s_headless_len + 1 < sizeof(s_headless_line))
+          s_headless_line[s_headless_len++] = c;
+      }
+    }
     return;
   }
 

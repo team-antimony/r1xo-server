@@ -7,6 +7,12 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Structured `qconsole.log` and rich-text headless Win32 console output: `Com_PrintLogfile` now writes a session header
+  (`Release` / `Debug`, timestamp, PID), coalesces partial `Com_Printf` chunks, strips Quake `^0`–`^9` color codes, and
+  emits plain-text `[HH:MM:SS.mmm] [LEVEL] [server]` lines; `win_syscon.c` enables UTF-8 and 24-bit ANSI/VT styling
+  (Amber `#f59e0b` for Release, Red `#ef4444` for Debug) on interactive Windows terminals while staying plain text when
+  piped or redirected. (`src/common_logprint.c`, `src/win32/win_syscon.c`)
+
 - Fixed a startup crash (`BG_IndexForString: unknown token 'adsturret': (mp/playeranim.script, line 85)`) when
   `<GameDir>\client_shipRetail\chinese\` contains stale, stub, or non-3.19 loose `.ff` files that shadowed the
   patched 3.19 IIPS archives: `V461_OpenZone` now prefers IIPS for base zones and falls back to IIPS whenever a loose

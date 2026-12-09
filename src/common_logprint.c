@@ -31,6 +31,12 @@
 #include <stdarg.h>
 #include <time.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/time.h>
+#include <unistd.h>
+#endif
 
 #ifdef MAXPRINTMSG
 #undef MAXPRINTMSG
@@ -164,10 +170,103 @@ void QDECL Com_PrintAdministrativeLog( const char *msg ) {
 	Sys_LeaveCriticalSection(CRITSECT_LOGFILE);
 }
 
+static char s_qlog_line[MAXPRINTMSG];
+static size_t s_qlog_len;
+
+static void qlog_get_time(int *hh, int *mm, int *ss, int *ms)
+{
+#ifdef _WIN32
+	SYSTEMTIME st;
+	GetLocalTime(&st);
+	*hh = st.wHour;
+	*mm = st.wMinute;
+	*ss = st.wSecond;
+	*ms = st.wMilliseconds;
+#else
+	struct timeval tv;
+	struct tm tm_now;
+	gettimeofday(&tv, NULL);
+	localtime_r(&tv.tv_sec, &tm_now);
+	*hh = tm_now.tm_hour;
+	*mm = tm_now.tm_min;
+	*ss = tm_now.tm_sec;
+	*ms = (int)(tv.tv_usec / 1000);
+#endif
+}
+
+static int qlog_ci_has(const char *hay, const char *needle)
+{
+	size_t n = strlen(needle);
+	if (!n)
+		return 1;
+	for (; *hay; hay++) {
+		if (!Q_stricmpn(hay, needle, (int)n))
+			return 1;
+	}
+	return 0;
+}
+
+static const char *qlog_infer_level(const char *clean, int saw_red, int saw_yellow, int saw_green)
+{
+	if (saw_red || qlog_ci_has(clean, "error:") || qlog_ci_has(clean, "sys_error") ||
+	    qlog_ci_has(clean, "com_error") || qlog_ci_has(clean, "fatal"))
+		return "ERROR";
+	if (saw_yellow || qlog_ci_has(clean, "warning:") || qlog_ci_has(clean, "warning ") ||
+	    qlog_ci_has(clean, "not found") || qlog_ci_has(clean, "failed"))
+		return "WARN ";
+	if (saw_green || qlog_ci_has(clean, "listening") || qlog_ci_has(clean, "initialized"))
+		return "OK   ";
+	return "INFO ";
+}
+
+static void qlog_flush_line(fileHandle_t fh)
+{
+	char clean[MAXPRINTMSG], formatted[MAXPRINTMSG + 96];
+	size_t i = 0, out = 0;
+	int saw_red = 0, saw_yellow = 0, saw_green = 0;
+	int hh, mm, ss, ms, fn;
+	const char *lvl;
+
+	while (s_qlog_len > 0 && (s_qlog_line[s_qlog_len - 1] == '\r' || s_qlog_line[s_qlog_len - 1] == ' '))
+		s_qlog_len--;
+	if (s_qlog_len == 0)
+		return;
+	s_qlog_line[s_qlog_len] = '\0';
+
+	while (i < s_qlog_len && out + 1 < sizeof(clean)) {
+		if (s_qlog_line[i] == '^' && i + 1 < s_qlog_len &&
+		    s_qlog_line[i + 1] >= '0' && s_qlog_line[i + 1] <= '9') {
+			char code = s_qlog_line[i + 1];
+			if (code == '1') saw_red = 1;
+			else if (code == '3') saw_yellow = 1;
+			else if (code == '2') saw_green = 1;
+			i += 2;
+			continue;
+		}
+		clean[out++] = s_qlog_line[i++];
+	}
+	clean[out] = '\0';
+	s_qlog_len = 0;
+	if (out == 0)
+		return;
+
+	qlog_get_time(&hh, &mm, &ss, &ms);
+	lvl = qlog_infer_level(clean, saw_red, saw_yellow, saw_green);
+#ifdef _WIN32
+	fn = Com_sprintf(formatted, sizeof(formatted), "[%02d:%02d:%02d.%03d] [%s] [server] %s\r\n",
+	                 hh, mm, ss, ms, lvl, clean);
+#else
+	fn = Com_sprintf(formatted, sizeof(formatted), "[%02d:%02d:%02d.%03d] [%s] [server] %s\n",
+	                 hh, mm, ss, ms, lvl, clean);
+#endif
+	if (fn > 0)
+		Com_WriteLog(formatted, fn, fh);
+}
+
 void Com_PrintLogfile( const char *msg )
 {
 
-	char	logwritestart[256];
+	char	logwritestart[512];
 	Sys_EnterCriticalSection(CRITSECT_LOGFILE);
 
 
@@ -177,9 +276,15 @@ void Com_PrintLogfile( const char *msg )
 	    if ( !logfile && FS_Initialized()) {
 				struct tm *newtime;
 				time_t aclock;
+				unsigned long pid = 0;
 
 				time( &aclock );
 				newtime = localtime( &aclock );
+#ifdef _WIN32
+				pid = (unsigned long)GetCurrentProcessId();
+#else
+				pid = (unsigned long)getpid();
+#endif
 
 				/* 1st try to delete any existing old backup logfile */
 				FS_HomeRemove( "qconsole.log.old" );
@@ -195,23 +300,39 @@ void Com_PrintLogfile( const char *msg )
 				}
 				if ( logfile )
 				{
-#ifdef _WIN32
-					Com_sprintf(logwritestart, sizeof(logwritestart), "\r\nLogfile opened on %s\r\n\r\n", asctime( newtime ));
+#ifdef CODOL_DEBUG_BUILD
+					const char *build_kind = "Debug";
 #else
-					Com_sprintf(logwritestart, sizeof(logwritestart), "\nLogfile opened on %s\n\n", asctime( newtime ));
+					const char *build_kind = "Release";
 #endif
+#ifdef _WIN32
+					const char *nl = "\r\n";
+#else
+					const char *nl = "\n";
+#endif
+					Com_sprintf(logwritestart, sizeof(logwritestart),
+					            "========================================================================%s"
+					            "r1xo-server (%s)%s"
+					            "session  : %04d-%02d-%02d %02d:%02d:%02d (pid %lu)%s"
+					            "========================================================================%s",
+					            nl, build_kind, nl,
+					            newtime->tm_year + 1900, newtime->tm_mon + 1, newtime->tm_mday,
+					            newtime->tm_hour, newtime->tm_min, newtime->tm_sec, pid, nl, nl);
 					Com_WriteLog(logwritestart, strlen(logwritestart), logfile);
 				}
 	    }
 	    if ( logfile && FS_Initialized())
 	    {
-#ifdef _WIN32
-				char outstring[2* MAXPRINTMSG];
-				int stringlen = Q_strLF2CRLF(msg, outstring, sizeof(outstring) );
-				Com_WriteLog( outstring, stringlen, logfile );
-#else
-				Com_WriteLog( msg, strlen(msg), logfile);
-#endif
+				const char *p = msg;
+				while (*p) {
+					char c = *p++;
+					if (c == '\n') {
+						qlog_flush_line(logfile);
+					} else if (c != '\r') {
+						if (s_qlog_len + 1 < sizeof(s_qlog_line))
+							s_qlog_line[s_qlog_len++] = c;
+					}
+				}
 			}
 	}
 	Sys_LeaveCriticalSection(CRITSECT_LOGFILE);
