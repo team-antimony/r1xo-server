@@ -12,8 +12,8 @@
 //     engine rejects a call with more parameters than the function declares (IW4x allows it)
 //   - IW4x's guid persistence in playerdata is left out: an r1-server guid is the player's stable xuid already
 //
-// Install: copy _integration_base.gsc and _integration_shared.gsc from IW4M-Admin's GameFiles/GameInterface and this
-// file into <script root>/scripts/. r1-server's _r1_admin.gsc starts all three when sv_iw4madmin_integration is 1.
+// Install: copy _integration_base.gsc and _integration_shared.gsc from IW4M-Admin's GameFiles/GameInterface into
+// server/scripts/r1/scripts/ right next to this file. The server loads all three automatically when present.
 
 Init()
 {
