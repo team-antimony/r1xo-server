@@ -1,4 +1,4 @@
-/* Temporary native sh1x RC backend design. T5 supplies the constraint solver;
+/* Temporary native r1xo RC backend design. T5 supplies the constraint solver;
  * this module deliberately does NOT reinterpret C1 spring/damping coefficients.
  * Static loads balance weight and pitch/roll moments at the actual body COM.
  * k=load*g/sag, c=2*zeta*sqrt(k*load), in engine mass/inch/second units. */
@@ -63,7 +63,7 @@ extern "C" int CODOL_ReadR1xoVehiclePolicy(codol_vehicle_r1xo_tuning_t *t,codol_
      * the body mass when installed (nitrous_vehicle.cpp:1892-1897). T5's
      * NitrousVehicle defaults are 50 pitch/roll resistance, 0 yaw, 50 upright
      * (:95-97). -1 takes the RC-XD asset's own authored value (C1 VehicleDef
-     * 0x10c..0x11c, see CODOL_ResolveSh1xVehicleOrientation). */
+     * 0x10c..0x11c, see CODOL_ResolveR1xoVehicleOrientation). */
     n.orientation.pitch_resistance=VALUE("r1xo_rcPitchResistance",-1.0f,-1.0f,100000.0f,"T5 orientation constraint pitch angular resistance per unit mass; -1 = vehicle asset value; next RC spawn");
     n.orientation.roll_resistance=VALUE("r1xo_rcRollResistance",-1.0f,-1.0f,100000.0f,"T5 orientation constraint roll angular resistance per unit mass; -1 = vehicle asset value; next RC spawn");
     n.orientation.yaw_resistance=VALUE("r1xo_rcYawResistance",0.0f,-1.0f,100000.0f,"T5 orientation constraint yaw angular resistance per unit mass (NitrousVehicle default 0); -1 = vehicle asset value; next RC spawn");

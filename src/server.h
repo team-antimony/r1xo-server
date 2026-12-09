@@ -154,9 +154,6 @@ struct client_s
 	unsigned int	connectedTime;
 	char			xversion[8];
 	int				protocol;
-	qboolean		needupdate;
-	qboolean		updateconnOK;
-	unsigned int	updateBeginTime;
 	reliableprotocol_t	reliablemsg;
 	msg_t			incommingrmsg;
 	uint64_t		steamid;
@@ -920,9 +917,6 @@ void __cdecl CM_LinkEntity(svEntity_t *ent, float *absmin, float *absmax, unsign
 
 int SV_GameGetMaxClients();
 qboolean SV_FileStillActive(const char* name);
-#ifdef IW4OL_UPDATE
-void SV_ConnectWithUpdateProxy(client_t *cl);
-#endif
 void SV_WriteChecksumInfo(msg_t* msg, const char* filename);
 void __cdecl SV_DObjDumpInfo(gentity_t *ent);
 int __cdecl SV_DObjExists(gentity_t *ent);

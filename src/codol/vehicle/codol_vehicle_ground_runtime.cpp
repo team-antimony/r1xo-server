@@ -62,8 +62,8 @@ void release(ground_owner_t &o) {
     CODOL_DestroyVehicleODEBody(o.physics.body);std::free(o.definition);
     std::memset(&o,0,sizeof(o));
 }
-/* sh1x_rcRemoteMix: 1 reads a 3.19 remote-control car's keys as the sum / difference of the two remote-angle bytes,
- * 0 the older one-byte-per-axis guess (sh1x_rcRemoteFwdAxis / SteerAxis). */
+/* r1xo_rcRemoteMix: 1 reads a 3.19 remote-control car's keys as the sum / difference of the two remote-angle bytes,
+ * 0 the older one-byte-per-axis guess (r1xo_rcRemoteFwdAxis / SteerAxis). */
 static bool rcRemoteMix() {
     static cvar_t *mix;
     if(!mix) mix=Cvar_RegisterInt("r1xo_rcRemoteMix",1,0,1,0,"RC-XD keys: 1 = throttle/steer from sum/difference of both remote bytes");
@@ -117,7 +117,7 @@ bool demand(ground_owner_t &o,int now,float seconds) {
                     rightAxis=Cvar_RegisterInt("r1xo_rcRemoteRightAxis",1,-1,1,0,"RC-XD steering from this remote-angle byte (-1 off)");
                     rightSign=Cvar_RegisterInt("r1xo_rcRemoteRightSign",1,-1,1,0,"RC-XD steering sign (+1 / -1)");
                 }
-                /* sh1x_rcRemoteMix 1 (default): the keys arrive mixed across both bytes (W/S move both the same way, A/D
+                /* r1xo_rcRemoteMix 1 (default): the keys arrive mixed across both bytes (W/S move both the same way, A/D
                  * opposite ways: (127,127) (-127,-127) (127,-127) (-127,127) with ramps between, trace 2026-11-25), so
                  * throttle is their half sum and the left/right key their half difference (steering below). */
                 if(rcRemoteMix()) forward=(fwdSign->integer<0?-1:1)*(((int)(signed char)command.remoteAngles[0]+(int)(signed char)command.remoteAngles[1])/2);
@@ -138,8 +138,8 @@ bool demand(ground_owner_t &o,int now,float seconds) {
         if(haveCommand)
             yaw=AngleNormalize360((float)SHORT2ANGLE(command.angles[1])+driver->client->ps.delta_angles[1]);
         /* 3.19 remote control: the other remote-angle byte is the left / right key (the throttle byte is the other one,
-         * dvar sh1x_rcRemoteFwdAxis). The car steers toward a driver yaw, so a held key aims that yaw off the car's own
-         * heading (up to sh1x_rcRemoteSteerDeg, 45 by default); with no key the view yaw steers as before. */
+         * dvar r1xo_rcRemoteFwdAxis). The car steers toward a driver yaw, so a held key aims that yaw off the car's own
+         * heading (up to r1xo_rcRemoteSteerDeg, 45 by default); with no key the view yaw steers as before. */
         if(haveCommand&&(command.buttons&0x200000u)&&!command.direction) {
             static cvar_t *steerAxis,*steerSign,*steerDeg;
             if(!steerAxis) {
@@ -155,7 +155,7 @@ bool demand(ground_owner_t &o,int now,float seconds) {
             }
         }
     }
-    /* Test lever: sh1x_rcTestThrottle forces the throttle of a driven car
+    /* Test lever: r1xo_rcTestThrottle forces the throttle of a driven car
      * (bots drive with zero input) so wall hits can be reproduced without a
      * human driver. 0 (default) leaves the driver's input alone. */
     {

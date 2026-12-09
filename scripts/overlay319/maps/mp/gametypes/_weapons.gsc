@@ -401,7 +401,7 @@ bombSquadWaiter()
 }
 
 
-// sh1x adaptation: the optional detectAbility names the C1 ability that sees
+// r1xo adaptation: the optional detectAbility names the C1 ability that sees
 // this model. Sitrep (specialty_detectexplosive, PERKS_DESC_SITREP "detects
 // enemy explosives, turrets and tactical equipment") selects both
 // modDetectExplosive and modDetectTurrets, so explosives and tactical

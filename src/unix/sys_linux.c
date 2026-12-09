@@ -33,7 +33,6 @@
 #include "../cmd.h"
 #include "../sys_cod4defs.h"
 #include "../sec_crypto.h"
-#include "../sec_update.h"
 #include "../objfile_parser.h"
 
 #include <sys/resource.h>

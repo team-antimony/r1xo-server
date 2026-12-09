@@ -112,7 +112,7 @@ P_P_F int Plugin_Cmd_GetInvokerSlot()
 }
 P_P_F int Plugin_GetPlayerUid(int slot)
 {
-    Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_GetPlayerUID: This command is in IW4OL+ deprecated. 0 returned\n");
+    Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_GetPlayerUID: This command is deprecated. 0 returned\n");
     return 0;
 }
 P_P_F int Plugin_GetSlotCount()
@@ -365,42 +365,42 @@ P_P_F uint64_t Plugin_GetPlayerID(unsigned int clientslot)
 
 P_P_F void Plugin_SetPlayerGUID(unsigned int clientslot, const char* guid)
 {
-  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_SetPlayerGUID: This command is in IW4OL+ deprecated. Nothing is set\n");
+  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_SetPlayerGUID: This command is deprecated. Nothing is set\n");
 }
 
 P_P_F void Plugin_SetPlayerUID(unsigned int clientslot, unsigned int uid)
 {
-	  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_SetPlayerUID: This command is in IW4OL+ deprecated. Nothing is set\n");
+	  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_SetPlayerUID: This command is deprecated. Nothing is set\n");
     return;
 }
 
 P_P_F unsigned int Plugin_GetPlayerUID(unsigned int clientslot)
 {
-  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_GetPlayerUID: This command is in IW4OL+ deprecated. 0 returned\n");
+  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_GetPlayerUID: This command is deprecated. 0 returned\n");
   return 0;
 }
 
 P_P_F const char* Plugin_GetPlayerGUID(unsigned int clientslot)
 {
-    Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_GetPlayerGUID: This command is in IW4OL+ deprecated. No results\n");
+    Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_GetPlayerGUID: This command is deprecated. No results\n");
     return "";
 }
 
 P_P_F void Plugin_SetPlayerNoPB(unsigned int clientslot)
 {
-  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_SetPlayerNoPB: This command is in IW4OL+ deprecated. Nothing is set\n");
+  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_SetPlayerNoPB: This command is deprecated. Nothing is set\n");
   return;
 }
 
 P_P_F int Plugin_DoesServerUseUids(void)
 {
-    Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_DoesServerUseUids: This command is in IW4OL+ deprecated.\n");
+    Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_DoesServerUseUids: This command is deprecated.\n");
     return 0;
 }
 
 P_P_F void Plugin_SetServerToUseUids(int useuids)
 {
-  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_SetServerToUseUids: This command is in IW4OL+ deprecated.\n");
+  Com_PrintError(CON_CHANNEL_PLUGINS,"Plugin_SetServerToUseUids: This command is deprecated.\n");
   return;
 }
 

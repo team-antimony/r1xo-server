@@ -364,7 +364,7 @@ cac_modified_damage( victim, attacker, damage, meansofdeath, weapon, impactPoint
 	if ( ( victim.xpScaler == 2 && isDefined( attacker ) ) && ( isPlayer( attacker ) || attacker.classname == "scrip_vehicle" ) )
 		damageAdd += 200;
 
-	// sh1x adaptation: retain IW4 damage categories and adjustments, then apply
+	// r1xo adaptation: retain IW4 damage categories and adjustments, then apply
 	// the selected CoDOL defensive factor once before combat-high accounting.
 	// Zero remains immunity; the only integer conversion stays at the return.
 	if ( isDefined( selectedDefenseScale ) )

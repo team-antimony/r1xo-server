@@ -2695,7 +2695,7 @@ void FS_InitLocalizedIwdPureChecksums()
 
 #ifdef CODOL_SERVER
 /* An archive named *_svr_*.iwd is server-side only (IW4OL convention, already
- * honoured by FS_ReferencedPaks): the sh1x script pack main/r1xo_svr_scripts.iwd.
+ * honoured by FS_ReferencedPaks): the r1xo script pack main/r1xo_svr_scripts.iwd.
  * C1 never has it, so it must not reach sv_iwds, the pure checksum list or the
  * referenced list, all of which describe archives the client is expected to hold. */
 static qboolean FS_IsServerOnlyPack(const pack_t *pack)

@@ -1,5 +1,5 @@
 /* Same-missile native retrieval/link lifecycle. T5 bone/corpse reference;
- * wall incidence is an explicit sh1x policy, not recovered C1 authority. */
+ * wall incidence is an explicit r1xo policy, not recovered C1 authority. */
 #include "codol_knife_attachment.h"
 #include "codol_knife_pickup.h"
 #include "g_shared.h"
@@ -170,7 +170,7 @@ int CODOL_KnifeWorldImpact(gentity_t *e,trace_t *tr,const float *velocity)
  dot=-DotProduct(velocity,tr->normal)/speed;
  /* User-requested wall embedding: a tip-first impact within ~45 degrees.
   * C1 predictor uses the corresponding reflected-direction dot > .7, but
-  * authoritative use here is a declared sh1x policy. Glancing hits bounce. */
+  * authoritative use here is a declared r1xo policy. Glancing hits bounce. */
  if(!isfinite(dot) || dot<=0.7f)return 0;
  return settle(e,target,tr,velocity);
 }

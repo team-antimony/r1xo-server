@@ -217,7 +217,6 @@ cvar_t* sv_debugRate;
 cvar_t* sv_debugReliableCmds;
 cvar_t* sv_clientArchive;
 cvar_t* sv_shownet;
-cvar_t* sv_updatebackendname;
 cvar_t* sv_legacymode;
 cvar_t* sv_steamgroup;
 cvar_t* sv_authtoken;
@@ -2178,292 +2177,6 @@ __optimize3 __regparm2 static void SVC_RemoteCommand( netadr_t *from, msg_t *msg
 
 }
 
-#ifdef IW4OL_UPDATE
-#define UPDATE_PROXYSERVER_NAME ""
-#define UPDATE_PROXYSERVER_PORT_RELEASE 27953
-#define UPDATE_PROXYSERVER_PORT_BETA 27954
-#define UPDATE_PROXYSERVER_PORT_RC 27955
-
-#ifdef RELEASE_CANDIDATE
-
-    #define UPDATE_PROXYSERVER_PORT UPDATE_PROXYSERVER_PORT_RC
-
-#else
-
-#ifndef BETA_RELEASE
-    #define UPDATE_PROXYSERVER_PORT UPDATE_PROXYSERVER_PORT_RELEASE
-#else
-    #define UPDATE_PROXYSERVER_PORT UPDATE_PROXYSERVER_PORT_BETA
-#endif
-#endif
-
-typedef enum
-{
-    UPDCONN_CHALLENGING,
-    UPDCONN_CONNECT
-}update_connState_t;
-
-typedef struct
-{
-    update_connState_t state;
-    int mychallenge;
-    int serverchallenge;
-    char authkey[128];
-    netadr_t updateserveradr;
-    unsigned int lastsenttime;
-    unsigned int lastseentime;
-}update_connection_t;
-
-update_connection_t update_connection;
-
-
-
-void SV_UpdateProxyUpdateBadChallenge(netadr_t* from)
-{
-    int mychallenge;
-
-    if(SV_Cmd_Argc() < 2)
-    {
-        return;
-    }
-    update_connection.lastseentime = Sys_Seconds();
-    mychallenge = atoi(SV_Cmd_Argv(1));
-
-    if(mychallenge != update_connection.mychallenge)
-    {
-        return;
-    }
-
-    if(!NET_CompareAdr(from, &update_connection.updateserveradr))
-    {
-        Com_Printf(CON_CHANNEL_SERVER,"SV_UpdateProxyUpdateBadChallenge: Packet not from updateserver\n");
-        return;
-    }
-
-    update_connection.state = UPDCONN_CHALLENGING;
-    Com_Printf(CON_CHANNEL_SERVER,"SV_UpdateProxyUpdateBadChallenge: Will start challenging\n");
-}
-
-void SV_UpdateProxyChallengeResponse(netadr_t* from)
-{
-    int mychallenge;
-    int svchallenge;
-
-    if(SV_Cmd_Argc() < 3)
-    {
-        return;
-    }
-
-    update_connection.lastseentime = Sys_Seconds();
-
-    mychallenge = atoi(SV_Cmd_Argv(2));
-
-    if(mychallenge != update_connection.mychallenge)
-    {
-        Com_Printf(CON_CHANNEL_SERVER,"SV_UpdateProxyChallengeResponse: Bad challenge\n");
-        return;
-    }
-
-    if(!NET_CompareAdr(from, &update_connection.updateserveradr))
-    {
-        Com_Printf(CON_CHANNEL_SERVER,"SV_UpdateProxyChallengeResponse: Packet not from updateserver\n");
-        return;
-    }
-
-    svchallenge = atoi(SV_Cmd_Argv(1));
-    update_connection.serverchallenge = svchallenge;
-    update_connection.state = UPDCONN_CONNECT;
-}
-
-void SV_UpdateProxyConnectResponse( netadr_t* from )
-{
-
-    int mychallenge;
-    int clchallenge;
-    int i;
-    unsigned short qport;
-    client_t* cl;
-
-    if(SV_Cmd_Argc() < 4)
-    {
-        return;
-    }
-    mychallenge = atoi(SV_Cmd_Argv(1));
-
-    update_connection.lastseentime = Sys_Seconds();
-
-    if(mychallenge != update_connection.mychallenge)
-    {
-//        Com_Printf(CON_CHANNEL_SERVER,"SV_UpdateProxyConnectResponse: Bad challenge\n");
-        return;
-    }
-
-    if(!NET_CompareAdr(from, &update_connection.updateserveradr))
-    {
-//        Com_Printf(CON_CHANNEL_SERVER,"SV_UpdateProxyConnectResponse: Packet not from updateserver\n");
-        return;
-    }
-
-    clchallenge = atoi(SV_Cmd_Argv(2));
-    qport = atoi(SV_Cmd_Argv(3));
-
-    for(cl = svs.clients, i = 0; i < sv_maxclients->integer; ++i, ++cl)
-    {
-        if(cl->state == CS_ZOMBIE && cl->challenge == clchallenge && cl->netchan.qport == qport)
-        {
-            break;
-        }
-    }
-
-    if(i == sv_maxclients->integer)
-    {
-//        Com_Printf(CON_CHANNEL_SERVER,"SV_UpdateProxyConnectResponse: Bad challenge for client\n");
-        return;
-    }
-
-    cl->updateconnOK = qtrue;
-
-}
-
-void SV_ReceiveFromUpdateProxy( msg_t *msg )
-{
-    int i;
-    client_t* cl;
-
-    /* Callenge 0x4 */
-    int clchallenge = MSG_ReadLong(msg);
-    /* sequence 0x8 */
-    int sequence = MSG_ReadLong(msg);
-    /* qport 0xC */
-    unsigned short qport = MSG_ReadShort(msg);
-
-    update_connection.lastseentime = Sys_Seconds();
-
-    /* data 0xE */
-    for(cl = svs.clients, i = 0; i < sv_maxclients->integer; ++i, ++cl)
-    {
-        if(cl->state == CS_ZOMBIE && cl->challenge == clchallenge && cl->netchan.qport == qport)
-        {
-            break;
-        }
-    }
-
-    if(i == sv_maxclients->integer)
-    {
-//        Com_Printf(CON_CHANNEL_SERVER,"SV_ReceiveFromUpdateProxy: Received packet for bad client\n");
-        NET_OutOfBandPrint(NS_SERVER, &update_connection.updateserveradr, "disconnect %d %d", update_connection.serverchallenge, clchallenge);
-        return;
-    }
-
-    *(uint32_t*)&msg->data[10] = sequence;
-    NET_SendPacket(NS_SERVER, msg->cursize - 10, msg->data +10, &svs.clients[i].netchan.remoteAddress);
-
-}
-
-void SV_PassToUpdateProxy(msg_t *msg, client_t *cl)
-{
-    byte outbuf[MAX_MSGLEN];
-
-    msg_t outmsg;
-
-    MSG_Init(&outmsg, outbuf, sizeof(outbuf));
-
-    /* Update packet header */
-    MSG_WriteLong(&outmsg, 0xfffffffe);
-    /* client challenge */
-    MSG_WriteLong(&outmsg, cl->challenge);
-    MSG_WriteData(&outmsg, msg->data, msg->cursize);
-
-    NET_SendPacket(NS_SERVER, outmsg.cursize, outmsg.data, &update_connection.updateserveradr);
-
-}
-
-void SV_ConnectWithUpdateProxy(client_t *cl)
-{
-
-
-    int res;
-    char info[MAX_STRING_CHARS];
-    mvabuf;
-    netadr_t* defif;
-
-    switch(update_connection.state)
-    {
-        case UPDCONN_CHALLENGING:
-
-            if(update_connection.mychallenge == 0)
-            {
-                Com_RandomBytes((byte*)&update_connection.mychallenge, sizeof(update_connection.mychallenge));
-            }
-
-            if(update_connection.updateserveradr.type == NA_BAD || sv_updatebackendname->modified)
-            {
-                if(!sv_updatebackendname->string[0])
-                {
-                    Com_Printf(CON_CHANNEL_SERVER,"Cvar sv_updatebackendname is empty. Can not update cod4 client.\n");
-                    return;
-                }
-
-                Com_Printf(CON_CHANNEL_SERVER,"Resolving %s\n", sv_updatebackendname->string);
-                Cvar_ClearModified(sv_updatebackendname);
-                res = NET_StringToAdr(sv_updatebackendname->string, &update_connection.updateserveradr, NA_IP);
-                defif = NET_GetDefaultCommunicationSocket(NA_IP);
-                if(defif == NULL)
-                {
-                    Com_Printf(CON_CHANNEL_SERVER,"Missing outgoing interface. Can not send data to updateserver\n");
-                    update_connection.updateserveradr.type = NA_BAD;
-                    return;
-                }
-                update_connection.updateserveradr.sock = defif->sock;
-                if(res == 2)
-                {
-                    // if no port was specified, use the default master port
-                    update_connection.updateserveradr.port = BigShort(UPDATE_PROXYSERVER_PORT);
-                }
-                if(res)
-                {
-                    Com_Printf(CON_CHANNEL_SERVER, "%s resolved to %s\n", sv_updatebackendname->string, NET_AdrToString(&update_connection.updateserveradr));
-                }else{
-                    Com_Printf(CON_CHANNEL_SERVER, "%s has no IPv4 address.\n", sv_updatebackendname->string);
-                    return;
-                }
-            }
-
-            if(update_connection.updateserveradr.type == NA_IP)
-            {
-                NET_OutOfBandPrint( NS_SERVER, &update_connection.updateserveradr, "updgetchallenge %d %s", update_connection.mychallenge, "noguid");
-                update_connection.lastsenttime = Sys_Seconds();
-            }
-            return;
-
-        case UPDCONN_CONNECT:
-            if(sv_updatebackendname->modified)
-            {
-                update_connection.state = UPDCONN_CHALLENGING;
-                return;
-            }
-            info[0] = '\0';
-
-            Info_SetValueForKey(info, "challenge", va("%d", update_connection.serverchallenge));
-            Info_SetValueForKey(info, "rtnchallenge", va("%d", update_connection.mychallenge));
-            Info_SetValueForKey(info, "clchallenge", va("%d", cl->challenge));
-            Info_SetValueForKey(info, "name", cl->name);
-            Info_SetValueForKey(info, "clremote", NET_AdrToString(&cl->netchan.remoteAddress));
-            Info_SetValueForKey(info, "qport", va("%hi", cl->netchan.qport));
-            Info_SetValueForKey(info, "protocol", va("%hi", cl->protocol));
-
-            NET_OutOfBandPrint( NS_SERVER, &update_connection.updateserveradr, "updconnect \"%s\"", info);
-            update_connection.lastsenttime = Sys_Seconds();
-            return;
-
-    }
-
-
-}
-
-
-#endif
-
 
 void SV_HostMigrationReadPacket(netadr_t* from, msg_t* msg);
 
@@ -2559,28 +2272,14 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
             }
         }
 #endif
-#ifdef IW4OL_UPDATE
-
     } else if (!Q_stricmp(c, "stats")) {
         SV_ReceiveStats(from, msg);
 
-#endif
-
-        } else if (!Q_stricmp(c, "rcon")) {
+    } else if (!Q_stricmp(c, "rcon")) {
         SVC_RemoteCommand( from, msg );
 
     } else if (!Q_stricmp(c, "getchallenge")) {
         SV_GetChallenge(from);
-
-#ifdef IW4OL_UPDATE
-    } else if (!Q_stricmp(c, "updbadchallenge")) {
-        SV_UpdateProxyUpdateBadChallenge( from );
-    } else if (!Q_stricmp(c, "updchallengeResponse")) {
-        SV_UpdateProxyChallengeResponse( from );
-    } else if (!Q_stricmp(c, "updconnectResponse")) {
-        SV_UpdateProxyConnectResponse( from );
-
-#endif
 
     } else if (!Q_stricmp(c, "HostMigrationPacket")) {
         SV_HostMigrationReadPacket(from, msg);
@@ -2644,13 +2343,6 @@ __optimize3 __regparm2 void SV_PacketEvent( netadr_t *from, msg_t *msg ) {
     // read the qport out of the message so we can fix up
     // stupid address translating routers
 
-#ifdef IW4OL_UPDATE
-    if(seq == 0xfffffffe)
-    {
-        SV_ReceiveFromUpdateProxy( msg );
-        return;
-    }
-#endif
 #ifdef CODOL_SERVER
     /* QA has no qport on the wire; SV_ReadPackets uses the DTLS peer address. */
     qport = CODOL_DtlsQa() ? 0 : (unsigned short)MSG_ReadShort(msg);
@@ -2676,14 +2368,6 @@ __optimize3 __regparm2 void SV_PacketEvent( netadr_t *from, msg_t *msg ) {
 #endif
         return;
     }
-#ifdef IW4OL_UPDATE
-    if(cl->needupdate && cl->updateconnOK)
-    {
-        cl->lastPacketTime = svs.time;
-        SV_PassToUpdateProxy(msg, cl);
-        return;
-    }
-#endif
     // make sure it is a valid, in sequence packet
     if ( !Netchan_Process( &cl->netchan, msg ) )
     {
@@ -3988,7 +3672,6 @@ void SV_InitCvarsOnce(void){
     sv_debugReliableCmds = Cvar_RegisterBool("sv_debugReliableCmds", qfalse, 0, "Enable debugging information for reliable commands");
     sv_clientArchive = Cvar_RegisterBool("sv_clientArchive", qtrue, 0, "Have the clients archive data to save bandwidth on the server");
     sv_shownet = Cvar_RegisterInt("sv_shownet", -1, -1, 63, 0, "Enable network debugging for a client");
-    sv_updatebackendname = Cvar_RegisterString("sv_updatebackendname", UPDATE_PROXYSERVER_NAME, CVAR_ARCHIVE, "Hostname for the used clientupdatebackend");
     sv_legacymode = Cvar_RegisterBool("sv_legacyguidmode", qfalse, CVAR_ARCHIVE, "outputs pbguid on status command and games_mp.log");
     sv_authtoken = Cvar_RegisterString("sv_authtoken", "", 0, "Token to register on masterserver");
     sv_disableChat = Cvar_RegisterBool("sv_disablechat", qfalse, CVAR_ARCHIVE, "Disable chat messages from clients");
@@ -4928,7 +4611,6 @@ if necessary
 ==================
 */
 #define SV_MAXCS_CONNECTEDTIME 16
-#define MAX_UPDATETIMEOUT 30000
 
 void SV_CheckTimeouts( void ) {
 
@@ -4961,11 +4643,6 @@ void SV_CheckTimeouts( void ) {
 
         if ( cl->state == CS_ZOMBIE && cl->lastPacketTime < zombiepoint ) {
             // using the client id cause the cl->name is empty at this point
-            if(cl->needupdate && cl->lastPacketTime + MAX_UPDATETIMEOUT > svs.time)
-            {
-                return;
-            }
-
             Com_Printf(CON_CHANNEL_SERVER, "Going from CS_ZOMBIE to CS_FREE for client %d\n", i );
             cl->state = CS_FREE;    // can now be reused
             continue;

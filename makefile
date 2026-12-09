@@ -80,8 +80,8 @@ WIN_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 ws2_32 wsock32 iphlpapi gdi32 win
 LINUX_LFLAGS=-m32 -g $(LINUX_DEBUG_LFLAGS) -static-libgcc -rdynamic -Wl,-rpath=./
 LINUX_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 dl pthread m stdc++
 BSD_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 pthread m execinfo stdc++
-IW4OL_DEFINES=IW4OL_UPDATE BUILD_NUMBER=$(BUILD_NUMBER) BUILD_BRANCH=$(BUILD_BRANCH) BUILD_REVISION=$(BUILD_REVISION)
-IW4OL_DEFINES+=CODOL_SERVER
+SERVER_DEFINES=BUILD_NUMBER=$(BUILD_NUMBER) BUILD_BRANCH=$(BUILD_BRANCH) BUILD_REVISION=$(BUILD_REVISION)
+SERVER_DEFINES+=CODOL_SERVER
 
 ########################
 # Setup directory names.
@@ -132,7 +132,7 @@ BIN_EXT=.exe
 NASMFLAGS=-f win -dWin32 --prefix _
 OS_SOURCES=$(wildcard $(WIN_DIR)/*.c)
 OS_OBJ=$(patsubst $(WIN_DIR)/%.c,$(OBJ_DIR)/%.o,$(OS_SOURCES))
-C_DEFINES=$(addprefix -D,$(IW4OL_DEFINES) $(WIN_DEFINES))
+C_DEFINES=$(addprefix -D,$(SERVER_DEFINES) $(WIN_DEFINES))
 LFLAGS=$(WIN_LFLAGS)
 LLIBS=-L$(LIB_DIR)/ $(addprefix -l,$(WIN_LLIBS))
 # Prefer the explicitly cross-prefixed windres, but fall back to the plain
@@ -151,7 +151,7 @@ BIN_EXT=
 NASMFLAGS=-f elf
 OS_SOURCES=$(wildcard $(LINUX_DIR)/*.c)
 OS_OBJ=$(patsubst $(LINUX_DIR)/%.c,$(OBJ_DIR)/%.o,$(OS_SOURCES))
-C_DEFINES=$(addprefix -D,$(IW4OL_DEFINES) $(LINUX_DEFINES))
+C_DEFINES=$(addprefix -D,$(SERVER_DEFINES) $(LINUX_DEFINES))
 LFLAGS=$(LINUX_LFLAGS)
 
 UNAME := $(shell uname)

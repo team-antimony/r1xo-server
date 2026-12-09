@@ -1,4 +1,4 @@
-/* Explicit sh1x backend tuning; these values are not recovered C1 constants. */
+/* Explicit r1xo backend tuning; these values are not recovered C1 constants. */
 #ifndef CODOL_VEHICLE_R1XO_POLICY_H
 #define CODOL_VEHICLE_R1XO_POLICY_H
 #include "codol_vehicle_ground_frame.h"

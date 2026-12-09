@@ -1,5 +1,5 @@
 <#
-    Build the CoDOL (sh1x) dedicated server.
+    Build the CoDOL (r1xo) dedicated server.
 
     Run it yourself:   powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1
 

@@ -600,53 +600,12 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
   }
 
   if (version != sv_protocol->integer) {
-
-#ifdef IW4OL_UPDATE
-    if (version <= 7) {
-      Com_Printf(CON_CHANNEL_SERVER,
-                 "Have to fix up old client which reports version %d\n",
-                 version);
-    } else {
-#endif
-      if (version < 9) {
-        NET_OutOfBandPrint(NS_SERVER, from,
-                           "error\nThis server requires protocol version: %d\n"
-                           "Please install the required client update\n",
-                           sv_protocol->integer);
-      } else {
-#ifdef BETA_RELEASE
-        NET_OutOfBandPrint(NS_SERVER, from,
-                           "error\nThis server requires protocol version: %d\n"
-                           "This is a beta server. Sorry, but you can not "
-                           "connect to it with a release build of IW4OL.\n",
-                           sv_protocol->integer);
-#else
-      if (version >= 21) {
-        NET_OutOfBandPrint(NS_SERVER, from,
-                           "error\nThis server requires protocol version: %d\n"
-                           "Please restart CoD4 and see on the main-menu if a "
-                           "new update is available\n"
-                           "{OOBErrorParser protocolmismatch IW4OL" Q3_VERSION
-                           " %d}",
-                           sv_protocol->integer, sv_protocol->integer);
-      } else {
-        NET_OutOfBandPrint(NS_SERVER, from,
-                           "error\nThis server requires protocol version: %d\n"
-                           "To update to protocol version 21 please look in "
-                           "the ingame server browser for an updating-server\n"
-                           "or install the new client update manually\n"
-                           "Note: Ingame autoupdate will not work",
-                           sv_protocol->integer);
-      }
-#endif
-      }
-      Com_Printf(CON_CHANNEL_SERVER, "rejected connect from version %i\n",
-                 version);
-      return;
-
-#ifdef IW4OL_UPDATE
-    }
-#endif
+    NET_OutOfBandPrint(NS_SERVER, from,
+                       "error\nThis server requires protocol version: %d\n",
+                       sv_protocol->integer);
+    Com_Printf(CON_CHANNEL_SERVER, "rejected connect from version %i\n",
+               version);
+    return;
   }
 
   // find a client slot:
@@ -786,29 +745,7 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
     return;
   }
 
-  int bckbegintime;
-
-  if (n < sv_maxclients->integer && newcl->lastPacketTime + 10000 > svs.time) {
-    bckbegintime = newcl->updateBeginTime;
-  } else {
-    bckbegintime = 0;
-  }
-
-#ifdef IW4OL_UPDATE
-  if (version <= 7 && newcl->challenge == challenge && newcl->state &&
-      newcl->updateconnOK) {
-    Com_Memset(newcl, 0x00, sizeof(client_t));
-    newcl->updateconnOK = qtrue;
-
-  } else {
-#endif
-    Com_Memset(newcl, 0x00, sizeof(client_t));
-
-#ifdef IW4OL_UPDATE
-  }
-#endif
-
-  newcl->updateBeginTime = bckbegintime;
+  Com_Memset(newcl, 0x00, sizeof(client_t));
 #ifdef CODOL_SERVER
   CODOL_ResetClientInput((unsigned)(newcl - svs.clients));
   CODOL_PlayerLinkResetClient((int)(newcl - svs.clients));
@@ -870,29 +807,16 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
   newcl->scriptId = Scr_AllocArray();
   newcl->protocol = version;
 
-#ifdef IW4OL_UPDATE
-  if (newcl->protocol != sv_protocol->integer) {
-    newcl->needupdate = qtrue;
-  } else {
-    newcl->needupdate = qfalse;
+  // get the game a chance to reject this connection or modify the userinfo
+  denied2 = ClientConnect(clientNum, newcl->scriptId);
+
+  if (denied2) {
+    NET_OutOfBandPrint(NS_SERVER, from, "error\n%s\n", denied2);
+    Com_Printf(CON_CHANNEL_SERVER, "Game rejected a connection: %s\n",
+               denied2);
+    SV_FreeClientScriptId(newcl);
+    return;
   }
-
-  if (!newcl->needupdate) {
-#endif
-    // get the game a chance to reject this connection or modify the userinfo
-    denied2 = ClientConnect(clientNum, newcl->scriptId);
-
-    if (denied2) {
-      NET_OutOfBandPrint(NS_SERVER, from, "error\n%s\n", denied2);
-      Com_Printf(CON_CHANNEL_SERVER, "Game rejected a connection: %s\n",
-                 denied2);
-      SV_FreeClientScriptId(newcl);
-      return;
-    }
-
-#ifdef IW4OL_UPDATE
-  }
-#endif
 
   // save the address
   // init the netchan queue
@@ -900,33 +824,23 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
                 sizeof(newcl->unsentBuffer), newcl->fragmentBuffer,
                 sizeof(newcl->fragmentBuffer));
 
-#ifdef IW4OL_UPDATE
-
-  if (!newcl->needupdate) {
-
-#endif
-
 #ifndef CODOL_SERVER
-    if (SV_SetupReliableMessageProtocol(newcl) == qfalse) {
-      NET_OutOfBandPrint(NS_SERVER, from, "error\nServer is out of memory\n");
-      Com_Printf(CON_CHANNEL_SERVER,
-                 "Server is out of memory. Refused to accept client %s\n",
-                 nick);
-      SV_FreeClientScriptId(newcl);
-      return;
-    }
-
-#endif
+  if (SV_SetupReliableMessageProtocol(newcl) == qfalse) {
+    NET_OutOfBandPrint(NS_SERVER, from, "error\nServer is out of memory\n");
     Com_Printf(CON_CHANNEL_SERVER,
-               "Going from CS_FREE to CS_CONNECTED for %s num %i from: %s\n",
-               nick, clientNum, NET_AdrToConnectionString(from));
-#ifdef CODOL_SERVER
-    CODOL_ClearSentToLobby(clientNum); /* a new player in this slot is not the
-                                          one the last match sent away */
-#endif
-
-#ifdef IW4OL_UPDATE
+               "Server is out of memory. Refused to accept client %s\n",
+               nick);
+    SV_FreeClientScriptId(newcl);
+    return;
   }
+
+#endif
+  Com_Printf(CON_CHANNEL_SERVER,
+             "Going from CS_FREE to CS_CONNECTED for %s num %i from: %s\n",
+             nick, clientNum, NET_AdrToConnectionString(from));
+#ifdef CODOL_SERVER
+  CODOL_ClearSentToLobby(clientNum); /* a new player in this slot is not the
+                                        one the last match sent away */
 #endif
 
   newcl->state = CS_CONNECTED;
@@ -938,59 +852,14 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
   Q_strncpyz(newcl->xversion, Info_ValueForKey(userinfo, "xver"),
              sizeof(newcl->xversion));
 
-#ifdef IW4OL_UPDATE
-  if (newcl->needupdate) {
-    newcl->state = CS_ZOMBIE;
-    Com_Printf(CON_CHANNEL_SERVER,
-               "Going from CS_FREE to CS_ZOMBIE for %s num %i from: %s\n", nick,
-               clientNum, NET_AdrToConnectionString(from));
-    newcl->nextSnapshotTime = 0x7fffffff;
-
-  } else {
-    Q_strncpyz(newcl->name, nick, sizeof(newcl->name));
-    SV_UserinfoChanged(newcl);
-  }
-
-  if (!newcl->updateconnOK && newcl->needupdate) {
-    if (newcl->updateBeginTime == 0) {
-      newcl->updateBeginTime = svs.time;
-    }
-    if (svs.time - newcl->updateBeginTime > 18000) {
-      NET_OutOfBandPrint(NS_SERVER, from, "error\n%s\n",
-                         "Can not connect to server because the update backend "
-                         "is unavailable\nTo join this server you have to "
-                         "install the required update manually.");
-      Com_Printf(CON_CHANNEL_SERVER,
-                 "Rejected client %s because updatebackend is unavailable\n",
-                 nick);
-      SV_FreeClientScriptId(newcl);
-      Com_Memset(newcl, 0, sizeof(client_t));
-      return;
-    }
-    SV_ConnectWithUpdateProxy(newcl);
-    return;
-  }
-
-#else
   Q_strncpyz(newcl->name, nick, sizeof(newcl->name));
   SV_UserinfoChanged(newcl);
-
-#endif
 
 #ifdef CODOL_SERVER
   NET_SendPacket(NS_SERVER, (int)codol_response_size, codol_response, from);
 #else
-#ifdef IW4OL_UPDATE
-
   // send the connect packet to the client
-  if (sv_modStats->boolean && !newcl->needupdate) {
-
-#else
-
   if (sv_modStats->boolean) {
-
-#endif
-
     NET_OutOfBandPrint(NS_SERVER, from, "connectResponse %s",
                        fs_gameDirVar->string);
   } else {
@@ -1015,8 +884,6 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
     SV_Heartbeat_f();
   }
 }
-
-#ifdef IW4OL_UPDATE
 
 #ifdef CODOL_SERVER
 /* per client, the weapon its latest command asked for in 3.19's own numbering
@@ -1177,8 +1044,6 @@ __optimize3 __regparm2 void SV_ReceiveStats(netadr_t *from, msg_t *msg) {
   NET_OutOfBandPrint(NS_SERVER, from, "statResponse %i", var_02);
 #endif
 }
-
-#endif
 
 /*
 client->receivedstats reset by SV_SpawnServer
@@ -1442,12 +1307,6 @@ __cdecl void SV_DropClientInternal(client_t *drop, const char *reason,
   if (drop->state <= CS_ZOMBIE) {
     return; // already dropped
   }
-#ifdef IW4OL_UPDATE
-  if (drop->needupdate) {
-    drop->state = CS_ZOMBIE;
-    return;
-  }
-#endif
 
   Q_strncpyz(clientName, drop->name, sizeof(clientName));
 
@@ -2881,10 +2740,6 @@ void SV_SendClientGameState(client_t *client) {
   dbgc->hitcount++;
 
 #endif
-
-  if (client->needupdate) {
-    return;
-  }
 
   while (client->state != CS_FREE && client->netchan.unsentFragments) {
     SV_Netchan_TransmitNextFragment(client);

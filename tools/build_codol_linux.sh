@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the 32-bit Linux sh1x server (codol_dedrun) for the Docker package.
+# Build the 32-bit Linux r1xo server (codol_dedrun) for the Docker package.
 #
 # Run on Linux or in WSL (Ubuntu 24.04: gcc-multilib g++-multilib nasm make):
 #     sh tools/build_codol_linux.sh

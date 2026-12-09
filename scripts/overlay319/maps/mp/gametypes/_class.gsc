@@ -2,7 +2,7 @@
 // wildcards. Perk Greed's second perk of a colour (perks[3..5]) and Danger Close / Tactician's second lethal /
 // tactical are given; codol_qa_loadout.c only reports them when the class has that wildcard equipped.
 // Everything else is the iwd's file unchanged.
-// sh1x server native adaptation of IW4 _class.gsc for Call of Duty Online.
+// r1xo server native adaptation of IW4 _class.gsc for Call of Duty Online.
 //
 // CoDOL stores loadouts in mp/playerdata.def's weaponClasses[] (eight classes of
 // marketplace item ids), not IW4's customClasses[].weaponSetups[]. The cac_*

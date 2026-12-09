@@ -458,7 +458,7 @@ qboolean __cdecl Sys_SpawnDatabaseThread(void (*db_proc)(unsigned int p))
 }
 
 
-/* sh1x: the win32 console message pump runs on a thread that is neither the
+/* r1xo: the win32 console message pump runs on a thread that is neither the
  * main nor the database context. Anything it calls that reaches va(),
  * Com_Error or a trace needs engine thread-local storage; without it
  * Sys_GetValue(1) returns NULL and va() faults at info->index (+0x800),

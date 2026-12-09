@@ -27,5 +27,5 @@ void CODOL_Scr_GetBuildNumber(void) { Scr_AddInt(Sys_GetBuild()); }
 /* IW4 returns the short client build ("1.2.208"), which _matchdata.gsc stores
  * in the match record's fixed-width buildVersion string; the long product
  * name overflowed that field. The CoDOL client build this server serves is
- * 1.1.1.13; the sh1x version is separately available from getBuildNumber. */
+ * 1.1.1.13; the r1xo version is separately available from getBuildNumber. */
 void CODOL_Scr_GetBuildVersion(void) { Scr_AddString("1.1.1.13"); }

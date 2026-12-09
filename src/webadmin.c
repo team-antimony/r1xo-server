@@ -138,7 +138,7 @@ void Webadmin_BuildAdminList(xml_t* xmlobj, uint64_t steamid)
 		return;
 	}
 
-	XO1("table","class","table table-striped table-bordered iw4oltable");
+	XO1("table","class","table table-striped table-bordered r1xotable");
 	XA("<th>Name</th><th>SteamID</th><th>Power</th>");
 
 	for (i = 0, cnt = 0, badmin = Auth_GetAdminFromIndex( i ); badmin != NULL; i++, badmin = Auth_GetAdminFromIndex( i ))
@@ -224,7 +224,7 @@ void Webadmin_BuildServerStatus(xml_t* xmlobj, qboolean showfullguid)
 	}
 
 
-	XO1("table","class","table table-striped table-bordered iw4oltable");
+	XO1("table","class","table table-striped table-bordered r1xotable");
 	XA("<th>CID</th><th>Name</th><th>SteamID/PlayerID</th><th>Power</th><th>Score</th><th>Ping</th>");
 
 

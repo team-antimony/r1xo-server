@@ -793,7 +793,7 @@ static int write_file(const char *directory, const char *name, const char *text,
  * back between matches, so every gameended report replaced the unconsumed one
  * before it: on 2026-09-27 the lobby ledger holds only the last report of each
  * rotation run and 16700 + 10940 XP of earlier matches never arrived. A second
- * match server sharing the resources directory (sh1x-rollout.sh) races for the
+ * match server sharing the resources directory races for the
  * same name as well.
  *
  * So, by default, every report gets its own name that sorts in write order:

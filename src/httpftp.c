@@ -51,7 +51,7 @@ static int ca_loaded;
 #define TCP_TIMEOUT 12
 #define INITIAL_BUFFERLEN 1024
 
-#define HTTP_CLIENTNAME "IW4OL HTTP Client"
+#define HTTP_CLIENTNAME "r1xo HTTP Client"
 
 
 static void HTTPS_Free( ftRequest_t* request );
@@ -576,7 +576,7 @@ qboolean HTTP_BuildNewRequest( ftRequest_t* request, const char* method, msg_t* 
 				"%s %s HTTP/1.1\r\n"
 				"Accept: */*\r\n"
 				"Host: %s\r\n"
-				"User-Agent: IW4OL HTTP-Agent\r\n"
+				"User-Agent: r1xo HTTP-Agent\r\n"
 				"Connection: Keep-Alive\r\n"
 				"%s"
 				"\r\n", method, encodedUrl, address, extheaderfields);

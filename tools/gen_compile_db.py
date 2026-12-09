@@ -28,7 +28,6 @@ def build_entries():
         f"-Isrc/codol/{a}" if a else "-Isrc/codol" for a in CODOL_AREAS
     ]
     defines = [
-        "-DIW4OL_UPDATE",
         "-DCODOL_SERVER",
         "-DCODOL_DEBUG_BUILD=1",
         "-DWINVER=0x501",

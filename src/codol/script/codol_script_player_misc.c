@@ -492,7 +492,7 @@ void CODOL_Scr_UnsetAbilityModifier(scr_entref_t ref) { ability_method(ref,ABILI
 void CODOL_Scr_HasAbilityModifier(scr_entref_t ref) { ability_method(ref,ABILITY_HAS); }
 void CODOL_Scr_ClearAbilityModifiers(scr_entref_t ref) { ability_method(ref,ABILITY_CLEAR); }
 void CODOL_Scr_SetAbilityModifierValue(scr_entref_t ref) { ability_method(ref,ABILITY_VALUE); }
-/* sh1x script adaptation API, not a claimed C1 builtin. Exposes the native
+/* r1xo script adaptation API, not a claimed C1 builtin. Exposes the native
  * selected-perk aggregation, including numeric effects without wire slots. */
 void CODOL_Scr_GetSelectedPerkModifierValue(scr_entref_t ref)
 {

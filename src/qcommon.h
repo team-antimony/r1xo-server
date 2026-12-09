@@ -59,7 +59,7 @@ void Com_RandomBytes( byte *string, int len );
 int Com_RandomInt();
 int Com_HashKey( char *string, int maxlen );
 void Com_Quit_f( void );
-/* sh1x: log who asked for a quit / map change, bypassing the rcon
+/* r1xo: log who asked for a quit / map change, bypassing the rcon
  * output redirect so the reason always lands in qconsole.log. */
 void Com_LogLifecycleEvent( const char *what, const char *detail );
 unsigned int Com_GetFrameTime(void);
@@ -125,18 +125,6 @@ void R_ReleaseDXDeviceOwnership();
 
 
 #define Q3CONFIG_CFG "q3config_server.cfg"
-
-
-#define iw4olpem "-----BEGIN PUBLIC KEY-----\n\
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwu8nEsLD4sTP+Py30Fnq\n\
-UOlgZZrGb7aIiQhn8iXAXXuhLC0pKOQ2drq3KWMbHeiNSAaxI2TGRirYCiZETnkX\n\
-WCt0NxvrGtbvbsDHBaVju/5X9CiyJBFr+YFhZ8RK/UH8KxMqIAlvN5f3H30rPqwB\n\
-QlI+scIXp5ZrFt97zaYw4czpWod4iZVm4O8fNJJAFq9qR2yxVyKaP7DZr3wZEt1+\n\
-WJrOmkWPYkNC/YC1qnY35ubDAS7vZPvPtmw4oeJKSsTFwR5ddKMiLvPzRW3KgpT1\n\
-B4zHBTO1xOKTYvEQqJqspz1ELUeSPemEYmZEZdakVLDKyzPZ5+a0WR4q3pDtmrZG\n\
-KwIDAQAB\n\
------END PUBLIC KEY-----"
-
 
 
 typedef struct

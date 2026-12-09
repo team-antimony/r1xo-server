@@ -698,7 +698,7 @@ omaUseBar( duration )
 }
 
 
-// sh1x adaptation: C1's blast shield is worn, not toggled. IW4 switched it on
+// r1xo adaptation: C1's blast shield is worn, not toggled. IW4 switched it on
 // and off with the "empty_offhand" notify of a frag press on an empty primary
 // offhand. C1's PM_Weapon_CheckForOffHand (0x41cba8..0x41cbc7) returns
 // silently for a selected slot with no ammo, with no event, and its only

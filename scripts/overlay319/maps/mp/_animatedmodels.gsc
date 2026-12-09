@@ -1,4 +1,4 @@
-// sh1x server native adaptation of IW4 _animatedmodels.gsc for Call of Duty Online.
+// r1xo server native adaptation of IW4 _animatedmodels.gsc for Call of Duty Online.
 //
 // An entity tagged "animated_model" chooses its animation from
 // level.anim_prop_models[ self.model ], a table the level designer populates

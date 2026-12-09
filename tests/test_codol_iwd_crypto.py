@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     dll=Path(tmp)/('iwd.dll' if os.name=='nt' else 'iwd.so')
     make=(root/'src/mbedtls/makefile').read_text().split('OBJS_CRYPTO=',1)[1].split('OBJS_X509=',1)[0]
     sources=[str(root/'src/mbedtls'/f'{n}.c') for n in re.findall(r'(\w+)\.o',make)]
-    sources += [str(root/'src/zlib'/f'{n}.c') for n in ('unzip','iw4ol_utils','inflate','inffast','inftrees','adler32','crc32')]
+    sources += [str(root/'src/zlib'/f'{n}.c') for n in ('unzip','zlib_utils','inflate','inffast','inftrees','adler32','crc32')]
     stub=Path(tmp)/'memory.c'
     stub.write_text('#include <stdlib.h>\nvoid *Z_TagMalloc(int n,int tag){(void)tag;return malloc(n);}\nvoid Z_Free(void *p){free(p);}\n')
     sources.append(str(stub))

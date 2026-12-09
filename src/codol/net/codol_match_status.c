@@ -1,4 +1,4 @@
-/* sh1x_status: one-line match state for the lobby's instance manager.
+/* r1xo_status: one-line match state for the lobby's instance manager.
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
  * The lobby polls every match server over loopback RCON and decides from this
@@ -6,7 +6,7 @@
  * empty server, or start a new instance). One line, key=value, no spaces in
  * values:
  *
- *   sh1x_status map=mp_rust session_map=mp_rust gametype=dm type=mp
+ *   r1xo_status map=mp_rust session_map=mp_rust gametype=dm type=mp
  *               running=1 humans=2 bots=10 maxclients=18
  *               uids=1a4e399b1594b01e,9d93949b116047cb
  *

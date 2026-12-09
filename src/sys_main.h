@@ -137,7 +137,7 @@ signed int __cdecl Sys_ResetEvent(HANDLE handle);
 signed int __cdecl Sys_SetEvent(HANDLE handle);
 HANDLE Sys_CreateEvent(qboolean bManualReset, qboolean bInitialState, const char *name);
 void Sys_PrintBacktrace();
-/* sh1x: last-resort crash reporting (src/win32/sys_win32_crash.c).
+/* r1xo: last-resort crash reporting (src/win32/sys_win32_crash.c).
  * Sys_InstallCrashHandler must run before any engine subsystem; the
  * backtrace helpers are also used to log who asked for a shutdown or a
  * map change (Com_Quit_f / Cmd_ExecuteString). */

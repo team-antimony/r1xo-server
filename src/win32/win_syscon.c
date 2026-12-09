@@ -285,7 +285,7 @@ static LONG WINAPI ConWndProc(HWND hWnd, UINT uMsg, WPARAM wParam,
       SendMessageA(s_wcd.hwndBuffer, EM_SETSEL, 0, -1);
       SendMessageA(s_wcd.hwndBuffer, WM_COPY, 0, 0);
     } else if (LOWORD(wParam) == QUIT_ID && HIWORD(wParam) == BN_CLICKED) {
-      /* sh1x: this button ends a live match, and it used to do so with no
+      /* r1xo: this button ends a live match, and it used to do so with no
        * console echo and no logfile line - the log simply stopped, which
        * is exactly how three "the server died on a map change" reports
        * looked.  Accept only a genuine BN_CLICKED from the quit button

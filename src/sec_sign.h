@@ -58,5 +58,4 @@ void Sec_ClearCertificate(sec_certificate_t *cert);
 qboolean Sec_WriteCertificateToFile(sec_certificate_t *certificate, char *filename);
 qboolean Sec_ReadCertificateFromFile(sec_certificate_t *cert, char *filename);
 int rsa_decrypt_puplickey_nnj(const unsigned char *in,unsigned long inlen,unsigned char *out,unsigned long *outlen,int *stat, rsa_key *key);
-qboolean Sec_VerifyMemory(const char* expectedb64hash, void* memory, int lenmem);
 #endif

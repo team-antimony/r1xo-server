@@ -540,7 +540,7 @@ static float command_scale(codol_pmove_c1_t *m,float f,float r)
     }
     /* C1 PM_CmdScale 410273..410299 applies the shellshock movement setting
      * after the weapon scale and before ps+254. The retained shellshock table
-     * has the same 0x268-byte record and movement byte at +0x264. sh1x stores
+     * has the same 0x268-byte record and movement byte at +0x264. r1xo stores
      * C1 PMF_SHELLSHOCK (0x8000) directly. */
     if((m->ps->pm_flags&0x8000) && (unsigned)m->ps->shellshockIndex<16 &&
        *((const unsigned char *)BG_GetShellshockParms(m->ps->shellshockIndex)+0x264))

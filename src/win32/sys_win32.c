@@ -875,7 +875,7 @@ void* Sys_EventLoopThread(void* nullarg){
 		TranslateMessage( &msg );
 		DispatchMessageA( &msg );
 	}
-	/* sh1x: the window message pump died (WM_QUIT or a GetMessage error).
+	/* r1xo: the window message pump died (WM_QUIT or a GetMessage error).
 	 * Say so in the logfile before taking the server down with it; the
 	 * MessageBox alone is invisible on a headless box. */
 	Com_LogLifecycleEvent("win32 message loop exited", "GetMessageA returned <= 0");
@@ -969,7 +969,7 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	/* Read CODOL_HEADLESS before any startup error can open a box. */
 	Sys_InitHeadless();
 
-	/* sh1x: install the top level fault handler before anything else runs.
+	/* r1xo: install the top level fault handler before anything else runs.
 	 * Without it an access violation kills the dedicated server with no
 	 * console line, no sys_error.txt and no dialog. */
 	Sys_InstallCrashHandler();

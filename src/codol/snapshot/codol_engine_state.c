@@ -563,11 +563,11 @@ int CODOL_OverlayEngineMovement(codol_player_fields_t *wire,
    * the player wedged in the ledge. */
   /* ADS 0x40 / ADS-button 0x10 and dive-to-prone 0x40000000 share numbering
    * with C1 (pmove.py PMF_ADS, PMF_ADS_BUTTON, PMF_DIVETOPRONE). */
-  /* Shellshock: sh1x's retained producer now stores C1's 0x8000 directly. Every
+  /* Shellshock: r1xo's retained producer now stores C1's 0x8000 directly. Every
    * C1 site testing +c & 0x8000 (0x523890, 0x538b1b, 0x561c09) goes straight
    * on to read ps+0x598, the shellshock block, which this state also
    * publishes; without the bit the client never renders the effect. */
-  /* sh1x now stores C1 pm_flags directly. C1 PMF_FROZEN is 0x800 and
+  /* r1xo now stores C1 pm_flags directly. C1 PMF_FROZEN is 0x800 and
    * PMF_REMOTE_CONTROLLING is 0x80000; both pass through unchanged. */
   if (!put(&out, 0x00c, (uint32_t)ps->pm_flags))
     return 0;

@@ -47,7 +47,6 @@
 #include "sapi.h"
 #include "scr_vm.h"
 #include "sec_common.h"
-#include "sec_update.h"
 #include "server.h"
 #include "sv_auth.h"
 #include "sys_cod4defs.h"
@@ -270,7 +269,7 @@ void Com_EventLoop(void) {
     case SE_CONSOLE:
 #ifdef _WIN32
       Com_sprintf(consoleline, sizeof(consoleline), "]%s", (char *)ev->evPtr);
-      /* sh1x: this echo used to go through Sys_Print, which only feeds the
+      /* r1xo: this echo used to go through Sys_Print, which only feeds the
        * Win32 console window - it never reached qconsole.log.  A command
        * typed at the server console (`quit` being the expensive one) then
        * left no trace at all in the log, so a deliberate shutdown was
@@ -677,8 +676,6 @@ void Com_Init(char *commandLine) {
 #ifndef CODOL_SERVER
   Com_DownloadAndExecGlobalConfig();
 #endif
-
-  Sec_Update(qfalse);
 
   FS_InitFilesystem();
 

@@ -197,7 +197,7 @@ Single exit point (regular exit or in case of error)
 static __attribute__ ((noreturn)) void Sys_Exit( int exitCode ) {
 
 #ifdef _WIN32
-	/* sh1x: this is the engine's own, announced exit.  Tell the crash
+	/* r1xo: this is the engine's own, announced exit.  Tell the crash
 	 * reporter so its atexit hook stays quiet; anything that reaches
 	 * atexit without passing here really is an unannounced exit(). */
 	Sys_MarkQuitExpected();
@@ -626,7 +626,7 @@ what was loading and in which phase, then interrupts the main thread where it
 spins so the platform crash handler records that thread's stack (Linux:
 Sys_SigHandler/Sys_DumpCrash backtrace + registers; Windows: the unhandled
 exception report with its stack scan) and the process exits for its supervisor
-(docker restart policy, sh1x-watchdog.sh, the launcher) to restart it.
+(docker restart policy, watchdog, the launcher) to restart it.
 A load that ends in Com_Error longjmps back into Com_Frame; the next frame
 counts as progress, so an aborted load never trips it.
 ==================

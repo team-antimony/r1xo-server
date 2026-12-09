@@ -13,7 +13,7 @@
 
 #define TYPES 64
 
-/* zlib's allocator hooks; the server's (src/zlib/iw4ol_utils.c) use the engine's memory system. */
+/* zlib's allocator hooks; the server's (src/zlib/zlib_utils.c) use the engine's memory system. */
 void *zcalloc(void *opaque, unsigned items, unsigned size) { (void)opaque; return calloc(items, size); }
 void zcfree(void *opaque, void *ptr) { (void)opaque; free(ptr); }
 

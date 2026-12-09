@@ -39,18 +39,11 @@ bin/main/*
 bin/zone/*
 bin/serverstatus.xml
 bin/main_shared/*
-bin/iw4ol_dedrun
-bin/iw4ol_dedrun_dbg
 bin/codol_dedrun
 __pycache__/
 src/steam_api/
 lib/*.a
 
-#T-Max: ignore Qt Creator files to keep project clean
-IW4OL_Server.config
-IW4OL_Server.creator
-IW4OL_Server.files
-IW4OL_Server.includes
 build_win32_PE_nopause.cmd
 build_linux32_ELF_nopause.sh
 

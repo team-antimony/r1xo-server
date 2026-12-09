@@ -184,7 +184,7 @@ const char * SL_DebugConvertToString(unsigned int stringValue)
 
 /* Diagnostics for stale handles: the text each node held when it was last
  * freed, and an optional backtrace when a string with the text named by the
- * environment variable SH1X_SL_TRACE_FREE is freed. */
+ * environment variable R1XO_SL_TRACE_FREE is freed. */
 static char sl_freedText[65536][24];
 static const char *SL_FreedStringText(unsigned int stringValue)
 {

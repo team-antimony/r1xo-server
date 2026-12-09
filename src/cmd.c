@@ -1162,7 +1162,7 @@ void	Cmd_ExecuteString( const char *text )
 
 	Q_strncpyz(arg0, Cmd_Argv(0), sizeof(arg0));
 
-	/* sh1x: name the origin of every server lifecycle command.  This is the
+	/* r1xo: name the origin of every server lifecycle command.  This is the
 	 * single choke point every dispatcher funnels through (console events,
 	 * Cbuf, legacy rcon, Source rcon, webadmin, the in-game admin menu and the
 	 * GSC exec() builtin), so one hook here covers all of them. */

@@ -1,4 +1,4 @@
-// sh1x C1 mortar. Selection/ballistics adapted from Treyarch T5 _mortar.gsc:
+// r1xo C1 mortar. Selection/ballistics adapted from Treyarch T5 _mortar.gsc:
 // https://github.com/AtomicLizard99/Black-Ops-1-GSC-Raw-Dump
 // Native codol_launchmortarbomb creates the actual catalogue projectile.
 #include maps\mp\_utility;

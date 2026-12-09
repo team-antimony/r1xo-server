@@ -572,7 +572,7 @@ typedef enum
   HE_TYPE_CLOCK_DOWN = 0xB,
   HE_TYPE_CLOCK_UP = 0xC,
   HE_TYPE_WAYPOINT = 0xD,
-  /* Native sh1x extensions; preserve all retained IW3 type numbers. */
+  /* Native r1xo extensions; preserve all retained IW3 type numbers. */
   HE_TYPE_TIMER_STATIC = 0xE,
   HE_TYPE_TENTHS_TIMER_STATIC = 0xF,
   HE_TYPE_COUNT = 0x10,
