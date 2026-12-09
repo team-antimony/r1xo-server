@@ -529,6 +529,19 @@ char *__cdecl Scr_ReadFile_FastFile(const char *filename, const char *extFilenam
 #endif
     }
   }
+#ifdef CODOL_SERVER
+  /* 3.19 map *_fx.gsc scripts (loaded from IIPS fastfiles) sometimes call
+   * maps\createart\<map>_art::main() even when the map zone omits the art
+   * script. Synthesize an empty main() only after every overlay, script root,
+   * and mounted fastfile missed. */
+  if (extFilename && !strncmp(extFilename, "maps/createart/", 15)) {
+    static const char stub[] = "main() {}\n";
+    int slen = (int)(sizeof(stub) - 1);
+    char *source = (char *)Hunk_AllocateTempMemoryHigh(slen + 1);
+    memcpy(source, stub, slen + 1);
+    return Scr_PrepareSource(extFilename, codePos, source, slen, archive);
+  }
+#endif
   Scr_AddSourceBufferInternal(extFilename, codePos, 0, -1, 1, archive);
   return NULL;
 }
@@ -576,6 +589,19 @@ char *__cdecl Scr_ReadFile_LoadObj(const char *filename, const char *extFilename
     FS_FCloseFile(f);
     return Scr_PrepareSource(extFilename,codePos,sourceBuf,len,archive);
   }
+#ifdef CODOL_SERVER
+  /* 3.19 map *_fx.gsc scripts (loaded from IIPS fastfiles) sometimes call
+   * maps\createart\<map>_art::main() even when the map zone omits the art
+   * script. Synthesize an empty main() only after every overlay, script root,
+   * and mounted fastfile missed. */
+  if (extFilename && !strncmp(extFilename, "maps/createart/", 15)) {
+    static const char stub[] = "main() {}\n";
+    int slen = (int)(sizeof(stub) - 1);
+    char *source = (char *)Hunk_AllocateTempMemoryHigh(slen + 1);
+    memcpy(source, stub, slen + 1);
+    return Scr_PrepareSource(extFilename, codePos, source, slen, archive);
+  }
+#endif
   Scr_AddSourceBufferInternal(extFilename, codePos, 0, -1, 1, archive);
   return NULL;
 }

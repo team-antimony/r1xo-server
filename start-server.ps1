@@ -185,13 +185,15 @@ $a = @(
     '+set net_enabled 1', "+set net_ip $BindIp",
     "+set net_port $Port", '+set logfile 1', '+set developer 0',
     "+set sv_fps $(if ($zm) { 20 } else { 30 })",
-    "+set codol_scriptPath $(Q "$rData\scripts")",
     "+set codol_scriptNativeOverlay $(Q "$rRoot\scripts\overlay319")",
     "+set codol_scriptR1Path $(Q "$rRoot\scripts\r1")",
     "+set codol_securityKeyPath $(Q (Rel $securityKey))",
     "+set codol_admissionPath $(Q "$rData\state\game_admissions.txt")", '+set codol_admissionRequired 0',
     "+set codol_profilePath $(Q "$rData\state\profiles")", "+set codol_zoneType $(if ($zm) { 'zm' } else { 'mp' })"
 )
+if (Test-Path -LiteralPath "$data\scripts") {
+    $a += "+set codol_scriptPath $(Q "$rData\scripts")"
+}
 if (Test-Path -LiteralPath "$rData\overlays\r1dbg") {
     $a += "+set codol_scriptOverlay $(Q "$rData\overlays\r1dbg")"
 }

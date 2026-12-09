@@ -112,7 +112,7 @@ if ($Part -in 'both', 'server') {
     $s = Join-Path $sRoot 'server'
     if ((Test-Path $sRoot) -and (Get-ChildItem $sRoot -Force)) { throw "$sRoot is not empty" }
     $dataSrc = if ($DataRoot) { $DataRoot } else { "$tree\data" }
-    foreach ($need in "$dataSrc\scripts", "$dataSrc\home-template", "$tree\scripts\overlay319") {
+    foreach ($need in "$dataSrc\home-template", "$tree\scripts\overlay319") {
         if (-not (Test-Path -LiteralPath $need)) { throw "missing staging data: $need (use the release checkout or pass -DataRoot)" }
     }
     # c1_keys.bin is not shipped: the server reads the two key blocks from the hoster's own 3.19 program
@@ -132,7 +132,7 @@ if ($Part -in 'both', 'server') {
 
     $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
                        '*.bk2', 'iw_image_*.iwd', 'iw_imagestripped_*.iwd', 'iw_sound_*.iwd', 'localized_*.iwd')
-    foreach ($sub in 'scripts', 'models', 'home-template', 'rawfiles') {
+    foreach ($sub in 'models', 'home-template', 'rawfiles') {
         if (Test-Path "$dataSrc\$sub") { Copy-Tree "$dataSrc\$sub" "$s\data\$sub" @() $skipDataFiles }
     }
     if (Test-Path "$s\data\base\client_shipRetail") { Remove-Item -LiteralPath "$s\data\base\client_shipRetail" -Recurse -Force }

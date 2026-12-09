@@ -263,7 +263,6 @@ set -- \
     +set net_enabled 1 +set net_ip "$BindIp" +set net_port "$Port" \
     +set logfile 1 +set developer 0 \
     +set sv_fps "$([ "$zm" = 1 ] && echo 20 || echo 30)" \
-    +set codol_scriptPath "$(wpath "$DATA/scripts")" \
     +set codol_scriptOverlay "$(wpath "$DATA/overlays/r1dbg")" \
     +set codol_scriptNativeOverlay "$(wpath "$ROOT/scripts/overlay319")" \
     +set codol_scriptR1Path "$(wpath "$ROOT/scripts/r1")" \
@@ -271,6 +270,9 @@ set -- \
     +set codol_admissionPath "$(wpath "$DATA/state/game_admissions.txt")" +set codol_admissionRequired 0 \
     +set codol_profilePath "$(wpath "$DATA/state/profiles")" \
     +set codol_zoneType "$([ "$zm" = 1 ] && echo zm || echo mp)"
+if [ -d "$DATA/scripts" ]; then
+    set -- "$@" +set codol_scriptPath "$(wpath "$DATA/scripts")"
+fi
 if [ "$OldKeys" = 0 ] && [ -f "$KeyExe" ]; then
     set -- "$@" +set codol_clientExe "$(wpath "$KeyExe")"
 fi
