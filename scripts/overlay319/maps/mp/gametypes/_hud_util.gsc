@@ -287,8 +287,9 @@ createBar( color, width, height, flashFrac )
 	barElem.color = color;
 	barElem.sort = -2;
 	barElem.shader = "progress_bar_fill";
-	barElem setShader( "progress_bar_fill", width, height );
+	barElem setShader( "progress_bar_fill", 1, height );
 	barElem.hidden = false;
+	barElem.children = [];
 
 	barElemBG = newClientHudElem( self );
 	barElemBG.elemType = "bar";
@@ -304,6 +305,9 @@ createBar( color, width, height, flashFrac )
 	barElemBG setParent( level.uiParent );
 	barElemBG setShader( "progress_bar_bg", width + 4, height + 4 );
 	barElemBG.hidden = false;
+
+	barElem setParent( barElemBG );
+	barElem setPoint( "LEFT", "LEFT", 2, 0 );
 
 	return barElemBG;
 }
@@ -342,16 +346,14 @@ updateBar( barFrac, rateOfChange )
 	if ( barWidth == 0 )
 		barWidth = 1;
 
+	self.bar setShader( self.bar.shader, barWidth, self.height );
+
 	if ( isDefined( rateOfChange ) && rateOfChange != 0 )
 	{
 		if ( rateOfChange > 0 )
 			self.bar scaleOverTime( ( 1 - barFrac ) / rateOfChange, self.width, self.height );
 		else
 			self.bar scaleOverTime( barFrac / ( 0 - rateOfChange ), 1, self.height );
-	}
-	else
-	{
-		self.bar setShader( self.bar.shader, barWidth, self.height );
 	}
 }
 
