@@ -319,6 +319,13 @@ void __cdecl Scr_AddUndefined( )
   gScrVmPub.top->type = VAR_UNDEFINED;
 }
 
+void __cdecl Scr_AddFunc(const char *codePos)
+{
+  IncInParam();
+  gScrVmPub.top->type = VAR_FUNCTION;
+  gScrVmPub.top->u.codePosValue = codePos;
+}
+
 void __cdecl Scr_AddObject(unsigned int id)
 {
   assert(id != 0);

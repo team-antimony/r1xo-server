@@ -760,6 +760,7 @@ void __cdecl Scr_AddBool(bool);
 void __cdecl Scr_AddString(const char *string);
 void __cdecl Scr_AddConstString(unsigned int strindex);
 void __cdecl Scr_AddUndefined(void);
+void __cdecl Scr_AddFunc(const char *codePos);
 void __cdecl Scr_AddVector( const float* vec );
 void __cdecl Scr_AddArray( void );
 void __cdecl Scr_MakeArray( void );

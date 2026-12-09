@@ -30,6 +30,9 @@
 #include "cmd.h"
 #include "qcommon_io.h"
 #include "server.h"
+#ifdef CODOL_SERVER
+#include "codol_script_extensions.h"
+#endif
 #include "scr_vm.h"
 #include "misc.h"
 #include "cscr_stringlist.h"
@@ -555,6 +558,11 @@ __cdecl void G_Say(gentity_t *ent, gentity_t *target, int mode, const char *chat
 
     if (textptr[0] == 0x15)
         textptr++;
+
+#ifdef CODOL_SERVER
+    if (!CODOL_ScriptOnPlayerSay(ent, mode, textptr, sizeof(text) - (size_t)(textptr - text)))
+        return;
+#endif
 
     if (textptr[0] == '/' || textptr[0] == '$' || (textptr[0] == '!' && !g_disabledefcmdprefix->boolean))
     { //Check for Command-Prefix

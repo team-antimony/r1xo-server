@@ -20,6 +20,11 @@
 #include "qcommon.h"
 #include "scr_vm.h"
 #include "cscr_variable.h"
+#include "cscr_stringlist.h"
+#include "codol_script_extensions.h"
+#include <ctype.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define OP_R1_REDIRECT 0x8B
@@ -176,5 +181,230 @@ void GScr_IsFuncReplaced(void)
     pos = function_param(0, "checked");
     if (pos)
         Scr_AddBool(find(pos) != NULL);
+}
+
+/* -------------------------------------------------------------------------- */
+/* getFunction( <scriptPath>, <funcName> ): runtime script-function lookup.   */
+/* Scr_EndLoadScripts() frees gScrCompilePub.scriptsPos before scripts run,   */
+/* so we snapshot every compiled (script, func) -> codePos into a flat C      */
+/* table right before scriptsPos is cleared, and free it in Scr_FreeScripts.  */
+/* -------------------------------------------------------------------------- */
+
+typedef struct {
+    uint32_t file_hash;
+    uint32_t func_hash;
+    uint32_t file_off;
+    uint32_t func_off;
+    const char *pos;
+} codol_func_entry_t;
+
+static const char *g_func_buffer = NULL;
+static codol_func_entry_t *g_func_entries = NULL;
+static size_t g_func_count = 0;
+static size_t g_func_cap = 0;
+static char *g_func_strings = NULL;
+static size_t g_func_str_len = 0;
+static size_t g_func_str_cap = 0;
+
+static uint32_t fnv1a_lower(const char *s)
+{
+    uint32_t h = 2166136261u;
+    while (*s) {
+        h ^= (unsigned char)tolower((unsigned char)*s);
+        h *= 16777619u;
+        ++s;
+    }
+    return h;
+}
+
+static void canonicalize_script_path(const char *in, char *out, size_t out_sz)
+{
+    size_t i = 0, len;
+    if (!in || out_sz == 0) {
+        if (out_sz)
+            out[0] = '\0';
+        return;
+    }
+    while (*in == '/' || *in == '\\')
+        ++in;
+    while (*in && i + 1 < out_sz) {
+        char c = *in++;
+        if (c == '\\')
+            c = '/';
+        else
+            c = (char)tolower((unsigned char)c);
+        if (c == '/' && i > 0 && out[i - 1] == '/')
+            continue;
+        out[i++] = c;
+    }
+    out[i] = '\0';
+    len = i;
+    if (len >= 4 && !strcmp(out + len - 4, ".gsc"))
+        out[len - 4] = '\0';
+}
+
+static void canonicalize_func_name(const char *in, char *out, size_t out_sz)
+{
+    size_t i = 0;
+    if (!in || out_sz == 0) {
+        if (out_sz)
+            out[0] = '\0';
+        return;
+    }
+    while (*in && i + 1 < out_sz)
+        out[i++] = (char)tolower((unsigned char)*in++);
+    out[i] = '\0';
+}
+
+static uint32_t intern_func_str(const char *s)
+{
+    size_t n = strlen(s) + 1;
+    uint32_t off;
+    if (g_func_str_len + n > g_func_str_cap) {
+        size_t new_cap = g_func_str_cap ? g_func_str_cap * 2 : 16384;
+        char *grown;
+        while (new_cap < g_func_str_len + n)
+            new_cap *= 2;
+        grown = (char *)realloc(g_func_strings, new_cap);
+        if (!grown)
+            return UINT32_MAX;
+        g_func_strings = grown;
+        g_func_str_cap = new_cap;
+    }
+    off = (uint32_t)g_func_str_len;
+    memcpy(g_func_strings + off, s, n);
+    g_func_str_len += n;
+    return off;
+}
+
+void CODOL_ScriptFunctionsClear(void)
+{
+    free(g_func_entries);
+    free(g_func_strings);
+    g_func_entries = NULL;
+    g_func_strings = NULL;
+    g_func_count = 0;
+    g_func_cap = 0;
+    g_func_str_len = 0;
+    g_func_str_cap = 0;
+    g_func_buffer = NULL;
+}
+
+void CODOL_ScriptFunctionsSnapshot(void)
+{
+    unsigned int file_var;
+
+    CODOL_ScriptFunctionsClear();
+    if (!gScrCompilePub.scriptsPos || !gScrVarPub.programBuffer)
+        return;
+
+    g_func_buffer = gScrVarPub.programBuffer;
+
+    for (file_var = FindFirstSibling(gScrCompilePub.scriptsPos);
+         file_var;
+         file_var = FindNextSibling(file_var)) {
+        unsigned int file_name_id = GetVariableName(file_var);
+        const char *raw_file = file_name_id ? SL_ConvertToString(file_name_id) : NULL;
+        unsigned int file_obj = FindObject(file_var);
+        char canon_file[MAX_QPATH];
+        uint32_t file_hash, file_off;
+        unsigned int fn_var;
+
+        if (!raw_file || !raw_file[0] || !file_obj)
+            continue;
+        canonicalize_script_path(raw_file, canon_file, sizeof(canon_file));
+        if (!canon_file[0])
+            continue;
+        file_hash = fnv1a_lower(canon_file);
+        file_off = intern_func_str(canon_file);
+        if (file_off == UINT32_MAX)
+            return;
+
+        for (fn_var = FindFirstSibling(file_obj);
+             fn_var;
+             fn_var = FindNextSibling(fn_var)) {
+            unsigned int fn_name_id, fn_obj, pos_id;
+            const char *raw_fn;
+            VariableValue val;
+            char canon_fn[128];
+            uint32_t func_off;
+
+            if (GetValueType(fn_var) != VAR_POINTER)
+                continue;
+            fn_obj = FindObject(fn_var);
+            if (!fn_obj)
+                continue;
+            pos_id = FindVariable(fn_obj, 1);
+            if (!pos_id)
+                continue;
+            val = Scr_EvalVariable(pos_id);
+            if (val.type != VAR_CODEPOS && val.type != VAR_DEVELOPER_CODEPOS)
+                continue;
+            if (!in_program(val.u.codePosValue))
+                continue;
+
+            fn_name_id = GetVariableName(fn_var);
+            raw_fn = fn_name_id ? SL_ConvertToString(fn_name_id) : NULL;
+            if (!raw_fn || !raw_fn[0])
+                continue;
+
+            canonicalize_func_name(raw_fn, canon_fn, sizeof(canon_fn));
+            func_off = intern_func_str(canon_fn);
+            if (func_off == UINT32_MAX)
+                return;
+
+            if (g_func_count == g_func_cap) {
+                size_t new_cap = g_func_cap ? g_func_cap * 2 : 1024;
+                codol_func_entry_t *grown = (codol_func_entry_t *)realloc(
+                    g_func_entries, new_cap * sizeof(*grown));
+                if (!grown)
+                    return;
+                g_func_entries = grown;
+                g_func_cap = new_cap;
+            }
+            g_func_entries[g_func_count].file_hash = file_hash;
+            g_func_entries[g_func_count].func_hash = fnv1a_lower(canon_fn);
+            g_func_entries[g_func_count].file_off = file_off;
+            g_func_entries[g_func_count].func_off = func_off;
+            g_func_entries[g_func_count].pos = val.u.codePosValue;
+            ++g_func_count;
+        }
+    }
+}
+
+void GScr_GetFunction(void)
+{
+    const char *raw_script, *raw_func;
+    char canon_file[MAX_QPATH], canon_fn[128];
+    uint32_t file_hash, func_hash;
+    size_t i;
+
+    if (Scr_GetNumParam() != 2) {
+        Scr_Error("Usage: getFunction( <scriptPath>, <funcName> )");
+        return;
+    }
+    raw_script = Scr_GetString(0);
+    raw_func = Scr_GetString(1);
+    if (!raw_script || !raw_script[0] || !raw_func || !raw_func[0] ||
+        !gScrVarPub.programBuffer || g_func_buffer != gScrVarPub.programBuffer) {
+        Scr_AddUndefined();
+        return;
+    }
+
+    canonicalize_script_path(raw_script, canon_file, sizeof(canon_file));
+    canonicalize_func_name(raw_func, canon_fn, sizeof(canon_fn));
+    file_hash = fnv1a_lower(canon_file);
+    func_hash = fnv1a_lower(canon_fn);
+
+    for (i = 0; i < g_func_count; ++i) {
+        const codol_func_entry_t *e = &g_func_entries[i];
+        if (e->file_hash == file_hash && e->func_hash == func_hash &&
+            !strcmp(g_func_strings + e->file_off, canon_file) &&
+            !strcmp(g_func_strings + e->func_off, canon_fn)) {
+            Scr_AddFunc(e->pos);
+            return;
+        }
+    }
+    Scr_AddUndefined();
 }
 #endif

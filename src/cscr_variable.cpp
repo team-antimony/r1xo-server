@@ -2226,9 +2226,23 @@ unsigned int __cdecl GetNewVariable(unsigned int parentId, unsigned int unsigned
   return gScrVarGlob.variableList[GetNewVariableIndexInternal(parentId, unsignedValue) + VARIABLELIST_CHILD_BEGIN].hash.id;
 }
 
+#ifdef CODOL_SERVER
+extern "C" {
+extern volatile int g_codol_capture_return_active;
+void CODOL_ScrOnRemoveRefReturn(int type, int raw_int, unsigned int raw_str);
+}
+#endif
+
 void __cdecl RemoveRefToValue(int type, VariableUnion u)
 {
   unsigned int value;
+
+#ifdef CODOL_SERVER
+  if ( g_codol_capture_return_active )
+  {
+    CODOL_ScrOnRemoveRefReturn(type, u.intValue, u.stringValue);
+  }
+#endif
 
   value = type - VAR_BEGIN_REF;
   if ( (unsigned int)value < 4 )

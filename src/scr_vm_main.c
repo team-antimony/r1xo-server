@@ -107,6 +107,9 @@ void __cdecl CODOL_AddSpawnFieldDefinitions(void);
 void GScr_ReplaceFunc(void);
 void GScr_RestoreFunc(void);
 void GScr_IsFuncReplaced(void);
+#ifdef CODOL_SERVER
+#include "codol_script_extensions.h"
+#endif
 void GScr_TypeOf(void);
 void GScr_StrFind(void);
 void GScr_StrStartsWith(void);
@@ -172,10 +175,22 @@ void Scr_AddStockFunctions() {
   Scr_AddMethod("setzarenaskill", CODOL_Scr_HostSetZarenaSkill, 0);
 #endif
   /* codol_script_replacefunc.c: replaceFunc( old, new ), restoreFunc( f ),
-   * isFuncReplaced( f ) */
+   * isFuncReplaced( f ), getFunction( script, name ) */
   Scr_AddFunction("replacefunc", GScr_ReplaceFunc, 0);
   Scr_AddFunction("restorefunc", GScr_RestoreFunc, 0);
   Scr_AddFunction("isfuncreplaced", GScr_IsFuncReplaced, 0);
+#ifdef CODOL_SERVER
+  Scr_AddFunction("getfunction", GScr_GetFunction, 0);
+  /* codol_script_extensions.c: IW4x/Plutonium GSC VM modding extensions */
+  Scr_AddFunction("onplayersay", GScr_OnPlayerSay, 0);
+  Scr_AddFunction("printconsole", GScr_PrintConsole, 0);
+  Scr_AddFunction("int64op", GScr_Int64Op, 0);
+  Scr_AddFunction("int64toint", GScr_Int64ToInt, 0);
+  Scr_AddFunction("int64isint", GScr_Int64IsInt, 0);
+  Scr_AddFunction("castfloat", GScr_CastFloat, 0);
+  Scr_AddFunction("strtol", GScr_Strtol, 0);
+  Scr_AddFunction("getchar", GScr_GetChar, 0);
+#endif
   /* codol_script_strings.c */
   Scr_AddFunction("typeof", GScr_TypeOf, 0);
   Scr_AddFunction("strfind", GScr_StrFind, 0);
@@ -759,6 +774,12 @@ void Scr_AddStockMethods() {
   Scr_AddMethod("buttonpressed", PlayerCmd_buttonPressedDEVONLY, 0);
   Scr_AddMethod("sayall", PlayerCmd_SayAll, 0);
   Scr_AddMethod("sayteam", PlayerCmd_SayTeam, 0);
+#ifdef CODOL_SERVER
+  Scr_AddMethod("getip", PlayerCmd_GetIP, 0);
+  Scr_AddMethod("setname", PlayerCmd_SetName, 0);
+  Scr_AddMethod("resetname", PlayerCmd_ResetName, 0);
+  Scr_AddMethod("setclantag", PlayerCmd_SetClanTag, 0);
+#endif
   Scr_AddMethod("showscoreboard", PlayerCmd_showScoreboard, 0);
   Scr_AddMethod("setspawnweapon", PlayerCmd_setSpawnWeapon, 0);
   Scr_AddMethod("dropitem", PlayerCmd_dropItem, 0);
