@@ -85,7 +85,7 @@ static int pack(const codol_effect_source_t *source,const codol_effect_bindings_
             (s->velocity_count && !s->velocity_samples) || (s->visual_sample_count && !s->visual_samples)) PACK_FAIL("sample count mismatch");
         if(type==12 ? (b->visual_count || b->visuals) : (b->visual_count!=n || (n && !b->visuals))) PACK_FAIL("binding count mismatch");
         if(!part(p,s->velocity_samples,(size_t)s->velocity_count*96,4,&velocity) ||
-            !part(p,s->visual_samples,(size_t)s->visual_sample_count*48,4,&visual_samples)) return 0;
+            !part(p,s->visual_samples,(size_t)s->visual_sample_count*(s->visual_sample_stride ? s->visual_sample_stride : 48u),4,&visual_samples)) return 0;
         if(n>1 && !part(p,NULL,(size_t)n*4,4,&visual_array)) return 0;
 #ifdef CODOL_SERVER
         if(s->extension) {

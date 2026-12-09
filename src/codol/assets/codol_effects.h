@@ -25,7 +25,7 @@ typedef struct {
 } codol_effect_visual_t;
 typedef struct {
     const uint8_t *record,*velocity_samples,*visual_samples;
-    unsigned velocity_count,visual_sample_count,visual_count;
+    unsigned velocity_count,visual_sample_count,visual_count,visual_sample_stride;
     codol_effect_visual_t *visuals;
     const char *effect_names[3],*extra_name; /* +256: C1 spawn-sound XString */
     const uint8_t *extension,*trail_vertices,*trail_indices;

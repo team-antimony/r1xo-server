@@ -58,11 +58,11 @@ static int visual(const codol_asset_t *asset,const codol_model_block_t blocks[8]
     if(type==12 || type==14) return string_ref(asset,blocks,pos,ref,&out->string);
     if(type==10 || type==11 || ref<UINT32_MAX-1) return 1;
     if(type==9) {
-        codol_asset_t model={4,asset->data+start,asset->size-start};
+        codol_asset_t model={4,asset->data+start,asset->size-start,asset->version};
         if(!CODOL_ReadXModelExtent(&model,&extent)) return 0;
         *pos+=extent;
     } else if(!CODOL_MeasureAssetStream(5,asset->version,asset->data,asset->size,pos)) return 0;
-    out->inline_asset=(codol_asset_t){type==9 ? 4 : 5,asset->data+start,*pos-start}; return 1;
+    out->inline_asset=(codol_asset_t){type==9 ? 4 : 5,asset->data+start,*pos-start,asset->version}; return 1;
 }
 void CODOL_FreeEffectSource(codol_effect_source_t *out)
 {
@@ -86,8 +86,10 @@ int CODOL_ReadEffectSource(const codol_asset_t *asset,const codol_model_block_t 
             if(!take(asset,&pos,e->velocity_count,96,&e->velocity_samples)) goto fail;
         }
         if(u32(r+184)) {
+            /* QA/3.19 FxElemVisStateSample is 64 bytes (sub_48B6E0: (n+1) << 6), vs 48 bytes in C1. */
+            e->visual_sample_stride=CODOL_QA_LAYOUT(asset->version) ? 64u : 48u;
             e->visual_sample_count=(unsigned)r[179]+1;
-            if(!take(asset,&pos,e->visual_sample_count,48,&e->visual_samples)) goto fail;
+            if(!take(asset,&pos,e->visual_sample_count,e->visual_sample_stride,&e->visual_samples)) goto fail;
         }
         if(type==13) {
             if(u32(r+188)) {

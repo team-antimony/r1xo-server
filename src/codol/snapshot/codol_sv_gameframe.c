@@ -196,7 +196,8 @@ static int explosion_weapon(codol_entity_state_t *out,const entityState_t *sourc
             const codol_entity_field_t *field=CODOL_EntityField(out->type,i);
             if(!field) continue;
             if(field->offset==0x008) out->field[i]=flags;
-            else if(smoke && field->offset==0x058) out->field[i]=(uint32_t)source->lerp.u.anonymous.data[0];
+            else if((smoke || source->lerp.u.anonymous.data[0]) && field->offset==0x058)
+                out->field[i]=(uint32_t)source->lerp.u.anonymous.data[0];
             else if(smoke && field->offset==0x07c) out->field[i]=(uint32_t)source->time2;
         }
     }
