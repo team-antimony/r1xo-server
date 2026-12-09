@@ -5,6 +5,14 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.6.1 - 2026-12-09
+
+- Removed the disabled legacy IW4OL auto-updater (`sec_update`), in-game update proxy (`IW4OL_UPDATE`), and residual
+  `iw4ol`/`sh1x` branding strings while keeping CoDOL stats uploads and 3.19 weapon state intact. (`makefile`,
+  `src/sv_main.c`, `src/sv_client.c`, `src/httpftp.c`, `src/zlib/zlib_utils.c`)
+
+- Simplified `README.md` with direct links to the online host documentation. (`README.md`)
+
 ## 0.6.0 - 2026-12-09
 
 - GSC VM modding builtins (Batch 1 & Batch 2): adds `getFunction`, `onPlayerSay`, player identity, `int64` helpers,
