@@ -3,10 +3,25 @@
 
 init()
 {
+	if ( !isDefined( game[ "gamestarted" ] ) )
+	{
+		setMatchDataDef( "mp/matchdata.def" );
+		setMatchData( "map", level.script );
+		setMatchData( "gametype", level.gametype );
+		setMatchData( "buildVersion", getBuildVersion() );
+		setMatchData( "buildNumber", getBuildNumber() );
+		setMatchData( "dateTime", getSystemTime() );
+	}
+
+	level.MaxLives = 250;
+	level.MaxNameLength = 21;
+	level.MaxEvents = 150;
+	level.MaxKillstreaks = 125;
+	level.MaxLogClients = 128;
 	level.matchData = [];
 }
 
-logPlayerLife()
+logPlayerLife( lifeId )
 {
 }
 

@@ -43,6 +43,8 @@ givePlayerScore( event, player, victim )
 		player thread sendUpdatedDMScores();
 
 	player maps\mp\gametypes\_gamelogic::checkPlayerScoreLimitSoon();
+	if ( !level.teamBased && player maps\mp\gametypes\_gamelogic::checkScoreLimit() )
+		player.finalKill = true;
 	if ( isDefined( level.onPlayerScore ) )
 		player [[ level.onPlayerScore ]]( event, player, victim );
 }
@@ -65,7 +67,10 @@ _setPlayerScore( player, score )
 	player.score = score;
 
 	if ( !level.teamBased )
+	{
 		player thread sendUpdatedDMScores();
+		player maps\mp\gametypes\_gamelogic::checkScoreLimit();
+	}
 }
 
 _getPlayerScore( player )

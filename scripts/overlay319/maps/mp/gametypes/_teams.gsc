@@ -607,7 +607,9 @@ onPlayerSpawned()
 
 getTeamName( teamRef )
 {
-	return ( tableLookupIString( "mp/factionTable.csv", FACTION_REF_COL, getFactionRef( teamRef ), FACTION_NAME_COL ) );
+	// 3.19 only localizes the short faction name keys (MP_TASKFORCE_SHORT_NAME /
+	// MP_OPFORCE_COMPOSITE_SHORT_NAME); the long _NAME keys display as raw strings.
+	return ( tableLookupIString( "mp/factionTable.csv", FACTION_REF_COL, getFactionRef( teamRef ), FACTION_SHORT_NAME_COL ) );
 }
 
 getTeamShortName( teamRef )

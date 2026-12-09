@@ -673,12 +673,20 @@ initPlayerStat( ref, defaultvalue )
 
 incPlayerStat( ref, increment )
 {
+	if ( !isDefined( self.stats ) )
+		self.stats = [];
+	if ( !isDefined( self.stats["stats_" + ref ] ) )
+		self initPlayerStat( ref, 0 );
 	stat = self.stats["stats_" + ref ];
 	stat.value += increment;
 }
 
 setPlayerStat( ref, value )
 {
+	if ( !isDefined( self.stats ) )
+		self.stats = [];
+	if ( !isDefined( self.stats["stats_" + ref ] ) )
+		self initPlayerStat( ref, 0 );
 	stat = self.stats["stats_" + ref ];
 	stat.value = value;
 	stat.time = getTime();
@@ -686,6 +694,8 @@ setPlayerStat( ref, value )
 
 getPlayerStat( ref )
 {
+	if ( !isDefined( self.stats ) || !isDefined( self.stats["stats_" + ref ] ) )
+		return 0;
 	return self.stats["stats_" + ref ].value;
 }
 

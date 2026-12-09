@@ -7,6 +7,17 @@ init()
 {
 	level.challengeInfo = [];
 	level.missionCallbacks = [];
+	level thread onPlayerConnect();
+}
+
+onPlayerConnect()
+{
+	for ( ;; )
+	{
+		level waittill( "connected", player );
+		if ( !isDefined( player.pers[ "postGameChallenges" ] ) )
+			player.pers[ "postGameChallenges" ] = 0;
+	}
 }
 
 buildChallegeInfo()
