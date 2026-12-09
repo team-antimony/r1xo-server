@@ -5,7 +5,15 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
-## Unreleased
+## 0.6.2 - 2026-12-09
+
+- Server-side `mod.ff` mounting and FastDL/usermap fixes: added `codol_modPath` and `CODOL_ResolveModFastFile()` to
+  mount `<mod>/mod.ff` (or `zone/mod.ff`, including unsigned `IWffu100` zones) above stock IIPS and map zones in
+  `CODOL_LoadMapArchivesEx` and apply mod NetConstStrings in `V461_NcsBuild`; fixed `sv_main.c` `r1_usermap`
+  advertisement to split semicolon-separated `codol_usermapsPath` roots; wired `codol_modPath` into `start-server.ps1`
+  and `start-server.sh` and wrote `sv_wwwBaseURL` into `codomp319.cfg` in `start-server.sh` so `//` is not truncated as
+  a command comment. (`src/codol/assets/codol_assets.h`, `src/codol/assets/codol_asset_commands.c`,
+  `src/codol/assets/v461/v461_ncs.{h,c}`, `src/sv_main.c`, `start-server.ps1`, `start-server.sh`)
 
 - Simplified server startup scripts: `start-server.ps1` now includes debug mode (`-Debug`, `-Build`, `-Production`,
   `-StrictAsserts`, `-StrictSpec`, `-NoWait`, `-Trace move,verbose,net,weapon,entities,all`) with isolated
