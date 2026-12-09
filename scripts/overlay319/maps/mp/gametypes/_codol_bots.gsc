@@ -1231,8 +1231,8 @@ maintainBots()
         else
         {
             desired = getDvarInt( "scr_codol_bots" );
-            if ( desired > 16 )
-                desired = 16;
+            if ( desired > 17 )
+                desired = 17;
             if ( desired > bots.size )
                 spawnBots( desired - bots.size );
         }
