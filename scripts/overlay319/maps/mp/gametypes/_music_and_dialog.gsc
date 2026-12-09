@@ -3,6 +3,9 @@
 
 init()
 {
+	game[ "voice" ][ "allies" ] = maps\mp\gametypes\_teams::getTeamVoicePrefix( "allies" );
+	game[ "voice" ][ "axis" ] = maps\mp\gametypes\_teams::getTeamVoicePrefix( "axis" );
+
 	game[ "music" ][ "spawn_allies" ] = maps\mp\gametypes\_teams::getTeamVoicePrefix( "allies" ) + "spawn_music";
 	game[ "music" ][ "defeat_allies" ] = maps\mp\gametypes\_teams::getTeamVoicePrefix( "allies" ) + "defeat_music";
 	game[ "music" ][ "victory_allies" ] = maps\mp\gametypes\_teams::getTeamVoicePrefix( "allies" ) + "victory_music";
