@@ -413,7 +413,7 @@ void pm319_check_for_reload(const pm319_env_t *env, pm319_pmove_t *pm, pm319_pml
     int want_reload, h, max_h;
 
     if ((st >= 16 && st <= 21) || st == 13 || st == 14 || st == 15 ||
-        (st >= 31 && st <= 33) || (ps->other_flags & 0x80000u) != 0) {
+        (st >= 31 && st <= 33) || (ps->pm_flags & 0x80000u) != 0) {
         return;
     }
 

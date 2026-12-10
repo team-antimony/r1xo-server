@@ -935,6 +935,36 @@ int main(void) {
     }
   }
 
+  /* 27: 0x00425040 pm319_check_for_reload blocks on pm_flags & 0x80000, not other_flags */
+  {
+    sim_state_t s;
+    init_sim(&s, W_RIFLE, W_TMP);
+    s.ps.ammoClip[0].ammo[0] = 10;
+    s.ps.other_flags = 0x80000u;
+    if (step_and_compare("27a_reload_other_flags_80000", 1, &s, &s, 0x10u, W_RIFLE,
+                         0u)) {
+      ++errs;
+    }
+    if (s.ps.weapState[0].weaponState < 8 || s.ps.weapState[0].weaponState > 12) {
+      printf("FAIL: 27a_reload_other_flags_80000 st=%d (should reload)\n",
+             s.ps.weapState[0].weaponState);
+      ++errs;
+    }
+
+    init_sim(&s, W_RIFLE, W_TMP);
+    s.ps.ammoClip[0].ammo[0] = 10;
+    s.ps.other_flags = 0u;
+    if (step_and_compare("27b_reload_pm_flags_80000", 1, &s, &s, 0x10u, W_RIFLE,
+                         0x80000u)) {
+      ++errs;
+    }
+    if (s.ps.weapState[0].weaponState != 0) {
+      printf("FAIL: 27b_reload_pm_flags_80000 st=%d (should stay 0)\n",
+             s.ps.weapState[0].weaponState);
+      ++errs;
+    }
+  }
+
   /* 15: 10,000 randomized fuzz ticks across real 3.19 weapons + synthetic
    * weapons */
   {

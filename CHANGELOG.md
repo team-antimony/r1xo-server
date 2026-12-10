@@ -7,6 +7,11 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed 3.19 reload block flag in `pm319_check_for_reload`: now checks `ps->pm_flags & 0x80000` (matching retail
+  `0x425040`) instead of `ps->other_flags & 0x80000`. Verified in `test_codol_319_pmweapon_diff` (scenario `27`);
+  not yet observed live in a 3.19 client. (`src/codol/r319/pmweapon/pm319_reload.c`,
+  `tests/test_codol_319_pmweapon_diff.c`)
+
 ## 0.7.0 - 2026-12-09
 
 - Added missing 3.19 MP level scripts and minimaps for Summit (`mp_mountain`) and 13 other shipped MP maps
