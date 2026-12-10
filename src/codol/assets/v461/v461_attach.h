@@ -36,6 +36,10 @@ const uint8_t *V461_AttachDefaultEntries(uint32_t *out_count);
 /* Explicit 12-byte override entries for (weapon_id, part_slot), or NULL if not overridden. */
 const uint8_t *V461_AttachWeaponSlotEntries(unsigned weapon_id, unsigned part_slot, uint32_t *out_count);
 
+/* Alt weapon name (WeaponDef +3716 / 0x0E84) set by (weapon_id, part_slot), e.g. "gl_m4_mp" or "shotgun_m4_mp",
+ * or NULL if this attachment does not define an underbarrel/alt weapon. */
+const char *V461_AttachSlotAltWeaponName(unsigned weapon_id, unsigned part_slot);
+
 /* Total explicit (weapon_id, part_slot) override pairs across all weapons. */
 unsigned V461_AttachTotalPairs(void);
 

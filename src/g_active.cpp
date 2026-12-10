@@ -3,6 +3,7 @@
 #include "bg_public.h"
 #include "server_public.h"
 #include "qcommon_io.h"
+#include "codol_weapon_native.h"
 
 
 extern "C"{
@@ -63,7 +64,9 @@ void __cdecl ClientThink(int clientNum)
   ent->client->lastCmdTime = level.time;
   if ( !g_synchronousClients->boolean )
   {
+    CODOL_BulletBeginShooter(clientNum, (unsigned)ent->client->ps.weapon);
     ClientThink_real(ent, &ent->client->sess.cmd);
+    CODOL_BulletEndShooter();
   }
 
   assert(bgs == &level_bgs);

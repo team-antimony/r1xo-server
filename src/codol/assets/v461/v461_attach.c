@@ -187,6 +187,7 @@ static uint16_t part_find_exact(const char *name) {
 
 typedef struct {
   const char *name;
+  const char *alt_weapon_name; /* WeaponDef +3716 (0x0E84) szAltWeaponName override, if any */
   uint32_t count;
   uint8_t *entries; /* 12 * count bytes */
 } att_asset_t;
@@ -228,9 +229,12 @@ static void add_type43_asset(const codol_asset_t *a,
     fields = a->data + pos;
   dst = &g_att_assets[g_att_asset_cnt++];
   dst->name = arena_strdup(nm);
+  dst->alt_weapon_name = NULL;
   dst->count = fields ? cnt : 0;
   dst->entries = NULL;
   if (dst->count) {
+    uint32_t fi;
+    size_t str_pos = pos + (size_t)dst->count * sizeof(v461_attach_field_t);
     dst->entries =
         (uint8_t *)malloc((size_t)dst->count * sizeof(v461_attach_field_t));
     if (dst->entries)
@@ -238,6 +242,29 @@ static void add_type43_asset(const codol_asset_t *a,
              (size_t)dst->count * sizeof(v461_attach_field_t));
     else
       dst->count = 0;
+    /* Capture szAltWeaponName (+3716 / 0x0E84) for underbarrel attachments (sho_*, gre_*). */
+    for (fi = 0; fi < cnt; ++fi) {
+      const uint8_t *fe = fields + (size_t)fi * sizeof(v461_attach_field_t);
+      unsigned foff = (unsigned)fe[4] | ((unsigned)fe[5] << 8);
+      uint32_t fval = rd_u32(fe + 8u);
+      if (fe[0] == 0u) {
+        const char *fstr = NULL;
+        if (fval == V461_PTR_INLINE) {
+          if (!skip_cstr(a, &str_pos, &fstr))
+            break;
+        } else {
+          skip_ptr_str(a, &str_pos, fval, b, &fstr);
+        }
+        if (foff == 3716u && fstr && fstr[0]) {
+          dst->alt_weapon_name = arena_strdup(fstr);
+          break;
+        }
+      } else if (fval == V461_PTR_INLINE) {
+        /* Stop walking inline strings if a non-type-0 inline payload precedes +3716. */
+        if (foff == 3716u)
+          break;
+      }
+    }
   }
 }
 
@@ -718,8 +745,12 @@ static void parse_type37_table(const codol_asset_t *a,
           const char *flg = row_cells[k + 2];
           if (ci_eq(cat, "cam") && item[0])
             wr->camo_item = arena_strdup(item);
+          /* Most default parts carry "y"/"Y"; Type 95/97 variants ("iro_default")
+           * and ak47ornate_mp ("sto_default") leave the flag cell empty while
+           * disabled defaults explicitly use "n"/"N". */
           if (item[0] && strlen(item) < 48u &&
-              (flg[0] == 'y' || flg[0] == 'Y') && flg[1] == '\0' &&
+              (((flg[0] == 'y' || flg[0] == 'Y') && flg[1] == '\0') ||
+               (flg[0] == '\0' && !ci_eq(cat, "cam"))) &&
               g_weap_def_item_cnt < 16384u && wr->def_count < 32u) {
             g_weap_def_items[g_weap_def_item_cnt++] = arena_strdup(item);
             ++wr->def_count;
@@ -1119,6 +1150,29 @@ const uint8_t *V461_AttachWeaponSlotEntries(unsigned weapon_id,
       if (out_count)
         *out_count = a->count;
       return a->entries ? a->entries : (const uint8_t *)"";
+    }
+  }
+  return NULL;
+}
+
+const char *V461_AttachSlotAltWeaponName(unsigned weapon_id,
+                                         unsigned part_slot) {
+  uint8_t k;
+  if (!g_mkt_loaded)
+    V461_AttachBuild();
+  if (!g_mkt_loaded)
+    return NULL;
+  if (g_built_ncs_gen != V461_NcsGeneration())
+    rebuild_weapon_pairs_for_ncs();
+  if (weapon_id == 0u || weapon_id >= V461_ATTACH_MAX_WEAPS)
+    return NULL;
+  for (k = 0; k < g_wcnt[weapon_id]; ++k) {
+    if (g_wpairs[weapon_id][k][0] == (uint16_t)part_slot) {
+      uint16_t bidx = g_wpairs[weapon_id][k][1];
+      const att_asset_t *a = (bidx < MAX_ATT_BLOCKS) ? g_blocks[bidx] : NULL;
+      return (a && a->alt_weapon_name && a->alt_weapon_name[0])
+                 ? a->alt_weapon_name
+                 : NULL;
     }
   }
   return NULL;

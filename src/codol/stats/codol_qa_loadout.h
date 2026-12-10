@@ -41,6 +41,14 @@ int CODOL_QALoadoutItemType(int item, const char **type, const char **group);
  * the client's held id carries the part (CODOL_QAWeaponHeldIdFor). */
 void CODOL_QASetPlayerAkimbo(unsigned client, unsigned slot, const char *weapon, const char *part);
 const char *CODOL_QAPlayerAkimboPart(int client, unsigned engine);
+/* 3.19 per-player weapon attachments & camo (from CaC primaryAttach/secondaryAttach). Stored per class slot
+ * (0 primary, 1 secondary) keyed by the weapon's szInternalName so CODOL_319WeaponForClient composes the
+ * player's equipped 3.19 parts and camo natively. */
+void CODOL_QASetPlayerAttachments(unsigned client, unsigned slot, const char *weapon,
+                                  const char *const *parts, unsigned count, unsigned camo);
+int CODOL_QAPlayerAttachments(int client, unsigned engine, const char **out_parts,
+                              unsigned max_parts, unsigned *out_count, unsigned *out_camo);
+unsigned CODOL_QAAttachGeneration(void);
 /* A QA skin weapon the server has no definition of (a 3.19 skin the client defines itself) is played as its C1
  * base; CODOL_QAPlayerSkin answers the skin's QA name for that player's engine weapon, NULL otherwise, and the
  * held id is composed on the skin (CODOL_QAWeaponHeldIdFor). */

@@ -27,6 +27,9 @@ typedef struct {
     int deathstreak,lethal,tactical,special,melee;
     /* QA classes only: the camo index of each weapon's cam_ item (codol_qa_loadout.c), 0 for none */
     int qa_camo[CODOL_LOADOUT_WEAPONS];
+    /* QA / 3.19 classes only: raw 3.19 marketplace ids of equipped non-camo, non-akimbo attachments
+     * (0 = empty). Applied through native 3.19 composed weapon strings (codol_qa_inventory.c). */
+    int qa_attach[CODOL_LOADOUT_WEAPONS][CODOL_LOADOUT_ATTACHMENTS];
     /* QA classes only: the QA marketplace id of each weapon's akimbo part (cqc_akimbo<gun>), 0 for none.
      * C1 has no row for it; the server dual-wields that player's gun instead (codol_qa_loadout.h). */
     int qa_akimbo[CODOL_LOADOUT_WEAPONS];

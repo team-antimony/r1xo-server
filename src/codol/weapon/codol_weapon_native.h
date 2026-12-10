@@ -51,6 +51,11 @@ typedef struct {
 int CODOL_GetNativeWeaponBounce(const struct WeaponDef *,unsigned surface,float out[2]);
 int CODOL_GetNativeWeaponRolling(const struct WeaponDef *,int *enabled);
 int __cdecl CODOL_BulletCurveDamage(const struct WeaponDef *definition,const float *origStart,const float *hitPos);
+/* Main-thread shooter context around ClientThink_real so Bullet_Process / Bullet_Fire
+ * evaluate the shooter's composed 3.19 weapon damage curve (+0x0D10/+0x0D28) and FMJ
+ * penetration tier (+0x0E6C) instead of only the unattached base WeaponDef. */
+void CODOL_BulletBeginShooter(int clientNum, unsigned engineWeapon);
+void CODOL_BulletEndShooter(void);
 typedef struct {
     const char *pickup;         /* Sound slot 0, source +0x364. */
     const char *pickup_player;  /* Sound slot 1, source +0x368. */

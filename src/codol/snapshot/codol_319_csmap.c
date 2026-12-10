@@ -830,6 +830,35 @@ static void composed319_reset(void)
 }
 /* Bumped each time the table is cleared: caches of composed slot numbers compare it and drop themselves. */
 unsigned CODOL_319ComposedGeneration(void) { return composed319_generation; }
+const char *CODOL_319ComposedAltName(const char *text)
+{
+#ifdef CODOL_SERVER
+    char tag[16];
+    unsigned base = 0, field = 0;
+    const char *c;
+    if (!text || !text[0]) return NULL;
+    if (sscanf(text, "%15s %u", tag, &base) != 2 || base == 0u) return NULL;
+    if (!(V461_AttachIsLoaded() || V461_AttachBuild())) return NULL;
+    c = text;
+    while (*c) {
+        while (*c == ' ') ++c;
+        if (!*c) break;
+        if (field >= 4u) {
+            unsigned pslot = (unsigned)strtoul(c, NULL, 10);
+            if (pslot > 0u) {
+                const char *alt = V461_AttachSlotAltWeaponName(base, pslot);
+                if (alt && alt[0]) return alt;
+            }
+        }
+        while (*c && *c != ' ') ++c;
+        ++field;
+    }
+#else
+    (void)text;
+#endif
+    return NULL;
+}
+
 int CODOL_319ComposedSlot(const char *text, int *created)
 {
     unsigned i;
@@ -845,13 +874,20 @@ int CODOL_319ComposedSlot(const char *text, int *created)
         /* The client registers a composed gun's alternate fire itself, right after the gun (sub_42F1E0 ->
          * sub_42EF60 -> sub_431490 composes it from the gun's assembly), taking the next weapon index. The server
          * leaves that slot unnamed so its numbering stays the client's: without it the next weapon announced landed
-         * one index early and the client stopped with "181 <name> <its index> <ours>" (live 2026-11-17). */
+         * one index early and the client stopped with "181 <name> <its index> <ours>" (live 2026-11-17).
+         * Reserve the slot for both built-in "altfire<gun>" and underbarrel attachments (sho_ / gre_ setting +3716). */
         unsigned base = 0;
         char tag[16], alt[96];
         const char *gun;
         if (sscanf(text, "%15s %u", tag, &base) == 2 && (gun = CODOL_319WeaponName(base)) != NULL && gun[0]) {
+            int has_alt = 0;
             snprintf(alt, sizeof(alt), "altfire%s", gun);
-            if (CODOL_319WeaponId(alt) > 0 && composed319_count < COMPOSED319_MAX)
+            if (CODOL_319WeaponId(alt) > 0) has_alt = 1;
+            if (!has_alt) {
+                const char *att_alt = CODOL_319ComposedAltName(text);
+                if (att_alt && att_alt[0] && CODOL_319WeaponId(att_alt) > 0) has_alt = 1;
+            }
+            if (has_alt && composed319_count < COMPOSED319_MAX)
                 composed319[composed319_count++][0] = 0;
         }
     }

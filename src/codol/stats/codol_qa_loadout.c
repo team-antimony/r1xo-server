@@ -564,7 +564,16 @@ int CODOL_QAProfileLoadout(unsigned client, unsigned class_index, codol_profile_
                 next.attachments[w][i] = -1;
                 continue;
             }
-            next.attachments[w][i] = i < QA_ATTACH ? translate(id) : -1;
+            /* a camo item among the attachment slots is handled below as qa_camo */
+            if (item && !Q_strncmp(item->name, "cam_", 4)) {
+                next.attachments[w][i] = -1;
+                continue;
+            }
+            /* Keep raw 3.19 marketplace attachment ids so 3.19 weapons compose natively with them. */
+            if (item && item->name && item->name[0]) {
+                next.qa_attach[w][i] = id;
+            }
+            next.attachments[w][i] = (i < QA_ATTACH && next.base[w] < CODOL_QA_ITEM_BASE) ? translate(id) : -1;
         }
         /* a camo item among the attachment slots is the weapon's camo index, not an attachment */
         for (i = 0; i < QA_ATTACH && !next.qa_camo[w]; ++i) {
@@ -686,6 +695,8 @@ const char *CODOL_QAItemName(int qa_id)
 }
 
 int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part);   /* codol_qa_inventory.c */
+int CODOL_319PrecomposeGunEx(const char *gun, const char *const *attach_names, unsigned nattach,
+                             unsigned camo, const char *akimbo_part);   /* codol_qa_inventory.c */
 unsigned CODOL_319ComposedCount(void);                                  /* codol_319_csmap.c */
 
 /* The guns of a 3.19 player's classes (the current operator's five packs, primary and secondary), named to the
@@ -714,19 +725,28 @@ void CODOL_319PrecomposeClientClasses(unsigned client)
         for (w = 0; w < 2 && w < CODOL_LOADOUT_WEAPONS; ++w) {
             int raw = read_leaf(pd, c->base[w]), id;
             const char *name = NULL, *akimbo = NULL;
+            const char *attach_names[QA_ATTACH];
+            unsigned nattach = 0, camo = 0;
             if (raw <= 0 || (id = translate(raw)) <= 0) continue;
             if (CODOL_LoadoutItemName(id, &name, NULL, NULL) != 1 || !name || !name[0]) continue;
-            for (i = 0; i < QA_ATTACH && !akimbo; ++i) {
+            for (i = 0; i < QA_ATTACH; ++i) {
                 int part = read_leaf(pd, c->attach[w][i]);
                 const qa_item_t *item = part > 0 ? qa_item(part) : NULL;
-                if (item && item->name && !Q_strncmp(item->name, "cqc_akimbo", 10)) akimbo = item->name;
+                if (!item || !item->name || !item->name[0]) continue;
+                if (!Q_strncmp(item->name, "cqc_akimbo", 10)) {
+                    if (!akimbo) akimbo = item->name;
+                } else if (!Q_strncmp(item->name, "cam_", 4)) {
+                    if (!camo) camo = CODOL_QACamoIndex(item->name);
+                } else if (nattach < QA_ATTACH) {
+                    attach_names[nattach++] = item->name;
+                }
             }
             if (CODOL_319ComposedCount() >= PRECOMPOSE_ROOM) {
                 Com_Printf(CON_CHANNEL_SERVER, "3.19 precompose: client %u stopped, %u composed weapons already\n",
                            client, CODOL_319ComposedCount());
                 return;
             }
-            if (CODOL_319PrecomposeGun(name, akimbo) > 0) ++guns;
+            if (CODOL_319PrecomposeGunEx(name, attach_names, nattach, camo, akimbo) > 0) ++guns;
         }
         /* Precompose the class's 3.19 melee weapon (swordWpn) too so it does not spawn
          * under a model-less plain id while waiting for mid-match reliable ack. */
@@ -793,6 +813,69 @@ const char *CODOL_QAPlayerAkimboPart(int client, unsigned engine)
         if (qa_akimbo[client].weapon[s][0] && !Q_stricmp(qa_akimbo[client].weapon[s], def->szInternalName))
             return qa_akimbo[client].part[s];
     return NULL;
+}
+
+/* ---- 3.19 per-player weapon attachments & camo (codol_qa_loadout.h) ---- */
+static unsigned qa_attach_gen = 1u;
+static struct {
+    char weapon[2][256];
+    char parts[2][QA_ATTACH][64];
+    unsigned count[2];
+    unsigned camo[2];
+} qa_attach_state[QA_AKIMBO_CLIENTS];
+
+unsigned CODOL_QAAttachGeneration(void) { return qa_attach_gen; }
+
+void CODOL_QASetPlayerAttachments(unsigned client, unsigned slot, const char *weapon,
+                                  const char *const *parts, unsigned count, unsigned camo)
+{
+    unsigned i, n = 0;
+    if (client >= QA_AKIMBO_CLIENTS || slot > 1) return;
+    ++qa_attach_gen;
+    if (!weapon || !*weapon || (!count && !camo)) {
+        qa_attach_state[client].weapon[slot][0] = 0;
+        qa_attach_state[client].count[slot] = 0;
+        qa_attach_state[client].camo[slot] = 0;
+        return;
+    }
+    Q_strncpyz(qa_attach_state[client].weapon[slot], weapon, sizeof(qa_attach_state[0].weapon[0]));
+    qa_attach_state[client].camo[slot] = camo;
+    if (parts) {
+        for (i = 0; i < count && n < QA_ATTACH; ++i) {
+            if (!parts[i] || !parts[i][0]) continue;
+            Q_strncpyz(qa_attach_state[client].parts[slot][n], parts[i],
+                       sizeof(qa_attach_state[0].parts[0][0]));
+            ++n;
+        }
+    }
+    qa_attach_state[client].count[slot] = n;
+}
+
+int CODOL_QAPlayerAttachments(int client, unsigned engine, const char **out_parts,
+                              unsigned max_parts, unsigned *out_count, unsigned *out_camo)
+{
+    const struct WeaponDef *def;
+    unsigned s, i, n;
+    if (out_count) *out_count = 0;
+    if (out_camo) *out_camo = 0;
+    if (client < 0 || client >= QA_AKIMBO_CLIENTS || !engine || (int)engine >= BG_GetNumWeapons()) return 0;
+    if (!qa_attach_state[client].weapon[0][0] && !qa_attach_state[client].weapon[1][0]) return 0;
+    def = BG_GetWeaponDef((int)engine);
+    if (!def || !def->szInternalName) return 0;
+    for (s = 0; s < 2; ++s) {
+        if (!qa_attach_state[client].weapon[s][0] ||
+            Q_stricmp(qa_attach_state[client].weapon[s], def->szInternalName))
+            continue;
+        n = qa_attach_state[client].count[s];
+        if (out_parts) {
+            if (n > max_parts) n = max_parts;
+            for (i = 0; i < n; ++i) out_parts[i] = qa_attach_state[client].parts[s][i];
+        }
+        if (out_count) *out_count = n;
+        if (out_camo) *out_camo = qa_attach_state[client].camo[s];
+        return (n > 0 || qa_attach_state[client].camo[s] > 0) ? 1 : 0;
+    }
+    return 0;
 }
 
 /* ---- QA skins the server has no definition of, per player (codol_qa_loadout.h) ---- */

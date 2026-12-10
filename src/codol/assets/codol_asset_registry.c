@@ -18,6 +18,13 @@
 #include "codol_structured_schema.h"
 #include "codol_weapon_compose.h"
 #include "codol_weapon_native.h"
+#ifdef CODOL_SERVER
+#include "bg_public.h"
+#include "codol_319_csmap.h"
+#include "codol_319_pmweapon.h"
+#include "codol_qa_inventory.h"
+#include "xassets/weapondef.h"
+#endif
 #include "codol_xanim_native.h"
 #include "codol_xmodel_native.h"
 #include "codol_xsurface.h"
@@ -1982,6 +1989,102 @@ int CODOL_GetNativeWeaponRolling(const struct WeaponDef *definition,
   *enabled = core->bounce.rolling;
   return 1;
 }
+#ifdef CODOL_SERVER
+static int g_bullet_shooter_client = -1;
+static unsigned g_bullet_shooter_weapon = 0u;
+static struct WeaponDef *g_bullet_saved_pen_def = NULL;
+static PenetrateType g_bullet_saved_pen_type = PENETRATE_TYPE_NONE;
+
+static int read_composed319_damage_curve(const uint8_t *raw319,
+                                         codol_qa_damage_curve_t *out) {
+  codol_qa_damage_curve_t curve;
+  unsigned i;
+  int ordered = 1, constant = 1;
+  if (!raw319 || !out)
+    return 0;
+  memset(&curve, 0, sizeof(curve));
+  /* Retail 3.19 WeaponDef offsets (verified via common_mp.ff & V461_WeaponQaProjection):
+   * +0x0D10 (3344): int32_t damage[6], +0x0D28 (3368): float damageRange[6]. */
+  for (i = 0; i < CODOL_QA_DAMAGE_POINTS; ++i) {
+    int32_t dmg = 0;
+    float rng = 0.0f;
+    memcpy(&dmg, raw319 + 0x0D10u + 4u * i, sizeof(dmg));
+    memcpy(&rng, raw319 + 0x0D28u + 4u * i, sizeof(rng));
+    if (dmg < 0 || !isfinite(rng) || rng < 0.0f)
+      return 0;
+    if (dmg == 0 && rng == 0.0f)
+      continue;
+    if (curve.count && rng < curve.range[curve.count - 1u])
+      ordered = 0;
+    if (curve.count && dmg != curve.damage[0])
+      constant = 0;
+    curve.damage[curve.count] = dmg;
+    curve.range[curve.count] = rng;
+    ++curve.count;
+  }
+  if (!curve.count)
+    return 0;
+  if (!ordered) {
+    if (!constant)
+      return 0;
+    curve.count = 1u;
+  }
+  *out = curve;
+  return 1;
+}
+
+void CODOL_BulletBeginShooter(int clientNum, unsigned engineWeapon) {
+  int id319;
+  const uint8_t *raw319;
+  int32_t pen319 = 0;
+  PenetrateType mapped;
+  struct WeaponDef *def;
+  g_bullet_shooter_client = clientNum;
+  g_bullet_shooter_weapon = engineWeapon;
+  g_bullet_saved_pen_def = NULL;
+  if (clientNum < 0 || !engineWeapon || (int)engineWeapon >= BG_GetNumWeapons())
+    return;
+  id319 = CODOL_319WeaponForClient(clientNum, engineWeapon);
+  if (id319 < (int)CODOL_319_COMPOSED_FIRST)
+    return;
+  BG_WeaponDefEnsure(id319);
+  raw319 = BG_WeaponDef(id319);
+  if (!raw319)
+    return;
+  /* Retail 3.19 WeaponDef +0x0E6C (3692): penetrateType (fmj_base/fmj_shotgun set = 4). */
+  memcpy(&pen319, raw319 + 0x0E6Cu, sizeof(pen319));
+  if (pen319 <= 0)
+    mapped = PENETRATE_TYPE_NONE;
+  else if (pen319 == 1)
+    mapped = PENETRATE_TYPE_SMALL;
+  else if (pen319 == 2)
+    mapped = PENETRATE_TYPE_MEDIUM;
+  else
+    mapped = PENETRATE_TYPE_LARGE;
+  def = BG_GetWeaponDef((int)engineWeapon);
+  if (def && def->penetrateType != mapped) {
+    g_bullet_saved_pen_def = def;
+    g_bullet_saved_pen_type = def->penetrateType;
+    def->penetrateType = mapped;
+  }
+}
+
+void CODOL_BulletEndShooter(void) {
+  if (g_bullet_saved_pen_def) {
+    g_bullet_saved_pen_def->penetrateType = g_bullet_saved_pen_type;
+    g_bullet_saved_pen_def = NULL;
+  }
+  g_bullet_shooter_client = -1;
+  g_bullet_shooter_weapon = 0u;
+}
+#else
+void CODOL_BulletBeginShooter(int clientNum, unsigned engineWeapon) {
+  (void)clientNum;
+  (void)engineWeapon;
+}
+void CODOL_BulletEndShooter(void) {}
+#endif
+
 int __cdecl CODOL_BulletCurveDamage(const struct WeaponDef *definition,
                                     const float *origStart,
                                     const float *hitPos) {
@@ -1989,13 +2092,29 @@ int __cdecl CODOL_BulletCurveDamage(const struct WeaponDef *definition,
   float dx, dy, dz, dist;
   if (!definition || !origStart || !hitPos)
     return -1;
-  core = CODOL_FindNativeWeaponQueryCore(definition);
-  if (!core || !core->qa_source || core->qa_damage_curve.count <= 2u)
-    return -1;
   dx = hitPos[0] - origStart[0];
   dy = hitPos[1] - origStart[1];
   dz = hitPos[2] - origStart[2];
   dist = sqrtf(dx * dx + dy * dy + dz * dz);
+#ifdef CODOL_SERVER
+  if (g_bullet_shooter_client >= 0 && g_bullet_shooter_weapon > 0u &&
+      (int)g_bullet_shooter_weapon < BG_GetNumWeapons() &&
+      BG_GetWeaponDef((int)g_bullet_shooter_weapon) == definition) {
+    int id319 = CODOL_319WeaponForClient(g_bullet_shooter_client,
+                                         g_bullet_shooter_weapon);
+    if (id319 >= (int)CODOL_319_COMPOSED_FIRST) {
+      const uint8_t *raw319;
+      codol_qa_damage_curve_t curve;
+      BG_WeaponDefEnsure(id319);
+      raw319 = BG_WeaponDef(id319);
+      if (raw319 && read_composed319_damage_curve(raw319, &curve))
+        return CODOL_QADamageForRange(&curve, dist);
+    }
+  }
+#endif
+  core = CODOL_FindNativeWeaponQueryCore(definition);
+  if (!core || !core->qa_source || core->qa_damage_curve.count <= 2u)
+    return -1;
   return CODOL_QADamageForRange(&core->qa_damage_curve, dist);
 }
 int CODOL_LoadMountedWeaponAttachment(const char *name,

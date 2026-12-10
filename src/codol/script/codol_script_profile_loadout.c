@@ -903,6 +903,7 @@ static const char *const codol_equipment_family[][2]={
     {"mag_grenade_mp","semtex_mp"},
     {"flash_grenade_mp","flash_grenade_mp"},{"flash_grenade_bluing_mp","flash_grenade_mp"},
     {"flash_grenade_navyblue_mp","flash_grenade_mp"},{"flash_grenade_zhunt_mp","flash_grenade_mp"},
+    {"flash_grenade_koa_mk3_mp","flash_grenade_mp"},
     {"flashzombie_grenade_mp","flash_grenade_mp"},{"silver_flashgrenade_mp","flash_grenade_mp"},
     {"concussion_grenade_mp","concussion_grenade_mp"},{"pink_concussion_grenade_mp","concussion_grenade_mp"},
     {"silver_concussion_grenade_mp","concussion_grenade_mp"},
@@ -1031,15 +1032,28 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
     /* A QA class's akimbo part (codol_qa_loadout.h): cleared here, set again below for the name this slot
      * gives, so a fallback weapon is never dual-wielded. */
     CODOL_QASetPlayerAkimbo((unsigned)ref.entnum,weapon,NULL,NULL);
+    CODOL_QASetPlayerAttachments((unsigned)ref.entnum,weapon,NULL,NULL,0,0);
     CODOL_QASetPlayerSkin((unsigned)ref.entnum,weapon,NULL,NULL);
-    /* A QA-only weapon (codol_qa_loadout.h) is given by its own QA name, published as a stock definition. Its
-     * attachments are QA attachment items, which the C1 composed format cannot carry; they are not applied yet. */
+    /* A QA/3.19 weapon (codol_qa_loadout.h) is given by its own name, published as a stock definition; its
+     * equipped 3.19 attachments, camo and akimbo are recorded per player so CODOL_319WeaponForClient composes
+     * the native "** <id> 0 <camo> <parts...>" weapon for the client and pm319_defs. */
     if(loadout.base[weapon]>=CODOL_QA_ITEM_BASE) {
         const char *qa_name=CODOL_QALoadoutItemName(loadout.base[weapon]);
         unsigned qa_slot=0;
         if(qa_name && CODOL_PublishStockWeapon(qa_name,&qa_slot)==1) {
+            const char *attach_names[CODOL_LOADOUT_ATTACHMENTS];
+            unsigned ai,nattach=0;
             /* the class's camo, which the QA client applies through the composed name (codol_qa_inventory.c) */
             CODOL_QASetWeaponCamo(qa_name,(unsigned)loadout.qa_camo[weapon]);
+            for(ai=0;ai<CODOL_LOADOUT_ATTACHMENTS;++ai) {
+                if(loadout.qa_attach[weapon][ai]>0) {
+                    const char *an=CODOL_QAItemName(loadout.qa_attach[weapon][ai]);
+                    if(an && an[0]) attach_names[nattach++]=an;
+                }
+            }
+            if(nattach>0 || loadout.qa_camo[weapon]>0)
+                CODOL_QASetPlayerAttachments((unsigned)ref.entnum,weapon,qa_name,
+                    attach_names,nattach,(unsigned)loadout.qa_camo[weapon]);
             if(loadout.qa_akimbo[weapon])
                 CODOL_QASetPlayerAkimbo((unsigned)ref.entnum,weapon,qa_name,
                     CODOL_QAItemName(loadout.qa_akimbo[weapon]));

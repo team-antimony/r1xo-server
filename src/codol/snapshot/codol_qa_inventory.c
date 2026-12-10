@@ -965,12 +965,15 @@ static int defaults319(const char *gun, char items[][48], int max)
         }
         {
             int k;
-            for (k = 10; k + 2 < col && n < max; k += 3)
-                if (cl[k + 1] && cl[k + 1] < 48 && cl[k + 2] == 1 && (cell[k + 2][0] == 'y' || cell[k + 2][0] == 'Y')) {
+            for (k = 10; k + 2 < col && n < max; k += 3) {
+                int is_default = (cl[k + 2] == 1 && (cell[k + 2][0] == 'y' || cell[k + 2][0] == 'Y')) ||
+                                 (cl[k + 2] == 0 && !(cl[k] == 3 && !Q_stricmpn(cell[k], "cam", 3)));
+                if (cl[k + 1] && cl[k + 1] < 48 && is_default) {
                     memcpy(items[n], cell[k + 1], cl[k + 1]);
                     items[n][cl[k + 1]] = 0;
                     ++n;
                 }
+            }
         }
     }
     return n;
@@ -1048,7 +1051,97 @@ static int compose_default319(int plain, int akimbo319)
  * (CODOL_QAAnnouncedUsable): each newly held gun was invisible in the hands for its first second or longer
  * (2026-11-28). Named early, it is in the joiner's gamestate and long usable at the first spawn. gun: the 3.19
  * weapon's name; akimbo_part: the class's cqc_akimbo<gun> part or NULL. Returns the composed slot, 0 for none. */
-int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
+#ifdef CODOL_SERVER
+/* Compose a 3.19 weapon natively with equipped 3.19 attachment item names, camo and optional akimbo:
+ * "** <plain> 0 <camo> <equipped parts...> <non-colliding defaults...> [akimbo]".
+ * Visual parts claim their bone tag via V461_AttachPartTag so matching default parts (e.g. iro_default
+ * when an optic or alternate iron sight is equipped) are suppressed; stat-only parts with no bone tag
+ * are still included via CODOL_319PartIndex so both the client and pm319_defs apply their overrides. */
+static int compose_native319(int plain, const char *const *attach_names, unsigned nattach,
+                             unsigned camo, int akimbo319)
+{
+    const char *gun_name;
+    char defs[16][48], text[160];
+    const char *tags_used[CODOL_COMPOSED_ATTACHMENTS + 16];
+    int part_slots[CODOL_COMPOSED_ATTACHMENTS + 16];
+    unsigned ntags = 0, nslots = 0, k, s, parts = 0;
+    int dcount, d, slot, created = 0;
+    size_t len;
+    if (plain <= 0 || plain >= 4096) return 0;
+    if (default_generation319 != CODOL_319ComposedGeneration()) {
+        default_generation319 = CODOL_319ComposedGeneration();
+        memset(default_slot319, 0, sizeof(default_slot319));
+        forget_composed_announcements();
+    }
+    if (!(V461_AttachIsLoaded() || V461_AttachBuild())) return 0;
+    gun_name = CODOL_319WeaponName((unsigned)plain);
+    if (!gun_name || !gun_name[0]) return 0;
+    if (!camo) camo = V461_AttachWeaponDefaultCamo(gun_name);
+    for (k = 0; k < nattach && attach_names; ++k) {
+        const char *item = attach_names[k];
+        const char *tag;
+        int p319;
+        if (!item || !item[0]) continue;
+        if (!Q_strncmp(item, "cam_", 4)) {
+            unsigned c = V461_AttachCamoIndex(item);
+            if (c) camo = c;
+            continue;
+        }
+        p319 = CODOL_319PartIndex(item);
+        if (p319 <= 0) continue;
+        for (s = 0; s < nslots && part_slots[s] != p319; ++s) {}
+        if (s < nslots) continue;
+        if (nslots < CODOL_COMPOSED_ATTACHMENTS + 16)
+            part_slots[nslots++] = p319;
+        tag = V461_AttachPartTag(gun_name, item);
+        if (tag && tag[0] && ntags < CODOL_COMPOSED_ATTACHMENTS + 16)
+            tags_used[ntags++] = tag;
+    }
+    dcount = V461_AttachWeaponDefaults(gun_name, defs, 16);
+    for (d = 0; d < dcount; ++d) {
+        const char *dtag = V461_AttachPartTag(gun_name, defs[d]);
+        unsigned t;
+        int p319;
+        if (dtag && dtag[0]) {
+            for (t = 0; t < ntags && Q_stricmp(tags_used[t], dtag); ++t) {}
+            if (t < ntags) continue;
+        }
+        p319 = CODOL_319PartIndex(defs[d]);
+        if (p319 <= 0) continue;
+        for (s = 0; s < nslots && part_slots[s] != p319; ++s) {}
+        if (s < nslots) continue;
+        if (nslots < CODOL_COMPOSED_ATTACHMENTS + 16) {
+            part_slots[nslots++] = p319;
+            if (dtag && dtag[0] && ntags < CODOL_COMPOSED_ATTACHMENTS + 16)
+                tags_used[ntags++] = dtag;
+        }
+    }
+    if (akimbo319 > 0 && nslots < CODOL_COMPOSED_ATTACHMENTS + 16) {
+        for (s = 0; s < nslots && part_slots[s] != akimbo319; ++s) {}
+        if (s == nslots) part_slots[nslots++] = akimbo319;
+    }
+    len = (size_t)Com_sprintf(text, sizeof(text), "** %d 0 %u", plain, camo);
+    for (k = 0; k < nslots; ++k) {
+        char piece[16];
+        Com_sprintf(piece, sizeof(piece), " %d", part_slots[k]);
+        if (len + strlen(piece) + 1 >= sizeof(text)) break;
+        strcpy(text + len, piece);
+        len += strlen(piece);
+        ++parts;
+    }
+    slot = CODOL_319ComposedSlot(text, &created);
+    if (slot > 0 && created) {
+        SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+        CODOL_QAMarkAnnounced(300000 + slot);
+        Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s, %u part(s), camo %u): %s\n",
+                   slot, gun_name, parts, camo, text);
+    }
+    return slot > 0 ? slot : 0;
+}
+#endif
+
+int CODOL_319PrecomposeGunEx(const char *gun, const char *const *attach_names, unsigned nattach,
+                             unsigned camo, const char *akimbo_part)
 {
     int plain, akimbo319 = 0;
     if (!gun || !gun[0]) return 0;
@@ -1060,7 +1153,20 @@ int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
         akimbo319 = CODOL_319AttachSlotSetting((unsigned)plain, 3820u);
         if (akimbo319 <= 0) akimbo319 = CODOL_319PartIndex(akimbo_part);
     }
+#ifdef CODOL_SERVER
+    if (nattach > 0 || camo > 0) {
+        int slot = compose_native319(plain, attach_names, nattach, camo, akimbo319 > 0 ? akimbo319 : 0);
+        if (slot > 0) return slot;
+    }
+#else
+    (void)attach_names; (void)nattach; (void)camo;
+#endif
     return compose_default319(plain, akimbo319 > 0 ? akimbo319 : 0);
+}
+
+int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
+{
+    return CODOL_319PrecomposeGunEx(gun, NULL, 0, 0, akimbo_part);
 }
 int CODOL_319WeaponForClient(int client, unsigned engine)
 {
@@ -1091,6 +1197,26 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
             if (cps && CODOL_WeaponBitsOwned(cps, p)) { parent = p; break; }
             if (!fallback) fallback = p;
         }
+        if (!parent && cps && edef->szInternalName && edef->szInternalName[0]) {
+            /* Underbarrel alt-fire (e.g. gl_m4_mp, shotgun_m4_mp): base gun's engine WeaponDef has
+             * altWeaponIndex == 0, so match against any owned weapon whose composed alt name matches. */
+            for (p = 1; (int)p < count; ++p) {
+                const struct WeaponDef *pd = BG_GetWeaponDef((int)p);
+                int ps319;
+                const char *ctext, *alt_nm;
+                if (p == engine || !pd || pd->inventoryType == WEAPINVENTORY_ALTMODE)
+                    continue;
+                if (!CODOL_WeaponBitsOwned(cps, p)) continue;
+                ps319 = CODOL_319WeaponForClient(client, p);
+                if (ps319 < (int)CODOL_319_COMPOSED_FIRST) continue;
+                ctext = CODOL_319ComposedText((unsigned)(ps319 - (int)CODOL_319_COMPOSED_FIRST));
+                alt_nm = CODOL_319ComposedAltName(ctext);
+                if (alt_nm && !Q_stricmp(alt_nm, edef->szInternalName)) {
+                    const char *next = CODOL_319ComposedText((unsigned)(ps319 + 1 - (int)CODOL_319_COMPOSED_FIRST));
+                    if (next && !next[0]) return ps319 + 1;
+                }
+            }
+        }
         if (!parent) parent = fallback;
         if (parent) {
             int parent_slot = CODOL_319WeaponForClient(client, parent);
@@ -1117,7 +1243,53 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
     if (edef && edef->szInternalName && (V461_AttachIsLoaded() || V461_AttachBuild())) {
         codol_composed_weapon_t parsed;
         if (edef->szInternalName[0] != '*' || CODOL_ParseComposedWeaponName(edef->szInternalName, &parsed) != 1) {
-            slot = compose_default319(plain, akimbo319 > 0 ? akimbo319 : 0);
+            static unsigned native_comp_gen, native_att_gen;
+            static struct {
+                unsigned engine;
+                int akimbo;
+                int slot;
+            } native_cache[MAX_CLIENTS][32];
+            static unsigned char native_cache_next[MAX_CLIENTS];
+            unsigned cgen = CODOL_319ComposedGeneration();
+            unsigned agen = CODOL_QAAttachGeneration();
+            int ak = akimbo319 > 0 ? akimbo319 : 0;
+            unsigned ci;
+            if (native_comp_gen != cgen || native_att_gen != agen) {
+                native_comp_gen = cgen;
+                native_att_gen = agen;
+                memset(native_cache, 0, sizeof(native_cache));
+                memset(native_cache_next, 0, sizeof(native_cache_next));
+            }
+            if (client >= 0 && client < MAX_CLIENTS) {
+                for (ci = 0; ci < 32u; ++ci) {
+                    if (native_cache[client][ci].engine == engine &&
+                        native_cache[client][ci].akimbo == ak) {
+                        slot = native_cache[client][ci].slot;
+                        if (slot <= 0) return plain;
+                        return CODOL_QAAnnouncedUsable(300000 + slot) ? slot : plain;
+                    }
+                }
+            }
+            {
+                const char *attach_names[CODOL_LOADOUT_ATTACHMENTS];
+                unsigned nattach = 0, camo = 0;
+                if (CODOL_QAPlayerAttachments(client, engine, attach_names, CODOL_LOADOUT_ATTACHMENTS,
+                                              &nattach, &camo)) {
+                    slot = compose_native319(plain, attach_names, nattach, camo, ak);
+                } else {
+                    slot = compose_default319(plain, ak);
+                }
+            }
+            if (client >= 0 && client < MAX_CLIENTS) {
+                unsigned dst = native_cache_next[client] & 31u;
+                for (ci = 0; ci < 32u; ++ci) {
+                    if (native_cache[client][ci].engine == 0u) { dst = ci; break; }
+                }
+                native_cache_next[client] = (unsigned char)((dst + 1u) & 31u);
+                native_cache[client][dst].engine = engine;
+                native_cache[client][dst].akimbo = ak;
+                native_cache[client][dst].slot = slot > 0 ? slot : -1;
+            }
             if (slot <= 0) return plain;
             return CODOL_QAAnnouncedUsable(300000 + slot) ? slot : plain;
         }

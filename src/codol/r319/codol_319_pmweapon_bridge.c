@@ -28,6 +28,7 @@
 #include "codol_playerstate_ext.h"
 #include "codol_qa_inventory.h"
 #include "codol_usercmd.h"
+#include "codol_sv_weapons.h"
 #include "codol_weapon_bits.h"
 #include "codol_weapon_input.h"
 #include "codol_weapon_state.h"
@@ -169,6 +170,8 @@ static codol_player_array_updates_t engine_last[MAX_CLIENTS];
 static unsigned char engine_last_valid[MAX_CLIENTS];
 static unsigned engine_last_weapon[MAX_CLIENTS];
 static unsigned engine_last_offhand[MAX_CLIENTS];
+static unsigned char spawn_await_ack[MAX_CLIENTS];
+static int spawn_reliable_seq[MAX_CLIENTS];
 
 /* ---- Small typed helpers over pm319_ps_t and engine state ---- */
 
@@ -974,14 +977,26 @@ static void sync_alt_weapons_and_clips(pm319_ps_t *ps) {
     const unsigned char *adef = BG_WeaponDef(alts[a]);
     if (!adef || !def_keys(alts[a], &ak, &ck) || ck <= 0)
       continue;
-    if (ps_find_clip(ps, ck) >= 0)
-      continue;
-    if ((slot = ps_find_free_clip(ps)) >= 0) {
+    if (ps_find_clip(ps, ck) < 0 && (slot = ps_find_free_clip(ps)) >= 0) {
       /* clip size (sub_432E90 reads +3688) */
       int size = pm319_rd_i32(adef, DEF319_OFF_CLIP_SIZE);
       ps->ammoClip[slot].clipIndex = ck;
       ps->ammoClip[slot].ammo[0] = (size > 0 && size < 1000) ? size : 0;
       ps->ammoClip[slot].ammo[1] = 0;
+    }
+    /* Underbarrel alt-fire weapons (gl_*_mp, shotgun_*_mp) also carry their own
+     * reserve ammo pool (start_magazines at +0x7E0, max_magazines at +0x7F8):
+     * seed reserve ammo once when the alt weapon first appears. */
+    if (ak > 0 && ps_find_ammo(ps, ak) < 0 && (slot = ps_find_free_ammo(ps)) >= 0) {
+      int clip = pm319_rd_i32(adef, DEF319_OFF_CLIP_SIZE);
+      int start_mags = pm319_rd_i32(adef, 0x7E0);
+      int reserve = (clip > 0 && clip < 1000 && start_mags > 0 && start_mags < 100)
+                        ? start_mags * clip
+                        : 0;
+      if (reserve > 0) {
+        ps->ammo[slot].ammoIndex = ak;
+        ps->ammo[slot].count = reserve;
+      }
     }
   }
 }
@@ -1085,6 +1100,28 @@ static void build_cmd(pm319_usercmd_t *out, const usercmd_t *cmd,
    * request used to become the engine's weapon, so the server never ran the
    * drop-and-raise the client's own PM_Weapon runs for it after a respawn
    * (prediction log 2026-11-17). */
+  /* On respawn, in-flight usercmds from before death / killcam still carry the
+   * previous life's cmd.weapon (e.g. secondary or alt-fire) until the client
+   * acknowledges the spawn weapon-select command ("a <primary>"). Hold the
+   * spawn weapon until that reliable command is acked so the player does not
+   * swap to their old weapon and then back to primary. */
+  if (client >= 0 && client < MAX_CLIENTS && spawn_await_ack[client]) {
+    if (!is_human_client(client) ||
+        (respawn_time[client] > 0 && svs.time - respawn_time[client] > 1500)) {
+      spawn_await_ack[client] = 0;
+    } else {
+      if (spawn_await_ack[client] == 1) {
+        spawn_reliable_seq[client] = svs.clients[client].reliableSequence;
+        spawn_await_ack[client] = 2;
+      }
+      if (svs.clients[client].reliableAcknowledge >= spawn_reliable_seq[client]) {
+        spawn_await_ack[client] = 0;
+      } else if (eps && eps->weapon) {
+        requested = -1;
+        engine_weapon = eps->weapon;
+      }
+    }
+  }
   req_w = requested >= 0 ? requested : engine_to_319(eps, client, engine_weapon);
   if (req_w > 0) {
     unsigned srv_alt = CODOL_319ClientAltToServer(client, (unsigned)req_w);
@@ -1345,15 +1382,30 @@ static void ammo_out(struct pmove_t *pm, const pm319_ps_t *ps) {
  * exists */
 static int engine_alt_weapon(int c, unsigned w) {
   const struct WeaponDef *def = BG_GetWeaponDef((int)w);
-  int alt_plain, idx;
-  const char *alt_name;
+  int w319, alt_plain, idx;
+  const char *alt_name = NULL;
   if (def && def->altWeaponIndex)
     return (int)def->altWeaponIndex;
-  alt_plain = alt319_of(plain_of(CODOL_319WeaponForClient(c, w)));
-  if (alt_plain <= 0)
-    alt_plain = alt319_of(plain_of(CODOL_319WeaponFromEngine(w)));
-  alt_name = alt_plain > 0 ? CODOL_319WeaponName((unsigned)alt_plain) : NULL;
-  idx = alt_name ? G_GetWeaponIndexForName(alt_name) : 0;
+  w319 = CODOL_319WeaponForClient(c, w);
+  if (w319 >= (int)CODOL_319_COMPOSED_FIRST) {
+    const char *text =
+        CODOL_319ComposedText((unsigned)(w319 - (int)CODOL_319_COMPOSED_FIRST));
+    alt_name = CODOL_319ComposedAltName(text);
+  }
+  if (!alt_name || !alt_name[0]) {
+    alt_plain = alt319_of(plain_of(w319));
+    if (alt_plain <= 0)
+      alt_plain = alt319_of(plain_of(CODOL_319WeaponFromEngine(w)));
+    alt_name = alt_plain > 0 ? CODOL_319WeaponName((unsigned)alt_plain) : NULL;
+  }
+  if (!alt_name || !alt_name[0])
+    return (int)w;
+  idx = G_GetWeaponIndexForName(alt_name);
+  if (idx <= 0) {
+    unsigned slot = 0;
+    if (CODOL_PublishStockWeapon(alt_name, &slot) == 1)
+      idx = G_GetWeaponIndexForName(alt_name);
+  }
   return idx > 0 ? idx : (int)w;
 }
 
@@ -2460,6 +2512,8 @@ void BG_WeaponReset(int client) {
   if (client >= 0 && client < MAX_CLIENTS) {
     started[client] = 0;
     engine_last_valid[client] = 0;
+    spawn_await_ack[client] = is_human_client(client) ? 1 : 0;
+    spawn_reliable_seq[client] = 0;
     /* the server time of this spawn: the snapshot that carries it has this
      * serverTime (svs.time), which is what the client's respawn handler stores
      * at ps+14116 (see PS319_RESPAWN_TIME) */

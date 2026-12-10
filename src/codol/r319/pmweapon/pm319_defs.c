@@ -970,6 +970,11 @@ int pm319_env_ensure_def(pm319_env_t *env, int id)
             base > 0 && base < (unsigned)CODOL_319_COMPOSED_FIRST) {
             if (env->defs[base] && pm319_def_i32(env->defs[base], DEF319_OFF_INVENTORY_TYPE) != 3)
                 target = pm319_def_i32(env->defs[base], DEF319_OFF_ALT_WEAPON_INDEX);
+            if (target <= 0) {
+                const char *att_alt = CODOL_319ComposedAltName(parent);
+                if (att_alt && att_alt[0])
+                    target = CODOL_319WeaponId(att_alt);
+            }
             if (target <= 0 && (gun = CODOL_319WeaponName(base)) != NULL) {
                 snprintf(alt, sizeof(alt), "altfire%s", gun);
                 target = CODOL_319WeaponId(alt);
