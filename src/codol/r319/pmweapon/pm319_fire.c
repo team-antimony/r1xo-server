@@ -282,11 +282,19 @@ void pm319_fire_weapon_hand(const pm319_env_t *env, pm319_pmove_t *pm, int delay
 
     is_alt = (ps->dualActive != 1 && pm319_def_i32(def, DEF319_OFF_FIRE_TYPE) == 7);
 
-    if (pm319_def_u8(def, 3876) != 0) {
-        int slot_w = is_alt ? ((pm->cmd.buttons & 0x100000u) ? ps->weapon2 : ps->offHandIndex)
-                            : pm319_def_i32(def, 3900);
-        const pm319_weapdef_t *sd = pm319_env_def(env, slot_w);
-        if (slot_w != 0 && pm319_def_u8(sd, 3867) == 0)
+    {
+        /* 0x00426BC0: allow fire if d197823C == 0 || def+3867 != 1 || (def+3876 != 0 && sd && sd+3867 == 0) */
+        int allow_linked = 0;
+        if (pm319_def_u8(def, 3876) != 0) {
+            int slot_w = is_alt ? ((pm->cmd.buttons & 0x100000u) ? ps->weapon2 : ps->offHandIndex)
+                                : pm319_def_i32(def, 3900);
+            const pm319_weapdef_t *sd = (slot_w == 0)
+                ? &env->empty_def
+                : ((slot_w > 0 && slot_w < PM319_MAX_WEAPONS) ? env->defs[slot_w] : NULL);
+            if (sd != NULL)
+                allow_linked = (pm319_def_u8(sd, 3867) == 0);
+        }
+        if (env->dvars.d197823C != 0 && pm319_def_u8(def, 3867) == 1 && !allow_linked)
             return;
     }
 
@@ -369,8 +377,10 @@ void pm319_fire_weapon_hand(const pm319_env_t *env, pm319_pmove_t *pm, int delay
     add_fire_event(env, hand, mode, ps);
     {
         /* 422CF0: clear hold breath flag 4 and add recovery time if scoped */
+        const pm319_weapdef_t *active_def = pm319_env_def(env, pm319_active_weapon(ps));
         int32_t zm = pm319_def_i32(def, DEF319_OFF_ADS_ZOOM_MODE);
-        if (zm != 0 && zm != 3 && ps->fWeaponPosFrac > 0.0f && pm319_def_i32(def, DEF319_OFF_WEAP_CLASS) != 11) {
+        if (zm != 0 && zm != 3 && ps->fWeaponPosFrac > 0.0f &&
+            pm319_def_i32(active_def, DEF319_OFF_WEAP_CLASS) != 11) {
             int32_t ht = pm319_rd_i32(ps->raw, 668);
             if (ht < 4500) {
                 ht -= 0;

@@ -7,6 +7,11 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed 3.19 weapon firing and hold-breath parity: linked/combo weapons now respect the retail `3081` gate instead
+  of blocking shots unconditionally, and firing during an offhand action checks the active offhand weapon class
+  before canceling hold-breath. Verified in `test_codol_319_pmweapon_diff`; not yet observed live in a 3.19 client.
+  (`src/codol/r319/pmweapon/pm319_fire.c`)
+
 - Structured `qconsole.log` and rich-text headless Win32 console output: `Com_PrintLogfile` now writes a session header
   (`Release` / `Debug`, timestamp, PID), coalesces partial `Com_Printf` chunks, strips Quake `^0`–`^9` color codes, and
   emits plain-text `[HH:MM:SS.mmm] [LEVEL] [server]` lines; `win_syscon.c` enables UTF-8 and 24-bit ANSI/VT styling

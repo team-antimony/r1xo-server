@@ -149,7 +149,12 @@ enum {
   W_SEGREL = 1707,
   W_OVERHEAT = 1708,
   W_FRAG = 1709,
-  W_MELEE = 1710
+  W_MELEE = 1710,
+  W_LINKED = 1711,
+  W_LINK_ALLOW = 1712,
+  W_LINK_BLOCK = 1713,
+  W_SCOPED = 1714,
+  W_OFF_CL11 = 1715
 };
 
 static void setup_synth_def(int id, const char *name, int weap_type,
@@ -262,6 +267,38 @@ static void init_all_defs(void) {
   pm319_wr_i32(g_synth_defs[W_FRAG - W_RIFLE].raw, 2284, 3500);
   setup_synth_def(W_MELEE, "knife_mp", 5, 0, 0, 1, 1, 300, 300, 200, 200);
   pm319_wr_u8(g_synth_defs[W_MELEE - W_RIFLE].raw, 3851, 1);
+
+  setup_synth_def(W_LINK_ALLOW, "link_allow_mp", 0, 0, 0, 30, 180, 80, 1500, 400, 300);
+  pm319_wr_u8(g_synth_defs[W_LINK_ALLOW - W_RIFLE].raw, 3867, 0);
+  setup_synth_def(W_LINK_BLOCK, "link_block_mp", 0, 0, 0, 30, 180, 80, 1500, 400, 300);
+  pm319_wr_u8(g_synth_defs[W_LINK_BLOCK - W_RIFLE].raw, 3867, 1);
+  setup_synth_def(W_LINKED, "linked_mp", 0, 0, 0, 30, 180, 80, 1500, 400, 300);
+  pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3876, 1);
+  pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3867, 1);
+  pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3795, 0);
+  pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3796, 0);
+  pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3836, 0);
+  pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3840, 0);
+  pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 2020, 0);
+  pm319_wr_i32(g_synth_defs[W_LINKED - W_RIFLE].raw, 2060, 1);
+  pm319_wr_i32(g_synth_defs[W_LINKED - W_RIFLE].raw, 2088, 0);
+  pm319_wr_i32(g_synth_defs[W_LINKED - W_RIFLE].raw, 2120, 0);
+  pm319_wr_i32(g_synth_defs[W_LINKED - W_RIFLE].raw, 3900, W_LINK_ALLOW);
+
+  setup_synth_def(W_SCOPED, "scoped_mp", 0, 3, 0, 5, 30, 400, 2000, 500, 350);
+  pm319_wr_i32(g_synth_defs[W_SCOPED - W_RIFLE].raw, DEF319_OFF_ADS_ZOOM_MODE, 1);
+  pm319_wr_i32(g_synth_defs[W_SCOPED - W_RIFLE].raw, 2060, 1);
+  pm319_wr_i32(g_synth_defs[W_SCOPED - W_RIFLE].raw, 2088, 0);
+  pm319_wr_u8(g_synth_defs[W_SCOPED - W_RIFLE].raw, 3876, 0);
+  pm319_wr_u8(g_synth_defs[W_SCOPED - W_RIFLE].raw, 3814, 0);
+  pm319_wr_u8(g_synth_defs[W_SCOPED - W_RIFLE].raw, 3795, 0);
+  pm319_wr_u8(g_synth_defs[W_SCOPED - W_RIFLE].raw, 3796, 0);
+  pm319_wr_u8(g_synth_defs[W_SCOPED - W_RIFLE].raw, 3836, 0);
+  pm319_wr_u8(g_synth_defs[W_SCOPED - W_RIFLE].raw, 3840, 0);
+  pm319_wr_u8(g_synth_defs[W_SCOPED - W_RIFLE].raw, 2020, 0);
+
+  setup_synth_def(W_OFF_CL11, "off_cl11_mp", 1, 11, 0, 1, 2, 100, 100, 100, 100);
+  pm319_wr_u8(g_synth_defs[W_OFF_CL11 - W_RIFLE].raw, 3798, 0);
 
 #ifdef PM319_DIFF_ORACLE
   /* Ensure oracle defs[id] match g_env.defs[id] for loaded 3.19 weapons */
@@ -710,6 +747,87 @@ int main(void) {
   if (BG_WeaponSwitchQuickClass(W_TMP, 1) != 1) {
     printf("FAIL: 14_switch_quick_class (legacy=0) golden check failed\n");
     ++errs;
+  }
+
+  /* 22: 0x00426BC0 linked/combo fire gate (d197823C, def+3867, slot_w+3867) */
+  {
+    static const struct {
+      const char *label;
+      int d197823C;
+      int def_3867;
+      int slot_w;
+      int want_fired;
+    } gate_cases[] = {
+      { "dvar0_sd_allow", 0, 1, W_LINK_ALLOW, 1 },
+      { "dvar0_sd_block", 0, 1, W_LINK_BLOCK, 1 },
+      { "dvar0_slot_bad", 0, 1, 1999,         1 },
+      { "dvar1_def0",     1, 0, W_LINK_BLOCK, 1 },
+      { "dvar1_sd_allow", 1, 1, W_LINK_ALLOW, 1 },
+      { "dvar1_sd_block", 1, 1, W_LINK_BLOCK, 0 },
+      { "dvar1_slot0",    1, 1, 0,            1 },
+      { "dvar1_slot_bad", 1, 1, 1999,         0 },
+    };
+    size_t k;
+    int saved_dvar = g_env.dvars.d197823C;
+    g_legacy_anims = 0;
+    g_legacy_timings = 0;
+    g_legacy_doubletap = 0;
+    for (k = 0; k < sizeof(gate_cases) / sizeof(gate_cases[0]); ++k) {
+      sim_state_t s;
+      int fired;
+      init_sim(&s, W_LINKED, W_TMP);
+      g_env.dvars.d197823C = gate_cases[k].d197823C;
+      pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3867,
+                  (uint8_t)gate_cases[k].def_3867);
+      pm319_wr_i32(g_synth_defs[W_LINKED - W_RIFLE].raw, 3900,
+                   gate_cases[k].slot_w);
+      if (step_and_compare("22_linked_fire_gate", 1, &s, &s, 1u, W_LINKED,
+                           s.ps.pm_flags)) {
+        ++errs;
+      }
+      fired = (s.ps.ammoClip[0].ammo[0] < 30);
+      if (fired != gate_cases[k].want_fired) {
+        printf("FAIL: 22_linked_fire_gate (%s) fired=%d want=%d clip=%d\n",
+               gate_cases[k].label, fired, gate_cases[k].want_fired,
+               s.ps.ammoClip[0].ammo[0]);
+        ++errs;
+      }
+    }
+    g_env.dvars.d197823C = saved_dvar;
+    pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3867, 1);
+    pm319_wr_i32(g_synth_defs[W_LINKED - W_RIFLE].raw, 3900, W_LINK_ALLOW);
+  }
+
+  /* 23: 0x00422CF0 hold-breath clear checks active offHandIndex when weapFlags & 2 */
+  {
+    sim_state_t s;
+    init_sim(&s, W_SCOPED, W_TMP);
+    s.ps.offHandIndex = W_OFF_CL11;
+    s.ps.weapFlags = 2u;
+    s.ps.fWeaponPosFrac = 1.0f;
+    if (step_and_compare("23_hold_breath_offhand_cl11", 1, &s, &s, 0x2801u,
+                         W_SCOPED, 0x10u)) {
+      ++errs;
+    }
+    if (s.ps.ammoClip[0].ammo[0] >= 30 || (s.ps.weapFlags & 4u) == 0) {
+      printf("FAIL: 23_hold_breath_offhand_cl11 clip=%d weapFlags=0x%x\n",
+             s.ps.ammoClip[0].ammo[0], s.ps.weapFlags);
+      ++errs;
+    }
+
+    init_sim(&s, W_SCOPED, W_TMP);
+    s.ps.offHandIndex = W_FRAG;
+    s.ps.weapFlags = 2u;
+    s.ps.fWeaponPosFrac = 1.0f;
+    if (step_and_compare("23_hold_breath_offhand_frag", 1, &s, &s, 0x2801u,
+                         W_SCOPED, 0x10u)) {
+      ++errs;
+    }
+    if (s.ps.ammoClip[0].ammo[0] >= 30 || (s.ps.weapFlags & 4u) != 0) {
+      printf("FAIL: 23_hold_breath_offhand_frag clip=%d weapFlags=0x%x\n",
+             s.ps.ammoClip[0].ammo[0], s.ps.weapFlags);
+      ++errs;
+    }
   }
 
   /* 15: 10,000 randomized fuzz ticks across real 3.19 weapons + synthetic
