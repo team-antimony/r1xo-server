@@ -2530,7 +2530,10 @@ updateStowedWeapon()
 	self endon( "killed_player" );
 	self endon( "disconnect" );
 
+	detach_all_weapons();
 	self.tag_stowed_back = undefined;
+	self.tag_stowed_back_offset = undefined;
+	self.tag_stowed_back_tag = undefined;
 	self.tag_stowed_hip = undefined;
 	
 	team = self.team;
@@ -2563,7 +2566,7 @@ stowedWeaponsRefresh()
 
 detach_all_weapons()
 {
-	if ( isDefined( self.tag_stowed_back ) )
+	if ( isDefined( self.tag_stowed_back ) || isDefined( self.tag_stowed_back_offset ) )
 		self detach_back_weapon();
 
 	if ( isDefined( self.tag_stowed_hip ) )
@@ -2573,11 +2576,19 @@ detach_all_weapons()
 
 detach_back_weapon()
 {
-	detach_success = self detachIfAttached( self.tag_stowed_back, "tag_stowed_back" );
+	if ( isDefined( self.tag_stowed_back ) )
+	{
+		attachTag = "tag_stowed_back";
+		if ( isDefined( self.tag_stowed_back_tag ) )
+			attachTag = self.tag_stowed_back_tag;
+		self detachIfAttached( self.tag_stowed_back, attachTag );
+	}
+	if ( isDefined( self.tag_stowed_back_offset ) )
+		self detachIfAttached( self.tag_stowed_back_offset, "tag_stowed_back" );
 
-	// test for bug
-	//assertex( detach_success, "Detaching: " + self.tag_stowed_back + " from tag: tag_stowed_back failed." );
 	self.tag_stowed_back = undefined;
+	self.tag_stowed_back_offset = undefined;
+	self.tag_stowed_back_tag = undefined;
 }
 
 
@@ -2663,14 +2674,19 @@ stow_on_back()
 
 	if ( isDefined( stowOffsetModel ) )
 	{
+		self detachIfAttached( stowOffsetModel, "tag_stowed_back" );
 		self attach( stowOffsetModel, "tag_stowed_back", true );
+		self.tag_stowed_back_offset = stowOffsetModel;
 		attachTag = "tag_stow_back_mid_attach";
 	}
 	else
 	{
+		self.tag_stowed_back_offset = undefined;
 		attachTag = "tag_stowed_back";
 	}
 
+	self.tag_stowed_back_tag = attachTag;
+	self detachIfAttached( self.tag_stowed_back, attachTag );
 	self attach( self.tag_stowed_back, attachTag, true );
 
 	hideTagList = GetWeaponHideTags( stowWeapon );
