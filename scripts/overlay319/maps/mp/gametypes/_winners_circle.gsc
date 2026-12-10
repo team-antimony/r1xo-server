@@ -236,6 +236,15 @@ spawnPodiumClone( player, pos, angles )
 
 setupCeremonyCameras( stage, topPlayers )
 {
+	topWeapIdx = [];
+	for ( i = 0; i < 3; i++ )
+	{
+		if ( i < topPlayers.size && isDefined( topPlayers[i] ) )
+			topWeapIdx[i] = getTop3WeaponIndex( topPlayers[i] );
+		else
+			topWeapIdx[i] = 0;
+	}
+
 	foreach ( player in level.players )
 	{
 		if ( !isDefined( player ) )
@@ -250,12 +259,29 @@ setupCeremonyCameras( stage, topPlayers )
 		player setDepthOfField( 0, 128, 512, 4000, 6, 1.8 );
 		player setClientDvar( "cg_everyoneHearsEveryone", 1 );
 
-		selfWeap = player.primaryWeapon;
-		if ( !isDefined( selfWeap ) || selfWeap == "" )
-			selfWeap = "none";
-		player setClientDvar( "top3_self_current_weapon", selfWeap );
+		// Retail 3.19 vfunc_AS_GetTop3SelfCurrentWeaponHudIcon_1 (0x5DA540) and
+		// vfunc_AS_GetTop3PlayerCurrentWeaponHudIcon_1 (0x5DA5E0) read integer
+		// weapon indices from top3_self_current_weapon and top3_player%d_current_weapon.
+		player setClientDvars(
+			"top3_self_current_weapon", getTop3WeaponIndex( player ),
+			"top3_player0_current_weapon", topWeapIdx[0],
+			"top3_player1_current_weapon", topWeapIdx[1],
+			"top3_player2_current_weapon", topWeapIdx[2]
+		);
 		player openMenu( "sf_top3players" );
 	}
+}
+
+getTop3WeaponIndex( player )
+{
+	weap = player.primaryWeapon;
+	if ( !isDefined( weap ) || weap == "" || weap == "none" )
+		weap = player getCurrentWeapon();
+	if ( !isDefined( weap ) || weap == "" || weap == "none" )
+		return 0;
+	if ( !codol_isWeaponMounted( weap ) )
+		return 0;
+	return getWeaponIndexFromName( weap );
 }
 
 watchWinnerEmotes( actor )
