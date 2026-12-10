@@ -1097,7 +1097,7 @@ getKillcamEntity( attacker, eInflictor, sWeapon )
 	
 	// Tabun damages through its cloud's script_model; T5 returns the
 	// inflictor itself (_globallogic_player.gsc:2595-2614).
-	if ( sWeapon == "tabun_gas_mp" )
+	if ( maps\mp\gametypes\_weapons::equipmentFamily( sWeapon ) == "tabun_gas_mp" )
 		return eInflictor;
 	
 	if ( eInflictor.classname == "script_origin" || eInflictor.classname == "script_model" || eInflictor.classname == "script_brushmodel" )
@@ -1211,11 +1211,12 @@ Callback_PlayerDamage_internal( eInflictor, eAttacker, victim, iDamage, iDFlags,
 		return;
 
 	// IW5 player EMP effect: splash notification, ordinary impact unchanged.
-	if ( sWeapon == "emp_grenade_mp" && sMeansOfDeath != "MOD_IMPACT" )
+	sWeaponFamily = maps\mp\gametypes\_weapons::equipmentFamily( sWeapon );
+	if ( sWeaponFamily == "emp_grenade_mp" && sMeansOfDeath != "MOD_IMPACT" )
 		victim notify( "emp_grenaded", eAttacker );
 
 	// IW5 mine lifecycle: dodge the airborne burst by getting below it.
-	if ( sWeapon == "bouncingbetty_mp" )
+	if ( sWeaponFamily == "bouncingbetty_mp" )
 	{
 		if ( !maps\mp\equipment\_bouncingbetty::damageHeightPassed( eInflictor, victim ) )
 			return;
@@ -1414,7 +1415,7 @@ Callback_PlayerDamage_internal( eInflictor, eAttacker, victim, iDamage, iDFlags,
 		if ( ( isSubStr( sMeansOfDeath, "MOD_GRENADE" ) || isSubStr( sMeansOfDeath, "MOD_EXPLOSIVE" ) || isSubStr( sMeansOfDeath, "MOD_PROJECTILE" ) || isSubStr( sMeansOfDeath, "MOD_GAS" ) ) && isDefined( eInflictor ) && isDefined( eAttacker ) )
 		{
 			// protect players from spawnkill grenades and tabun (T5 _globallogic_player.gsc:890-893)
-			if ( ( eInflictor.classname == "grenade" || sWeapon == "tabun_gas_mp" ) && ( victim.lastSpawnTime + 3500 ) > getTime() && isDefined( victim.lastSpawnPoint ) && distance( eInflictor.origin, victim.lastSpawnPoint.origin ) < 250 )
+			if ( ( eInflictor.classname == "grenade" || maps\mp\gametypes\_weapons::equipmentFamily( sWeapon ) == "tabun_gas_mp" ) && ( victim.lastSpawnTime + 3500 ) > getTime() && isDefined( victim.lastSpawnPoint ) && distance( eInflictor.origin, victim.lastSpawnPoint.origin ) < 250 )
 			{
 				prof_end( "PlayerDamage player" );
 				return;

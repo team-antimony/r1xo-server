@@ -53,7 +53,7 @@ throws()
     for ( ;; )
     {
         self waittill( "grenade_fire", missile, weapon );
-        if ( weapon == "tabun_gas_mp" )
+        if ( maps\mp\gametypes\_weapons::equipmentFamily( weapon ) == "tabun_gas_mp" )
             missile thread detonation( self );
     }
 }

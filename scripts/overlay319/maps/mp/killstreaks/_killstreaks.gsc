@@ -495,7 +495,20 @@ killstreakUsePressed( selectedID )
 	assert( isDefined( streakName ) );
 	// A catalogue reward may be earned before its native controller exists.
 	// Keep it owned; never call an undefined function or consume the reward.
-	if ( !isDefined( level.killstreakFuncs[ streakName ] ) )
+	handlerKey = streakName;
+	if ( !isDefined( level.killstreakFuncs[ handlerKey ] ) )
+	{
+		normRef = normalizeKillstreakRef( streakName );
+		if ( isDefined( level.killstreakFuncs[ normRef ] ) )
+			handlerKey = normRef;
+		else
+		{
+			baseRef = getKillstreakBaseRef( normRef );
+			if ( isDefined( baseRef ) && isDefined( level.killstreakFuncs[ baseRef ] ) )
+				handlerKey = baseRef;
+		}
+	}
+	if ( !isDefined( level.killstreakFuncs[ handlerKey ] ) )
 	{
 		self codolStreakTrace( "refused", "streak=" + streakName +
 			" selected=" + self codolStreakValue( selectedID ) + " reason=no-handler" );
@@ -563,12 +576,12 @@ killstreakUsePressed( selectedID )
 	// get kID (the drop validates it), and everything else takes only lifeId —
 	// its optional parameters (airstrike type, nuke cancel, airdrop type) then
 	// default inside the handler, as they do in retail-164.
-	if ( killstreakTakesName( streakName ) )
-		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId, kID, streakName );
-	else if ( killstreakTakesKID( streakName ) )
-		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId, kID );
+	if ( killstreakTakesName( handlerKey ) )
+		used = self [[ level.killstreakFuncs[ handlerKey ] ]]( lifeId, kID, streakName );
+	else if ( killstreakTakesKID( handlerKey ) )
+		used = self [[ level.killstreakFuncs[ handlerKey ] ]]( lifeId, kID );
 	else
-		used = self [[ level.killstreakFuncs[ streakName ] ]]( lifeId );
+		used = self [[ level.killstreakFuncs[ handlerKey ] ]]( lifeId );
 
 	self.codolRideActivation = undefined;
 	if ( !isDefined( used ) || !used )
@@ -1204,6 +1217,10 @@ rewardNotify( streakName, streakVal )
 
 tryGiveKillstreak( streakName, streakVal )
 {
+	streakName = normalizeKillstreakRef( streakName );
+	if ( !isDefined( streakName ) || streakName == "none" )
+		return false;
+
 	level notify ( "gave_killstreak", streakName );
 
 	if ( !level.gameEnded )
@@ -1217,6 +1234,10 @@ tryGiveKillstreak( streakName, streakVal )
 giveKillstreak( streakName, isEarned, awardXp, owner )
 {
 	self endon ( "disconnect" );
+
+	streakName = normalizeKillstreakRef( streakName );
+	if ( !isDefined( streakName ) || streakName == "none" )
+		return;
 
 	weapon = getKillstreakWeapon( streakName );
 
@@ -1246,6 +1267,10 @@ giveKillstreak( streakName, isEarned, awardXp, owner )
         }
     }
 	self.pers["killstreaks"][0].actionSlot = actionSlot;
+	if ( !self.pers["killstreaks"][0].earned )
+		self.pers["killstreaks"][0].lifeId = -1;
+	else
+		self.pers["killstreaks"][0].lifeId = self.pers["deaths"];
 	self.pers["kID"]++;
 	self codolStreakTrace( "awarded", "streak=" + streakName +
 		" kid=" + self codolStreakValue( self.pers["killstreaks"][0].kID ) +
@@ -1254,11 +1279,6 @@ giveKillstreak( streakName, isEarned, awardXp, owner )
 		" slot=" + self codolStreakValue( actionSlot ) +
 		" life=" + self codolStreakValue( self.pers["killstreaks"][0].lifeId ) +
 		" owned=" + self codolStreakValue( self.pers["killstreaks"].size ) );
-
-	if ( !self.pers["killstreaks"][0].earned )
-		self.pers["killstreaks"][0].lifeId = -1;
-	else
-		self.pers["killstreaks"][0].lifeId = self.pers["deaths"];
 	
     self giveOwnedKillstreakItem( true );
 
@@ -1316,16 +1336,6 @@ getKillstreakDialog( streakName )
 
 // A pro reward resolves to its BASE reward's activation weapon. Its own
 // killstreak_pro_* weapon is never precached, because each precacheItem
-// consumes one of the engine's limited stock weapon slots and the composed
-// weapon system spends the remainder - 17 pro definitions alone moved the
-// map-start stock count from about 95 to 112 and broke composed bot loadouts.
-// Resolving here rather than at each call site keeps every consumer
-// consistent: earn-time giveKillstreakWeapon, the weapon_change activation
-// match, the suppression record and the owned-weapon cleanup all ask this
-// function. Pro and base rows carry identical icons and costs, so sharing the
-// activation weapon changes nothing the player can see.
-// A pro reward resolves to its BASE reward's activation weapon. Its own
-// killstreak_pro_* weapon is never precached, because each precacheItem
 // consumes one of the engine's finite stock weapon slots and composed weapons
 // spend the remainder - these 17 rows alone moved map-start stock from about
 // 95 to 112 and broke composed bot loadouts. Resolving here rather than at
@@ -1362,6 +1372,50 @@ getKillstreakDpadIcon( streakName )
 getKillstreakCrateIcon( streakName )
 {
 	return tableLookup( KILLSTREAK_STRING_TABLE, 1, streakName, 16 );
+}
+
+
+// Normalize external / marketplace / test-hook killstreak refs to a canonical
+// row in mp/coKillstreakStatsTable.csv. Preserves rows already in the table
+// (including mortar_mp, rcbomb_mp, sr71_mp, dogs_mp, sparrow_mp, uav_pro, etc.),
+// maps 3.19 marketplace *_pro_mp spellings (mortar_pro_mp -> mortar_mp_pro,
+// dogs_pro_mp -> dogs_mp_pro, rcbomb_pro_mp -> rcbomb_mp, sr71_pro_mp -> sr71_mp),
+// and strips trailing _pro or _mp when the base ref exists in the table.
+normalizeKillstreakRef( streakName )
+{
+	if ( !isDefined( streakName ) || streakName == "" || streakName == "none" || streakName == "specialty_null" )
+		return "none";
+
+	if ( tableLookup( KILLSTREAK_STRING_TABLE, 1, streakName, 0 ) != "" )
+		return streakName;
+
+	switch ( streakName )
+	{
+		case "mortar_pro_mp":
+			return "mortar_mp_pro";
+		case "dogs_pro_mp":
+			return "dogs_mp_pro";
+		case "rcbomb_pro_mp":
+			return "rcbomb_mp";
+		case "sr71_pro_mp":
+			return "sr71_mp";
+	}
+
+	if ( streakName.size > 4 && getSubStr( streakName, streakName.size - 4, streakName.size ) == "_pro" )
+	{
+		stripped = getSubStr( streakName, 0, streakName.size - 4 );
+		if ( tableLookup( KILLSTREAK_STRING_TABLE, 1, stripped, 0 ) != "" )
+			return stripped;
+	}
+
+	if ( streakName.size > 3 && getSubStr( streakName, streakName.size - 3, streakName.size ) == "_mp" )
+	{
+		stripped = getSubStr( streakName, 0, streakName.size - 3 );
+		if ( tableLookup( KILLSTREAK_STRING_TABLE, 1, stripped, 0 ) != "" )
+			return stripped;
+	}
+
+	return streakName;
 }
 
 
@@ -1620,6 +1674,8 @@ codolCleanupRewardWeapons()
         if ( isDefined( self.codolItemWeapons ) && isDefined( self.codolItemWeapons[item] ) )
             continue;
         if ( item == "sparrow_mp" && isDefined( self.r1SparrowActive ) )
+            continue;
+        if ( isDefined( level.superKatanaWeapon ) && item == level.superKatanaWeapon && isDefined( self.r1SuperKatanaActive ) && self.r1SuperKatanaActive )
             continue;
         if ( ( isDefined( self.primaryWeapon ) && item == self.primaryWeapon ) || ( isDefined( self.secondaryWeapon ) && item == self.secondaryWeapon ) )
             continue;

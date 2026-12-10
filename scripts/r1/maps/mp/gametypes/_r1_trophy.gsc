@@ -39,7 +39,18 @@ init()
 
 isTrophy( weaponName )
 {
-	return isDefined( weaponName ) && isDefined( level.r1TrophyModels ) && isDefined( level.r1TrophyModels[weaponName] );
+	if ( !isDefined( weaponName ) )
+		return false;
+	if ( isDefined( level.r1TrophyModels ) && isDefined( level.r1TrophyModels[weaponName] ) )
+		return true;
+	return maps\mp\gametypes\_weapons::equipmentFamily( weaponName ) == "trophy_mp";
+}
+
+trophyModel( weaponName )
+{
+	if ( isDefined( level.r1TrophyModels ) && isDefined( level.r1TrophyModels[weaponName] ) )
+		return level.r1TrophyModels[weaponName];
+	return "mp_trophy_system";
 }
 
 trophyEnabled()
@@ -137,9 +148,10 @@ deployWhenStill( owner, weaponName )
 	if ( isDefined( owner.r1Trophy ) )
 		owner.r1Trophy notify( "r1_trophy_remove" );
 
+	modelName = trophyModel( weaponName );
 	trophy = spawn( "script_model", origin );
 	trophy.angles = ( 0, yaw, 0 );
-	trophy setModel( level.r1TrophyModels[weaponName] );
+	trophy setModel( modelName );
 	trophy.owner = owner;
 	trophy.team = owner.team;
 	trophy.weaponName = weaponName;
@@ -149,7 +161,7 @@ deployWhenStill( owner, weaponName )
 	if ( weaponName == "trophydisco_mp" && isDefined( level.r1TrophyFx["disco"] ) )
 		playFx( level.r1TrophyFx["disco"], origin + ( 0, 0, 8 ) );
 
-	trophy thread maps\mp\gametypes\_weapons::createBombSquadModel( level.r1TrophyModels[weaponName] + "_bombsquad", "tag_origin", owner.team, owner );
+	trophy thread maps\mp\gametypes\_weapons::createBombSquadModel( modelName + "_bombsquad", "tag_origin", owner.team, owner );
 	trophy thread trophyDamage();
 	trophy thread trophyIntercept();
 	trophy thread trophyRemoveWaiter();

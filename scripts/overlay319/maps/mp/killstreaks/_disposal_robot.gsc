@@ -10,8 +10,6 @@ init()
 	setDvarIfUninitialized( "scr_disposalRobotSeconds", 45 );
 	setDvarIfUninitialized( "scr_disposalRobotHealth", 600 );
 
-	precacheVehicle( "disposal_robot_mp" );
-
 	level.disposalRobotModel = "com_plasticcase_friendly";
 	modelCandidates = strTok( "t5_veh_rcbomb_allies sentry_minigun com_plasticcase_friendly", " " );
 	foreach ( m in modelCandidates )
@@ -43,13 +41,12 @@ tryUseDisposalRobot( lifeId )
 
 	spawnPos = ground["position"] + ( 0, 0, 4 );
 	spawnAngles = ( 0, self.angles[1], 0 );
-	robot = spawnVehicle( level.disposalRobotModel, "disposal_robot", "disposal_robot_mp", spawnPos, spawnAngles );
-	if ( !isDefined( robot ) )
-	{
-		robot = spawn( "script_model", spawnPos );
-		robot setModel( level.disposalRobotModel );
-		robot.angles = spawnAngles;
-	}
+	// Patrol drives the robot via moveTo/rotateTo; spawning directly as a
+	// script_model avoids G_SpawnVehicle falling back to an unprecached
+	// "defaultvehicle" when disposal_robot_mp has no mounted vehicle def.
+	robot = spawn( "script_model", spawnPos );
+	robot setModel( level.disposalRobotModel );
+	robot.angles = spawnAngles;
 	robot.owner = self;
 	robot.team = self.pers["team"];
 	robot.health = 99999;

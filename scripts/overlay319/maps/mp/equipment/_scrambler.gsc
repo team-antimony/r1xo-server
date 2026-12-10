@@ -30,13 +30,13 @@ monitorUse()
     for ( ;; )
     {
         self waittill( "grenade_fire", missile, weapon );
-        if ( weapon != "scrambler_mp" && weapon != "scrambler" )
+        if ( weapon != "scrambler" && maps\mp\gametypes\_weapons::equipmentFamily( weapon ) != "scrambler_mp" )
             continue;
-        missile thread deploy( self );
+        missile thread deploy( self, weapon );
     }
 }
 
-deploy( owner )
+deploy( owner, weapon )
 {
     self endon( "death" );
     level endon( "game_ended" );
@@ -55,12 +55,14 @@ deploy( owner )
         self delete();
         return;
     }
+    if ( !isDefined( weapon ) || weapon == "" || weapon == "scrambler" )
+        weapon = "scrambler_mp";
     if ( distanceSquared( self.origin, owner.origin ) > 1600 )
     {
         trace = bulletTrace( owner.origin, owner.origin - (0,0,40), false, owner );
         if ( trace["fraction"] == 1 )
         {
-            owner setWeaponAmmoStock( "scrambler_mp", owner getWeaponAmmoStock( "scrambler_mp" ) + 1 );
+            owner setWeaponAmmoStock( weapon, owner getWeaponAmmoStock( weapon ) + 1 );
             self delete();
             return;
         }
@@ -72,6 +74,7 @@ deploy( owner )
     device setModel( "weapon_jammer" );
     device.owner = owner;
     device.team = owner.team;
+    device.weaponName = weapon;
     device.health = 999999;
     device.maxhealth = 100;
     device.damageTaken = 0;
@@ -153,8 +156,12 @@ damageListener()
         self waittill( "damage", damage, attacker, direction, point, mod, model, tag, part, flags, weapon );
         if ( isDefined( attacker ) && !maps\mp\gametypes\_weapons::friendlyFireCheck( self.owner, attacker ) )
             continue;
-        if ( isDefined( weapon ) && (weapon == "concussion_grenade_mp" || weapon == "flash_grenade_mp" || weapon == "smoke_grenade_mp") )
-            continue;
+        if ( isDefined( weapon ) )
+        {
+            family = maps\mp\gametypes\_weapons::equipmentFamily( weapon );
+            if ( family == "concussion_grenade_mp" || family == "flash_grenade_mp" || family == "smoke_grenade_mp" )
+                continue;
+        }
         // IW5 retains these fields for damage/challenge consumers and sends
         // hit feedback for every accepted player hit, not just destruction.
         self.wasdamaged = 1;
@@ -178,7 +185,7 @@ damageListener()
 
 useListener()
 {
-    pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self, self.owner, "scrambler_mp", &"WEAPON_PICKUP_SCRAMBLER" );
+    pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self, self.owner, self.weaponName, &"WEAPON_PICKUP_SCRAMBLER" );
     if ( isDefined( pickedUp ) && pickedUp )
         destroy( self );
 }

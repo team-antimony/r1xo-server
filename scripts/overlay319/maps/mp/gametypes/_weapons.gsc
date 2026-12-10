@@ -88,6 +88,10 @@ init()
 	maps\mp\_empgrenade::init();
 	maps\mp\equipment\_tabun::init();
 	maps\mp\equipment\_molotov::init();
+	maps\mp\equipment\_portable_radar::init();
+	maps\mp\equipment\_decoy::init();
+	maps\mp\equipment\_tactical_traps::init();
+	maps\mp\equipment\_field_gear::init();
 	level.scavenger_altmode = true;
 	level.scavenger_secondary = true;
 	// _codol_equiptest's "gpstrack" verb, which is shared with zombies and
@@ -2807,10 +2811,12 @@ updateMoveSpeedScale( weaponType )
 		return;
 	}
 	
-	if ( !isDefined( weaponType ) )
+	if ( !isDefined( weaponType ) || weaponType == "" || weaponType == "none" )
 		weapClass = "none";
-	else 
+	else
 		weapClass = weaponClass( weaponType );
+	if ( !isDefined( weapClass ) )
+		weapClass = "none";
 	
 	
 	switch ( weapClass )

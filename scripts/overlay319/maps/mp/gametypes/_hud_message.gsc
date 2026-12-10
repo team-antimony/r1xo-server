@@ -9,6 +9,9 @@ init()
 	precacheString( &"MP_THIRDPLACE_NAME" );
 	precacheString( &"MP_MATCH_BONUS_IS" );
 
+	precacheShader( "white" );
+	precacheShader( "black" );
+	precacheMenu( "sf_top3players" );
 	precacheMenu( "splash" );
 	precacheMenu( "challenge" );
 	precacheMenu( "defcon" );
@@ -956,18 +959,33 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 
 	duration = 60000;
 
+	// CoDOL 3.19 pre-killcam outcome styling: dark translucent top banner
+	// (subtitle above, large crisp white outcome inside), blue team accent bar
+	// on left (your team) and orange accent bar on right (enemy team), with
+	// dark translucent score boxes directly under each emblem.
+	outcomeBg = createIcon( "black", 230, 34 );
+	outcomeBg setPoint( "CENTER", undefined, 0, titleOffset );
+	outcomeBg.foreground = true;
+	outcomeBg.hideWhenInMenu = false;
+	outcomeBg.archived = false;
+	outcomeBg.sort = 0;
+	outcomeBg.alpha = 0.72;
+
 	outcomeTitle = createFontString( font, titleSize );
 	outcomeTitle setPoint( "CENTER", undefined, 0, titleOffset );
 	outcomeTitle.foreground = true;
-	outcomeTitle.glowAlpha = 1;
+	outcomeTitle.sort = 1;
+	outcomeTitle.glowAlpha = 0;
 	outcomeTitle.hideWhenInMenu = false;
 	outcomeTitle.archived = false;
 
 	outcomeText = createFontString( font, textSize );
 	outcomeText setParent( outcomeTitle );
 	outcomeText.foreground = true;
-	outcomeText setPoint( "TOP", "BOTTOM", 0, textOffset );
-	outcomeText.glowAlpha = 1;
+	outcomeText.sort = 1;
+	outcomeText setPoint( "BOTTOM", "TOP", 0, -6 );
+	outcomeText.glowAlpha = 0;
+	outcomeText.color = (1, 1, 1);
 	outcomeText.hideWhenInMenu = false;
 	outcomeText.archived = false;
 	
@@ -1021,7 +1039,7 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 			outcomeTitle setText( game["strings"]["round_win"] );
 		else
 			outcomeTitle setText( game["strings"]["victory"] );
-		outcomeTitle.color = (0.6, 0.9, 0.6);
+		outcomeTitle.color = (1, 1, 1);
 	}
 	else
 	{
@@ -1030,22 +1048,47 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 			outcomeTitle setText( game["strings"]["round_loss"] );
 		else
 			outcomeTitle setText( game["strings"]["defeat"] );
-		outcomeTitle.color = (0.7, 0.3, 0.2);
+		outcomeTitle.color = (1, 1, 1);
 	}
 	
-	outcomeText.glowColor = (0.2, 0.3, 0.7);
+	outcomeText.glowColor = (0, 0, 0);
 	outcomeText setText( endReasonText );
 	
 	outcomeTitle setPulseFX( 100, duration, 1000 );
 	outcomeText setPulseFX( 100, duration, 1000 );
+
+	leftBar = createIcon( "white", 150, 46 );
+	leftBar setParent( outcomeTitle );
+	leftBar setPoint( "TOP", "BOTTOM", (iconSpacingH * -1) - 18, iconSpacing + 12 );
+	leftBar.color = (0.16, 0.56, 0.90);
+	leftBar.foreground = true;
+	leftBar.hideWhenInMenu = false;
+	leftBar.archived = false;
+	leftBar.sort = 0;
+	leftBar.alpha = 0;
+	leftBar fadeOverTime( 0.5 );
+	leftBar.alpha = 0.55;
+
+	rightBar = createIcon( "white", 150, 46 );
+	rightBar setParent( outcomeTitle );
+	rightBar setPoint( "TOP", "BOTTOM", iconSpacingH + 18, iconSpacing + 12 );
+	rightBar.color = (0.88, 0.45, 0.14);
+	rightBar.foreground = true;
+	rightBar.hideWhenInMenu = false;
+	rightBar.archived = false;
+	rightBar.sort = 0;
+	rightBar.alpha = 0;
+	rightBar fadeOverTime( 0.5 );
+	rightBar.alpha = 0.55;
 	
 	if ( getIntProperty( "useRelativeTeamColors", 0 ) )
 		leftIcon = createIcon( game["icons"][team] + "_blue", iconSize, iconSize );
 	else
 		leftIcon = createIcon( game["icons"][team], iconSize, iconSize );
-	leftIcon setParent( outcomeText );
+	leftIcon setParent( outcomeTitle );
 	leftIcon setPoint( "TOP", "BOTTOM", (iconSpacingH*-1), iconSpacing );
 	leftIcon.foreground = true;
+	leftIcon.sort = 1;
 	leftIcon.hideWhenInMenu = false;
 	leftIcon.archived = false;
 	leftIcon.alpha = 0;
@@ -1056,23 +1099,40 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 		rightIcon = createIcon( game["icons"][level.otherTeam[team]] + "_red", iconSize, iconSize );
 	else
 		rightIcon = createIcon( game["icons"][level.otherTeam[team]], iconSize, iconSize );
-	rightIcon setParent( outcomeText );
+	rightIcon setParent( outcomeTitle );
 	rightIcon setPoint( "TOP", "BOTTOM", iconSpacingH, iconSpacing );
 	rightIcon.foreground = true;
+	rightIcon.sort = 1;
 	rightIcon.hideWhenInMenu = false;
 	rightIcon.archived = false;
 	rightIcon.alpha = 0;
 	rightIcon fadeOverTime( 0.5 );
 	rightIcon.alpha = 1;
 
+	leftScoreBg = createIcon( "black", 72, 26 );
+	leftScoreBg setParent( leftIcon );
+	leftScoreBg setPoint( "TOP", "BOTTOM", 0, scoreSpacing + 2 );
+	leftScoreBg.foreground = true;
+	leftScoreBg.hideWhenInMenu = false;
+	leftScoreBg.archived = false;
+	leftScoreBg.sort = 0;
+	leftScoreBg.alpha = 0.65;
+
+	rightScoreBg = createIcon( "black", 72, 26 );
+	rightScoreBg setParent( rightIcon );
+	rightScoreBg setPoint( "TOP", "BOTTOM", 0, scoreSpacing + 2 );
+	rightScoreBg.foreground = true;
+	rightScoreBg.hideWhenInMenu = false;
+	rightScoreBg.archived = false;
+	rightScoreBg.sort = 0;
+	rightScoreBg.alpha = 0.65;
+
 	leftScore = createFontString( font, numberSize );
 	leftScore setParent( leftIcon );
 	leftScore setPoint( "TOP", "BOTTOM", 0, scoreSpacing );
-	if ( getIntProperty( "useRelativeTeamColors", 0 ) )
-		leftScore.glowColor = game["colors"]["blue"];
-	else
-		leftScore.glowColor = game["colors"][team];
-	leftScore.glowAlpha = 1;
+	leftScore.color = (1, 1, 1);
+	leftScore.glowAlpha = 0;
+	leftScore.sort = 1;
 	if ( !isRoundBased() || !isObjectiveBased() )
 		leftScore setValue( maps\mp\gametypes\_gamescore::_getTeamScore( team ) );
 	else
@@ -1085,11 +1145,9 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 	rightScore = createFontString( font, numberSize );
 	rightScore setParent( rightIcon );
 	rightScore setPoint( "TOP", "BOTTOM", 0, scoreSpacing );
-	if ( getIntProperty( "useRelativeTeamColors", 0 ) )
-		rightScore.glowColor = game["colors"]["red"];
-	else
-		rightScore.glowColor = game["colors"][level.otherTeam[team]];
-	rightScore.glowAlpha = 1;
+	rightScore.color = (1, 1, 1);
+	rightScore.glowAlpha = 0;
+	rightScore.sort = 1;
 	if ( !isRoundBased() || !isObjectiveBased() )
 		rightScore setValue( maps\mp\gametypes\_gamescore::_getTeamScore( level.otherTeam[team] ) );
 	else
@@ -1103,7 +1161,7 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 	if ( isDefined( self.matchBonus ) )
 	{
 		matchBonus = createFontString( font, textSize );
-		matchBonus setParent( outcomeText );
+		matchBonus setParent( outcomeTitle );
 		matchBonus setPoint( "TOP", "BOTTOM", 0, iconSize + bonusSpacing + leftScore.height );
 		matchBonus.glowAlpha = 1;
 		matchBonus.foreground = true;
@@ -1114,7 +1172,13 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 		matchBonus setValue( self.matchBonus );
 	}
 	
-	self thread resetTeamOutcomeNotify( outcomeTitle, outcomeText, leftIcon, rightIcon, leftScore, rightScore, matchBonus );
+	extraElems = [];
+	extraElems[0] = outcomeBg;
+	extraElems[1] = leftBar;
+	extraElems[2] = rightBar;
+	extraElems[3] = leftScoreBg;
+	extraElems[4] = rightScoreBg;
+	self thread resetTeamOutcomeNotify( outcomeTitle, outcomeText, leftIcon, rightIcon, leftScore, rightScore, matchBonus, extraElems );
 }
 
 
@@ -1273,25 +1337,35 @@ resetOutcomeNotify( outcomeTitle, outcomeText, firstTitle, secondTitle, thirdTit
 		matchBonus destroyElem();
 }
 
-resetTeamOutcomeNotify( outcomeTitle, outcomeText, leftIcon, rightIcon, LeftScore, rightScore, matchBonus )
+resetTeamOutcomeNotify( outcomeTitle, outcomeText, leftIcon, rightIcon, LeftScore, rightScore, matchBonus, extraElems )
 {
 	self endon ( "disconnect" );
 	self waittill ( "reset_outcome" );
 
-	if ( isDefined( outcomeTitle ) )
-		outcomeTitle destroyElem();
-	if ( isDefined( outcomeText ) )
-		outcomeText destroyElem();
-	if ( isDefined( leftIcon ) )
-		leftIcon destroyElem();
-	if ( isDefined( rightIcon ) )
-		rightIcon destroyElem();
+	// Destroy leaf children before their parents so _hud_util::destroyElem()
+	// never tries to reparent a child onto an already-destroyed parent elem.
+	if ( isDefined( extraElems ) )
+	{
+		foreach ( elem in extraElems )
+		{
+			if ( isDefined( elem ) )
+				elem destroyElem();
+		}
+	}
+	if ( isDefined( matchBonus ) )
+		matchBonus destroyElem();
 	if ( isDefined( leftScore ) )
 		leftScore destroyElem();
 	if ( isDefined( rightScore ) )
 		rightScore destroyElem();
-	if ( isDefined( matchBonus ) )
-		matchBonus destroyElem();
+	if ( isDefined( leftIcon ) )
+		leftIcon destroyElem();
+	if ( isDefined( rightIcon ) )
+		rightIcon destroyElem();
+	if ( isDefined( outcomeText ) )
+		outcomeText destroyElem();
+	if ( isDefined( outcomeTitle ) )
+		outcomeTitle destroyElem();
 }
 
 

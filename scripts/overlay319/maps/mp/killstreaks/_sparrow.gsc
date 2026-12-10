@@ -48,7 +48,7 @@ sparrowCleanupOnDeath()
 {
 	self endon( "disconnect" );
 	self endon( "sparrow_done" );
-	self waittill( "death" );
+	self waittill_any( "death", "joined_team", "joined_spectators" );
 	self.r1SparrowActive = undefined;
 	if ( self hasWeapon( "sparrow_mp" ) )
 		self takeWeapon( "sparrow_mp" );

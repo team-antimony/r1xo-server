@@ -28,11 +28,11 @@ monitor()
     for ( ;; )
     {
         self waittill( "grenade_fire", missile, weapon );
-        if ( weapon == "bouncingbetty_mp" || weapon == "bouncingbetty" )
-            missile thread deploy( self );
+        if ( weapon == "bouncingbetty" || maps\mp\gametypes\_weapons::equipmentFamily( weapon ) == "bouncingbetty_mp" )
+            missile thread deploy( self, weapon );
     }
 }
-deploy( owner )
+deploy( owner, weapon )
 {
     self endon( "death" );
     level endon( "game_ended" );
@@ -55,7 +55,10 @@ deploy( owner )
     mine setModel( "projectile_bouncing_betty_grenade" );
     mine.owner = owner;
     mine.team = owner.pers["team"];
-    mine.weaponName = "bouncingbetty_mp";
+    if ( isDefined( weapon ) && weapon != "" && weapon != "bouncingbetty" )
+        mine.weaponName = weapon;
+    else
+        mine.weaponName = "bouncingbetty_mp";
     mine.health = 100000;
     mine setCanDamage( 1 );
     cleanOwner( owner );
@@ -125,7 +128,7 @@ watchEnd( mine )
 }
 pickup()
 {
-    pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self.pickup, self.owner, "bouncingbetty_mp", &"WEAPON_BOUNCING_BETTY_PICKUP" );
+    pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self.pickup, self.owner, self.weaponName, &"WEAPON_BOUNCING_BETTY_PICKUP" );
     if ( isDefined( pickedUp ) && pickedUp )
         destroy( self );
 }
@@ -138,7 +141,12 @@ damage()
     {
         self waittill( "damage", amount, attacker, direction, point, mod, model, part, tag, flags, weapon );
         if ( !isDefined( attacker ) || !isPlayer( attacker ) ) continue;
-        if ( isDefined( weapon ) && (weapon == "bouncingbetty_mp" || weapon == "smoke_grenade_mp") ) continue;
+        if ( isDefined( weapon ) )
+        {
+            family = maps\mp\gametypes\_weapons::equipmentFamily( weapon );
+            if ( family == "bouncingbetty_mp" || family == "smoke_grenade_mp" )
+                continue;
+        }
         if ( !maps\mp\gametypes\_weapons::friendlyFireCheck( self.owner, attacker ) ) continue;
         self maps\mp\equipment\_pickup::close();
         self notify( "mine_destroyed" );
@@ -213,7 +221,7 @@ explode( attacker )
     wait 0.05;
     self hide();
     // C1 shipped Betty WeaponDef radius/inner/outer: 256/100/70.
-    self radiusDamage( self.origin, 256, 100, 70, attacker, "MOD_EXPLOSIVE", "bouncingbetty_mp" );
+    self radiusDamage( self.origin, 256, 100, 70, attacker, "MOD_EXPLOSIVE", self.weaponName );
     wait 0.2;
     destroy( self );
 }

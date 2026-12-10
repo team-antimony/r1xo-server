@@ -42,6 +42,11 @@ superKatanaRun()
 		duration = 20;
 
 	self.r1SuperKatanaActive = true;
+	// Let the reward dispatcher finish putting away the activation weapon
+	// (codolRunRewardUse switches back to lastWeapon right after useSuperKatana
+	// returns true; waiting 0.25s matches _sparrow::sparrowGive).
+	wait 0.25;
+
 	self.r1SuperKatanaHadArmor = self _hasPerk( "specialty_armorvest" );
 	if ( !self.r1SuperKatanaHadArmor )
 		self _setPerk( "specialty_armorvest" );
@@ -73,7 +78,7 @@ superKatanaCleanupOnDeath()
 {
 	self endon( "disconnect" );
 	self endon( "super_katana_done" );
-	self waittill( "death" );
+	self waittill_any( "death", "joined_team", "joined_spectators" );
 	self superKatanaEnd();
 }
 

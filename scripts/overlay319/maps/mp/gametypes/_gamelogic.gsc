@@ -996,20 +996,25 @@ matchStartTimer_Internal( countTime, matchStartTimer )
 matchStartTimer( type, duration )
 {
 	level notify( "match_start_timer_beginning" );
-	
-	matchStartText = createServerFontString( "objective", 1.5 );
-	matchStartText setPoint( "CENTER", "CENTER", 0, -40 );
+
+	// CoDOL 3.19 round-start HUD: grayscale mpIntro vision, centered team name
+	// in team blue + team emblem above, small white prompt, and large blue timer.
+	teamHeaders = createMatchStartTeamHeaders();
+
+	matchStartText = createServerFontString( "objective", 1.4 );
+	matchStartText setPoint( "CENTER", "CENTER", 0, -8 );
 	matchStartText.sort = 1001;
+	matchStartText.color = (1, 1, 1);
 	matchStartText setText( game["strings"]["waiting_for_teams"] );
 	matchStartText.foreground = false;
 	matchStartText.hidewheninmenu = true;
 	
 	matchStartText setText( game["strings"][type] ); // "match begins in:"
 	
-	matchStartTimer = createServerFontString( "hudbig", 1 );
-	matchStartTimer setPoint( "CENTER", "CENTER", 0, 0 );
+	matchStartTimer = createServerFontString( "hudbig", 1.15 );
+	matchStartTimer setPoint( "CENTER", "CENTER", 0, 26 );
 	matchStartTimer.sort = 1001;
-	matchStartTimer.color = (1,1,0);
+	matchStartTimer.color = (0.28, 0.65, 1.0);
 	matchStartTimer.foreground = false;
 	matchStartTimer.hidewheninmenu = true;
 	
@@ -1030,6 +1035,54 @@ matchStartTimer( type, duration )
 	
 	matchStartTimer destroyElem();
 	matchStartText destroyElem();
+	destroyMatchStartTeamHeaders( teamHeaders );
+}
+
+createMatchStartTeamHeaders()
+{
+	elems = [];
+	if ( !level.teamBased )
+		return elems;
+
+	foreach ( player in level.players )
+	{
+		if ( !isDefined( player ) || !isDefined( player.pers["team"] ) )
+			continue;
+		team = player.pers["team"];
+		if ( team != "allies" && team != "axis" )
+			continue;
+
+		teamName = player createFontString( "hudbig", 1.1 );
+		teamName setPoint( "CENTER", "CENTER", 0, -108 );
+		teamName.sort = 1001;
+		teamName.color = (0.28, 0.65, 1.0);
+		teamName.foreground = false;
+		teamName.hidewheninmenu = true;
+		teamName setText( maps\mp\gametypes\_teams::getTeamName( team ) );
+		elems[elems.size] = teamName;
+
+		if ( isDefined( game["icons"] ) && isDefined( game["icons"][team] ) )
+		{
+			teamIcon = player createIcon( game["icons"][team], 64, 64 );
+			teamIcon setPoint( "CENTER", "CENTER", 0, -58 );
+			teamIcon.sort = 1001;
+			teamIcon.foreground = false;
+			teamIcon.hidewheninmenu = true;
+			elems[elems.size] = teamIcon;
+		}
+	}
+	return elems;
+}
+
+destroyMatchStartTeamHeaders( elems )
+{
+	if ( !isDefined( elems ) )
+		return;
+	foreach ( elem in elems )
+	{
+		if ( isDefined( elem ) )
+			elem destroyElem();
+	}
 }
 
 matchStartTimerSkip()
@@ -1528,6 +1581,7 @@ Callback_StartGameType()
 		thread maps\mp\gametypes\_friendicons::init();
 		
 	thread maps\mp\gametypes\_hud_message::init();
+	thread maps\mp\gametypes\_winners_circle::init();
 
 	if ( !level.console )
 		thread maps\mp\gametypes\_quickmessages::init();
@@ -2295,17 +2349,25 @@ endGame( winner, endReasonText, nukeDetonated )
 	foreach ( player in level.players )
 		player.pers["stats"] = player.stats;
 
+	// CoDOL 3.19 Winner's Circle ceremony (top-3 podium + sf_top3players overlay)
+	ranWinnersCircle = false;
+	if ( !nukeDetonated )
+		ranWinnersCircle = maps\mp\gametypes\_winners_circle::runWinnersCircle( winner );
+
 	//logString( "game ended" );
-	if( !nukeDetonated && !level.postGameNotifies )
+	if ( !ranWinnersCircle )
 	{
-		if ( !wasOnlyRound() )
-			wait 6.0;
+		if( !nukeDetonated && !level.postGameNotifies )
+		{
+			if ( !wasOnlyRound() )
+				wait 6.0;
+			else
+				wait 3.0;
+		}
 		else
-			wait 3.0;
-	}
-	else
-	{
-		wait ( min( 10.0, 4.0 + level.postGameNotifies ) );
+		{
+			wait ( min( 10.0, 4.0 + level.postGameNotifies ) );
+		}
 	}
 	
 	level notify( "exitLevel_called" );

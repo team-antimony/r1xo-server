@@ -6,7 +6,9 @@ init()
 	precacheString(&"PLATFORM_PRESS_TO_SKIP");
 	precacheString(&"PLATFORM_PRESS_TO_RESPAWN");
 	precacheString(&"PLATFORM_PRESS_TO_COPYCAT");
+	precacheString(&"MP_FINAL_KILLCAM");
 	precacheShader("specialty_copycat");
+	precacheShader("white");
 	
 	level.killcam = maps\mp\gametypes\_tweakables::getTweakableValue( "game", "allowkillcam" );
 }
@@ -169,15 +171,41 @@ killcam(
 
 	self initKCElements();
 
-	// r1-mod: the countdown is for the round-winning killcam; a killcam in the middle of a match has none
-	// (scr_killcam_countdown 1 shows it on every killcam, as IW4 does).
+	// CoDOL 3.19 final killcam top header: thin cyan line, centered label above,
+	// white timer box with dark countdown digits directly underneath.
 	if ( !level.splitscreen && ( level.showingFinalKillcam || getDvar( "scr_killcam_countdown" ) == "1" ) )
 	{	
 		self.kc_timer.alpha = 1;
 		self.kc_timer setTenthsTimer(camtime);
+		if ( level.showingFinalKillcam )
+		{
+			if ( isDefined( self.kc_top_line ) )
+				self.kc_top_line.alpha = 0.9;
+			if ( isDefined( self.kc_final_title ) )
+				self.kc_final_title.alpha = 1;
+			if ( isDefined( self.kc_timer_bg ) )
+				self.kc_timer_bg.alpha = 0.92;
+		}
+		else
+		{
+			if ( isDefined( self.kc_top_line ) )
+				self.kc_top_line.alpha = 0;
+			if ( isDefined( self.kc_final_title ) )
+				self.kc_final_title.alpha = 0;
+			if ( isDefined( self.kc_timer_bg ) )
+				self.kc_timer_bg.alpha = 0;
+		}
 	}
 	else
+	{
 		self.kc_timer.alpha = 0;
+		if ( isDefined( self.kc_top_line ) )
+			self.kc_top_line.alpha = 0;
+		if ( isDefined( self.kc_final_title ) )
+			self.kc_final_title.alpha = 0;
+		if ( isDefined( self.kc_timer_bg ) )
+			self.kc_timer_bg.alpha = 0;
+	}
 
 	if ( timeUntilRespawn && !level.gameEnded )
 	{
@@ -444,6 +472,15 @@ killcamCleanup( clearState )
 	if(isDefined(self.kc_timer))
 		self.kc_timer.alpha = 0;
 
+	if(isDefined(self.kc_top_line))
+		self.kc_top_line.alpha = 0;
+
+	if(isDefined(self.kc_final_title))
+		self.kc_final_title.alpha = 0;
+
+	if(isDefined(self.kc_timer_bg))
+		self.kc_timer_bg.alpha = 0;
+
 	if(isDefined(self.kc_icon))
 		self.kc_icon.alpha = 0;
 
@@ -604,20 +641,74 @@ initKCElements()
 
 	if ( !level.splitscreen )
 	{
+		if ( !isdefined( self.kc_top_line ) )
+		{
+			self.kc_top_line = newClientHudElem( self );
+			self.kc_top_line.archived = false;
+			self.kc_top_line.x = 0;
+			self.kc_top_line.y = 24;
+			self.kc_top_line.alignX = "center";
+			self.kc_top_line.alignY = "top";
+			self.kc_top_line.horzAlign = "center_safearea";
+			self.kc_top_line.vertAlign = "top_adjustable";
+			self.kc_top_line.sort = 0;
+			self.kc_top_line.foreground = true;
+			self.kc_top_line.hideWhenInMenu = true;
+			self.kc_top_line.color = (0.25, 0.78, 0.96);
+			self.kc_top_line setShader( "white", 640, 2 );
+			self.kc_top_line.alpha = 0;
+		}
+
+		if ( !isdefined( self.kc_final_title ) )
+		{
+			self.kc_final_title = createFontString( "objective", 1.35 );
+			self.kc_final_title.archived = false;
+			self.kc_final_title.x = 0;
+			self.kc_final_title.y = 6;
+			self.kc_final_title.alignX = "center";
+			self.kc_final_title.alignY = "top";
+			self.kc_final_title.horzAlign = "center_safearea";
+			self.kc_final_title.vertAlign = "top_adjustable";
+			self.kc_final_title.sort = 2;
+			self.kc_final_title.foreground = true;
+			self.kc_final_title.hideWhenInMenu = true;
+			self.kc_final_title.color = (0.72, 0.92, 1.0);
+			self.kc_final_title setText( &"MP_FINAL_KILLCAM" );
+			self.kc_final_title.alpha = 0;
+		}
+
+		if ( !isdefined( self.kc_timer_bg ) )
+		{
+			self.kc_timer_bg = newClientHudElem( self );
+			self.kc_timer_bg.archived = false;
+			self.kc_timer_bg.x = 0;
+			self.kc_timer_bg.y = 26;
+			self.kc_timer_bg.alignX = "center";
+			self.kc_timer_bg.alignY = "top";
+			self.kc_timer_bg.horzAlign = "center_safearea";
+			self.kc_timer_bg.vertAlign = "top_adjustable";
+			self.kc_timer_bg.sort = 1;
+			self.kc_timer_bg.foreground = true;
+			self.kc_timer_bg.hideWhenInMenu = true;
+			self.kc_timer_bg.color = (0.95, 0.95, 0.95);
+			self.kc_timer_bg setShader( "white", 76, 18 );
+			self.kc_timer_bg.alpha = 0;
+		}
+
 		if ( !isdefined( self.kc_timer ) )
 		{
-			self.kc_timer = createFontString( "hudbig", 1.0 );
+			self.kc_timer = createFontString( "hudbig", 0.75 );
 			self.kc_timer.archived = false;
 			self.kc_timer.x = 0;
 			self.kc_timer.alignX = "center";
 			self.kc_timer.alignY = "middle";
 			self.kc_timer.horzAlign = "center_safearea";
 			self.kc_timer.vertAlign = "top_adjustable";
-			self.kc_timer.y = 42;
-			self.kc_timer.sort = 1; // force to draw after the bars
+			self.kc_timer.y = 35;
+			self.kc_timer.sort = 2; // draw over white timer box
 			self.kc_timer.font = "hudbig";
 			self.kc_timer.foreground = true;
-			self.kc_timer.color = (0.85,0.85,0.85);
+			self.kc_timer.color = (0.08, 0.08, 0.08);
 			self.kc_timer.hideWhenInMenu = true;
 		}
 	}

@@ -1306,6 +1306,9 @@ codol_validKillstreak( streak, slot )
 	}
 	if ( streak == "none" || streak == "" || streak == "specialty_null" )
 		return "none";
+	streak = maps\mp\killstreaks\_killstreaks::normalizeKillstreakRef( streak );
+	if ( streak == "none" )
+		return "none";
 	if ( tableLookup( "mp/coKillstreakStatsTable.csv", 1, streak, 4 ) == "" )
 	{
 		codolPrintLn( "CoDOL loadout: " + self.name + " killstreak " + streak + " has no mp/coKillstreakStatsTable.csv row; using none" );
