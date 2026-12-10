@@ -830,6 +830,111 @@ int main(void) {
     }
   }
 
+  /* 24: 0x00426BC0 & 0x00426850 fireType==7 reads offhandSlots[0]/[2], not offHandIndex/weapon2 */
+  {
+    int saved_dvar = g_env.dvars.d197823C;
+    int32_t saved_ft = pm319_def_i32(&g_synth_defs[W_LINKED - W_RIFLE], DEF319_OFF_FIRE_TYPE);
+    uint8_t saved_3877 = pm319_def_u8(&g_synth_defs[W_LINK_ALLOW - W_RIFLE], 3877);
+    sim_state_t s;
+
+    g_env.dvars.d197823C = 1;
+    pm319_wr_i32(g_synth_defs[W_LINKED - W_RIFLE].raw, DEF319_OFF_FIRE_TYPE, 7);
+    pm319_wr_u8(g_synth_defs[W_LINKED - W_RIFLE].raw, 3867, 1);
+    pm319_wr_u8(g_synth_defs[W_LINK_ALLOW - W_RIFLE].raw, 3877, 1);
+
+    /* Case A: offhandSlots[2] allows, offHandIndex/weapon2 block -> must fire & transfer ammo from offhandSlots[2] */
+    init_sim(&s, W_LINKED, W_LINK_ALLOW);
+    s.ps.weapRecords[0].extra = 10;
+    s.ps.offHandIndex = W_LINK_BLOCK;
+    s.ps.weapon2 = W_LINK_BLOCK;
+    s.ps.offhandSlots[0] = W_LINK_BLOCK;
+    s.ps.offhandSlots[2] = W_LINK_ALLOW;
+    s.ps.ammoClip[1].ammo[0] = 5;
+    s.ps.ammo[0].count = 0;
+    if (step_and_compare("24a_ft7_slot2_allow", 1, &s, &s, 0x100000u, W_LINKED,
+                         s.ps.pm_flags)) {
+      ++errs;
+    }
+    if (s.ps.ammoClip[0].ammo[0] >= 30 || (s.ps.weapFlags & 0x100u) == 0 ||
+        s.ps.ammoClip[1].ammo[0] != 4 || s.ps.ammo[0].count <= 0) {
+      printf("FAIL: 24a_ft7_slot2_allow clip0=%d clip1=%d res0=%d wf=0x%x\n",
+             s.ps.ammoClip[0].ammo[0], s.ps.ammoClip[1].ammo[0],
+             s.ps.ammo[0].count, s.ps.weapFlags);
+      ++errs;
+    }
+
+    /* Case B: offhandSlots[2] blocks, weapon2 allows -> must NOT fire */
+    init_sim(&s, W_LINKED, W_LINK_ALLOW);
+    s.ps.weapRecords[0].extra = 10;
+    s.ps.offHandIndex = W_LINK_ALLOW;
+    s.ps.weapon2 = W_LINK_ALLOW;
+    s.ps.offhandSlots[0] = W_LINK_ALLOW;
+    s.ps.offhandSlots[2] = W_LINK_BLOCK;
+    if (step_and_compare("24b_ft7_slot2_block", 1, &s, &s, 0x100000u, W_LINKED,
+                         s.ps.pm_flags)) {
+      ++errs;
+    }
+    if (s.ps.ammoClip[0].ammo[0] != 30) {
+      printf("FAIL: 24b_ft7_slot2_block fired unexpectedly clip0=%d\n",
+             s.ps.ammoClip[0].ammo[0]);
+      ++errs;
+    }
+
+    g_env.dvars.d197823C = saved_dvar;
+    pm319_wr_i32(g_synth_defs[W_LINKED - W_RIFLE].raw, DEF319_OFF_FIRE_TYPE, saved_ft);
+    pm319_wr_u8(g_synth_defs[W_LINK_ALLOW - W_RIFLE].raw, 3877, saved_3877);
+  }
+
+  /* 25: 0x00426BC0 calls 0x00428690 (ps+1432 & 0x20000 && ability 78 == 1.0f) for weapFlags 0x800000 */
+  {
+    int ab_slot = 0;
+    if (pm319_ability_slot(78, &ab_slot)) {
+      sim_state_t s;
+      init_sim(&s, W_RIFLE, W_TMP);
+      pm319_wr_u32(s.ps.raw, 1432, 0x20000u);
+      s.ps.abilityMods[ab_slot] = 1.0f;
+      if (step_and_compare("25a_sec_trig_mode2_on", 1, &s, &s, 0x80u, W_RIFLE,
+                           s.ps.pm_flags)) {
+        ++errs;
+      }
+      if (s.ps.ammoClip[0].ammo[0] >= 30 || (s.ps.weapFlags & 0x800000u) == 0) {
+        printf("FAIL: 25a_sec_trig_mode2_on clip=%d wf=0x%x\n",
+               s.ps.ammoClip[0].ammo[0], s.ps.weapFlags);
+        ++errs;
+      }
+
+      init_sim(&s, W_RIFLE, W_TMP);
+      pm319_wr_u32(s.ps.raw, 1432, 0x20000u);
+      s.ps.abilityMods[ab_slot] = 0.0f;
+      if (step_and_compare("25b_sec_trig_mode2_off", 1, &s, &s, 0x81u, W_RIFLE,
+                           s.ps.pm_flags)) {
+        ++errs;
+      }
+      if (s.ps.ammoClip[0].ammo[0] >= 30 || (s.ps.weapFlags & 0x800000u) != 0) {
+        printf("FAIL: 25b_sec_trig_mode2_off clip=%d wf=0x%x\n",
+               s.ps.ammoClip[0].ammo[0], s.ps.weapFlags);
+        ++errs;
+      }
+    }
+  }
+
+  /* 26: 0x00423CF0 switch between non-overheat weapons preserves heat/charge fields */
+  {
+    sim_state_t s;
+    init_sim(&s, W_RIFLE, W_TMP);
+    pm319_wr_i32(s.ps.raw, 672, 123);
+    pm319_wr_i32(s.ps.raw, 676, 2);
+    if (step_and_compare("26_switch_heat_latch_unsigned", 1, &s, &s, 0u, W_TMP,
+                         s.ps.pm_flags)) {
+      ++errs;
+    }
+    if (pm319_rd_i32(s.ps.raw, 672) != 123 || pm319_rd_i32(s.ps.raw, 676) != 2) {
+      printf("FAIL: 26_switch_heat_latch_unsigned h672=%d h676=%d\n",
+             pm319_rd_i32(s.ps.raw, 672), pm319_rd_i32(s.ps.raw, 676));
+      ++errs;
+    }
+  }
+
   /* 15: 10,000 randomized fuzz ticks across real 3.19 weapons + synthetic
    * weapons */
   {

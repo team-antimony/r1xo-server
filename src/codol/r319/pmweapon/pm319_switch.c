@@ -205,7 +205,7 @@ void pm319_begin_weapon_change(pm319_env_t *env, pm319_pmove_t *pm, int new_weap
 
     old_def = pm319_env_def(env, old_weap);
     if ((uint32_t)(pm319_def_i32(old_def, DEF319_OFF_FIRE_TYPE) - 4) <= 2u ||
-        pm319_def_i32(new_def, DEF319_OFF_FIRE_TYPE) - 4 <= 2) {
+        (uint32_t)(pm319_def_i32(new_def, DEF319_OFF_FIRE_TYPE) - 4) <= 2u) {
         pm319_clear_heat_latch(ps, 0);
     }
 

@@ -665,6 +665,17 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
                 record_values[k] = (uint16_t)(value > 0 ? value & 4095 : 0);
             }
             memcpy(&key, b + 1172 + 12 * k, 4); memcpy(&a0, b + 1172 + 12 * k + 4, 4); memcpy(&a1, b + 1172 + 12 * k + 8, 4);
+            if (key >= (int32_t)CODOL_319_COMPOSED_FIRST) {
+                const char *ct = CODOL_319ComposedText((unsigned)(key - (int32_t)CODOL_319_COMPOSED_FIRST));
+                if (ct && !ct[0]) {
+                    extern unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt);
+                    int alt_client = s->ps->recipient_client_plus_one
+                                         ? (int)(s->ps->recipient_client_plus_one - 1u)
+                                         : (int)s->ps->client_num;
+                    unsigned cli_alt = CODOL_319ServerAltToClient(alt_client, (unsigned)key);
+                    if (cli_alt) key = (int32_t)cli_alt;
+                }
+            }
             if (key > 0) {
                 own.clip_mask |= 1u << k; own.clip_index[k] = key;
                 own.clip_presence[k] = 1u | (a1 > 0 ? 2u : 0u);

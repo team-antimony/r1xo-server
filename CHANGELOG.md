@@ -7,6 +7,20 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed 3.19 alt-firing parity across `pmweapon`, bridge, and snapshot wire encoding: `fireType == 7` linked-slot
+  checks and ammo transfers now read `offhandSlots[0]`/`[2]` instead of `offHandIndex`/`weapon2`; secondary trigger
+  mode 2 (`weapFlags & 0x800000`) now matches retail `0x428690` (`ability 78 == 1.0f`) instead of checking melee-charge
+  animations; composed alt-fire `clipIndex` values now translate via `CODOL_319ServerAltToClient` in snapshots;
+  `prepare_pm319_cmds` translates `client_alt` requests before `pair_alt` / `BG_WeaponDefEnsure`; `alt319_of` and
+  composed alt def loading read `DEF319_OFF_ALT_WEAPON_INDEX` before falling back to `"altfire<name>"`; plain
+  alt-mode weapons paired to a composed parent (`weap319.weapon2 == ps->weapon`) are preserved in snapshot field 39;
+  and `pm319_begin_weapon_change` uses an unsigned range check for overheat fire types. Verified in
+  `test_codol_319_pmweapon_diff` (scenarios `24`–`26` + 10k fuzz); not yet observed live in a 3.19 client.
+  (`src/codol/r319/pmweapon/pm319_fire.c`, `src/codol/r319/pmweapon/pm319_switch.c`,
+  `src/codol/r319/pmweapon/pm319_defs.c`, `src/codol/r319/codol_319_pmweapon_bridge.c`,
+  `src/codol/r319/codol_319_snapshot.c`, `src/codol/snapshot/codol_qa_playerstate.c`,
+  `tests/test_codol_319_pmweapon_diff.c`)
+
 - Fixed 3.19 weapon firing and hold-breath parity: linked/combo weapons now respect the retail `3081` gate instead
   of blocking shots unconditionally, and firing during an offhand action checks the active offhand weapon class
   before canceling hold-breath. Verified in `test_codol_319_pmweapon_diff`; not yet observed live in a 3.19 client.

@@ -397,11 +397,22 @@ static int alt319_of(int id319) {
   }
   if (id319 < 4096 && cache[id319])
     return cache[id319] > 0 ? cache[id319] : 0;
-  name = CODOL_319WeaponName((unsigned)id319);
   r = 0;
-  if (name && name[0]) {
-    snprintf(alt, sizeof(alt), "altfire%s", name);
-    r = CODOL_319WeaponId(alt);
+  {
+    const unsigned char *def = BG_WeaponDef(id319);
+    if (def && pm319_rd_i32(def, DEF319_OFF_INVENTORY_TYPE) != 3) {
+      int alt_idx = pm319_rd_i32(def, DEF319_OFF_ALT_WEAPON_INDEX);
+      if (alt_idx > 0 && alt_idx != id319 &&
+          alt_idx < (int)CODOL_319_COMPOSED_FIRST)
+        r = alt_idx;
+    }
+  }
+  if (r <= 0) {
+    name = CODOL_319WeaponName((unsigned)id319);
+    if (name && name[0]) {
+      snprintf(alt, sizeof(alt), "altfire%s", name);
+      r = CODOL_319WeaponId(alt);
+    }
   }
   if (id319 < 4096 && BG_WeaponDefsLoaded())
     cache[id319] = r > 0 ? r : -1;
@@ -2106,8 +2117,12 @@ static void prepare_pm319_cmds(struct pmove_t *pm, int client, pm319_ps_t *ps) {
 
   req = in.kind == CODOL_INPUT_NETWORK ? (int)CODOL_319RequestedWeapon(client)
                                        : 0;
-  if (req > 0)
+  if (req > 0) {
+    unsigned srv_alt = CODOL_319ClientAltToServer(client, (unsigned)req);
+    if (srv_alt)
+      req = (int)srv_alt;
     BG_WeaponDefEnsure(req);
+  }
   pair_alt(ps, ps->weapon, req);
 
   /* the pair's second weapon (cmd+22) must be in the inventory too, or

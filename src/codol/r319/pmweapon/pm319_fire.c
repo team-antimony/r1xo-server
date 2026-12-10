@@ -13,12 +13,12 @@ static void apply_clash_melee_ammo(const pm319_env_t *env, pm319_ps_t *ps, int h
     if (step <= 0)
         step = 1;
     max_ammo = pm319_get_max_ammo(env, ps, weapon);
-    off_w = ps->offHandIndex;
+    off_w = ps->offhandSlots[0];
     use_alt_w = off_w;
     if (ps->dualActive != 1 && pm319_def_i32(def, DEF319_OFF_FIRE_TYPE) == 7) {
         used_alt = (ps->weapFlags & 0x100u) != 0;
         if (used_alt) {
-            use_alt_w = ps->weapon2;
+            use_alt_w = ps->offhandSlots[2];
             off_w = use_alt_w;
         }
     }
@@ -272,6 +272,14 @@ int pm319_check_fire_or_continue(const pm319_env_t *env, pm319_pmove_t *pm, int 
     return 1;
 }
 
+static int has_secondary_trigger_mode2(const pm319_ps_t *ps)
+{
+    int slot = 0;
+    return (pm319_rd_u32(ps->raw, 1432) & 0x20000u) != 0 &&
+           pm319_ability_lookup(&slot, 78) &&
+           1.0f == ps->abilityMods[slot];
+}
+
 void pm319_fire_weapon_hand(const pm319_env_t *env, pm319_pmove_t *pm, int delay_flag,
                             uint32_t *seed, int hand, int mode)
 {
@@ -286,7 +294,7 @@ void pm319_fire_weapon_hand(const pm319_env_t *env, pm319_pmove_t *pm, int delay
         /* 0x00426BC0: allow fire if d197823C == 0 || def+3867 != 1 || (def+3876 != 0 && sd && sd+3867 == 0) */
         int allow_linked = 0;
         if (pm319_def_u8(def, 3876) != 0) {
-            int slot_w = is_alt ? ((pm->cmd.buttons & 0x100000u) ? ps->weapon2 : ps->offHandIndex)
+            int slot_w = is_alt ? ((pm->cmd.buttons & 0x100000u) ? ps->offhandSlots[2] : ps->offhandSlots[0])
                                 : pm319_def_i32(def, 3900);
             const pm319_weapdef_t *sd = (slot_w == 0)
                 ? &env->empty_def
@@ -338,8 +346,8 @@ void pm319_fire_weapon_hand(const pm319_env_t *env, pm319_pmove_t *pm, int delay
             ps->weapFlags &= ~0x100u;
     }
 
-    if (pm319_has_melee_charge_anim(env, ps) && (pm319_rd_u32(ps->raw, 1432) & 0x20000u) != 0) {
-        /* 426BC0 line 6381 calls 428690 */
+    if (has_secondary_trigger_mode2(ps)) {
+        /* 0x00426BC0 calls 0x00428690 */
         if ((int8_t)pm->cmd.buttons < 0)
             ps->weapFlags |= 0x800000u;
         else
@@ -426,10 +434,8 @@ void pm319_fire_secondary_trigger(const pm319_env_t *env, pm319_pmove_t *pm, int
         return;
     if ((pm319_rd_u32(ps->raw, 1432) & 0x40000u) != 0 && (pm->cmd.buttons & 0x100000u) != 0) {
         pm319_fire_weapon_hand(env, pm, delay_flag, seed, 0, 1);
-    } else if ((pm319_rd_u32(ps->raw, 1432) & 0x20000u) != 0) {
-        int slot = 0;
-        if (pm319_ability_lookup(&slot, 78) && 1.0f == ps->abilityMods[slot] && (int8_t)pm->cmd.buttons < 0)
-            pm319_fire_weapon_hand(env, pm, delay_flag, seed, 0, 2);
+    } else if (has_secondary_trigger_mode2(ps) && (int8_t)pm->cmd.buttons < 0) {
+        pm319_fire_weapon_hand(env, pm, delay_flag, seed, 0, 2);
     }
 }
 

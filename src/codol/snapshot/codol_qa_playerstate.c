@@ -457,8 +457,12 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
                         if (cli_alt) value = (uint32_t)cli_alt;
                     } else if (ps->weapon >= (uint32_t)CODOL_319_COMPOSED_FIRST) {
                         /* Never let an archived plain/0 weapon id overwrite a
-                         * valid composed weapon id (plain ids render invisible). */
-                        value = ps->weapon;
+                         * valid composed weapon id (plain ids render invisible),
+                         * unless weap319 is actively holding a plain alt-mode
+                         * weapon paired to ps->weapon (weap319.weapon2 == ps->weapon). */
+                        uint32_t w2 = 0;
+                        memcpy(&w2, ps->weap319 + 1020, 4);
+                        if (!value || w2 != ps->weapon) value = ps->weapon;
                     }
                 }
                 if (own[k2].code > 0 && own[k2].code < 32) value &= (1u << own[k2].code) - 1u;

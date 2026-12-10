@@ -966,9 +966,14 @@ int pm319_env_ensure_def(pm319_env_t *env, int id)
             target = (int)base;
     } else if (id > (int)CODOL_319_COMPOSED_FIRST) {
         const char *parent = CODOL_319ComposedText((unsigned)(id - 1 - (int)CODOL_319_COMPOSED_FIRST));
-        if (parent && sscanf(parent, "%15s %u", tag, &base) == 2 && (gun = CODOL_319WeaponName(base)) != NULL) {
-            snprintf(alt, sizeof(alt), "altfire%s", gun);
-            target = CODOL_319WeaponId(alt);
+        if (parent && sscanf(parent, "%15s %u", tag, &base) == 2 &&
+            base > 0 && base < (unsigned)CODOL_319_COMPOSED_FIRST) {
+            if (env->defs[base] && pm319_def_i32(env->defs[base], DEF319_OFF_INVENTORY_TYPE) != 3)
+                target = pm319_def_i32(env->defs[base], DEF319_OFF_ALT_WEAPON_INDEX);
+            if (target <= 0 && (gun = CODOL_319WeaponName(base)) != NULL) {
+                snprintf(alt, sizeof(alt), "altfire%s", gun);
+                target = CODOL_319WeaponId(alt);
+            }
         }
     }
     if (target <= 0 || target >= PM319_MAX_WEAPONS || !env->defs[target])
