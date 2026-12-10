@@ -5,6 +5,12 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.7.2 - 2026-12-10
+
+- Fixed (3.19): Stowed back weapons using an offset model (`weapon_stow_mid` / `tag_stow_back_mid_attach`) are now
+  properly detached on weapon switch and respawn, eliminating `already attached to tag` script runtime errors in
+  `_weapons.gsc`. (`scripts/overlay319/maps/mp/gametypes/_weapons.gsc`)
+
 ## 0.7.1 - 2026-12-10
 
 - Fixed (3.19): CaC attachments now carry over in-game natively via 3.19's `mp/coWeapItems*.csv` StringTables
