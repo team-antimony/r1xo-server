@@ -39,7 +39,7 @@
 
 #define PRODUCT_VERSION "1.0"
 
-#define R1_SERVER_VERSION "0.7.0"
+#define R1_SERVER_VERSION "0.7.1"
 
 #define Q3_VERSION "-"
 

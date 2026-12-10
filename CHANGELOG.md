@@ -5,7 +5,38 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
-## Unreleased
+## 0.7.1 - 2026-12-10
+
+- Fixed (3.19): CaC attachments now carry over in-game natively via 3.19's `mp/coWeapItems*.csv` StringTables
+  (including underbarrel `sho_*` Masterkey shotguns / `gre_*` grenade launchers, default iron sights on Type 95/97
+  variants such as `type95techmurder_mp`, and server-side FMJ penetration + composed 6-point damage/range curves).
+  Expanded per-client native composition cache to 32 slots to eliminate human bridge CPU spikes.
+  (`src/codol/assets/v461/v461_attach.{h,c}`, `src/codol/snapshot/codol_qa_inventory.c`,
+  `src/codol/snapshot/codol_319_csmap.{h,c}`, `src/codol/stats/codol_qa_loadout.{h,c}`,
+  `src/codol/script/codol_script_profile_loadout.{h,c}`, `src/codol/assets/codol_asset_registry.c`,
+  `src/codol/weapon/codol_weapon_native.h`, `src/g_active.cpp`)
+
+- Fixed (3.19): Marathon (`specialty_marathon`, ability 48) now grants unlimited sprint, matching retail 3.19
+  `0x412E60` / `0x414560`. (`src/codol/player/codol_sprint_state.{h,c}`, `src/codol/player/codol_pmove_c1.c`)
+
+- Fixed (3.19): Nova Gas (`tabun_gas_mp`) now emits `weapon/grenade/fx_gas_nova_mp` smoke and deals gas damage via a
+  level-owned detonation thread; Flashbangs (`_flashgrenades.gsc`, including `flash_grenade_koa_mk3_mp`) now unpack
+  the `origin` parameter on `waittill("flashbang")` so self-flash and player-flash work without script errors.
+  (`scripts/overlay319/maps/mp/equipment/_tabun.gsc`, `scripts/overlay319/maps/mp/_flashgrenades.gsc`,
+  `src/codol/script/codol_script_profile_loadout.c`)
+
+- Fixed (3.19): Suicide-by-grenade killfeed icon now maps `MOD_SUICIDE` cleanly (retail 3.19 inserts both `MOD_DOGBITE`
+  and `MOD_SPECIAL_ATTACK` after `MOD_GAS`, so `mod >= 11` shifts by `+2`). (`src/sv_snapshot.c`)
+
+- Fixed (3.19): Respawning after death no longer swaps briefly to the previous life's secondary/alt weapon from
+  in-flight pre-death usercmds (gated to human clients with a 1500 ms fallback so bots keep switching weapons freely),
+  and underbarrel alt-fire slots reserve `parent + 1` with reserve ammo seeded in `pm319`.
+  (`src/codol/r319/codol_319_pmweapon_bridge.c`, `src/codol/r319/pmweapon/pm319_defs.c`)
+
+- Fixed (3.19): Sentry guns in TDM/FFA no longer fail `sentry_setPlaced()` with `material "waypoint_defend" not
+  precached`, restoring automatic target acquisition and firing; Killhouse (`mp_killhouse_sh`) and other non-square
+  minimaps now default `scr_RequiredMapAspectratio` to `1.0` in `_compass.gsc` so player arrows align with the map
+  bounds. (`scripts/overlay319/maps/mp/_entityheadicons.gsc`, `scripts/overlay319/maps/mp/_compass.gsc`)
 
 - Fixed 3.19 reload block flag in `pm319_check_for_reload`: now checks `ps->pm_flags & 0x80000` (matching retail
   `0x425040`) instead of `ps->other_flags & 0x80000`. Verified in `test_codol_319_pmweapon_diff` (scenario `27`);
