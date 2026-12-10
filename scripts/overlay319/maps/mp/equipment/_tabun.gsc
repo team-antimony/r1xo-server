@@ -8,7 +8,7 @@ init()
     if ( isDefined( level.codolGasClouds ) ) return;
     precacheShellShock( "tabun_gas_mp" );
     precacheShellShock( "tabun_gas_nokick_mp" );
-    level.codolGasFX=loadFx( "weapon/grenade/fx_gas_poison_mp" );
+    level.codolGasFX=loadFx( "weapon/grenade/fx_gas_nova_mp" );
     level.codolGasClouds = [];
     level.codolGasEnded = false;
     level.codolGasDuration = setting( "scr_tabunGasDuration", 8 );
@@ -54,15 +54,23 @@ throws()
     {
         self waittill( "grenade_fire", missile, weapon );
         if ( maps\mp\gametypes\_weapons::equipmentFamily( weapon ) == "tabun_gas_mp" )
-            missile thread detonation( self );
+            level thread detonation( missile, self );
     }
 }
 
-detonation( owner )
+detonation( missile, owner )
 {
-    self endon( "death" );
     level endon( "game_ended" );
-    self waittill( "explode", position );
+    // Native notifications queue VM waiters. G_ExplodeMissile sends explode
+    // and death before the VM resumes, so a missile death endon cancels the
+    // already queued explosion handler. Own this waiter on level; retire an
+    // unexploded missile after one scheduling turn instead of cancelling it
+    // synchronously (matching _molotov.gsc).
+    pending = spawnStruct();
+    pending endon( "cancelled" );
+    level thread cancelUnexploded( missile, pending );
+    missile waittill( "explode", position );
+    pending notify( "resolved" );
     // Retained explode notification carries position only. Query the same
     // native water contents used by G_ExplodeMissile, not a terrain name guess.
     if ( ( !isDefined( level.water_duds ) || level.water_duds ) && codol_isPointInWater( position ) )
@@ -90,6 +98,15 @@ detonation( owner )
     // poison effect. Native +7c0 owns tabun_gas_explode; do not double its sound.
     // Do not launch T5's extra FX-only grenade weapons into C1's inventory.
     level thread expire( cloud );
+}
+
+cancelUnexploded( missile, pending )
+{
+    level endon( "game_ended" );
+    pending endon( "resolved" );
+    missile waittill( "death" );
+    wait .05;
+    pending notify( "cancelled" );
 }
 
 addArea( cloud, origin, radius, height )

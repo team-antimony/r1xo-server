@@ -49,6 +49,7 @@ void CODOL_ResetAllSprintOverrides(void);
  * reads in PM_UpdateSprint and PM_GetSprintLeft (_bg_pmove.asm). */
 float CODOL_SprintBaseDurationMs(const playerState_t *ps);
 float CODOL_SprintAbilityDurationSeconds(const playerState_t *ps);
+int CODOL_SprintHasUnlimitedAbility(const playerState_t *ps);
 int CODOL_GetSprintLeft(const playerState_t *ps,int time,int maximum);
 int CODOL_SprintButtonsBlocked(const playerState_t *ps,unsigned native_buttons,int continuing);
 int CODOL_SprintRechargePauseMs(const playerState_t *ps);

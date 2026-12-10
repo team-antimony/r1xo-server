@@ -902,8 +902,8 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
      * 143): victim +132, attacker +136 (a client 0..18, else world), parameter
      * & 0xFFF = the killer's 3.19 weapon id, or 1700 + means of death
      * (killicon: 8 melee, 9 headshot, 11 dogs, 13 crush, 14 falling, 15
-     * suicide, 16 died, 18 impact: the engine's / QA's numbering with 11
-     * inserted). */
+     * suicide, 16 died, 18 impact: the engine's numbering with both 11
+     * MOD_DOGBITE and 12 MOD_SPECIAL_ATTACK inserted after 10 MOD_GAS). */
     int w = es->index ? CODOL_319WeaponFromEngine((unsigned)es->weapon) : 0;
     int mod = es->eventParm;
     uint32_t attacker = (uint32_t)es->attackerEntityNum;
@@ -913,7 +913,7 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
     if (es->attackerEntityNum < 0 || es->attackerEntityNum > 18)
       attacker = 2046;
     if (mod >= 11)
-      ++mod;
+      mod += 2;
     sv_319_set(e, 132, (uint32_t)es->otherEntityNum);
     sv_319_set(e, 136, attacker);
     sv_319_set(e, CODOL_319_ES_EVENT_PARM,

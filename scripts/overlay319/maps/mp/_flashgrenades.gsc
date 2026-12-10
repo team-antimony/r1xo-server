@@ -18,7 +18,7 @@ monitorFlash()
 
 	for ( ;; )
 	{
-		self waittill( "flashbang", amount_distance, amount_angle, attacker );
+		self waittill( "flashbang", origin, amount_distance, amount_angle, attacker );
 
 		if ( !isAlive( self ) )
 			continue;
@@ -107,7 +107,7 @@ monitorRCBombFlash()
 
 	for ( ;; )
 	{
-		self waittill( "flashbang", amount_distance, amount_angle, attacker );
+		self waittill( "flashbang", origin, amount_distance, amount_angle, attacker );
 		if ( isDefined( self.owner ) )
 			self.owner notify( "rcbomb_flashed", amount_distance, amount_angle, attacker );
 	}

@@ -889,7 +889,12 @@ static void update_sprint(codol_pmove_c1_t *move,int now)
     }
 
     if(active) {
-        if((uint32_t)(now-s->lastSprintStart)>=(uint32_t)s->sprintStartMaxLength) {
+        /* Retail 3.19 PM_UpdateSprint (0x4145D8..0x414637): when max sprint
+         * time is 0 (e.g. specialty_marathon modSprintTime -7) or ability ID 48
+         * is active, sprint is unlimited and skips the elapsed-time cutoff. */
+        int unlimited_ab48=CODOL_SprintHasUnlimitedAbility(ps);
+        int unlimited=unlimited_ab48 || BG_GetMaxSprintTime(ps)==0;
+        if(!unlimited && (uint32_t)(now-s->lastSprintStart)>=(uint32_t)s->sprintStartMaxLength) {
             sprint_stop(ps,now,pressed);
             s->sprintDelay=1;
             return;
@@ -898,7 +903,7 @@ static void update_sprint(codol_pmove_c1_t *move,int now)
                 !!(buttons&C1_SPRINT_BREAK_BUTTONS) ||
                 !!(flags&C1_SPRINT_BREAK_FLAGS) || ps->leanf!=0.0f ||
                 sprint_weapon_blocked(ps,1);
-        if(blocked || (!(move->oldcmd.buttons&C1_BUTTON_SPRINT) && pressed))
+        if(blocked || (!unlimited_ab48 && !(move->oldcmd.buttons&C1_BUTTON_SPRINT) && pressed))
             sprint_stop(ps,now,pressed);
         return;
     }

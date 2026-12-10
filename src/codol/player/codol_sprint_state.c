@@ -140,14 +140,26 @@ int CODOL_SprintButtonsBlocked(const playerState_t *ps,unsigned native_buttons,i
     return !!(native_buttons & (continuing ? 0xc735u : 0xc435u));
 }
 
-/* C1 40e990: ability ID0 replaces the four-second default. Negative values
- * produce a zero maximum before weapon scaling; PM_GetSprintLeft treats that
- * zero maximum as its unlimited-meter case, rather than a disabled gate. */
+/* Retail 3.19 BG_GetMaxSprintTime (0x412E9B) and PM_UpdateSprint (0x4145E5):
+ * ability ID 48 (masks[1] & 0x00008000) grants unlimited sprint independently
+ * of modSprintTime. */
+int CODOL_SprintHasUnlimitedAbility(const playerState_t *ps)
+{
+    const codol_ps_ext_t *state=CODOL_PlayerStateExtConst(ps);
+    return state && state->abilities_known &&
+           (state->abilities.masks[1]&UINT32_C(0x00008000))!=0;
+}
+
+/* C1 40e990 / 3.19 0x412E60: ability ID0 replaces the four-second default.
+ * Negative values (or 3.19 ability ID 48) produce a zero maximum before weapon
+ * scaling; PM_GetSprintLeft and PM_UpdateSprint treat that zero maximum as
+ * unlimited sprint. */
 float CODOL_SprintAbilityDurationSeconds(const playerState_t *ps)
 {
     const codol_ps_ext_t *state=CODOL_PlayerStateExtConst(ps);
     const codol_engine_table_t *table; float seconds;
     if(!state) { Com_Error(ERR_DROP,"CoDOL sprint playerState unavailable"); return 0; }
+    if(state->abilities_known && (state->abilities.masks[1]&UINT32_C(0x00008000))) return -1.0f;
     if(!state->abilities_known || !(state->abilities.masks[0]&UINT32_C(0x80000000))) return 4.0f;
     if(CODOL_LoadEngineStringTable("mp/coAbilityModifiersTable.csv",&table)!=1 ||
        CODOL_GetActiveAbilityValue(&state->abilities,table,0,&seconds)!=1) {

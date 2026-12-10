@@ -7,6 +7,7 @@ init()
 	{
 		level.initedEntityHeadIcons = true;
 		level.entityHeadIcons = [];
+		precacheShader( "waypoint_defend" );
 	}
 }
 

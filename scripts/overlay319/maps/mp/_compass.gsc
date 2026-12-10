@@ -4,6 +4,8 @@
 setupMiniMap( material )
 {
 	requiredMapAspectRatio = getDvarFloat( "scr_RequiredMapAspectratio" );
+	if ( requiredMapAspectRatio <= 0 )
+		requiredMapAspectRatio = 1.0;
 
 	corners = getEntArray( "minimap_corner", "targetname" );
 	if ( corners.size != 2 )
