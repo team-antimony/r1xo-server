@@ -7,6 +7,28 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-09
+
+- Added missing 3.19 MP level scripts and minimaps for Summit (`mp_mountain`) and 13 other shipped MP maps
+  (`mp_rust_long`, `mp_shipment_long`, `mp_ambush_sh`, `mp_firingrange`, `mp_mideast`, `mp_cha_quad`, `mp_dr_box`,
+  `mp_dr_cistern`, `mp_bridge`, `mp_abandon_sh_mk`, `mp_seatown`, `mp_terminal_cls`, `mp_subbase_sh`) so
+  `maps/mp/_compass::setupMiniMap`, `VisionSetNaked`, and `maps/mp/<map>_fx::main` run on load.
+  (`scripts/overlay319/maps/mp/mp_*.gsc`)
+
+- Completed Zarena `za_coliseum` support, fixed the Zarena elite cap, and added 57 missing Coop campaign aitypes:
+  added `maps/mp/za_coliseum.gsc`, per-map model/FX/boss guards across Zarena scripts/aitypes, skipped
+  `mp/zombiemode.csv` lookup in Zarena `_zombiemode_utility::set_zombie_var`, bumped `CODOL_HOST_SPECIALS` from 32 to
+  128 in `codol_script_host.c` so all 60 `ol_island_waves.gsc` `beachspecial()` rows load cleanly, and generated all
+  57 missing per-class Coop campaign `aitype/*.gsc` modules. (`src/codol/script/codol_script_host.c`,
+  `scripts/overlay319/zarena/`, `scripts/overlay319/coop/aitype/`)
+
+- Polished 3.19 MP killstreaks, match ceremonies, and tactical equipment: added `normalizeKillstreakRef()` (`*_mp` /
+  `*_pro` / `*_pro_mp` resolution covering 45/49 3.19 catalogue rows), fixed `super_katana`/`sparrow`/`disposal_robot`
+  and empty `updateMoveSpeedScale`, added `_winners_circle.gsc` (`sf_top3players` with integer weapon indices, 3D
+  podium staging, WASD emotes), styled Jan 2021 pre-killcam outcome HUD, final killcam header, and match-start timer,
+  wired `equipmentFamily()` across skinned variants, and re-engineered 4 tactical gadget modules (`_portable_radar`,
+  `_decoy`, `_tactical_traps`, `_field_gear`). (`scripts/overlay319/maps/mp/`)
+
 - Fixed 3.19 alt-firing parity across `pmweapon`, bridge, and snapshot wire encoding: `fireType == 7` linked-slot
   checks and ammo transfers now read `offhandSlots[0]`/`[2]` instead of `offHandIndex`/`weapon2`; secondary trigger
   mode 2 (`weapFlags & 0x800000`) now matches retail `0x428690` (`ability 78 == 1.0f`) instead of checking melee-charge
