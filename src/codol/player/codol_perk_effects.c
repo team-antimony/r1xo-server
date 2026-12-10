@@ -76,7 +76,8 @@ int CODOL_BuildPerkEffects(const codol_perk_state_t *selection,
         if(CODOL_ReadPerkDefinition(perk_table,perk[1],&perk_definition)!=1 ||
             perk_definition.id!=selection->id[selected] ||
             (perk_definition.slot!=selected &&
-             !(perk_definition.slot>=CODOL_PERK_NAMED_SLOTS && selected>=CODOL_PERK_NAMED_SLOTS)))
+             !((perk_definition.slot>=CODOL_PERK_NAMED_SLOTS || perk_definition.slot<3u) &&
+               selected>=CODOL_PERK_NAMED_SLOTS)))
             return -1;
         /* QA/C1: four modifiers at 15, 17, 19, 21, the last without a value. CoD Online 3.19 (28 columns): five
          * pairs, name at 15..23, value at 16..24 (specialty_engineer's fifth is modCrateReroll at 23). */

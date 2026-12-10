@@ -2564,10 +2564,13 @@ getWeaponAttachments( weapon )
 
 isEMPed()
 {
-	if ( isDefined( self.empGrenaded ) && self.empGrenaded && self.team != "spectator" )
-		return true;
 	if ( self.team == "spectator" )
 		return false;
+	empScale = self getSelectedPerkModifierValue( "modEmpProtectionScale" );
+	if ( isDefined( empScale ) && empScale <= 0 )
+		return false;
+	if ( isDefined( self.empGrenaded ) && self.empGrenaded )
+		return true;
 		
     if ( level.teamBased )
     	return ( level.teamEMPed[self.team] );

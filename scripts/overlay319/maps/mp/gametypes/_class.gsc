@@ -1023,6 +1023,52 @@ codolPerkGrantPair( perkName )
 // Going down in CoDOL MP is only the Final Stand deathstreak.
 codolOfferedPerk( perkName )
 {
+	if ( perkName == "specialty_randomperkred" )
+	{
+		pool = [];
+		pool[0] = "specialty_fastreload";
+		pool[1] = "specialty_lightweight";
+		pool[2] = "specialty_detectexplosive";
+		pool[3] = "specialty_takedown";
+		pool[4] = "specialty_flakjacket";
+		pool[5] = "specialty_blindeye";
+		pool[6] = "specialty_hardline";
+		pool[7] = "specialty_ghost";
+		chosen = pool[ randomInt( pool.size ) ];
+		codolPrintLn( "CoDOL perks: " + self.name + " Gambler Red -> " + chosen );
+		return chosen;
+	}
+	if ( perkName == "specialty_randomperkgreen" )
+	{
+		pool = [];
+		pool[0] = "specialty_scavenger";
+		pool[1] = "specialty_fasthands";
+		pool[2] = "specialty_quickdraw";
+		pool[3] = "specialty_paint";
+		pool[4] = "specialty_athletic";
+		pool[5] = "specialty_coldblooded";
+		pool[6] = "specialty_hardwire";
+		pool[7] = "specialty_toughness";
+		chosen = pool[ randomInt( pool.size ) ];
+		codolPrintLn( "CoDOL perks: " + self.name + " Gambler Green -> " + chosen );
+		return chosen;
+	}
+	if ( perkName == "specialty_randomperkblue" )
+	{
+		pool = [];
+		pool[0] = "specialty_marathon";
+		pool[1] = "specialty_dexterity";
+		pool[2] = "specialty_stalker";
+		pool[3] = "specialty_heartbreaker";
+		pool[4] = "specialty_bulletaccuracy";
+		pool[5] = "specialty_engineer";
+		pool[6] = "specialty_marksman";
+		pool[7] = "specialty_tactical_mask";
+		pool[8] = "specialty_awareness";
+		chosen = pool[ randomInt( pool.size ) ];
+		codolPrintLn( "CoDOL perks: " + self.name + " Gambler Blue -> " + chosen );
+		return chosen;
+	}
 	if ( perkName != "specialty_pistoldeath" && perkName != "specialty_laststandoffhand" )
 		return perkName;
 	codolPrintLn( "CoDOL perks: " + self.name + " loadout names " + perkName + ", which CoDOL MP does not offer; no perk" );

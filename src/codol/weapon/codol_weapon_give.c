@@ -179,14 +179,39 @@ void CODOL_PlayerCmd_giveMaxAmmo(scr_entref_t ref)
     playerState_t *ps;
     unsigned weapon;
     struct WeaponDef *def;
-    int add;
+    int max_ammo, add;
     if (!ent) return;
     ps = &ent->client->ps;
     weapon = (unsigned)G_GetWeaponIndexForName(Scr_GetString(0));
     if (!CODOL_WeaponBitsOwned(ps, weapon)) return;                      /* asm :5522-5532 */
     def = BG_GetWeaponDef((int)weapon);
     if (!def) return;
-    add = BG_GetAmmoPlayerMax(ps, weapon, 0) - ps->ammo[def->iAmmoIndex]; /* asm :5540-5550 */
+    max_ammo = BG_GetAmmoPlayerMax(ps, weapon, 0);
+#ifdef CODOL_SERVER
+    {
+        extern int CODOL_319WeaponForClient(int client, unsigned engine);
+        extern int BG_WeaponDefEnsure(int id);
+        extern const unsigned char *BG_WeaponDef(int id);
+        int id319 = CODOL_319WeaponForClient(ps->clientNum, weapon);
+        if (id319 >= 1224) {
+            const unsigned char *raw319;
+            BG_WeaponDefEnsure(id319);
+            raw319 = BG_WeaponDef(id319);
+            if (raw319) {
+                int32_t clip319 = 0, max319 = 0, total319;
+                memcpy(&clip319, raw319 + 0x0E68u, sizeof(clip319));
+                memcpy(&max319, raw319 + 0x07F8u, sizeof(max319));
+                total319 = (raw319[0x0F19u] && clip319 > 0 && clip319 < 1000 &&
+                            max319 > 0 && max319 < 100)
+                               ? max319 * clip319
+                               : max319;
+                if (total319 > max_ammo && total319 <= 4095)
+                    max_ammo = total319;
+            }
+        }
+    }
+#endif
+    add = max_ammo - ps->ammo[def->iAmmoIndex];                          /* asm :5540-5550 */
     if (add <= 0) return;
     Add_Ammo(ent, weapon, (unsigned char)CODOL_WeaponBitsModelGet(ps, weapon), add, 0);
 }

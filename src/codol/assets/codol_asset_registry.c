@@ -1992,8 +1992,11 @@ int CODOL_GetNativeWeaponRolling(const struct WeaponDef *definition,
 #ifdef CODOL_SERVER
 static int g_bullet_shooter_client = -1;
 static unsigned g_bullet_shooter_weapon = 0u;
-static struct WeaponDef *g_bullet_saved_pen_def = NULL;
+static struct WeaponDef *g_bullet_saved_def = NULL;
 static PenetrateType g_bullet_saved_pen_type = PENETRATE_TYPE_NONE;
+static int g_bullet_saved_shot_count = 0;
+static float g_bullet_saved_hip_spread[12];
+static int g_bullet_saved_fields = 0;
 
 static int read_composed319_damage_curve(const uint8_t *raw319,
                                          codol_qa_damage_curve_t *out) {
@@ -2036,12 +2039,14 @@ static int read_composed319_damage_curve(const uint8_t *raw319,
 void CODOL_BulletBeginShooter(int clientNum, unsigned engineWeapon) {
   int id319;
   const uint8_t *raw319;
-  int32_t pen319 = 0;
+  int32_t pen319 = 0, shots319 = 0;
+  float spread319[12];
   PenetrateType mapped;
   struct WeaponDef *def;
   g_bullet_shooter_client = clientNum;
   g_bullet_shooter_weapon = engineWeapon;
-  g_bullet_saved_pen_def = NULL;
+  g_bullet_saved_def = NULL;
+  g_bullet_saved_fields = 0;
   if (clientNum < 0 || !engineWeapon || (int)engineWeapon >= BG_GetNumWeapons())
     return;
   id319 = CODOL_319WeaponForClient(clientNum, engineWeapon);
@@ -2051,6 +2056,16 @@ void CODOL_BulletBeginShooter(int clientNum, unsigned engineWeapon) {
   raw319 = BG_WeaponDef(id319);
   if (!raw319)
     return;
+  def = BG_GetWeaponDef((int)engineWeapon);
+  if (!def)
+    return;
+  /* Save base engine fields before applying composed 3.19 attachment overrides. */
+  g_bullet_saved_def = def;
+  g_bullet_saved_pen_type = def->penetrateType;
+  g_bullet_saved_shot_count = def->shotCount;
+  memcpy(g_bullet_saved_hip_spread, &def->fHipSpreadStandMin,
+         sizeof(g_bullet_saved_hip_spread));
+  g_bullet_saved_fields = 1;
   /* Retail 3.19 WeaponDef +0x0E6C (3692): penetrateType (fmj_base/fmj_shotgun set = 4). */
   memcpy(&pen319, raw319 + 0x0E6Cu, sizeof(pen319));
   if (pen319 <= 0)
@@ -2061,18 +2076,28 @@ void CODOL_BulletBeginShooter(int clientNum, unsigned engineWeapon) {
     mapped = PENETRATE_TYPE_MEDIUM;
   else
     mapped = PENETRATE_TYPE_LARGE;
-  def = BG_GetWeaponDef((int)engineWeapon);
-  if (def && def->penetrateType != mapped) {
-    g_bullet_saved_pen_def = def;
-    g_bullet_saved_pen_type = def->penetrateType;
-    def->penetrateType = mapped;
+  def->penetrateType = mapped;
+  /* Retail 3.19 WeaponDef +0x07FC: shotCount (choke/slug/flechette overrides). */
+  memcpy(&shots319, raw319 + 0x07FCu, sizeof(shots319));
+  if (shots319 > 0 && shots319 <= 64)
+    def->shotCount = shots319;
+  /* Retail 3.19 WeaponDef +0x0950..+0x097C: 12 contiguous hipfire spread floats
+   * (Laser Sight, Choke, Steady/Grip hipfire overrides). */
+  memcpy(spread319, raw319 + 0x0950u, sizeof(spread319));
+  if (isfinite(spread319[0]) && spread319[0] >= 0.0f &&
+      isfinite(spread319[3]) && spread319[3] >= 0.0f) {
+    memcpy(&def->fHipSpreadStandMin, spread319, sizeof(spread319));
   }
 }
 
 void CODOL_BulletEndShooter(void) {
-  if (g_bullet_saved_pen_def) {
-    g_bullet_saved_pen_def->penetrateType = g_bullet_saved_pen_type;
-    g_bullet_saved_pen_def = NULL;
+  if (g_bullet_saved_def && g_bullet_saved_fields) {
+    g_bullet_saved_def->penetrateType = g_bullet_saved_pen_type;
+    g_bullet_saved_def->shotCount = g_bullet_saved_shot_count;
+    memcpy(&g_bullet_saved_def->fHipSpreadStandMin, g_bullet_saved_hip_spread,
+           sizeof(g_bullet_saved_hip_spread));
+    g_bullet_saved_def = NULL;
+    g_bullet_saved_fields = 0;
   }
   g_bullet_shooter_client = -1;
   g_bullet_shooter_weapon = 0u;

@@ -1717,13 +1717,20 @@ claymoreDetonation()
 	self playsound ("claymore_activated");
 	
 	
-	// C1 Engineer (perk 90) carries modDelayTriggeredExplosive; the IW4 name
-	// specialty_delaymine is C1 Stalker Pro (footsteps), not this delay. The
-	// 3.0 s replacing the grace period is IW4's value for the same effect.
+	// C1 Engineer (perk 90) / 3.19 Fast Hands carry modDelayTriggeredExplosive (3.0s);
+	// 3.19 Engineer (perk 17) carries modDelayClaymoreTime (+0.9s added to grace period).
 	if ( isPlayer( player ) && player HasAbilityModifier( "modDelayTriggeredExplosive" ) )
 	{
 		maps\mp\perks\_codol_equipperks::perkLog( "claymore " + self getEntityNumber() + " triggered by " + player.name + " (modDelayTriggeredExplosive): 3.0s delay" );
 		wait 3.0;
+	}
+	else if ( isPlayer( player ) && player HasAbilityModifier( "modDelayClaymoreTime" ) )
+	{
+		delayAdd = player getSelectedPerkModifierValue( "modDelayClaymoreTime" );
+		if ( !isDefined( delayAdd ) || delayAdd < 0 )
+			delayAdd = 0.9;
+		maps\mp\perks\_codol_equipperks::perkLog( "claymore " + self getEntityNumber() + " triggered by " + player.name + " (modDelayClaymoreTime): +" + delayAdd + "s delay" );
+		wait ( level.claymoreDetectionGracePeriod + delayAdd );
 	}
 	else 
 		wait level.claymoreDetectionGracePeriod;

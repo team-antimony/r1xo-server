@@ -1249,6 +1249,20 @@ static void seed_weapon_ammo(const playerState_t *eps, pm319_ps_t *ps,
     int wslot = ps_find_weapon(ps, id);
     int32_t right =
         eps->ammoclip[def->iClipIndex] < 0 ? 0 : eps->ammoclip[def->iClipIndex];
+    /* Extended Mags / Drum Mag: G_InitializeAmmo seeds eps->ammoclip from the
+     * plain base WeaponDef->iClipSize. When the composed 3.19 WeaponDef has a
+     * different clip size (+0xE68) and the engine clip is still at its base
+     * full-mag spawn value, seed the composed clip size so spawn matches the
+     * equipped magazine attachment immediately. */
+    if (id >= (int)CODOL_319_COMPOSED_FIRST && def->iClipSize > 0 &&
+        right == def->iClipSize) {
+      const unsigned char *wdef319 = BG_WeaponDef(id);
+      if (wdef319) {
+        int32_t clip319 = pm319_rd_i32(wdef319, DEF319_OFF_CLIP_SIZE);
+        if (clip319 > 0 && clip319 < 1000)
+          right = clip319;
+      }
+    }
     ps->ammoClip[slot].clipIndex = clip_key;
     ps->ammoClip[slot].ammo[0] = right;
     /* a dual-wielded gun's left magazine: the engine has none (see
@@ -1262,9 +1276,24 @@ static void seed_weapon_ammo(const playerState_t *eps, pm319_ps_t *ps,
       if (ps->ammo[slot].ammoIndex == 0)
         break;
     if (slot < PM319_MAX_SLOTS) {
-      ps->ammo[slot].ammoIndex = ammo_key;
-      ps->ammo[slot].count =
+      int32_t reserve =
           eps->ammo[def->iAmmoIndex] < 0 ? 0 : eps->ammo[def->iAmmoIndex];
+      if (id >= (int)CODOL_319_COMPOSED_FIRST && def->iStartAmmo > 0 &&
+          reserve == def->iStartAmmo) {
+        const unsigned char *wdef319 = BG_WeaponDef(id);
+        if (wdef319) {
+          int32_t clip319 = pm319_rd_i32(wdef319, DEF319_OFF_CLIP_SIZE);
+          int32_t start319 = pm319_rd_i32(wdef319, 0x7E0);
+          int32_t res319 = (wdef319[0xF19] && clip319 > 0 && clip319 < 1000 &&
+                            start319 > 0 && start319 < 100)
+                               ? start319 * clip319
+                               : start319;
+          if (res319 > reserve && res319 <= 4095)
+            reserve = res319;
+        }
+      }
+      ps->ammo[slot].ammoIndex = ammo_key;
+      ps->ammo[slot].count = reserve;
     }
   }
 }

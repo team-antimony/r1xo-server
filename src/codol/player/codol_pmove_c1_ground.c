@@ -489,6 +489,37 @@ static int c1_stance_index(const playerState_t *ps)
     return ps->viewHeightTarget==11 ? 1 : 0;
 }
 
+#ifdef CODOL_SERVER
+extern int CODOL_319WeaponForClient(int client, unsigned engine);
+extern int BG_WeaponDefEnsure(int id);
+extern const unsigned char *BG_WeaponDef(int id);
+/* Retail 3.19 WeaponDef offsets (codol_asset_registry.c weapon_runs_319):
+ * QA 0x7c8/0x7cc + 320 = 3.19 0x908 (moveSpeedScale) / 0x90c (adsMoveSpeedScale). */
+static void weapon_move_scales_319(const playerState_t *ps, const struct WeaponDef *weapon,
+                                   float *out_move, float *out_ads)
+{
+    float mv = weapon ? weapon->moveSpeedScale : 0.0f;
+    float amv = weapon ? weapon->adsMoveSpeedScale : 0.0f;
+    if (ps && ps->weapon > 0) {
+        int id319 = CODOL_319WeaponForClient(ps->clientNum, (unsigned)ps->weapon);
+        if (id319 >= 1224) {
+            const unsigned char *raw319;
+            BG_WeaponDefEnsure(id319);
+            raw319 = BG_WeaponDef(id319);
+            if (raw319) {
+                float mv319 = 0.0f, amv319 = 0.0f;
+                memcpy(&mv319, raw319 + 0x908u, sizeof(mv319));
+                memcpy(&amv319, raw319 + 0x90Cu, sizeof(amv319));
+                if (isfinite(mv319) && mv319 > 0.0f && mv319 <= 4.0f) mv = mv319;
+                if (isfinite(amv319) && amv319 > 0.0f && amv319 <= 4.0f) amv = amv319;
+            }
+        }
+    }
+    *out_move = mv;
+    *out_ads = amv;
+}
+#endif
+
 static float command_scale(codol_pmove_c1_t *m,float f,float r)
 {
     const struct WeaponDef *weapon;
@@ -529,14 +560,21 @@ static float command_scale(codol_pmove_c1_t *m,float f,float r)
     else if(m->ps->pm_type==3) scale*=CODOL_MovementUfoScale();
     else scale*=stance;
     weapon=BG_GetWeaponDef(m->ps->weapon);
-    if(CODOL_TRACE_ON())
-        CODOL_PmoveTraceScale(m->ps->clientNum,weapon?weapon->moveSpeedScale:-1.0f,
-                              weapon?weapon->adsMoveSpeedScale:-1.0f,ads_weapon);
-    if(weapon) {
-        if(!ads_weapon && weapon->moveSpeedScale>0.0f)
-            scale*=weapon->moveSpeedScale;
-        else if(weapon->adsMoveSpeedScale>0.0f)
-            scale*=weapon->adsMoveSpeedScale;
+    {
+        float move_scale = weapon ? weapon->moveSpeedScale : -1.0f;
+        float ads_move_scale = weapon ? weapon->adsMoveSpeedScale : -1.0f;
+#ifdef CODOL_SERVER
+        if (weapon) weapon_move_scales_319(m->ps, weapon, &move_scale, &ads_move_scale);
+#endif
+        if(CODOL_TRACE_ON())
+            CODOL_PmoveTraceScale(m->ps->clientNum,weapon?move_scale:-1.0f,
+                                  weapon?ads_move_scale:-1.0f,ads_weapon);
+        if(weapon) {
+            if(!ads_weapon && move_scale>0.0f)
+                scale*=move_scale;
+            else if(ads_move_scale>0.0f)
+                scale*=ads_move_scale;
+        }
     }
     /* C1 PM_CmdScale 410273..410299 applies the shellshock movement setting
      * after the weapon scale and before ps+254. The retained shellshock table
@@ -1220,6 +1258,11 @@ void CODOL_PM_FootstepsC1(codol_pmove_c1_t *m,int msec)
     else if(sprinting)divisor*=1.5f;
     weapon=BG_GetWeaponDef(m->ps->weapon);
     if(weapon) {
+        float move_scale = weapon->moveSpeedScale;
+        float ads_move_scale = weapon->adsMoveSpeedScale;
+#ifdef CODOL_SERVER
+        weapon_move_scales_319(m->ps, weapon, &move_scale, &ads_move_scale);
+#endif
         /* C1 0x0041372c tests PMF_ADS (pm_flags & 0x40) ALONE here, not the
          * `(pm_flags & 0x40) || leanf != 0` compound that the 0.4 multiplier and
          * the bob-constant table above use (0x004139e2 builds that compound for
@@ -1232,10 +1275,10 @@ void CODOL_PM_FootstepsC1(codol_pmove_c1_t *m,int msec)
          * bobCycle as its phase, so a desynchronised bobCycle shows up as a
          * sniper scope that jerks whenever the server forces that group.
          * 2026-09-16 (sway, fourth pass). */
-        if(!(m->ps->pm_flags&0x40u) && weapon->moveSpeedScale>0.0f)
-            divisor*=weapon->moveSpeedScale;
-        else if(weapon->adsMoveSpeedScale>0.0f)
-            divisor*=weapon->adsMoveSpeedScale;
+        if(!(m->ps->pm_flags&0x40u) && move_scale>0.0f)
+            divisor*=move_scale;
+        else if(ads_move_scale>0.0f)
+            divisor*=ads_move_scale;
     }
     if(divisor<=0.000001f)return;
     base=(m->ps->pm_flags&1)?1:(m->ps->pm_flags&2)?2:(m->ps->pm_type==7)?3:0;

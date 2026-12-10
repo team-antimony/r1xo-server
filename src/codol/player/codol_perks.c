@@ -70,13 +70,23 @@ int CODOL_SetPerk(codol_perk_state_t *state, const codol_perk_definition_t *defi
         if (slot<0) return 0;
         state->id[slot]=definition->id; return 1;
     }
+    /* 3.19 Pick 10 Perk Greed: a second perk1/perk2/perk3 perk must not
+     * overwrite the first perk of the same color. Keep the first in its
+     * named slot and place any additional distinct perk in an extra slot. */
+    if (definition->slot<3u && state->id[definition->slot] &&
+        state->id[definition->slot]!=definition->id) {
+        int slot=extra_slot(state,definition->id,1);
+        if (slot>=0) { state->id[slot]=definition->id; return 1; }
+    }
     state->id[definition->slot]=definition->id; return 1;
 }
 int CODOL_HasPerk(const codol_perk_state_t *state, const codol_perk_definition_t *definition, int *out)
 {
     if (!state || !out || !valid(definition)) return 0;
     if (definition->slot>=CODOL_PERK_NO_SLOT) { *out=extra_slot(state,definition->id,0)>=0; return 1; }
-    *out=state->id[definition->slot]==definition->id; return 1;
+    *out=(state->id[definition->slot]==definition->id) ||
+         (definition->slot<3u && extra_slot(state,definition->id,0)>=0);
+    return 1;
 }
 int CODOL_UnsetPerk(codol_perk_state_t *state, const codol_perk_definition_t *definition)
 {
@@ -85,6 +95,15 @@ int CODOL_UnsetPerk(codol_perk_state_t *state, const codol_perk_definition_t *de
         int slot=extra_slot(state,definition->id,0);
         if (slot>=0) state->id[slot]=0;
         return 1;
+    }
+    if (definition->slot<3u) {
+        int slot=extra_slot(state,definition->id,0);
+        if (slot>=0) {
+            state->id[slot]=0;
+            if (state->id[definition->slot]==definition->id) state->id[definition->slot]=0;
+            return 1;
+        }
+        if (state->id[definition->slot]!=definition->id) return 1;
     }
     state->id[definition->slot]=0; return 1;
 }

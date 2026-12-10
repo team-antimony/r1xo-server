@@ -51,6 +51,8 @@ monitor()
         self waittill( "emp_grenaded", attacker );
         if ( !isAlive( self ) || isDefined( self.usingRemote ) ) continue;
         if ( self _hasPerk( "specialty_empimmune" ) ) continue;
+        empScale = self getSelectedPerkModifierValue( "modEmpProtectionScale" );
+        if ( isDefined( empScale ) && empScale <= 0 ) continue;
         affectVictim = true;
         affectAttacker = false;
         if ( level.teamBased && isDefined( attacker ) && isPlayer( attacker ) &&

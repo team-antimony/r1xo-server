@@ -68,6 +68,16 @@ monitorFlash()
 
 applyFlash( duration, rumbleduration )
 {
+	protectionScale = self getSelectedPerkModifierValue( "modFlashProtectionScale" );
+	if ( isDefined( protectionScale ) )
+	{
+		duration *= protectionScale;
+		if ( duration <= 0.05 )
+			return;
+		if ( isDefined( rumbleduration ) )
+			rumbleduration *= protectionScale;
+	}
+
 	if ( !isDefined( self.flashDuration ) || duration > self.flashDuration )
 		self.flashDuration = duration;
 	if ( !isDefined( self.flashRumbleDuration ) || rumbleduration > self.flashRumbleDuration )

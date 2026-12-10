@@ -815,7 +815,8 @@ PlayerKilled_internal( eInflictor, attacker, victim, iDamage, sMeansOfDeath, sWe
 	if ( isDefined( victim.body ) && ( victim isOnLadder() || victim isMantling() || !victim isOnGround() || isDefined( victim.nuked ) ) )
 		victim.body startRagDoll();
 
-	if ( isDefined( victim.body ) && !isDefined( victim.switching_teams ) )
+	if ( isDefined( victim.body ) && !isDefined( victim.switching_teams ) &&
+	     !( isPlayer( attacker ) && attacker HasAbilityModifier( "modVictimNoDeadIcon" ) ) )
 		thread maps\mp\gametypes\_deathicons::addDeathicon( victim.body, victim, victim.team, 5.0 );
 
 	thread delayStartRagdoll( victim.body, sHitLoc, vDir, sWeapon, eInflictor, sMeansOfDeath );
