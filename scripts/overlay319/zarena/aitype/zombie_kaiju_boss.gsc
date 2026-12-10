@@ -29,7 +29,8 @@ main()
 	self.grenadeWeapon = "";
 	self.grenadeAmmo = 0;
 	self.csvInclude = "";
-	self setModel( "za_island_zombieboss_kaiju" );
+	if ( codol_isModelMounted( "za_island_zombieboss_kaiju" ) )
+		self setModel( "za_island_zombieboss_kaiju" );
 	self setEngagementMinDist( 0, 0 );
 	self setEngagementMaxDist( 0, 0 );   // holds its authored waterline
 }
@@ -41,6 +42,8 @@ spawner()
 
 precache()
 {
+	if ( !codol_isModelMounted( "za_island_zombieboss_kaiju" ) )
+		return;
 	precacheModel( "za_island_zombieboss_kaiju" );
 	precacheMpAnim( "zom_kaiju_idle" );
 	precacheMpAnim( "zom_kaiju_intro" );

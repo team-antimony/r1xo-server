@@ -24,7 +24,7 @@ extern const char *Com_SurfaceTypeToName(int surface);
 extern int CODOL_ActorClearCorpses(void);
 
 #define CODOL_HOST_WAVES 64
-#define CODOL_HOST_SPECIALS 32
+#define CODOL_HOST_SPECIALS 128
 #define CODOL_HOST_BOSS_IDLES 8
 #define CODOL_HOST_SPECIES 32
 #define CODOL_HOST_KIND 32

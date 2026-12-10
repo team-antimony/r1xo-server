@@ -3,7 +3,7 @@
 
 init()
 {
-	if ( getDvar( "mapname" ) != "za_island" || getDvar( "g_gametype" ) != "zarena" )
+	if ( getDvar( "g_gametype" ) != "zarena" )
 		return false;
 	if ( isDefined( level.zarena_area_skills ) )
 		return true;

@@ -69,19 +69,24 @@ set_zombie_var( var, value, is_float, column, override_table )
 	if ( !isDefined( level.zombie_vars ) )
 		level.zombie_vars = [];
 
-	table_value = tableLookup( zombie_table(), 0, var, column );
-	if ( isDefined( override_table ) && override_table != zombie_table() )
+	/* Zarena mounts common_gametype_zombie_arena, never common_gametype_zm, so
+	 * mp/zombiemode.csv is absent and DB_FindXAssetHeader would Com_Error. */
+	if ( getDvar( "g_gametype" ) != "zarena" )
 	{
-		override_value = tableLookup( override_table, 0, var, column );
-		if ( override_value != "" )
-			table_value = override_value;
-	}
-	if ( isDefined( table_value ) && table_value != "" )
-	{
-		if ( is_float )
-			value = float( table_value );
-		else
-			value = int( table_value );
+		table_value = tableLookup( zombie_table(), 0, var, column );
+		if ( isDefined( override_table ) && override_table != zombie_table() )
+		{
+			override_value = tableLookup( override_table, 0, var, column );
+			if ( override_value != "" )
+				table_value = override_value;
+		}
+		if ( isDefined( table_value ) && table_value != "" )
+		{
+			if ( is_float )
+				value = float( table_value );
+			else
+				value = int( table_value );
+		}
 	}
 
 	level.zombie_vars[ var ] = value;

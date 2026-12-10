@@ -3,6 +3,17 @@
 // maps/mp/animscripts/zm_juggernaut_*). Use the full-body island tourist
 // giant; the old c_zom_goliath_melee binding resolved to the void model.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+body_model()
+{
+	if ( codol_isModelMounted( "za_island_goliath_heavy_tourist" ) )
+		return "za_island_goliath_heavy_tourist";
+	if ( codol_isModelMounted( "c_zom_goliath_melee" ) )
+		return "c_zom_goliath_melee";
+	if ( codol_isModelMounted( "zombie_EXO_fullbody" ) )
+		return "zombie_EXO_fullbody";
+	return undefined;
+}
+
 main()
 {
 	self.animTree = "generic_human.atr";
@@ -16,7 +27,9 @@ main()
 	self.grenadeWeapon = "";
 	self.grenadeAmmo = 0;
 	self.csvInclude = "";
-	self setModel( "za_island_goliath_heavy_tourist" );
+	model = body_model();
+	if ( isDefined( model ) )
+		self setModel( model );
 	self setModelScale( 1.15 );
 	self setEngagementMinDist( 0, 0 );
 	self setEngagementMaxDist( 64, 128 );
@@ -29,5 +42,7 @@ spawner()
 
 precache()
 {
-	precacheModel( "za_island_goliath_heavy_tourist" );
+	model = body_model();
+	if ( isDefined( model ) )
+		precacheModel( model );
 }

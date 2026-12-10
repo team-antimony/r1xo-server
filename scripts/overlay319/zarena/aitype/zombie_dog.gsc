@@ -8,6 +8,8 @@ body_model()
 		return "zombie_dog_dlc";
 	if ( codol_isModelMounted( "za_island_salty_dog" ) )
 		return "za_island_salty_dog";
+	if ( codol_isModelMounted( "zombie_dog_arena" ) )
+		return "zombie_dog_arena";
 	return undefined;
 }
 

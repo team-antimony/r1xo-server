@@ -4,16 +4,19 @@ init()
 	level.zarena_event = undefined;
 	level.zarena_quicksand_zones = getEntArray( "quicksand", "targetname" );
 	level.zarena_water_zones = getEntArray( "water_trigger", "targetname" );
-	level.zarena_quicksand_fx = loadFX( "zombie/island/fx_zi_beach_quicksand" );
-	level.zarena_falling_rocks_fx = loadFX( "zombie/island/fx_zi_cave_cavein_rocks_a" );
-	level.zarena_rock_impact_fx = loadFX( "zombie/island/fx_zi_cave_cavein_impact_dirt" );
-	level.zarena_electric_water_fx = loadFX( "zombie/island/fx_zi_cave_electric_river_sparks" );
-	/* THE CANNON'S OWN EFFECTS. The island ships a muzzle flash and a ball
-	 * burst; without them a captured gun's shot was invisible. */
-	level.zarena_cannon_flash_fx = loadFX( "zombie/island/fx_zi_cannon_flash" );
-	/* The ball's landing: `explosion` is the full burst where a cannonball goes
-	 * off. */
-	level.zarena_cannon_impact_fx = loadFX( "zombie/island/fx_zi_cannonball_explosion" );
+	if ( getDvar( "mapname" ) == "za_island" )
+	{
+		level.zarena_quicksand_fx = loadFX( "zombie/island/fx_zi_beach_quicksand" );
+		level.zarena_falling_rocks_fx = loadFX( "zombie/island/fx_zi_cave_cavein_rocks_a" );
+		level.zarena_rock_impact_fx = loadFX( "zombie/island/fx_zi_cave_cavein_impact_dirt" );
+		level.zarena_electric_water_fx = loadFX( "zombie/island/fx_zi_cave_electric_river_sparks" );
+		/* THE CANNON'S OWN EFFECTS. The island ships a muzzle flash and a ball
+		 * burst; without them a captured gun's shot was invisible. */
+		level.zarena_cannon_flash_fx = loadFX( "zombie/island/fx_zi_cannon_flash" );
+		/* The ball's landing: `explosion` is the full burst where a cannonball goes
+		 * off. */
+		level.zarena_cannon_impact_fx = loadFX( "zombie/island/fx_zi_cannonball_explosion" );
+	}
 	/* THE BALL ITSELF. A shot that only plays effects at both ends reads as the
 	 * gun exploding in place; the island's own cannonball model gives it a body
 	 * to fly. Mounted in the zone, so gate on the model table and fall back to

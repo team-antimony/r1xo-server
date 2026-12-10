@@ -47,21 +47,25 @@ precache()
 	 * (dumped from za_island.ff.zone) and to appear in NO other ATR of the
 	 * zone, which is what the resolver's "exactly one tree carries it" test
 	 * requires. */
-	precachempanim( "zom_kaiju_idle" );
-	precachempanim( "zom_kaiju_intro" );
-	precachempanim( "zom_kaiju_intro_loop" );
-	precachempanim( "zom_kaiju_intro_p2" );
-	precachempanim( "zom_kaiju_atk_swipe" );
-	precachempanim( "zom_kaiju_atk_breath" );
-	precachempanim( "zom_kaiju_atk_slam_start" );
-	precachempanim( "zom_kaiju_atk_slam_hold_loop" );
-	precachempanim( "zom_kaiju_atk_slam_mid" );
-	precachempanim( "zom_kaiju_atk_slam_left" );
-	precachempanim( "zom_kaiju_atk_slam_right" );
-	precachempanim( "zom_kaiju_atk_slam_end" );
-	precachempanim( "zom_kaiju_atk_rockthrow" );
-	precachempanim( "zom_kaiju_outro" );
-	precachempanim( "zom_wraith_sword_idle" );
+	if ( codol_isModelMounted( "za_island_zombieboss_kaiju" ) )
+	{
+		precachempanim( "zom_kaiju_idle" );
+		precachempanim( "zom_kaiju_intro" );
+		precachempanim( "zom_kaiju_intro_loop" );
+		precachempanim( "zom_kaiju_intro_p2" );
+		precachempanim( "zom_kaiju_atk_swipe" );
+		precachempanim( "zom_kaiju_atk_breath" );
+		precachempanim( "zom_kaiju_atk_slam_start" );
+		precachempanim( "zom_kaiju_atk_slam_hold_loop" );
+		precachempanim( "zom_kaiju_atk_slam_mid" );
+		precachempanim( "zom_kaiju_atk_slam_left" );
+		precachempanim( "zom_kaiju_atk_slam_right" );
+		precachempanim( "zom_kaiju_atk_slam_end" );
+		precachempanim( "zom_kaiju_atk_rockthrow" );
+		precachempanim( "zom_kaiju_outro" );
+	}
+	if ( codol_isModelMounted( "za_island_pirateboss" ) )
+		precachempanim( "zom_wraith_sword_idle" );
 	/* THE ARRIVAL BLUR. flashbang_mp is the shipped shellshock whose bloom
 	   decays like the retail pod-arrival blur; shellshock() refuses a name
 	   that was not precached, so it joins the init-time list. */
@@ -71,8 +75,10 @@ precache()
 	   precachemodel is only legal before the first wait, exactly like the
 	   anim names above. */
 	precachemodel( "tag_origin" );
-	precachemodel( "za_island_pirateboss" );
-	precachemodel( "za_island_zombieboss_kaiju" );
+	if ( codol_isModelMounted( "za_island_pirateboss" ) )
+		precachemodel( "za_island_pirateboss" );
+	if ( codol_isModelMounted( "za_island_zombieboss_kaiju" ) )
+		precachemodel( "za_island_zombieboss_kaiju" );
 	// The bar shaders are precached by _zarena_laststand::init before this call.
 	level.zarena_heavy_hud = [];
 	level thread hud_cleanup_on_end();
@@ -177,6 +183,8 @@ opening_once()
 	if ( isDefined( level.zarena_boss_idle_done ) && level.zarena_boss_idle_done )
 		return;
 	level.zarena_boss_idle_done = true;
+	if ( getDvar( "mapname" ) != "za_island" )
+		return;
 
 	maps\mp\gametypes\ol_island_bosses::opening();
 

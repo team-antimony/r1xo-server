@@ -167,7 +167,7 @@ za_menu_responses()
 			continue;
 		/* The Build 1649370 arena bank places levelup in slot 35. The
 		 * retained response handler leaves indices >= 32 as raw strings. */
-		if ( menu == "zombiearena_levelup" || ( menu == "35" && getDvar( "mapname" ) == "za_island" ) )
+		if ( menu == "zombiearena_levelup" || ( menu == "35" && getDvar( "g_gametype" ) == "zarena" ) )
 		{
 				if ( isDefined( self.zarena_skill_menu_wave ) )
 				{
@@ -195,7 +195,7 @@ za_menu_responses()
 		{
 			/* THE B KEY IS BETWEEN-WAVES ONLY. Mid-wave the request is ignored:
 			 * the auto-pop at the skill waves opens the page, and a mid-wave
-			 * swap here handed the default pistol (the "变成USP" report). */
+			 * swap here handed the default pistol (the "鍙樻垚USP" report). */
 			if ( !isDefined( level.zarena_wave_active ) || !level.zarena_wave_active )
 				self thread za_open_menu();
 			continue;
@@ -222,8 +222,8 @@ za_menu_responses()
 
 		/* THE BETWEEN-WAVES SWITCH. Retail swaps the whole loadout the moment
 		   the bag is picked (the perk grant above only rebalances the native
-		   perks -- the weapon stayed the old bag's, which is the "切背包无
-		   �? report). The spawn's own grant path re-runs here: take all,
+		   perks -- the weapon stayed the old bag's, which is the "鍒囪儗鍖呮棤
+		   鏁? report). The spawn's own grant path re-runs here: take all,
 		   give the new bag's primary/secondary with start ammo, rebind the
 		   profile character and equip. Weapon swaps match retail's rule and
 		   only apply between waves; during an active wave the perks update
@@ -232,7 +232,7 @@ za_menu_responses()
 		{
 			/* The swap runs between waves only; during one, the pick waits for
 			 * the next respawn instead of falling back to the default pistol
-			 * (the "变成USP" report). */
+			 * (the "鍙樻垚USP" report). */
 			weapon = undefined;
 		if ( !isDefined( level.zarena_wave_active ) || !level.zarena_wave_active )
 		{
@@ -366,7 +366,7 @@ give_loadout()
 
 	self.zarena_loadout_class = index;
 	/* The carried set, for the ammo replenish thread (the island's
-	   "永远不会缺少弹药" contract). */
+	   "姘歌繙涓嶄細缂哄皯寮硅嵂" contract). */
 	self.zarena_loadout_weapons = [];
 	for ( i = 0; i < weapons.size; i++ )
 		if ( weapons[ i ] != "none" )
@@ -462,14 +462,14 @@ Callback_StartGameType()
 	 * zarena zombie spawned with an EMPTY table: current_run_anim() answered
 	 * undefined forever, zombie_move held its init pose, and the actor physics
 	 * log read "anim none (tree ... has no infos) moved 0/s" for the whole
-	 * match -- the "丧尸只会站在原地" report. Build the same tables here. */
+	 * match -- the "涓у案鍙�細绔欏湪鍘熷湴" report. Build the same tables here. */
 	maps\mp\gametypes\_zarena_anims::init();
 
 	/* The wave loop must not start until a player has actually arrived on the
 	 * surface. Starting it at level start meant wave 1's countdown and spawn
 	 * ran while the player was still in the insertion tube, so the first
 	 * zombies were already standing on the island the moment the pod opened --
-	 * reported as "到地表复活就能看见丧�?. The loop waits for the first
+	 * reported as "鍒板湴琛ㄥ�娲诲氨鑳界湅瑙佷抚灏?. The loop waits for the first
 	 * insertion to complete instead. */
 	if ( level.zarena_total_waves > 0 )
 		level thread zarena_wait_for_first_player();
@@ -597,7 +597,7 @@ delayed_initial_spawn()
 	 * MEASURED (worker log f80d18c9): polling `sessionstate == "playing"`
 	 * never became true -- the wait ran its full 20 s bound and the player
 	 * sat in the spectator camera the whole time, which is exactly the
-	 * "观战视角" report. The session-state field is not the admission signal
+	 * "瑙傛垬瑙嗚�" report. The session-state field is not the admission signal
 	 * in this category; the notify is.
 	 *
 	 * MEASURED (worker logs 4809fc18 / f80d18c9): the engine emits NO
@@ -638,7 +638,7 @@ delayed_initial_spawn()
 	 * calls CODOL_PlayerStateExtClearClientPerks, so every perk granted before
 	 * the spawn is wiped. The bag is recorded here; the grant is re-applied
 	 * after the cabin spawn (see spawn_zarena_player) and again after the ride.
-	 * That is the "背包技能又不生�? report. */
+	 * That is the "鑳屽寘鎶€鑳藉張涓嶇敓鏁? report. */
 	if ( !isDefined( self.zarena_backpack_selected ) )
 	{
 		self thread za_open_menu();
@@ -865,8 +865,8 @@ zarena_waiting_for_revive()
 	/* A DOWNED player may spend a coin too: the panel is the same one, and the
 	 * in-place stand-up (revive_success) is the payoff. Requiring
 	 * sessionstate=="dead" (and the death-time respawn flag) was why the panel's
-	 * own click only worked after the bleed-out ("���ǵ��ؾ����õĶ��ǵ��ؽ���
-	 * �˲�����"). */
+	 * own click only worked after the bleed-out ("不是倒地就能用的而是倒地结束
+	 * 了才能用"). */
 	if ( self.sessionteam != "allies" )
 		return false;
 	if ( self maps\mp\gametypes\_zarena_laststand::player_is_in_laststand() )
@@ -881,7 +881,7 @@ zarena_waiting_for_revive()
  * button for the rampage coin, but the offer loops only sampled
  * fragButtonPressed() -- the frag-grenade key, which is neither of those. The
  * account owns 993 rampage coins and the platform query returns them, yet the
- * hold never registered, which is the "�񱩸�����ò���" report.
+ * hold never registered, which is the "狂暴复活币用不了" report.
  *
  * +actionslot 2 is free in this mode (zarena binds slot 1 for the ultimate and
  * slot 5 for the gold chest), so it is the panel's "2". The middle mouse button
@@ -963,13 +963,13 @@ zarena_refresh_revive_panel( count, down )
 	/* BOTH COUNTS MUST BE REAL BEFORE THE PANEL OPENS. The menu reads
 	 * ui_tok_info once, when it is opened, so publishing a pending answer as 0
 	 * left the rampage slot empty for the whole down even though the account
-	 * owned coins ("��һ���и���ң��񱩲���ʾ"). Wait for both answers; the
+	 * owned coins ("第一次有复活币，狂暴不显示"). Wait for both answers; the
 	 * caller forces zeros after its fallback window so a missing answer can
 	 * still raise the panel. */
 	/* ONLY THE ORDINARY ANSWER GATES THE PANEL. The worker publishes a query
 	 * result only when the platform answers REVIVE_OK; an account without a
 	 * rampage SKU is answered DECLINED, so quantity[1] stays -1 for the whole
-	 * down and the panel sat waiting for the 2.5 s fallback ("���غ�Լ 3 ��ŵ�").
+	 * down and the panel sat waiting for the 2.5 s fallback ("倒地后约 3 秒才弹").
 	 * A rampage answer that is not real yet is published as 0; the close/reopen
 	 * below still swaps in a real one if it ever lands. */
 	force = isDefined( self.zarena_coin_force ) && self.zarena_coin_force;
@@ -993,7 +993,7 @@ zarena_refresh_revive_panel( count, down )
 		return;
 	/* THE MENU READS ui_tok_info ONCE, WHEN IT OPENS. A panel raised by the
 	 * fallback (or with one answer still pending) kept its old numbers forever,
-	 * which is the "�񱩸������ʾΪ0" report. Close and reopen it whenever the
+	 * which is the "狂暴复活币显示为0" report. Close and reopen it whenever the
 	 * published pair changes so the re-read picks up the real stock. */
 	if ( isDefined( self.zarena_coin_panel_open ) && self.zarena_coin_panel_open )
 	{
@@ -1367,8 +1367,8 @@ zarena_offer_revive_coin( death )
 				last_prompt = getTime();
 				/* NO HINT WHEN A COIN IS AVAILABLE. The respawnpopupmenurevive
 				 * panel is already on screen and carries its own localized
-				 * key instructions under each coin ("���� E ��ʹ�ø���ҡ�",
-				 * "��ס 2 ��������м� ����񱩸����"), so the server-side
+				 * key instructions under each coin ("长按 E 键使用复活币…",
+				 * "按住 2 或者鼠标中键 购买狂暴复活币"), so the server-side
 				 * iPrintLnBold that used to sit here printed an English line
 				 * across the top of the screen saying the same thing. Only the
 				 * states the panel CANNOT express still speak: out of coins, or
@@ -1545,8 +1545,8 @@ zarena_has_pending_coin()
 /* Death respawn, deliberately NOT the insertion. spawn_zarena_player is the
    FIRST-INSERTION sequence: backpack menu, cabin seat, five-second ride, the
    white blast and the logo card. Routing a death respawn through it put the
-   player back in the elevator after every bite -- the "被丧尸打一枪直接在电梯
-   仓重�? report. A respawn is a fresh body at the authored surface marker
+   player back in the elevator after every bite -- the "琚�抚灏告墦涓€鏋�洿鎺ュ湪鐢垫�
+   浠撻噸鐢? report. A respawn is a fresh body at the authored surface marker
    with the same loadout and perks, nothing else. */
 za_revive_dead()
 {
@@ -1628,7 +1628,7 @@ respawn_at_surface( region, landing )
 	 * zarena_backpack_selected). The bag field defaults to 0 for the loadout
 	 * weapon before the pod, so granting here unconditionally handed every
 	 * player the tank ladder at match start with no choice made
-	 * ("刚开局我就有技能了"). The respawn re-grant exists to repair the
+	 * ("鍒氬紑灞€鎴戝氨鏈夋妧鑳戒簡"). The respawn re-grant exists to repair the
 	 * ClientSpawn extension wipe FOR A PICKED bag only. */
 	if ( isDefined( self.zarena_backpack_bag ) )
 		apply_bag_skills( self, self.zarena_backpack_bag );
@@ -1816,7 +1816,7 @@ spawn_zarena_player()
 	 * so the perks are live for the whole ride and the match -- but only for
 	 * an EXPLICIT pick: the bag field sits at the default 0 until the menu
 	 * answer lands, and granting that handed out the tank ladder to a player
-	 * who never chose ("刚开局我就有技能了"). */
+	 * who never chose ("鍒氬紑灞€鎴戝氨鏈夋妧鑳戒簡"). */
 	if ( isDefined( self.zarena_backpack_bag ) )
 		apply_bag_skills( self, self.zarena_backpack_bag );
 
@@ -1849,7 +1849,7 @@ spawn_zarena_player()
 	/* RIDE UP. The previous version called spawn() a second time, which is a
 	 * teleport: ClientSpawn memsets the client and writes the origin in one
 	 * pass, so the player was inside the cabin and then instantly on the
-	 * surface with nothing in between -- reported as "黑了以后立马瞬移到地�?.
+	 * surface with nothing in between -- reported as "榛戜簡浠ュ悗绔嬮┈鐬�Щ鍒板湴琛?.
 	 *
 	 * setOrigin is the path that can show motion. PlayerCmd_setOrigin
 	 * (asmsource/_g_client_script_cmd_mp.asm:218-300) writes ps.origin,
@@ -1969,7 +1969,7 @@ zarena_wait_flag( message, seconds )
 
 /* THE HEALTH REGEN. zm carries the same thread because its gametype root
    never starts the multiplayer _healthoverlay::playerHealthRegen either --
-   without it every nonlethal bite is permanent ("受伤后血量不会自动回�?).
+   without it every nonlethal bite is permanent ("鍙椾激鍚庤�閲忎笉浼氳嚜鍔ㄥ洖澶?).
    Retail rule: after player_health_regen_delay (5 s) without taking damage,
    health climbs back to max. The client owns its damage overlay; this is
    health-only. Restarted at every spawn and every revive. */
@@ -1983,7 +1983,7 @@ zarena_health_regen()
 	/* NO endon "player_downed" AND NO endon "zarena_regen_restart". Ending the
 	 * thread on the down state meant every revive had to remember to start a new
 	 * one; the coin path stood the player up and the regen stayed dead, which is
-	 * "����Ҹ���֮�� ��Ҳ��Զ���Ѫ". The loop now simply idles while the player is
+	 * "复活币复活之后 玩家不自动回血". The loop now simply idles while the player is
 	 * down and resumes by itself, so any revive path works. */
 
 	for ( ;; )
@@ -2003,7 +2003,7 @@ zarena_health_regen()
 }
 
 /* THE AMMO REPLENISH. The island's own contract -- the host says it right
-   after the first kill ("不用担心子弹 在这个岛上你永远不会缺少弹药�?): the
+   after the first kill ("涓嶇敤鎷呭績瀛愬脊 鍦ㄨ繖涓�矝涓婁綘姘歌繙涓嶄細缂哄皯寮硅嵂鐨?): the
    carried weapons' reserve tops back up on a steady clock, so the player
    never locks out of the fight. Only the reserve is refilled; the clip stays
    manual. Restarted wherever the health regen is (spawn and revival), since
@@ -2036,7 +2036,7 @@ zarena_ammo_regen()
 	self endon( "disconnect" );
 	self thread zarena_reserve_arrow();
 
-	/* THE RETAIL PACE (handover doc 交付-TESTOL 20261121 §4): the reserve
+	/* THE RETAIL PACE (handover doc 浜や粯-TESTOL 20261121 搂4): the reserve
 	 * arrow is resident from the start and refills through the pre-wave
 	 * window too, about one second per tick and at most ten reserve rounds
 	 * per tick. giveMaxAmmo also tops the clip, so the clip is restored
@@ -2182,7 +2182,7 @@ run_wave( wave )
 
 	/* RETAIL RHYTHM. The wave clears, the end beat plays, five quiet seconds
 	 * pass, and only then the next wave's countdown window opens (the user:
-	 * "�غϽ����� Ȼ���5�� Ȼ���ٽ��ж��벨��ʱ��"). The first wave, which
+	 * "回合结束了 然后等5秒 然后再进行读秒波次时间"). The first wave, which
 	 * follows the insertion address directly, keeps no gap. */
 	if ( wave >= 2 )
 	{
@@ -2217,11 +2217,11 @@ run_wave( wave )
 	// the island's own ZA_M1_ lines. They run on their own thread WITH a gap:
 	// playLocalSound on one client replaces the sound still playing, so two
 	// lines fired back-to-back cut each other and the host audibly "skips"
-	// half the script -- the "很�话主持人直接就过�? report.
+	// half the script -- the "寰堝璇濅富鎸佷汉鐩存帴灏辫繃浜? report.
 	level thread zarena_ready_announcer( wave );
 
 	// THE BACKPACK TIP. Between waves (never before the first) the retail HUD
-	// shows the "���������Ը�������" reminder a few seconds into the window.
+	// shows the "按开键可以更换背包" reminder a few seconds into the window.
 	if ( wave >= 2 )
 		level thread maps\mp\gametypes\_zarena_present::backpack_tip();
 
@@ -2294,8 +2294,8 @@ run_wave( wave )
 		return;
 
 	// Clear phase: wave ended. ZARENA_WAVE_END; the skill hint arms after
-	// waves 2/4/6/8/10/12 per the shipped schedule (handover doc 交付-TESTOL
-	// 20261121 §4; the client's own 3443 contract agrees). The user-visible
+	// waves 2/4/6/8/10/12 per the shipped schedule (handover doc 浜や粯-TESTOL
+	// 20261121 搂4; the client's own 3443 contract agrees). The user-visible
 	// complaint was the auto-granted start skills (the pre-pod pick
 	// grants the picked bag's own skills by design), not the hint timing.
 	level.zarena_wave_remaining = 0;
@@ -2320,9 +2320,9 @@ run_wave( wave )
 			return;
 		}
 	}
-	// THE SKILL WAVES POP THE MENU (handover doc §4: "�?2 波清场后选技�?,
-	// "�?4�?�?2 波先换区再弹菜单"). The announcer line alone left the
-	// player without a page to answer ("没有界面弹出来让我选择技�?).
+	// THE SKILL WAVES POP THE MENU (handover doc 搂4: "绗?2 娉㈡竻鍦哄悗閫夋妧鑳?,
+	// "绗?4銆?銆?2 娉㈠厛鎹㈠尯鍐嶅脊鑿滃崟"). The announcer line alone left the
+	// player without a page to answer ("娌℃湁鐣岄潰寮瑰嚭鏉ヨ�鎴戦€夋嫨鎶€鑳?).
 	if ( wave == 2 || wave == 4 || wave == 6 || wave == 8 || wave == 10 || wave == 12 || wave == 13 )
 	{
 		players = getPlayers();
@@ -2345,7 +2345,7 @@ run_wave( wave )
 	{
 		/* The published 3443 flag is a one-shot latch, the voice is not: retail
 		 * reads the upgrade line at EVERY skill window, so the announcer call
-		 * moved out of the latch (the "ѡ���ܵĲ��β���Ա��˵����ʱ�䵽��"
+		 * moved out of the latch (the "选择技能的波次播报员会说升级时间到了"
 		 * line was heard once per match). */
 		if ( !level.zarena_skill_hint )
 		{
@@ -2386,7 +2386,7 @@ za_transition_region( next_wave, region )
 	/* THE OLD REGION'S ENEMIES DO NOT TRAVEL. Retirement used to be somebody
 	 * else's job, so a squad that moved on left the previous area's actors
 	 * standing in their last path position, frozen and unkillable-looking
-	 * ("ת����ȥ��ʱ����ǹ̶��ڵ�ͼ�ϵ�"). Cull before the teleport so the new
+	 * ("转场过去的时候怪是固定在地图上的"). Cull before the teleport so the new
 	 * region starts from its own authored spawn rooms. */
 	maps\mp\gametypes\_zarena_pve::cull_enemies();
 	starts = maps\mp\gametypes\_zarena_host::region_starts( region );
@@ -2486,10 +2486,10 @@ zarena_ready_announcer( wave )
 
 	/* THE COUNTDOWN VOICE IS WAVE 1 ONLY. The host reads 5 4 3 2 1 over the
 	   first wave's insertion window; later waves open on the HUD deadline and
-	   the warning sting alone (the user: "叜�笸�回合触发撊�员播�?
+	   the warning sting alone (the user: "鍙湁绗竴鍥炲悎瑙﹀彂鎾姤鍛樻挱鎶?
 	   5 4 3 2 1"). Later windows still get the between-wave filler, which the
 	   module already carries: without it the whole fifteen-second window had no
-	   voice at all ("�ܶ�������û����"). */
+	   voice at all ("很多语音都没触发"). */
 	if ( wave > 1 )
 	{
 		wait( 2.0 );
@@ -2587,7 +2587,7 @@ skill_ladder_for_bag( bag )
 	return "";
 }
 
-/* The zarena_skills.csv ID base of each ladder (doc §3.1: TANK 1..7,
+/* The zarena_skills.csv ID base of each ladder (doc 搂3.1: TANK 1..7,
    SUPPORT 101..107, SNIPER 201..207, RAMPAGER 301..307, GAMBLER 401..408).
    The base is the ID-100 row so base+n for n=1..7 walks the seven real IDs;
    the HUD skill stream carries those as two-char groups (gambler's eighth
@@ -2825,7 +2825,7 @@ apply_bag_skills( player, bag )
 	/* THE DOWNED GATE IS NOT A PERK. An earlier build granted
 	 * specialty_pistoldeath here to reach the native last-stand gate -- and the
 	 * client drew its multiplayer Last Stand pistol icon in the perk strip,
-	 * an icon the arena never shows ("老版本的技能图�?). The gate the engine
+	 * an icon the arena never shows ("鑰佺増鏈�殑鎶€鑳藉浘鏍?). The gate the engine
 	 * actually consults is C1 ability bit 23 (modPistolDeath), which
 	 * apply_category_ability_floor now publishes for the zarena category the
 	 * same way it always has for zm -- going down is the mode, not a perk, and

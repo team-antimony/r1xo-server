@@ -5,6 +5,17 @@
 // the island's authored powder-keg pirate body, the cannoneer the goliath
 // cannon body (both setModel'd right after spawn, precached below).
 // SPDX-License-Identifier: AGPL-3.0-or-later
+body_model()
+{
+	if ( codol_isModelMounted( "za_island_powderkeg_pirate_fullbody" ) )
+		return "za_island_powderkeg_pirate_fullbody";
+	if ( codol_isModelMounted( "c_zom_sprinter_body" ) )
+		return "c_zom_sprinter_body";
+	if ( codol_isModelMounted( "c_zom_goliath_melee" ) )
+		return "c_zom_goliath_melee";
+	return undefined;
+}
+
 main()
 {
 	self.animTree = "generic_human.atr";
@@ -17,7 +28,9 @@ main()
 	self.grenadeWeapon = "";
 	self.grenadeAmmo = 0;
 	self.csvInclude = "";
-	self setModel( "za_island_powderkeg_pirate_fullbody" );
+	model = body_model();
+	if ( isDefined( model ) )
+		self setModel( model );
 	self setEngagementMinDist( 0, 0 );
 	self setEngagementMaxDist( 64, 128 );
 }
@@ -29,6 +42,9 @@ spawner()
 
 precache()
 {
-	precacheModel( "za_island_powderkeg_pirate_fullbody" );
-	precacheModel( "za_island_goliath_cannon_pirate" );
+	model = body_model();
+	if ( isDefined( model ) )
+		precacheModel( model );
+	if ( codol_isModelMounted( "za_island_goliath_cannon_pirate" ) )
+		precacheModel( "za_island_goliath_cannon_pirate" );
 }

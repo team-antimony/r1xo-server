@@ -1,30 +1,11 @@
 // zarena enemy zombie body.
 //
-// The zm category's character_zm_zombie.gsc binds the c_zom_* families, which
-// ship only in the zm map zones. A zarena match mounts common_mp,
-// common_gametype_zombie_arena, za_island and the island addon instead, so the
-// same module name resolves to this file and must name models that exist
-// there.
-//
-// MEASURED in za_island.ff.zone: the island ships eight tourist/pirate bodies
-// as a *_fullbody model PLUS a separate *_head model:
-//
-//     zombie_tourist_male_a_fullbody   + zombie_tourist_male_a_head
-//     zombie_tourist_male_b_fullbody   + zombie_tourist_male_b_head
-//     zombie_tourist_female_a_fullbody + zombie_tourist_female_a_head
-//     zombie_tourist_female_b_fullbody + zombie_tourist_female_b_head
-//     zombie_pirate_male_a_fullbody    + zombie_pirate_male_a_head
-//     zombie_pirate_male_b_fullbody    + zombie_pirate_male_b_head
-//     zombie_pirate_female_a_fullbody  + zombie_pirate_female_a_head
-//     zombie_pirate_female_b_fullbody  + zombie_pirate_female_b_head
-//
-// The "fullbody" name does not mean the head is part of the mesh: the shipped
-// bodies carry no tag_eye, and every *_head carries it. Setting .headModel
-// alone is inert bookkeeping -- the engine never reads that field -- so the
-// head has to be attached, exactly as codescripts/character.gsc does. Without
-// the attach() the zombie spawns headless, which is what the live match showed.
+// Resolves mounted zombie body (+ optional head) models for whichever zarena
+// map is loaded: za_island's 8 tourist/pirate body+head pairs, or za_coliseum's
+// mounted zombie_*_fullbody / c_zom_* bodies.
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
-zombie_bodies()
+island_bodies()
 {
 	bodies = [];
 	bodies[ 0 ] = "zombie_tourist_male_a_fullbody";
@@ -38,7 +19,7 @@ zombie_bodies()
 	return bodies;
 }
 
-zombie_heads()
+island_heads()
 {
 	heads = [];
 	heads[ 0 ] = "zombie_tourist_male_a_head";
@@ -52,9 +33,46 @@ zombie_heads()
 	return heads;
 }
 
+coliseum_bodies()
+{
+	bodies = [];
+	bodies[ 0 ] = "zombie_civ_urban_male_fullbody";
+	bodies[ 1 ] = "zombie_civ_female_A_fullbody";
+	bodies[ 2 ] = "zombie_zod_male_fullbody";
+	bodies[ 3 ] = "zombie_marines_fullbody";
+	bodies[ 4 ] = "zombie_smoke_hazmat_fullbody";
+	return bodies;
+}
+
+zombie_bodies()
+{
+	island = island_bodies();
+	if ( codol_isModelMounted( island[ 0 ] ) )
+		return island;
+
+	mounted = [];
+	candidates = coliseum_bodies();
+	for ( i = 0; i < candidates.size; i++ )
+	{
+		if ( codol_isModelMounted( candidates[ i ] ) )
+			mounted[ mounted.size ] = candidates[ i ];
+	}
+	return mounted;
+}
+
+zombie_heads()
+{
+	island = island_bodies();
+	if ( codol_isModelMounted( island[ 0 ] ) )
+		return island_heads();
+	return [];
+}
+
 main()
 {
 	bodies = zombie_bodies();
+	if ( bodies.size < 1 )
+		return;
 	heads = zombie_heads();
 	index = randomInt( bodies.size );
 	self apply_variant( bodies, heads, index );
@@ -62,20 +80,32 @@ main()
 
 set_family( pirate )
 {
-	index = randomInt( 4 );
-	if ( pirate )
-		index += 4;
+	bodies = zombie_bodies();
+	if ( bodies.size < 1 )
+		return;
+	heads = zombie_heads();
+	if ( bodies.size >= 8 )
+	{
+		index = randomInt( 4 );
+		if ( pirate )
+			index += 4;
+	}
+	else
+		index = randomInt( bodies.size );
 	self detachAll();
-	self apply_variant( zombie_bodies(), zombie_heads(), index );
+	self apply_variant( bodies, heads, index );
 }
 
 apply_variant( bodies, heads, index )
 {
 	self setModel( bodies[ index ] );
-	/* attach() is what puts the head's bones into the entity's DObj; the
-	   third argument marks the attachment as a head (tag_eye lives there). */
-	self attach( heads[ index ], "", true );
-	self.headModel = heads[ index ];
+	if ( isDefined( heads ) && index < heads.size && heads[ index ] != "" )
+	{
+		/* attach() is what puts the head's bones into the entity's DObj; the
+		   third argument marks the attachment as a head (tag_eye lives there). */
+		self attach( heads[ index ], "", true );
+		self.headModel = heads[ index ];
+	}
 	self.voice = "zombie";
 	self.skeleton = "base";
 }
