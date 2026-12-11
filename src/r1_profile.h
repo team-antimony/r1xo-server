@@ -3,8 +3,12 @@
  *
  *   R1_PROFILE_DEDICATED  community dedicated server (default): rcon, master
  *                         registration, console input and cheat tools stay.
- *   R1_PROFILE_WORKER     launcher-spawned private-match worker: rcon, master
+ *   R1_PROFILE_WORKER     launcher-spawned private-match worker: master
  *                         registration and console input are compiled out.
+ *                         rcon stays: the local backend drives the worker with
+ *                         it (quit, map, map_restart) using a random per-match
+ *                         password on loopback, until a managed control
+ *                         channel replaces it.
  *
  * Select with `make PROFILE=worker` (objects go to a separate obj dir). */
 #ifndef R1_PROFILE_H
@@ -19,7 +23,7 @@
 
 #ifdef R1_PROFILE_WORKER
 #define R1_PROFILE_NAME "worker"
-#define R1_HAVE_RCON 0
+#define R1_HAVE_RCON 1
 #define R1_HAVE_MASTER 0
 #define R1_HAVE_CONSOLE_INPUT 0
 #else
