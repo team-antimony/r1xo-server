@@ -66,15 +66,22 @@ int CODOL_AdmitWeaponPools(const struct WeaponDef *def) {
   if (!def)
     return 0;why = codol_pool_full_reason(def);
     if (!why) return 1;
-    if (def->szInternalName && !Q_stricmpn(def->szInternalName, "altfire", 7)) {
-    const char *base = def->szInternalName + 7;
+    if (def->inventoryType == WEAPINVENTORY_ALTMODE ||
+        (def->szInternalName && (!Q_stricmpn(def->szInternalName, "altfire", 7) ||
+                                 strstr(def->szInternalName, "altfire")))) {
+    const char *base = (def->szInternalName && !Q_stricmpn(def->szInternalName, "altfire", 7))
+                           ? def->szInternalName + 7
+                           : NULL;
     const struct WeaponDef *parent = NULL;
     struct WeaponDef *mutable_def = (struct WeaponDef *)def;
     unsigned i;
     for (i = 1; i <= bg_lastParsedWeaponIndex && i < CODOL_WEAPON_SLOTS; ++i) {
       const struct WeaponDef *candidate = bg_weaponDefs[i];
-      if (candidate && candidate->szInternalName &&
-          !strcmp(candidate->szInternalName, base)) {
+      if (!candidate || !candidate->szInternalName)
+        continue;
+      if ((base && !strcmp(candidate->szInternalName, base)) ||
+          (def->szInternalName && candidate->szAltWeaponName &&
+           !Q_stricmp(candidate->szAltWeaponName, def->szInternalName))) {
         parent = candidate;
         break;
       }

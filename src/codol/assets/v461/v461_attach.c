@@ -733,24 +733,25 @@ static void parse_type37_table(const codol_asset_t *a,
       }
       if (row_cells[0][0] && g_weap_def_cnt < 2048u) {
         weap_default_row_t *wr = &g_weap_defs[g_weap_def_cnt++];
-        int limit = cols < 128 ? cols : 128;
+        int limit = cols < 55 ? cols : 55;
         int k;
         wr->weapon = arena_strdup(row_cells[0]);
         wr->camo_item = "";
         wr->def_start = (uint16_t)g_weap_def_item_cnt;
         wr->def_count = 0;
+        /* Columns 10..54 are (category, default_item, flag) triples; columns 55+
+         * carry non-part metadata (item id, base weapon, special_threeattachments,
+         * leg_pveclip, etc.) and must never be emitted as composed part slots.
+         * Within 10..54, any non-empty non-camo item is a visual default part
+         * regardless of whether the UI flag is "y", "n" (Destroyer scarss_mp
+         * mag_default/sco_default/muz_default/bip_default, Justice ak47ss_mp
+         * muz_default, AS50 bip_default), or empty (Type 95/97 iro_default). */
         for (k = 10; k + 2 < limit; k += 3) {
           const char *cat = row_cells[k];
           const char *item = row_cells[k + 1];
-          const char *flg = row_cells[k + 2];
           if (ci_eq(cat, "cam") && item[0])
             wr->camo_item = arena_strdup(item);
-          /* Most default parts carry "y"/"Y"; Type 95/97 variants ("iro_default")
-           * and ak47ornate_mp ("sto_default") leave the flag cell empty while
-           * disabled defaults explicitly use "n"/"N". */
-          if (item[0] && strlen(item) < 48u &&
-              (((flg[0] == 'y' || flg[0] == 'Y') && flg[1] == '\0') ||
-               (flg[0] == '\0' && !ci_eq(cat, "cam"))) &&
+          if (item[0] && strlen(item) < 48u && !ci_eq(cat, "cam") &&
               g_weap_def_item_cnt < 16384u && wr->def_count < 32u) {
             g_weap_def_items[g_weap_def_item_cnt++] = arena_strdup(item);
             ++wr->def_count;

@@ -12,6 +12,7 @@
 #ifdef CODOL_SERVER
 #include "cvar.h"
 #include "qcommon_io.h"
+#include "codol_319_pmweapon.h"
 #endif
 
 /* 3.19 CL_ConfigstringModified / sub_514880 treat a slot as a net-const when its category is below 23 and not 21
@@ -872,17 +873,36 @@ int CODOL_319ComposedSlot(const char *text, int *created)
     i = composed319_count++;
     {
         /* The client registers a composed gun's alternate fire itself, right after the gun (sub_42F1E0 ->
-         * sub_42EF60 -> sub_431490 composes it from the gun's assembly), taking the next weapon index. The server
-         * leaves that slot unnamed so its numbering stays the client's: without it the next weapon announced landed
-         * one index early and the client stopped with "181 <name> <its index> <ours>" (live 2026-11-17).
-         * Reserve the slot for both built-in "altfire<gun>" and underbarrel attachments (sho_ / gre_ setting +3716). */
+         * sub_42EF60 -> sub_431490 composes it from the gun's assembly whenever WeaponDef+0xE84 szAltWeaponName
+         * is non-empty), taking the next weapon index. The server leaves that slot unnamed so its numbering stays
+         * the client's: without it the next weapon announced landed one index early and the client stopped with
+         * "181 <name> <its index> <ours>" (live 2026-11-17).
+         * Reserve the slot for built-in alt-fire (including non-"altfire<gun>" names like ak47ssaltfire_mp /
+         * an94ssaltfire_mp / cheytacseekerzcaltfire_mp via DEF319_OFF_ALT_WEAPON_INDEX +3720) and underbarrel
+         * attachments (sho_ / gre_ setting +3716). */
         unsigned base = 0;
         char tag[16], alt[96];
         const char *gun;
         if (sscanf(text, "%15s %u", tag, &base) == 2 && (gun = CODOL_319WeaponName(base)) != NULL && gun[0]) {
             int has_alt = 0;
-            snprintf(alt, sizeof(alt), "altfire%s", gun);
-            if (CODOL_319WeaponId(alt) > 0) has_alt = 1;
+#ifdef CODOL_SERVER
+            {
+                const unsigned char *bdef;
+                BG_WeaponDefEnsureLoaded();
+                bdef = BG_WeaponDef((int)base);
+                if (bdef) {
+                    int32_t inv = 0, alt_idx = 0;
+                    memcpy(&inv, bdef + 1428, 4);
+                    memcpy(&alt_idx, bdef + 3720, 4);
+                    if (inv != 3 && alt_idx > 0 && alt_idx != (int32_t)base)
+                        has_alt = 1;
+                }
+            }
+#endif
+            if (!has_alt) {
+                snprintf(alt, sizeof(alt), "altfire%s", gun);
+                if (CODOL_319WeaponId(alt) > 0) has_alt = 1;
+            }
             if (!has_alt) {
                 const char *att_alt = CODOL_319ComposedAltName(text);
                 if (att_alt && att_alt[0] && CODOL_319WeaponId(att_alt) > 0) has_alt = 1;

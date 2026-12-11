@@ -964,11 +964,10 @@ static int defaults319(const char *gun, char items[][48], int max)
             c = comma + 1;
         }
         {
-            int k;
-            for (k = 10; k + 2 < col && n < max; k += 3) {
-                int is_default = (cl[k + 2] == 1 && (cell[k + 2][0] == 'y' || cell[k + 2][0] == 'Y')) ||
-                                 (cl[k + 2] == 0 && !(cl[k] == 3 && !Q_stricmpn(cell[k], "cam", 3)));
-                if (cl[k + 1] && cl[k + 1] < 48 && is_default) {
+            int k, limit = col < 55 ? col : 55;
+            for (k = 10; k + 2 < limit && n < max; k += 3) {
+                int is_cam = (cl[k] == 3 && !Q_stricmpn(cell[k], "cam", 3));
+                if (cl[k + 1] && cl[k + 1] < 48 && !is_cam) {
                     memcpy(items[n], cell[k + 1], cl[k + 1]);
                     items[n][cl[k + 1]] = 0;
                     ++n;
@@ -1111,9 +1110,12 @@ static int compose_native319(int plain, const char *const *attach_names, unsigne
         for (s = 0; s < nslots && part_slots[s] != p319; ++s) {}
         if (s < nslots) continue;
         if (nslots < CODOL_COMPOSED_ATTACHMENTS + 16) {
+            /* Do not add default parts' tags into tags_used[]: only equipped
+             * attachments should suppress defaults on the same bone tag. Weapons
+             * like ak47air_mp (rai_default + for_default on tag_foregrip) and
+             * scarss_mp (iro_default + sco_default on tag_ironsight) ship with
+             * multiple co-located default parts that must all be preserved. */
             part_slots[nslots++] = p319;
-            if (dtag && dtag[0] && ntags < CODOL_COMPOSED_ATTACHMENTS + 16)
-                tags_used[ntags++] = dtag;
         }
     }
     if (akimbo319 > 0 && nslots < CODOL_COMPOSED_ATTACHMENTS + 16) {
@@ -1496,6 +1498,15 @@ int CODOL_319WeaponFromEngine(unsigned engine)
             char alt[96];
             if (p == engine || !pd || pd->altWeaponIndex != engine) continue;
             if ((gun = CODOL_319WeaponFromEngine(p)) <= 0 || !(gun_name = CODOL_319WeaponName((unsigned)gun))) continue;
+            {
+                const unsigned char *gdef = BG_WeaponDef(gun);
+                if (gdef) {
+                    int32_t ginv = 0, galt = 0;
+                    memcpy(&ginv, gdef + 1428, 4);
+                    memcpy(&galt, gdef + 3720, 4);
+                    if (ginv != 3 && galt > 0 && galt != gun) { result = galt; continue; }
+                }
+            }
             Com_sprintf(alt, sizeof(alt), "altfire%s", gun_name);
             if ((gun = CODOL_319WeaponId(alt)) > 0) result = gun;
         }
@@ -1547,9 +1558,12 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
              * a phantom slot before the actual gun (Freedom/csg12sslava_mp). */
             if (def && def->inventoryType == WEAPINVENTORY_ALTMODE) continue;
             int id = def ? CODOL_319WeaponForClient(ps->clientNum, weapon) : 0;
+            const unsigned char *wdef319 = NULL;
             if (id <= 0) continue;
+            BG_WeaponDefEnsure(id);
+            wdef319 = BG_WeaponDef(id);
             u.weapon_index[slot] = (uint16_t)id;
-            u.weapon_flags[slot] = 0;
+            u.weapon_flags[slot] = ((wdef319 && wdef319[3820]) || CODOL_WeaponIsDualWieldFor(ps, weapon)) ? 2 : 0;
             {
                 const codol_ps_ext_t *ext = CODOL_PlayerStateExtConst(ps);
                 if (ext && weapon < CODOL_PS_EXT_WEAPON_BITS &&
@@ -1568,9 +1582,6 @@ int CODOL_QABuildPlayerArrays(const playerState_t *ps, codol_player_array_update
                  * (e.g. 1232) instead of the base ammoIndex (399), so filter_arrays stripped
                  * every secondary's reserve until first swap completed. */
                 int ak = id, ck = id;
-                const unsigned char *wdef319 = NULL;
-                BG_WeaponDefEnsure(id);
-                wdef319 = BG_WeaponDef(id);
                 if (wdef319) {
                     int32_t d_ak = 0, d_ck = 0;
                     memcpy(&d_ak, wdef319 + 0x7EC, 4);
