@@ -25,11 +25,26 @@ waitForPickup( trigger, owner, weapon, hint )
             return false;
         // A different class must not silently acquire the previous class's item.
         if ( !player hasWeapon( weapon ) ) continue;
-        before = player getWeaponAmmoStock( weapon );
-        player setWeaponAmmoStock( weapon, before + 1 );
-        after = player getWeaponAmmoStock( weapon );
+        // Offhand equipment (traps, betties, claymores, C4, radars, flares)
+        // throws from clip ammo in 3.19; replenish clip first, then stock.
+        clipBefore = player getWeaponAmmoClip( weapon );
+        maxClip = weaponClipSize( weapon );
+        gained = false;
+        if ( !isDefined( maxClip ) || maxClip <= 0 || clipBefore < maxClip )
+        {
+            player setWeaponAmmoClip( weapon, clipBefore + 1 );
+            if ( player getWeaponAmmoClip( weapon ) > clipBefore )
+                gained = true;
+        }
+        if ( !gained )
+        {
+            stockBefore = player getWeaponAmmoStock( weapon );
+            player setWeaponAmmoStock( weapon, stockBefore + 1 );
+            if ( player getWeaponAmmoStock( weapon ) > stockBefore )
+                gained = true;
+        }
         // Native setter clamps at clip/stock capacity. Keep device at capacity.
-        if ( after != before + 1 ) continue;
+        if ( !gained ) continue;
         self.codolPickupClaimed = true;
         trigger makeUnusable();
         return true;

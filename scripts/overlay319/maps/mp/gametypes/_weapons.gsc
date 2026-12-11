@@ -1303,6 +1303,7 @@ watchGrenadeUsage()
 	thread deleteC4AndClaymoresOnDisconnect();
 
 	self thread watchForThrowbacks();
+	self thread watchThrowingKnifePickup();
 
 	for ( ;; )
 	{
@@ -1496,6 +1497,62 @@ watchForThrowbacks()
 
 		grenade thread maps\mp\gametypes\_shellshock::grenade_earthQuake();
 		grenade.originalOwner = self;
+	}
+}
+
+
+watchThrowingKnifePickup()
+{
+	self endon( "death" );
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+
+	for ( ;; )
+	{
+		self waittill( "grenade_fire", missile, weapname );
+		if ( !isDefined( missile ) || !isDefined( weapname ) )
+			continue;
+		family = equipmentFamily( weapname );
+		if ( family != "throwingknife_mp" && !isSubStr( weapname, "throwing" ) )
+			continue;
+		missile thread trackThrowingKnifePickup( self, weapname );
+	}
+}
+
+
+trackThrowingKnifePickup( owner, weapname )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+
+	wait 0.25;
+	for ( ;; )
+	{
+		if ( !isDefined( self ) )
+			return;
+		foreach ( player in level.players )
+		{
+			if ( !isDefined( player ) || !isAlive( player ) )
+				continue;
+			if ( !player hasWeapon( weapname ) )
+				continue;
+			if ( distanceSquared( player.origin + ( 0, 0, 24 ), self.origin ) > 2304 )
+				continue;
+			before = player getWeaponAmmoClip( weapname );
+			maxAmmo = weaponClipSize( weapname );
+			if ( maxAmmo <= 0 )
+				maxAmmo = 1;
+			if ( before >= maxAmmo )
+				continue;
+			player setWeaponAmmoClip( weapname, before + 1 );
+			if ( player getWeaponAmmoClip( weapname ) > before )
+			{
+				player playLocalSound( "scavenger_pack_pickup" );
+				self delete();
+				return;
+			}
+		}
+		wait 0.1;
 	}
 }
 

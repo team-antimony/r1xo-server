@@ -26,10 +26,11 @@ init()
 
 pickMountedModel( list )
 {
-	foreach ( m in strTok( list, " " ) )
+	models = strTok( list, " " );
+	for ( i = 0; i < models.size; i++ )
 	{
-		if ( codol_isModelMounted( m ) )
-			return m;
+		if ( codol_isModelMounted( models[i] ) )
+			return models[i];
 	}
 	return "com_plasticcase_friendly";
 }
@@ -150,7 +151,7 @@ barbwireHazardLoop()
 			if ( distanceSquared( player.origin, self.origin ) > radiusSq )
 				continue;
 
-			player doDamage( dmg, self.origin, self.owner, self, "MOD_MELEE", self.weaponName );
+			player doDamage( dmg, self.origin, self.owner, self, 0, "MOD_MELEE", 0, self.weaponName );
 			player shellshock( "concussion_grenade_mp", 0.75 );
 		}
 		wait 0.75;

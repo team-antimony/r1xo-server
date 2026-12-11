@@ -9,8 +9,8 @@ init()
 		return;
 	level.tacticalTraps = [];
 
-	level.concussionBettyModel = pickMountedModel( "projectile_bouncing_betty_grenade weapon_jammer com_plasticcase_friendly" );
-	level.flashTrapModel = pickMountedModel( "weapon_jammer projectile_bouncing_betty_grenade com_plasticcase_friendly" );
+	level.concussionBettyModel = pickMountedModel( "projectile_concussion_betty_grenade projectile_bouncing_betty_grenade weapon_jammer com_plasticcase_friendly" );
+	level.flashTrapModel = pickMountedModel( "weapon_flash_trap weapon_jammer projectile_bouncing_betty_grenade com_plasticcase_friendly" );
 	precacheModel( level.concussionBettyModel );
 	precacheModel( level.flashTrapModel );
 
@@ -20,10 +20,11 @@ init()
 
 pickMountedModel( list )
 {
-	foreach ( m in strTok( list, " " ) )
+	models = strTok( list, " " );
+	for ( i = 0; i < models.size; i++ )
 	{
-		if ( codol_isModelMounted( m ) )
-			return m;
+		if ( codol_isModelMounted( models[i] ) )
+			return models[i];
 	}
 	return "com_plasticcase_friendly";
 }
@@ -76,6 +77,10 @@ deployTrap( owner, weapon, kind )
 		origin = trace["position"];
 
 	trap = spawn( "script_model", origin );
+	if ( isDefined( self.angles ) )
+		trap.angles = self.angles;
+	else
+		trap.angles = ( 0, owner.angles[1], 0 );
 	if ( kind == "concussion" )
 		trap setModel( level.concussionBettyModel );
 	else
@@ -172,12 +177,12 @@ detonateTrap( attacker )
 		if ( self.trapKind == "concussion" )
 		{
 			player shellshock( "concussion_grenade_mp", 3.5 );
-			player doDamage( 15, self.origin, attacker, self, "MOD_EXPLOSIVE", self.weaponName );
+			player doDamage( 15, self.origin, attacker, self, 0, "MOD_EXPLOSIVE", 0, self.weaponName );
 		}
 		else
 		{
 			player maps\mp\_flashgrenades::applyFlash( 3.0, 1.0 );
-			player doDamage( 10, self.origin, attacker, self, "MOD_EXPLOSIVE", self.weaponName );
+			player doDamage( 10, self.origin, attacker, self, 0, "MOD_EXPLOSIVE", 0, self.weaponName );
 		}
 
 		if ( isDefined( attacker ) && isPlayer( attacker ) && attacker != player )

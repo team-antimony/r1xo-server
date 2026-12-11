@@ -12,11 +12,11 @@ init()
 
 	level.disposalRobotModel = "com_plasticcase_friendly";
 	modelCandidates = strTok( "t5_veh_rcbomb_allies sentry_minigun com_plasticcase_friendly", " " );
-	foreach ( m in modelCandidates )
+	for ( i = 0; i < modelCandidates.size; i++ )
 	{
-		if ( codol_isModelMounted( m ) )
+		if ( codol_isModelMounted( modelCandidates[i] ) )
 		{
-			level.disposalRobotModel = m;
+			level.disposalRobotModel = modelCandidates[i];
 			break;
 		}
 	}

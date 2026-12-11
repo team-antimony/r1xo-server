@@ -738,6 +738,11 @@ static void start_offhand_throw(const pm319_env_t *env, pm319_ps_t *ps, int is_t
     ps->weapState[0].weaponState = 16;
     ps->weapState[0].weaponDelay = 0;
     ps->throwbackGrenadeOwner = 2047;
+    if (is_throwback) {
+        int32_t tb_time = pm319_rd_i32(ps->raw, 80);
+        if (tb_time > 0)
+            ps->throwbackGrenadeTimeLeft = tb_time;
+    }
     if (ps->throwbackGrenadeTimeLeft < 0)
         ps->throwbackGrenadeTimeLeft = 0;
     pm319_add_event(ps, 24, 0);

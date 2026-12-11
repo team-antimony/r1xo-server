@@ -24,10 +24,11 @@ init()
 
 pickMountedModel( list )
 {
-	foreach ( m in strTok( list, " " ) )
+	models = strTok( list, " " );
+	for ( i = 0; i < models.size; i++ )
 	{
-		if ( codol_isModelMounted( m ) )
-			return m;
+		if ( codol_isModelMounted( models[i] ) )
+			return models[i];
 	}
 	return "com_plasticcase_friendly";
 }

@@ -72,7 +72,8 @@
     {1012, 112, ""}, /*  */ \
     {692, 113, "ps->mantle_trans_index & 15u"}, /* mantleState.transIndex */ \
     {212, 114, ""}, /*  */ \
-    {80, 117, ""}, /*  */ \
+    {80, 117, ""}, /* throwBackGrenadeTimeLeft */ \
+    {84, 118, ""}, /* throwBackWeapon */ \
     {720, 121, "ps->weapon_latch & 1u"}, /* weapState[0] fire latch (C1 +0x27c) */ \
     {1412, 123, ""}, /*  */ \
     {1416, 124, ""}, /*  */ \

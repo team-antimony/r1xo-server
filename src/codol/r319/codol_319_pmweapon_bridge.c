@@ -815,6 +815,30 @@ static void copy_in_scalars(const playerState_t *eps, pm319_ps_t *ps) {
        eps->cursorHintEntIndex < ENTITYNUM_WORLD)
           ? eps->cursorHintEntIndex
           : 2047;
+  /* Throwback grenade fields (+80 throwBackGrenadeTimeLeft, +84 throwBackWeapon,
+   * +76 throwBackGrenadeOwner): pm319_check_for_offhand (pm319_fire.c:841) and
+   * the 3.19 client (fields 117/118/57) read these to enable G-key throwback on
+   * live ground frag grenades, preserve remaining fuse, and skip consuming the
+   * player's own grenade ammo. */
+  {
+    codol_ps_ext_t tb_ext;
+    int tb_time = 0, tb_weap = 0;
+    CODOL_PlayerStateExtFetch(&tb_ext, eps);
+    if (eps->throwBackGrenadeTimeLeft > 0 && tb_ext.throwback_weapon > 0 &&
+        ps->cursorHintEntIndex != 2047) {
+      int w319 = CODOL_319WeaponFromEngine(tb_ext.throwback_weapon);
+      if (w319 > 0) {
+        tb_time = eps->throwBackGrenadeTimeLeft;
+        tb_weap = w319;
+      }
+    }
+    pm319_wr_i32(ps->raw, 80, tb_time);
+    pm319_wr_i32(ps->raw, 84, tb_weap);
+    if (eps->throwBackGrenadeOwner >= 0 &&
+        eps->throwBackGrenadeOwner < ENTITYNUM_WORLD &&
+        (ps->weapFlags & 2u) != 0)
+      ps->throwbackGrenadeOwner = eps->throwBackGrenadeOwner;
+  }
   /* mantleState.flags (+696): pm319_switch reads bit 0x10 for quick drop/raise
    * during mantle. */
   ps->mantleFlags = (uint32_t)eps->mantleState.flags;
@@ -1753,6 +1777,11 @@ static void copy_out_events(playerState_t *eps, pm319_ps_t *ps,
        * weapon that does not exist and crashed the server on the throw
        * (2026-11-20). */
       unsigned found = find_owned_engine_weapon(eps, (int)parm);
+      if (!found && (ev == 72 || ev == 73 || ev == 74)) {
+        int tb = CODOL_319WeaponToEngineOwned(eps, parm);
+        if (tb > 0)
+          found = (unsigned)tb;
+      }
       if (!found)
         continue;
       parm = found;
@@ -1783,8 +1812,11 @@ static void copy_out_events(playerState_t *eps, pm319_ps_t *ps,
     if (!hd || hd->weapType != WEAPTYPE_GRENADE)
       clear_grenade_time = 1;
   }
-  if (clear_grenade_time)
+  if (clear_grenade_time) {
     ps->throwbackGrenadeTimeLeft = 0;
+    ps->throwbackGrenadeOwner = 2047;
+    eps->throwBackGrenadeOwner = ENTITYNUM_NONE;
+  }
 }
 
 static void copy_out_raised_flags(playerState_t *eps, const pm319_ps_t *ps) {
@@ -1926,6 +1958,11 @@ static void copy_out(struct pmove_t *pm, pm319_ps_t *ps,
       (eps->offHandIndex == 0 ||
        CODOL_319WeaponFromEngine(eps->offHandIndex) != ps->offHandIndex)) {
     unsigned w2 = find_owned_engine_weapon(eps, ps->offHandIndex);
+    if (!w2 && (ps->weapFlags & 2u) != 0) {
+      int tb = CODOL_319WeaponToEngineOwned(eps, (unsigned)ps->offHandIndex);
+      if (tb > 0)
+        w2 = (unsigned)tb;
+    }
     if (w2)
       eps->offHandIndex = w2;
   }
