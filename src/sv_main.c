@@ -22,6 +22,7 @@
 
 
 #include "q_shared.h"
+#include "r1_profile.h"
 #ifdef CODOL_SERVER
 #include "codol_build_profile.h"
 #include "codol_scoreboard_stats.h"
@@ -55,6 +56,7 @@
 #include "crc.h"
 #include "sv_bots.h"
 #include "q_shared.h"
+#include "r1_profile.h"
 #include "math.h"
 #include "httpftp.h"
 #include "cscr_stringlist.h"
@@ -2084,6 +2086,11 @@ Redirect all printfs
 ===============
 */
 __optimize3 __regparm2 static void SVC_RemoteCommand( netadr_t *from, msg_t *msg ) {
+#if !R1_HAVE_RCON
+    (void)from;
+    (void)msg;
+    return; /* worker profile: rcon is compiled out */
+#endif
     // TTimo - scaled down to accumulate, but not overflow anything network wise, print wise etc.
     // (OOB messages are the bottleneck here)
     static int printMsg = 1;
@@ -3028,6 +3035,10 @@ static void CODOL_MasterHeartbeat(const char *message)
 
 void SV_MasterHeartbeat(const char *message)
 {
+#if !R1_HAVE_MASTER
+    (void)message;
+    return; /* worker profile: no master registration */
+#endif
 #ifdef CODOL_SERVER
     CODOL_MasterHeartbeat(message);
     return;

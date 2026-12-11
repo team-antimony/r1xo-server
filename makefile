@@ -19,10 +19,21 @@ GAME ?= codol319
 ifneq ($(GAME),codol319)
 $(error this tree builds codoMP_319 only: GAME must be codol319; the QA server is a separate tree)
 endif
-ifeq ($(DEBUG), true)
-TARGETNAME=codoMP_319_debug
+# PROFILE=dedicated (default) or worker; see src/r1_profile.h.
+PROFILE ?= dedicated
+ifeq ($(PROFILE),worker)
+PROFILE_SUFFIX=_worker
+PROFILE_DEFINE=-DR1_PROFILE_WORKER=1
+else ifeq ($(PROFILE),dedicated)
+PROFILE_SUFFIX=
+PROFILE_DEFINE=-DR1_PROFILE_DEDICATED=1
 else
-TARGETNAME=codoMP_319
+$(error PROFILE must be dedicated or worker)
+endif
+ifeq ($(DEBUG), true)
+TARGETNAME=codoMP_319$(PROFILE_SUFFIX)_debug
+else
+TARGETNAME=codoMP_319$(PROFILE_SUFFIX)
 endif
 
 ###################################################################
@@ -55,7 +66,7 @@ CC=gcc
 CPP=g++
 WIN_DEFINES=WINVER=0x501
 LINUX_DEFINES=_GNU_SOURCE
-COMMON_FLAGS=-m32 -msse2 -mfpmath=sse -Wall -fno-omit-frame-pointer -fmax-errors=15 -MMD -MP $(CODOL_INC)
+COMMON_FLAGS=$(PROFILE_DEFINE) -m32 -msse2 -mfpmath=sse -Wall -fno-omit-frame-pointer -fmax-errors=15 -MMD -MP $(CODOL_INC)
 CFLAGS=$(COMMON_FLAGS) -std=gnu11
 CXXFLAGS=$(COMMON_FLAGS) -std=gnu++11
 
@@ -89,9 +100,9 @@ SRC_DIR=src
 BIN_DIR=bin
 LIB_DIR=lib
 ifeq ($(DEBUG), true)
-OBJ_DIR=obj/$(GAME)-debug
+OBJ_DIR=obj/$(GAME)$(PROFILE_SUFFIX)-debug
 else
-OBJ_DIR=obj/$(GAME)
+OBJ_DIR=obj/$(GAME)$(PROFILE_SUFFIX)
 endif
 ZLIB_DIR=$(SRC_DIR)/zlib
 WIN_DIR=$(SRC_DIR)/win32

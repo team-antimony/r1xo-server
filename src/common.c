@@ -39,6 +39,7 @@
 #include "punkbuster.h"
 #include "q_platform.h"
 #include "q_shared.h"
+#include "r1_profile.h"
 #include "qcommon.h"
 #include "qcommon_io.h"
 #include "qcommon_logprint.h"
@@ -224,7 +225,11 @@ sysEvent_t *Com_GetSystemEvent(void) {
   Sys_EventLoop();
 
   // check for console commands
+#if R1_HAVE_CONSOLE_INPUT
   s = Sys_ConsoleInput();
+#else
+  s = NULL; /* worker profile: no console input */
+#endif
   if (s) {
     char *b;
     int len;
