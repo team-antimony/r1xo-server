@@ -178,6 +178,10 @@ static char tag_names[CODOL_319_TAGS][40];
 #define CODOL_319_ANIM_BASE 7670
 #define CODOL_319_ANIMS 1280
 static char anim_names[CODOL_319_ANIMS][64];
+/* hintstrings: 3.19's hintstring n is configstring 856 + n (0-based; 856 = SCRIPT_PLATFORM_BREACH_ACTIVATE, 858 = PLATFORM_HOLD_TO_USE) */
+#define CODOL_319_HNT_BASE 856
+#define CODOL_319_HNTS 96
+static char hint_names[CODOL_319_HNTS][64];
 static int sync_from_v461_ncs(void)
 {
     static unsigned synced_gen;
@@ -201,6 +205,7 @@ static int sync_from_v461_ncs(void)
     memset(effect_names, 0, sizeof(effect_names));
     memset(tag_names, 0, sizeof(tag_names));
     memset(anim_names, 0, sizeof(anim_names));
+    memset(hint_names, 0, sizeof(hint_names));
 
     n = V461_NcsCategoryCount(V461_CAT_MNU);
     for (i = 0; i < n && i < CODOL_319_MENUS; ++i)
@@ -235,6 +240,10 @@ static int sync_from_v461_ncs(void)
     n = V461_NcsCategoryCount(V461_CAT_VFX);
     for (i = 0; i < n && i + 1 < CODOL_319_EFFECTS; ++i)
         snprintf(effect_names[i + 1], sizeof(effect_names[0]), "%s", V461_NcsCategoryString(V461_CAT_VFX, (unsigned)i, NULL));
+
+    n = V461_NcsCategoryCount(V461_CAT_HNT);
+    for (i = 0; i < n && i < CODOL_319_HNTS; ++i)
+        snprintf(hint_names[i], sizeof(hint_names[0]), "%s", V461_NcsCategoryString(V461_CAT_HNT, (unsigned)i, NULL));
 
     synced_gen = gen;
     Com_Printf(CON_CHANNEL_SERVER, "3.19 native NCS: %d weapons (first composed %d), %d models, %d anims\n",
@@ -535,6 +544,20 @@ int CODOL_319EffectId(const char *name)
     (void)name;
 #endif
     return 0;
+}
+
+int CODOL_319HintStringId(const char *name)
+{
+#ifdef CODOL_SERVER
+    int i;
+    if (!name || !name[0]) return -1;
+    ncs_load();
+    for (i = 0; i < CODOL_319_HNTS; ++i)
+        if (hint_names[i][0] && !strcmp(hint_names[i], name)) return i;
+#else
+    (void)name;
+#endif
+    return -1;
 }
 
 /* The first-person arms: CoDOL guns are animated on the character arms rig (a jacket "fja_*_vmchar" carries

@@ -307,6 +307,21 @@ void SV_319DumpModels_f(void) {
              shown, byname, byslot, none);
 }
 
+static int SV_319HintString(unsigned c1_slot) {
+  const char *name;
+  unsigned qa;
+  int id, cs;
+  name = CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(),
+                                        CODOL_ServerInheritedConfigstrings(),
+                                        CODOL_CS_HINTSTRINGS + c1_slot);
+  if (name && name[0] && (id = CODOL_319HintStringId(name)) >= 0)
+    return id;
+  if (!CODOL_QALookupSlot(CODOL_CS_HINTSTRINGS + c1_slot, 856, &qa))
+    return -1;
+  cs = CODOL_319ConfigstringIndex(856 + qa);
+  return (cs >= 856 && cs < 856 + 96) ? (cs - 856) : -1;
+}
+
 static unsigned SV_319Effect(unsigned c1_slot) {
   const char *name;
   unsigned qa;
@@ -2602,6 +2617,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
         placement.events319 = 0;
         placement.cursor_hint = 0;
         placement.cursor_hint_ent = CODOL_QA_ENTITY_NONE;
+        placement.cursor_hint_string = -1;
         /* the use hint over a dropped gun or a use trigger: 3.19 shows "pick up
          * / swap" from it (sub_45A510) */
         if (ps->cursorHint > 0 && ps->cursorHintEntIndex >= 0 &&
@@ -2615,8 +2631,12 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             if (w > 0)
               placement.cursor_hint = 4u + (uint32_t)w;
           }
-          if (placement.cursor_hint)
+          if (placement.cursor_hint) {
             placement.cursor_hint_ent = (uint32_t)ps->cursorHintEntIndex;
+            if (ps->cursorHintString >= 0)
+              placement.cursor_hint_string =
+                  SV_319HintString((unsigned)ps->cursorHintString);
+          }
         }
         placement.weap319 = BG_WeaponState(ps->clientNum);
         /* an archived frame (killcam): SV_GetArchivedClientInfo moved its

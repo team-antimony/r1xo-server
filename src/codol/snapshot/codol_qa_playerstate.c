@@ -219,6 +219,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
      * reset the prediction to "not using the offhand" and a cooked grenade showed the gun. */
     if (ps->weap_flags & 0x2u) ADD(77, 22, ps->weap_flags & 0x2u);
     ADD(78, 11, ps->cursor_hint ? ps->cursor_hint_ent & 0x7FFu : CODOL_QA_ENTITY_NONE);   /* cursorHintEntIndex */
+    ADD(80, QA_S8, (uint32_t)(uint8_t)(int8_t)(ps->cursor_hint ? ps->cursor_hint_string : -1)); /* cursorHintString */
     if (ps->view_height_lerp_target)                     /* viewHeightLerpTarget */
         ADD(81, QA_S8, (uint32_t)(uint8_t)(int8_t)ps->view_height_lerp_target);
     ADD(83, 8, ps->pm_type);                             /* pm_type */

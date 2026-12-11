@@ -13,6 +13,7 @@ init()
 	level.flashTrapModel = pickMountedModel( "weapon_flash_trap weapon_jammer projectile_bouncing_betty_grenade com_plasticcase_friendly" );
 	precacheModel( level.concussionBettyModel );
 	precacheModel( level.flashTrapModel );
+	level.flashTrapLaserFx = loadFx( "misc/claymore_laser" );
 
 	setDvarIfUninitialized( "scr_tacticalTrapRadius", 256 );
 	level thread onConnect();
@@ -103,12 +104,25 @@ deployTrap( owner, weapon, kind )
 	level.tacticalTraps[level.tacticalTraps.size] = trap;
 
 	trap.pickup = spawn( "script_origin", origin + ( 0, 0, 22 ) );
+	if ( kind == "flash" && isDefined( level.flashTrapLaserFx ) )
+		trap thread trapPlayLaser();
 	trap thread trapPickupLoop();
 	trap thread trapDamageLoop();
 	trap thread trapProximityLoop();
 	owner thread trapWatchOwner( trap );
 	level thread trapWatchEnd( trap );
 	self delete();
+}
+
+trapPlayLaser()
+{
+	self endon( "death" );
+	self endon( "trap_destroyed" );
+	self endon( "trap_triggered" );
+	level endon( "game_ended" );
+	wait 0.05;
+	if ( isDefined( self ) && isDefined( level.flashTrapLaserFx ) )
+		playFXOnTag( level.flashTrapLaserFx, self, "tag_fx" );
 }
 
 trapProximityLoop()

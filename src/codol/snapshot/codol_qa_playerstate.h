@@ -84,8 +84,9 @@ typedef struct {
      * for a viewer who does not predict this player state (spectating, killcam): the player's own client predicts its
      * events, so they stay out for it. */
     uint32_t events319;   /* 32-bit: this struct is built under pack(1) in sv_snapshot.c and read with default packing (a uint8_t here shifted every later field, crash 2026-11-18) */
-    /* use hint (67 cursorHint, 78 its entity): 0 = none sent */
+    /* use hint (67 cursorHint, 78 its entity, 80 cursorHintString): 0 = none sent, -1 = no custom string */
     uint32_t cursor_hint, cursor_hint_ent;
+    int32_t cursor_hint_string;
     /* weapState[0] timers the client's weapon code reads every frame: 3 weaponTime (-16),
      * 44 weaponDelay (-16), 87 weaponShotCount (3 bits), 189 weaponRestrictKickTime (-16);
      * 41 weapCommon.fWeaponPosFrac (ADS fraction, float) */

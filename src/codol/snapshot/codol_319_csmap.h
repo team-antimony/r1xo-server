@@ -46,6 +46,8 @@ int CODOL_319MaterialId(const char *name);
 /* 3.19's tag number (configstring 5896 + n) of a bone / tag name (j_head, tag_origin ...), 0 when none */
 int CODOL_319TagId(const char *name);
 int CODOL_319AnimId(const char *name);
+/* 3.19's hintstring number (configstring 856 + n) of a net-const hintstring name, -1 when none */
+int CODOL_319HintStringId(const char *name);
 int CODOL_319ArmsModel(void);
 const char *CODOL_319ArmsName(void);
 /* the configstring the gamestate must carry for a non-net-const arms model (with CODOL_319ArmsName), else -1 */
