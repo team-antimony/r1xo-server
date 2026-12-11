@@ -63,29 +63,16 @@ static void free_runtime(void) {
 
 void CODOL_DynEntRuntimeShutdown(void) { free_runtime(); }
 
-/* A dyn_brushmodel record stores an index into cm.brushes (the retained
- * DynEnt loader resolves the same array), with physicsBrushModel as the second
- * candidate. Keep cm.cmodels as a compatibility fallback for records authored
- * before the brush table was populated. */
+/* A dyn_brushmodel record's brushModel is a submodel index: retail 3.19
+ * DynEnt_ClipMoveTrace (0x4BE0C0) hands *(u16 *)(def + 36) to the brush-model
+ * trace (0x6682E0 -> 0x667F00), which indexes cm.cmodels. Resolve against
+ * cm.cmodels first (physicsBrushModel as the second candidate). cm.brushes is
+ * kept only as a fallback for records that do not name a valid submodel. */
 static qboolean dynent_brush_bounds(const DynEntityDef *def, float *mins,
                                     float *maxs) {
   unsigned index;
   if (!def)
     return qfalse;
-  if (cm.brushes) {
-    index = def->brushModel;
-    if (index < cm.numBrushes) {
-      VectorCopy(cm.brushes[index].mins, mins);
-      VectorCopy(cm.brushes[index].maxs, maxs);
-      return qtrue;
-    }
-    index = def->physicsBrushModel;
-    if (index < cm.numBrushes) {
-      VectorCopy(cm.brushes[index].mins, mins);
-      VectorCopy(cm.brushes[index].maxs, maxs);
-      return qtrue;
-    }
-  }
   if (cm.cmodels) {
     index = def->brushModel;
     if (index < cm.numSubModels) {
@@ -100,9 +87,22 @@ static qboolean dynent_brush_bounds(const DynEntityDef *def, float *mins,
       return qtrue;
     }
   }
+  if (cm.brushes) {
+    index = def->brushModel;
+    if (index < cm.numBrushes) {
+      VectorCopy(cm.brushes[index].mins, mins);
+      VectorCopy(cm.brushes[index].maxs, maxs);
+      return qtrue;
+    }
+    index = def->physicsBrushModel;
+    if (index < cm.numBrushes) {
+      VectorCopy(cm.brushes[index].mins, mins);
+      VectorCopy(cm.brushes[index].maxs, maxs);
+      return qtrue;
+    }
+  }
   return qfalse;
 }
-
 int CODOL_DynEntRuntimeInit(void) {
   unsigned category, index;
   free_runtime();

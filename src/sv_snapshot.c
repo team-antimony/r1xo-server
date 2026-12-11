@@ -464,11 +464,11 @@ static int SV_319EntityType(const entityState_t *es, unsigned c1_type) {
   if (es->eType == ET_PLAYER)
     return CODOL_319_ET_PLAYER;
   /* 3.19 eTypes 0..21 are QA's: the engine's (C1) 0..9 as they are, 10..20 one
-   * up (ET_PROCEDURAL_LINE_FX inserted at 10); actors (19..21), planes (14,
-   * rows the reader takes unlisted) and 3.19's new 22 not sent */
+   * up (ET_PROCEDURAL_LINE_FX inserted at 10); actors (19..21),
+   * and 3.19's new 22 not sent */
   if (c1_type < 10)
     return (int)c1_type;
-  if (c1_type <= 20 && c1_type + 1 != 14 && c1_type + 1 < 19)
+  if (c1_type <= 20 && c1_type + 1 < 19)
     return (int)c1_type + 1;
   /* the actor entity (QA / 3.19 eType 19, the engine's 18): sent only with its
    * composition record (SV_319BuildActor). Its spawner (20) and corpse (21) are
