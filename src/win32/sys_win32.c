@@ -19,6 +19,7 @@
 ===========================================================================
 */
 #include "../q_shared.h"
+#include "../r1_profile.h"
 #include "../cmd.h"
 #include "../qcommon.h"
 #include "../qcommon_mem.h"
@@ -984,6 +985,20 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	else
 		sys_cmdline[0] = '\0';
 
+	/* Launcher handshake: report which build profile this binary is, then exit.
+	 * Written with WriteFile so it works for a GUI-subsystem exe with inherited pipes. */
+	if(strstr(sys_cmdline, "--release-profile") != NULL) {
+		static const char json[] =
+			"{\"schema_version\":1,\"component\":\"r1xo-server\",\"profile\":\"" R1_PROFILE_NAME "\","
+			"\"rcon_compiled\":" R1_JSON_BOOL(R1_HAVE_RCON) ","
+			"\"master_registration_compiled\":" R1_JSON_BOOL(R1_HAVE_MASTER) ","
+			"\"console_input_compiled\":" R1_JSON_BOOL(R1_HAVE_CONSOLE_INPUT) "}\n";
+		DWORD written = 0;
+		HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+		if(out != NULL && out != INVALID_HANDLE_VALUE)
+			WriteFile(out, json, (DWORD)(sizeof(json) - 1), &written, NULL);
+		return written == sizeof(json) - 1 ? 0 : 1;
+	}
 	g_wv.hInstance = hInstance;
 
 	copylen = GetModuleFileName(NULL, lpFilename, sizeof(lpFilename));

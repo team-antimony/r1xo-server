@@ -29,4 +29,10 @@
 #define R1_HAVE_CONSOLE_INPUT 1
 #endif
 
+/* "true"/"false" literal for a 0/1 feature macro. */
+#define R1_JSON_BOOL_0 "false"
+#define R1_JSON_BOOL_1 "true"
+#define R1_JSON_BOOL_(x) R1_JSON_BOOL_##x
+#define R1_JSON_BOOL(x) R1_JSON_BOOL_(x)
+
 #endif
