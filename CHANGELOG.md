@@ -5,6 +5,29 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.7.3 - 2026-12-10
+
+- Fixed (3.19): Non-prefix Legendary alternate-fire weapons (Justice, Chaos, Providence, Destiny) now reserve their
+  `szAltWeaponName` slot via `DEF319_OFF_ALT_WEAPON_INDEX` so alt-mode switching works instead of leaving the player
+  weaponless; `mp/coWeapItemsWEA.csv` parsing now caps attachment triples at column 55 and preserves all non-camo
+  default parts (fixing Destroyer's missing scope/magazine, special AK-47 parts, and Destiny/Tesla Electric Eel
+  disconnects), and dual-wield akimbo flag bit `2` is set on spawn for Judgement SMGs.
+  (`src/codol/snapshot/codol_319_csmap.c`, `src/codol/snapshot/codol_qa_inventory.c`,
+  `src/codol/assets/v461/v461_attach.c`, `src/codol/weapon/codol_sv_weapons.c`)
+- Fixed (3.19): Flash Traps and Concussion Betties now spawn with their real 3.19 models (`weapon_flash_trap` /
+  `projectile_concussion_betty_grenade`), planted orientation, and `misc/claymore_laser` FX instead of falling back
+  to `com_plasticcase_friendly` due to IW3 `getarraykeys()` reverse iteration in `foreach`; fixed the same
+  `pickMountedModel` reverse-iteration bug in `_portable_radar.gsc`, `_field_gear.gsc`, and `_disposal_robot.gsc`,
+  and fixed `doDamage()` argument order in `_tactical_traps.gsc` / `_field_gear.gsc`.
+- Fixed (3.19): Picked-up offhand equipment now replenishes clip ammo before stock in `_pickup.gsc` so reclaimed
+  traps/equipment can be thrown again; wired 3.19 `cursorHintString` (playerState field `80`, `V461_CAT_HNT`) so
+  equipment pickup prompts display their real hintstring instead of slot `0` ("Press F to breach").
+- Fixed (3.19): Wired throwback grenade playerState netfields (`57`, `117`, `118`) and `PM_Weapon` throwback
+  handling so live frag grenades can be thrown back, and added walk-over pickup reclamation in `_weapons.gsc` for
+  thrown throwing knives and throwing axes.
+- Fixed (3.19): Added `createLoopEffect()` and `createOneshotEffect()` to `common_scripts/utility.gsc` for
+  `mp_shipment_long`.
+
 ## 0.7.2 - 2026-12-10
 
 - Fixed (3.19): Stowed back weapons using an offset model (`weapon_stow_mid` / `tag_stow_back_mid_attach`) are now
