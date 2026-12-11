@@ -275,7 +275,7 @@ void CODOL_UpdatePlayerWorldWeapons(void)
                     using_knife(&player->client->ps),(unsigned)player->client->ps.pm_flags,(unsigned)player->client->ps.eFlags);
             melee_prev[client]=(unsigned char)in_melee;
         }
-        hands=weapon!=held && weapon_state && weapon_state->initialized && weapon_state->dual_wield && !(def->worldKnifeModel && using_knife(&player->client->ps)) ? 2 : 1;
+        hands=weapon!=held && weapon_state && weapon_state->initialized && (weapon_state->dual_wield || CODOL_WeaponStateIsDualWielding(&player->client->ps)) && !(def->worldKnifeModel && using_knife(&player->client->ps)) ? 2 : 1;
         if(!state->initialized || state->generation!=player->useCount || state->weapon!=weapon || state->hands!=hands) {
             clear_owner(client);
             state->initialized=1;state->generation=player->useCount;state->weapon=weapon;state->hands=hands;

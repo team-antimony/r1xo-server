@@ -162,8 +162,8 @@ typedef struct {
             int32_t           meleeChargeDist;           /* 1392 */
             int32_t           meleeChargeTime;           /* 1396 */
             uint8_t           _pad1400[48];              /* 1400..1447 */
-            float             abilityMods[16];           /* 1448..1511 */
-            uint8_t           _pad1512[12604];           /* 1512..14115 */
+            float             abilityMods[36];           /* 1448..1591 */
+            uint8_t           _pad1592[12524];           /* 1592..14115 */
             int32_t           respawnTime;               /* 14116 */
         };
     };

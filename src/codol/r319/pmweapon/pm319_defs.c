@@ -760,6 +760,11 @@ static void att_apply_one(uint8_t *def, const uint8_t *base, const uint8_t *e)
         pm319_wr_i32(def, off, iv);
         break;
     default:
+        /* Retail 0x0042DD70: every other enum/int type >= 16 (weapType, weapClass,
+         * penetrateType, impactType, fireType, ...) stores the 32-bit payload;
+         * 40/41 hideTags and 43..45 are handled elsewhere. */
+        if (type >= 16 && type != 40 && type != 41 && type != 43 && type != 44 && type != 45)
+            pm319_wr_i32(def, off, pm319_rd_i32(e, 8));
         break;
     }
 }
@@ -1022,6 +1027,16 @@ int pm319_env_ensure_def(pm319_env_t *env, int id)
                 Com_Printf(GLUE_CHANNEL_SERVER,
                            "3.19 PM_Weapon: composed weapon %d (%s) built from %d, %u part(s), %u override(s)\n",
                            id, text, target, nslots, applied);
+            /* Retail 0x00431810 -> 0x0042D8D0: ADS lerp reciprocals are recomputed from
+             * the (possibly overridden) ADS transition times after attachments. */
+            {
+                int32_t ads_in = pm319_rd_i32(copy->raw, DEF319_OFF_ADS_TRANS_IN_TIME);
+                int32_t ads_out = pm319_rd_i32(copy->raw, DEF319_OFF_ADS_TRANS_OUT_TIME);
+                pm319_wr_f32(copy->raw, DEF319_OFF_ADS_RATE_IN,
+                             ads_in <= 0 ? 0.0033333334f : (float)(1.0 / (double)ads_in));
+                pm319_wr_f32(copy->raw, DEF319_OFF_ADS_RATE_OUT,
+                             ads_out <= 0 ? 0.002f : (float)(1.0 / (double)ads_out));
+            }
         }
         if (link)
             pm319_wr_i32(copy->raw, DEF319_OFF_ALT_WEAPON_INDEX, link);

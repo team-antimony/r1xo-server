@@ -34,7 +34,7 @@ struct cvar_s *CODOL_319TypesPathCvar(void)
     static struct cvar_s *now, *old;
     if (!now) {
         now = Cvar_FindVar("bg_weaponDefPath");
-        old = CODOL_319TypesPathCvar();
+        old = Cvar_FindVar("codol_319TypesPath");
     }
     if (now && old && old->string[0] && !now->string[0])
         Cvar_SetString(now, old->string);

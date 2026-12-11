@@ -119,7 +119,8 @@ destructible_explode( attacker )
 	{
 		self PlaySound( "animal_chicken_death" );
 		self notify( "death" );
-		self Hide();
+		self NotSolid();
+	self Hide();
 		return;
 	}
 
@@ -140,6 +141,7 @@ destructible_explode( attacker )
 		RadiusDamage( fxOrigin, 128, 90, 25, attacker );
 
 	self notify( "death" );
+	self NotSolid();
 	self Hide();
 }
 

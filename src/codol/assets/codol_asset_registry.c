@@ -2071,8 +2071,8 @@ void CODOL_BulletBeginShooter(int clientNum, unsigned engineWeapon) {
   memcpy(g_bullet_saved_hip_spread, &def->fHipSpreadStandMin,
          sizeof(g_bullet_saved_hip_spread));
   g_bullet_saved_fields = 1;
-  /* Retail 3.19 WeaponDef +0x0E6C (3692): penetrateType (fmj_base/fmj_shotgun set = 4). */
-  memcpy(&pen319, raw319 + 0x0E6Cu, sizeof(pen319));
+  /* Retail 3.19 WeaponDef +0x0590 (1424): penetrateType (+0x0E6C is impactType) (fmj_base/fmj_shotgun set = 4). */
+  memcpy(&pen319, raw319 + 0x0590u, sizeof(pen319));
   if (pen319 <= 0)
     mapped = PENETRATE_TYPE_NONE;
   else if (pen319 == 1)

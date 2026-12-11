@@ -438,7 +438,7 @@ static int qa_letter_passes(char letter)
      * team scores at cg+0xC6A38/+0xC6A3C. The bridge dropped them because no QA case carries the same meaning, so a
      * 3.19 client never received the team scoreboard (QA reliable drop -> C 111, 2026-12-04). They are plain
      * one-int writes in 3.19 and are safe to pass through for this client. */
-    return letter && strchr("cefgstNOPQRbKELCD", letter) != NULL;
+    return letter && strchr("cefgstNOPQRbKELCDI", letter) != NULL;
 }
 
 /* QA's mp/splashTable.csv (518 rows; 1.1.1.13's has 914 in another order). It lives in QA's

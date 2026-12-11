@@ -67,7 +67,7 @@ static void start_offhand_charge(const pm319_env_t *env, pm319_ps_t *ps)
     if ((pm319_rd_u32(ps->raw, 1424) & 8u) != 0) {
         int slot = 0;
         pm319_ability_lookup(&slot, 28);
-        if (slot >= 0 && slot < 16 && ps->abilityMods[slot] != 0.0f)
+        if (slot >= 0 && slot < 36 && ps->abilityMods[slot] != 0.0f)
             ps->weapState[0].weaponTime = (int32_t)((double)ps->weapState[0].weaponTime / (double)ps->abilityMods[slot]);
     }
     if ((ps->pm_flags & 1u) != 0)
@@ -86,7 +86,7 @@ static void start_offhand_throwback(const pm319_env_t *env, pm319_ps_t *ps)
         if ((pm319_rd_u8(ps->raw, 1431) & 1u) != 0) {
             int slot = 0;
             pm319_ability_lookup(&slot, 39);
-            if (slot >= 0 && slot < 16)
+            if (slot >= 0 && slot < 36)
                 fuse += 1000 * (int32_t)ps->abilityMods[slot];
         }
         ps->throwbackGrenadeTimeLeft = fuse;
