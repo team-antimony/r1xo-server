@@ -465,6 +465,20 @@ trigger_on( name, type )
 		ent.origin = ent.realOrigin;
 }
 
+createLoopEffect( fxid )
+{
+	ent = common_scripts\_createfx::createEffect( "loopfx", fxid );
+	ent.v[ "delay" ] = 0.5;
+	return ent;
+}
+
+createOneshotEffect( fxid )
+{
+	ent = common_scripts\_createfx::createEffect( "oneshotfx", fxid );
+	ent.v[ "delay" ] = -15;
+	return ent;
+}
+
 createExploder( fxid )
 {
 	ent = common_scripts\_createfx::createEffect( "exploder", fxid );
