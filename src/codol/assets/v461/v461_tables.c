@@ -5,6 +5,8 @@
 #include "codol_load_blocks.h"
 #include "v461_attach.h"
 #include "v461_market_internal.h"
+#include "qcommon_io.h"
+#include "sys_main.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -877,9 +879,16 @@ int V461_TablesBuildFromPaths(const v461_ncs_paths_t *paths) {
   if (!paths || !V461_PathsHaveZones(paths))
     return 0;
 
-  /* Ensure MarketplaceData (type 45) is loaded via v461_attach */
-  if (!V461_MarketEnsureLoaded(paths))
-    return 0;
+  {
+    int t_start = Sys_Milliseconds();
+    int ok_market;
+
+    /* Ensure MarketplaceData (type 45) is loaded via v461_attach */
+    ok_market = V461_MarketEnsureLoaded(paths);
+    Com_Printf(CON_CHANNEL_SERVER, "CoDOL boot timing: tables.marketplace %d ms\n", Sys_Milliseconds() - t_start);
+    if (!ok_market)
+      return 0;
+  }
   build_jugg_items_from_market();
 
   /* 1. code_post_gfx_mp.ff -> mp/playerdata.def (type 39) & mp/splashtable.csv
@@ -1007,6 +1016,7 @@ int V461_TablesBuildFromPaths(const v461_ncs_paths_t *paths) {
   return g_tables_loaded;
 }
 
+
 int V461_TablesBuild(void) {
   v461_ncs_paths_t paths;
   char exe_buf[512];
@@ -1014,7 +1024,12 @@ int V461_TablesBuild(void) {
     return 1;
   if (!V461_FillPathsFromCvars(&paths, exe_buf, sizeof(exe_buf)))
     return 0;
-  return V461_TablesBuildFromPaths(&paths);
+  {
+    int t_start = Sys_Milliseconds();
+    int ok = V461_TablesBuildFromPaths(&paths);
+    Com_Printf(CON_CHANNEL_SERVER, "CoDOL boot timing: tables.total %d ms (ok %d)\n", Sys_Milliseconds() - t_start, ok);
+    return ok;
+  }
 }
 
 int V461_TablesIsLoaded(void) { return g_tables_loaded; }

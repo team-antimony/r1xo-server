@@ -14,6 +14,7 @@
 #include "codol_iwd_crypto.h"
 #include "cvar.h"
 #include "qcommon_io.h"
+#include "sys_main.h"
 #include "v461_ifs_cache.h"
 #endif
 
@@ -570,7 +571,12 @@ int V461_NcsBuildFromCvars(const char *zone_type, const char *mapname) {
   v461_ncs_paths_t p;
   if (!V461_FillPathsFromCvars(&p, exe_buf, sizeof(exe_buf)))
     return 0;
-  return V461_NcsBuild(&p, zone_type, mapname);
+  {
+    int t_start = Sys_Milliseconds();
+    int ok = V461_NcsBuild(&p, zone_type, mapname);
+    Com_Printf(CON_CHANNEL_SERVER, "CoDOL boot timing: ncs.build %d ms (ok %d)\n", Sys_Milliseconds() - t_start, ok);
+    return ok;
+  }
 }
 
 int V461_NcsIsLoaded(void) { return g_live_state.loaded; }
