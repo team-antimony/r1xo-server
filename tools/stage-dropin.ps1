@@ -52,7 +52,7 @@ if ($Part -in 'both', 'client') {
     Write-Host '=== Staging r1xo-client ==='
     foreach ($file in 'r1xo.exe', 'r1xo.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$c\client\$file" }
     if (Test-Path "$Launcher\mods\r1dbg") { Copy-Tree "$Launcher\mods\r1dbg" "$c\mods\r1dbg" }
-    foreach ($file in 'r1_english_319.txt', 'custom_localization.txt', 'iw4_quick_xanims.bin') {
+    foreach ($file in 'r1xo-english.txt', 'iw4_quick_xanims.bin') {
         if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$c\client\$file" }
     }
     # Leave game_dir blank so first_run.py prompts for the user's 3.19.26.22 folder (or uses --game-dir / R1_GAME_DIR)
