@@ -36,6 +36,9 @@ const char *CODOL_319ArmsName(void) { return "none"; }
 int CODOL_319ArmsModel(void) { return 0; }
 const char *CODOL_319WeaponName(unsigned w) { (void)w; return NULL; }
 int CODOL_319AnimSlot(const char *w, const char *c) { (void)w; (void)c; return -1; }
+int CODOL_319ComposedFirst(void) { return 1224; }
+const char *CODOL_319ComposedText(unsigned i) { (void)i; return ""; }
+unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt) { (void)client; (void)server_alt; return 0; }
 
 void CODOL_319CharacterLook(int slot, unsigned *op, uint32_t mask[12], int *gender)
 {

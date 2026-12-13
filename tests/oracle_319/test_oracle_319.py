@@ -7,6 +7,7 @@ generates baseline, full, 155-actor-anim, and delta snapshots, and verifies
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,11 @@ from oracle_319 import Oracle319, ParseError, u2f
 
 def build_emitter(exe_path):
     env = os.environ.copy()
-    env["PATH"] = r"C:\msys64\mingw32\bin;C:\msys64\usr\bin;" + env.get("PATH", "")
+    if os.name == "nt":
+        env["PATH"] = r"C:\msys64\mingw32\bin;C:\msys64\usr\bin;" + env.get("PATH", "")
+        gcc = r"C:\msys64\mingw32\bin\gcc.exe"
+    else:
+        gcc = shutil.which("gcc") or "gcc"
     sub_dirs = [SRC, CODOL]
     for root, dirs, _files in os.walk(CODOL):
         for d in dirs:
@@ -38,7 +43,7 @@ def build_emitter(exe_path):
         os.path.join(CODOL, "net", "codol_msg.c"),
     ]
     cmd = [
-        r"C:\msys64\mingw32\bin\gcc.exe", "-m32", "-O2", "-std=gnu11", "-Wall", "-DCODOL_SERVER",
+        gcc, "-m32", "-O2", "-std=gnu11", "-Wall", "-DCODOL_SERVER",
         *[f"-I{d}" for d in sub_dirs],
         *sources, "-lm", "-o", exe_path,
     ]

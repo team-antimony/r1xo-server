@@ -101,6 +101,10 @@ const char *CODOL_319ComposedText(unsigned idx) {
   (void)idx;
   return "";
 }
+const char *CODOL_319ComposedAltName(const char *text) {
+  (void)text;
+  return NULL;
+}
 
 /* pm319_defs.c polls the v461 attachment reader; the synthetic defs never come
  * from a mounted zone, so keep that reader (and its zone/fastfile chain) out of

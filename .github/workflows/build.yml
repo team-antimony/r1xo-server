@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Build codoMP_319.exe (Release and Debug), run linters and 32-bit unit tests,
+# and on vX.Y.Z tags package and publish r1xo-server-<version>.zip + symbols + SHA256SUMS.txt.
+name: Build & Release Server
+
+on:
+  push:
+    branches:
+      - dev/r1xo-server
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install 32-bit C/C++ toolchain and NASM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-multilib \
+            g++-multilib \
+            nasm \
+            python3
+
+      - name: Lint C and GSC sources
+        run: make lint
+
+      - name: Run 32-bit native unit and wire tests
+        run: |
+          make test-codol-pmweapon-diff
+          python3 tests/oracle_319/test_oracle_319.py
+          make test-codol
+
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup 32-bit MSYS2 toolchain (C:\msys64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW32
+          location: C:\
+          update: false
+          install: >-
+            make
+            nasm
+            mingw-w64-i686-gcc
+
+      - name: Build Release server (codoMP_319.exe)
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -Jobs 4
+
+      - name: Build Debug server (codoMP_319_debug.exe + .map)
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\BUILD-CODOL-DEBUG.ps1 -Jobs 4
+
+      - name: Run 3.19 PM_Weapon & snapshot oracle tests (Win32)
+        shell: pwsh
+        run: |
+          $env:PATH = 'C:\msys64\mingw32\bin;C:\msys64\usr\bin;' + $env:PATH
+          $env:TMP = Join-Path $PWD 'obj\_tmp'
+          $env:TEMP = $env:TMP
+          & C:\msys64\usr\bin\make.exe test-codol-pmweapon-diff
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/oracle_319/test_oracle_319.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r1xo-server-binaries
+          path: |
+            bin/codoMP_319.exe
+            bin/codoMP_319_debug.exe
+            bin/codoMP_319_debug.map
+
+      - name: Package release archive
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SVR_SCRIPTS_IWD_RELEASE: v0.7.3
+          SVR_SCRIPTS_IWD_SHA256: 953d2b4747fc201b180934d1d1c15695a8e78a300c3bf3f69aad099937fd54b9
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:GITHUB_REF -replace '^refs/tags/v', ''
+          $hdrVer = (Select-String -Path src\sys_cod4defs.h -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+          if ($hdrVer -ne $ver) {
+            throw "Tag v$ver does not match R1_SERVER_VERSION '$hdrVer' in src/sys_cod4defs.h"
+          }
+
+          # Fetch and SHA-256-verify baseline r1xo_svr_scripts.iwd (kept out of git per Copyright.md)
+          New-Item -ItemType Directory -Force dist/seed, dist/data/base/main, dist/out | Out-Null
+          gh release download $env:SVR_SCRIPTS_IWD_RELEASE -R ${{ github.repository }} -p 'r1xo-server-*.zip' -D dist/seed
+          $seedZip = (Get-ChildItem dist/seed -Filter 'r1xo-server-*.zip' | Select-Object -First 1).FullName
+          if (-not $seedZip) { throw "Could not download seed release zip from $env:SVR_SCRIPTS_IWD_RELEASE" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $za = [IO.Compression.ZipFile]::OpenRead($seedZip)
+          try {
+            $entry = $za.Entries | Where-Object { $_.FullName -like '*/r1xo_svr_scripts.iwd' -or $_.FullName -eq 'r1xo_svr_scripts.iwd' } | Select-Object -First 1
+            if (-not $entry) { throw "r1xo_svr_scripts.iwd not found inside $seedZip" }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $PWD 'dist\data\base\main\r1xo_svr_scripts.iwd'), $true)
+          } finally {
+            $za.Dispose()
+          }
+          $actualHash = (Get-FileHash dist/data/base/main/r1xo_svr_scripts.iwd -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne $env:SVR_SCRIPTS_IWD_SHA256) {
+            throw "r1xo_svr_scripts.iwd SHA-256 mismatch: expected $($env:SVR_SCRIPTS_IWD_SHA256), got $actualHash"
+          }
+
+          # Stage clean drop-in tree (explicit repo files + verified r1xo_svr_scripts.iwd only)
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dropin.ps1 -Part server -ModRepo $PWD -Out dist/stage -DataRoot dist/data
+          if (Test-Path CHANGELOG.md) {
+            Copy-Item CHANGELOG.md dist/stage/r1xo-server/CHANGELOG.md -Force
+          }
+
+          $serverZip = "dist/out/r1xo-server-$ver.zip"
+          python tools/zip_folder.py dist/stage/r1xo-server $serverZip
+
+          $symZip = "dist/out/r1xo-server-$ver-symbols.zip"
+          Compress-Archive -Path bin/codoMP_319_debug.exe, bin/codoMP_319_debug.map -DestinationPath $symZip
+
+          $sums = foreach ($f in Get-ChildItem dist/out -File -Filter *.zip | Sort-Object Name) {
+            '{0}  {1}' -f (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $f.Name
+          }
+          Set-Content dist/out/SHA256SUMS.txt -Value $sums -Encoding ASCII
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: r1xo-server-package
+          path: dist/out/*
+
+  release:
+    needs: [lint-and-test, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: r1xo-server-package
+          path: dist
+
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF#refs/tags/v}"
+          python3 - "$VER" <<'PY'
+          import re, sys, pathlib
+          ver = sys.argv[1]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8") if pathlib.Path("CHANGELOG.md").is_file() else ""
+          pat = re.compile(rf"^##\s+{re.escape(ver)}(?:\s+-\s+\d{{4}}-\d{{2}}-\d{{2}})?\s*$", re.M)
+          m = pat.search(text)
+          body = ""
+          if m:
+              rest = text[m.end():]
+              nxt = re.search(r"^##\s+", rest, re.M)
+              body = (rest[:nxt.start()] if nxt else rest).strip()
+          pathlib.Path("RELEASE_NOTES.md").write_text((body + "\n") if body else f"r1xo Server {ver}\n", encoding="utf-8")
+          PY
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: r1xo Server ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          draft: false
+          generate_release_notes: true
+          files: |
+            dist/r1xo-server-*.zip
+            dist/SHA256SUMS.txt
