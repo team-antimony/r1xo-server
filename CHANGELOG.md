@@ -5,6 +5,14 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.7.4 - 2026-12-13
+
+- Packaging & CI: Server releases (`r1xo-server-<version>.zip`, debug symbols, and `SHA256SUMS.txt`) are now built,
+  tested, and published reproducibly by GitHub Actions on `v*` tags (`codoMP_319.exe` Release + `codoMP_319_debug.exe`,
+  Linux/Windows 32-bit `PM_Weapon` differential and `oracle_319` snapshot suites, SHA-256-verified
+  `r1xo_svr_scripts.iwd`, and `CHANGELOG.md`, with stray local `data/rawfiles/` excluded). (`.github/workflows/build.yml`)
+- Version alignment release matching `r1xo-client` `0.7.4` and `r1xo-launcher` `0.7.4`.
+
 ## 0.7.3 - 2026-12-10
 
 - Fixed (3.19): Non-prefix Legendary alternate-fire weapons (Justice, Chaos, Providence, Destiny) now reserve their
