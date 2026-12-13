@@ -53,8 +53,9 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW32
-          location: C:\
+          release: false
           update: false
+          suppress-deprecation-warnings: msystem-mingw32
           install: >-
             make
             nasm

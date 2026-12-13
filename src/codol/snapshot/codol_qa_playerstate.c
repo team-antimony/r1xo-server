@@ -6,6 +6,11 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#define _strnicmp strncasecmp
+#endif
 
 /* QA field codes (net field table, tests/qa_oracle/qa_netfields_aligned.json). */
 enum { QA_TIME = -97, QA_FLOAT = -88, QA_ANGLE = -87, QA_S8 = -8, QA_S16 = -16, QA_FLAGS30 = -98,
