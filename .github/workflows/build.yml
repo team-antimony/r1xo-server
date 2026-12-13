@@ -36,11 +36,18 @@ jobs:
       - name: Lint C and GSC sources
         run: make lint
 
-      - name: Run 32-bit native unit and wire tests
+      - name: Run 32-bit native 3.19 unit and wire tests
         run: |
           make test-codol-pmweapon-diff
+          make test-codol-weapon-state-map
+          make test-codol-match-status
+          make test-codol-radius-distance
+          make test-codol-peer-pool
+          make test-codol-session-reservation
+          make test-codol-atomic-file
           python3 tests/oracle_319/test_oracle_319.py
-          make test-codol
+          python3 tests/test_codol_stream_models.py
+          python3 tests/test_codol_iwd_crypto.py
 
   build-windows:
     runs-on: windows-2022
