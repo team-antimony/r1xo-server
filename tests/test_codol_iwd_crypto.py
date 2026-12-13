@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     stub=Path(tmp)/'memory.c'
     stub.write_text('#include <stdlib.h>\nvoid *Z_TagMalloc(int n,int tag){(void)tag;return malloc(n);}\nvoid Z_Free(void *p){free(p);}\n')
     sources.append(str(stub))
-    subprocess.run([os.environ.get('CC', 'gcc'), *CODOL_INCLUDE,'-shared','-fPIC','-static-libgcc','-DCODOL_SERVER','-O1','-I'+str(root/'src'),
+    subprocess.run([os.environ.get('CC', 'gcc'), '-std=gnu11', *CODOL_INCLUDE,'-shared','-fPIC','-static-libgcc','-DCODOL_SERVER','-O1','-I'+str(root/'src'),
         str(root/'src/codol/assets/codol_client_crypto.c'),str(root/'src/codol/assets/codol_iwd_crypto.c'),str(root/'src/codol/assets/codol_iwd_fs.c'),*sources,'-o',str(dll)],check=True)
     lib=C.CDLL(str(dll))
     lib.CODOL_ReadIwdKey.argtypes=[C.c_char_p,C.c_void_p]

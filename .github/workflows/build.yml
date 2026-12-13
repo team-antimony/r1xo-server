@@ -46,7 +46,7 @@ jobs:
           make test-codol-atomic-file
           python3 tests/oracle_319/test_oracle_319.py
           python3 tests/test_codol_stream_models.py
-          CC="gcc -std=gnu11" python3 tests/test_codol_iwd_crypto.py
+          python3 tests/test_codol_iwd_crypto.py
 
   build-windows:
     runs-on: windows-2022
