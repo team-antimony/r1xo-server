@@ -227,7 +227,10 @@ trapDamageLoop()
 
 trapPickupLoop()
 {
-	pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self.pickup, self.owner, self.weaponName, &"PLATFORM_HOLD_TO_USE" );
+	hint = &"PLATFORM_PICKUPNEWWEAPON";
+	if ( isDefined( self.trapKind ) && self.trapKind == "concussion" )
+		hint = &"WEAPON_BOUNCING_BETTY_PICKUP";
+	pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self.pickup, self.owner, self.weaponName, hint );
 	if ( isDefined( pickedUp ) && pickedUp )
 		destroyTrap( self );
 }

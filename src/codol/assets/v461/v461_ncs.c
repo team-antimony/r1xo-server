@@ -462,13 +462,16 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
 
   {
     codol_zone_t z;
-    snprintf(zname, sizeof(zname), "localized_common_gametype_%s", cat_zone);
+    /* Retail 3.19 loads common_gametype_<cat> before localized_common_gametype_<cat>
+     * (matching base_zones[] and r1-mod_ncs319.tsv: hnt 857..859 from common_gametype_mp,
+     * 860..863 from localized_common_gametype_mp). */
+    snprintf(zname, sizeof(zname), "common_gametype_%s", cat_zone);
     memset(&z, 0, sizeof(z));
     if (V461_OpenZone(paths, zname, 1, &z)) {
       apply_zone_ncs(&g_live_state, &z);
       CODOL_CloseZone(&z);
     }
-    snprintf(zname, sizeof(zname), "common_gametype_%s", cat_zone);
+    snprintf(zname, sizeof(zname), "localized_common_gametype_%s", cat_zone);
     memset(&z, 0, sizeof(z));
     if (V461_OpenZone(paths, zname, 1, &z)) {
       apply_zone_ncs(&g_live_state, &z);

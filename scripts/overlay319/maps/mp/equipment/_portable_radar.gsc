@@ -181,7 +181,7 @@ radarDamageLoop()
 
 radarPickupLoop()
 {
-	pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self, self.owner, self.weaponName, &"PLATFORM_HOLD_TO_USE" );
+	pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self, self.owner, self.weaponName, &"MP_PICKUP_PORTABLE_RADAR" );
 	if ( isDefined( pickedUp ) && pickedUp )
 		destroyRadar( self );
 }

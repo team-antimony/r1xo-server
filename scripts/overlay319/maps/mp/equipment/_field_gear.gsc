@@ -302,7 +302,7 @@ gearDamageLoop()
 
 gearPickupLoop()
 {
-	pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self, self.owner, self.weaponName, &"PLATFORM_HOLD_TO_USE" );
+	pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self, self.owner, self.weaponName, &"MP_PICKUP_DEFENSE_PANEL" );
 	if ( isDefined( pickedUp ) && pickedUp )
 		destroyGear( self );
 }
