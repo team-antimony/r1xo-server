@@ -492,6 +492,11 @@ exploder( num )
 	level notify( "exploder_" + num );
 }
 
+shouldRunServerSideEffects()
+{
+	return getDvar( "clientSideEffects" ) != "1";
+}
+
 // --- Player weapon / offhand / switch / usability reference-counted gates ---
 
 _disableWeapon()
