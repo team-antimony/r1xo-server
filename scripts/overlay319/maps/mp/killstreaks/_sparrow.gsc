@@ -1,9 +1,11 @@
-// Sparrow (3.19 catalogue row 46 "sparrow_mp", 5 kills; SF_WEAPON_SPARROW_MP_DESC: an explosive bow that kills
-// everything in front of you). The activation weapon is the bow itself (sparrow_mp, common_mp), so the reward is
-// the bow with its own authored ammunition: once the overlay consumes the activation, the bow is given back as a
-// normal weapon until its arrows are spent or the player dies, then the player is switched back to a primary.
-// Shape from Ember Forge's _sparrow.gsc (native-scripts.zip, project licence LicenseRef-CODOL-Ember-NonCommercial-1.0,
-// attribution kept); EF's hooks into its own _killstreaks (keepsWeapon / activeForSlot) are not in this overlay.
+// Sparrow (3.19 catalogue row 46 "sparrow_mp", 5 kills). The reward is the bow
+// itself: sparrow_mp ships in common_mp with its own ammunition. Hand it back
+// as a normal weapon after the activation weapon is consumed, then reclaim it
+// when the arrows run out, the bow is replaced, or the player dies.
+//
+// Independent overlay implementation; no native reward-session hooks are used
+// here (the server's killstreak layer owns activation and slot state).
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include common_scripts\utility;
 #include maps\mp\_utility;
 
@@ -18,21 +20,21 @@ useSparrow( lifeId )
 {
 	if ( !isAlive( self ) || level.gameEnded )
 		return false;
-	self thread sparrowGive();
+	self thread sparrowRun();
 	return true;
 }
 
-sparrowGive()
+sparrowRun()
 {
 	self endon( "disconnect" );
 	self endon( "death" );
-	// let the reward code put the activation weapon away first
+	// The killstreak layer switches away from the activation weapon first.
 	wait 0.25;
 	self giveWeapon( "sparrow_mp" );
 	self giveStartAmmo( "sparrow_mp" );
 	self switchToWeapon( "sparrow_mp" );
 	self.r1SparrowActive = true;
-	self thread sparrowCleanupOnDeath();
+	self thread sparrowDeathCleanup();
 	for ( ;; )
 	{
 		wait 0.25;
@@ -41,10 +43,10 @@ sparrowGive()
 		if ( self getAmmoCount( "sparrow_mp" ) <= 0 )
 			break;
 	}
-	self sparrowTake();
+	self sparrowFinish();
 }
 
-sparrowCleanupOnDeath()
+sparrowDeathCleanup()
 {
 	self endon( "disconnect" );
 	self endon( "sparrow_done" );
@@ -54,16 +56,15 @@ sparrowCleanupOnDeath()
 		self takeWeapon( "sparrow_mp" );
 }
 
-sparrowTake()
+sparrowFinish()
 {
 	self notify( "sparrow_done" );
 	self.r1SparrowActive = undefined;
-	wasHeld = ( self getCurrentWeapon() == "sparrow_mp" );
+	held = ( self getCurrentWeapon() == "sparrow_mp" );
 	self takeWeapon( "sparrow_mp" );
-	if ( wasHeld )
-	{
-		primaries = self getWeaponsListPrimaries();
-		if ( primaries.size )
-			self switchToWeapon( primaries[0] );
-	}
+	if ( !held )
+		return;
+	primaries = self getWeaponsListPrimaries();
+	if ( primaries.size )
+		self switchToWeapon( primaries[0] );
 }

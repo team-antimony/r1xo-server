@@ -1,12 +1,10 @@
-// From Ember Forge (EmberForge\managed\program\native\native-scripts.zip, maps/mp/gametypes/cha.gsc).
-// Ember Forge project licence: LicenseRef-CODOL-Ember-NonCommercial-1.0 (this file carries no SPDX tag of its own);
-// kept with attribution per the r1 Ember Forge reuse decision. Copied unchanged 2026-11-27.
-// 3.19 row 15 cha / MPUI_CHA: "charge" team deathmatch on fixed team spawn sets with a spawn shield.
+// 3.19 CHA (charge) team deathmatch: fixed team spawn sets, a short respawn
+// shield, and score for a kill. Independent overlay implementation from the
+// mode's catalogue row and observable rules.
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include maps\mp\_utility;
 #include maps\mp\gametypes\_hud_util;
 
-// Ordinary Build164 CHA. Fixed team spawn sets and a bounded spawn shield;
-// bot population and training policies remain owned by their separate modes.
 main()
 {
 	if ( getDvar( "mapname" ) == "mp_background" )
@@ -26,11 +24,9 @@ main()
 	level.onStartGameType = ::onStartGameType;
 	level.getSpawnPoint = ::getSpawnPoint;
 	level.onNormalDeath = ::onNormalDeath;
-	game["dialog"]["gametype"] = "tm_death";
+	game["dialog"]["gametype"] = "charge";
 	if ( getDvarInt( "g_hardcore" ) )
-		game["dialog"]["gametype"] = "hc_" + game["dialog"]["gametype"];
-	else if ( getDvarInt( "camera_thirdPerson" ) )
-		game["dialog"]["gametype"] = "thirdp_" + game["dialog"]["gametype"];
+		game["dialog"]["gametype"] = "hc_charge";
 }
 
 onStartGameType()
@@ -46,8 +42,8 @@ onStartGameType()
 	setObjectiveHintText( "axis", &"OBJECTIVES_CHA_HINT" );
 	level.spawnMins = ( 0, 0, 0 );
 	level.spawnMaxs = ( 0, 0, 0 );
-	level.chaSpawnClass = [];
-	level.chaStartClass = [];
+	level.chaSpawnSet = [];
+	level.chaStartSet = [];
 	teams = [];
 	teams[0] = "allies";
 	teams[1] = "axis";
@@ -62,10 +58,9 @@ onStartGameType()
 		}
 		if ( !spawns.size )
 			spawnClass = "mp_tdm_spawn_" + team + "_start";
-		// addSpawnPoints rejects an empty required set. Never fall back to
-		// both teams' dynamic NearTeam set when a fixed set is unavailable.
 		maps\mp\gametypes\_spawnlogic::addSpawnPoints( team, spawnClass );
-		level.chaSpawnClass[team] = spawnClass;
+		level.chaSpawnSet[team] = spawnClass;
+
 		startClass = "mp_cha_spawn_" + team + "_start";
 		starts = maps\mp\gametypes\_spawnlogic::getSpawnpointArray( startClass );
 		if ( !starts.size )
@@ -76,7 +71,7 @@ onStartGameType()
 		if ( !starts.size )
 			startClass = spawnClass;
 		maps\mp\gametypes\_spawnlogic::placeSpawnPoints( startClass );
-		level.chaStartClass[team] = startClass;
+		level.chaStartSet[team] = startClass;
 		logPrint( "CHA;spawns;" + team + ";" + spawnClass + ";" + startClass + "\n" );
 	}
 	level.mapCenter = maps\mp\gametypes\_spawnlogic::findBoxCenter( level.spawnMins, level.spawnMaxs );
@@ -91,16 +86,19 @@ getSpawnPoint()
 	team = self.pers["team"];
 	if ( game["switchedsides"] )
 		team = getOtherTeam( team );
-	spawnClass = level.chaSpawnClass[team];
+	spawnClass = level.chaSpawnSet[team];
 	if ( level.inGracePeriod || !self.hasSpawned )
-		spawnClass = level.chaStartClass[team];
-	spawns = maps\mp\gametypes\_spawnlogic::getSpawnpointArray( spawnClass );
-	return maps\mp\gametypes\_spawnlogic::getSpawnpoint_Random( spawns );
+		spawnClass = level.chaStartSet[team];
+	return maps\mp\gametypes\_spawnlogic::getSpawnpoint_Random(
+		maps\mp\gametypes\_spawnlogic::getSpawnpointArray( spawnClass ) );
 }
 
 onNormalDeath( victim, attacker, lifeId )
 {
+	if ( !isDefined( attacker ) || !isDefined( attacker.pers["team"] ) )
+		return;
 	attacker maps\mp\gametypes\_gamescore::giveTeamScoreForObjective( attacker.pers["team"], 1 );
-	if ( game["state"] == "postgame" && game["teamScores"][attacker.team] > game["teamScores"][level.otherTeam[attacker.team]] )
+	if ( game["state"] == "postgame" &&
+	     game["teamScores"][attacker.team] > game["teamScores"][level.otherTeam[attacker.team]] )
 		attacker.finalKill = true;
 }

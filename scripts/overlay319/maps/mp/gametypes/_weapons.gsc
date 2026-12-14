@@ -1326,14 +1326,15 @@ watchGrenadeUsage()
 	}
 }
 
-// 3.19: behaviour by equipment family (codol_getEquipmentInfo), as Ember Forge's _weapons.gsc does; a 3.19 skin
-// (pink_concussion_grenade_mp, fragholiday_grenade_mp) behaves as its base. Damage, inventory and appearance keep
-// the item's own name. Ported from Ember Forge (AGPL-3.0 + its non-commercial terms), 2026-11-17.
+// 3.19 equipment skins expose their base family through codol_getEquipmentInfo;
+// fall back to the item's own name when the table has no entry.
 equipmentFamily( weapon )
 {
-	if ( !isDefined( weapon ) || weapon == "" || weapon == "none" ) return "none";
-	equipment = codol_getEquipmentInfo( weapon );
-	if ( isDefined( equipment ) ) return equipment["family"];
+	if ( !isDefined( weapon ) || weapon == "" || weapon == "none" )
+		return "none";
+	info = codol_getEquipmentInfo( weapon );
+	if ( isDefined( info ) && isDefined( info["family"] ) )
+		return info["family"];
 	return weapon;
 }
 

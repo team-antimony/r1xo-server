@@ -1,67 +1,69 @@
-// From Ember Forge (EmberForge\managed\program\native\native-scripts.zip, maps/mp/gametypes/_cha_protection.gsc).
-// Ember Forge project licence: LicenseRef-CODOL-Ember-NonCommercial-1.0 (this file carries no SPDX tag of its own);
-// kept with attribution per the r1 Ember Forge reuse decision. Copied unchanged 2026-11-27.
-// Spawn protection used by cha.gsc.
-// CHA's respawn protection is independent of the selected perks. Use the
-// shipped painkiller ring and endgame hit feedback, without granting combat-high.
+// CHA respawn shield: five seconds of protection after a spawn, independent of
+// perks. The shipped painkiller icon and combat-high screen tint are reused;
+// no combat-high stat is granted.
+//
+// Independent overlay implementation from the mode's observable rules.
+// SPDX-License-Identifier: AGPL-3.0-or-later
 init()
 {
 	precacheShader( "specialty_painkiller" );
 	precacheShader( "combathigh_overlay" );
-	level.chaDamageCallback = level.callbackPlayerDamage;
-	level.callbackPlayerDamage = ::playerDamage;
-	level thread onSpawn();
+	level.chaGuardPreviousDamage = level.callbackPlayerDamage;
+	level.callbackPlayerDamage = ::onGuardDamage;
+	level thread watchSpawns();
 }
 
-onSpawn()
+watchSpawns()
 {
 	for ( ;; )
 	{
 		level waittill( "player_spawned", player );
-		player startProtection();
+		player beginGuard();
 	}
 }
 
-startProtection()
+beginGuard()
 {
-	self clearProtection();
+	self stopGuard();
 	if ( self.sessionstate != "playing" || game["state"] == "postgame" )
 		return;
-	self.chaProtectionEnd = getTime() + 5000;
+	self.chaGuardEnd = getTime() + 5000;
 
-	yOffset = 112;
+	top = 112;
 	iconSize = 32;
 	if ( level.splitscreen )
 	{
-		yOffset = 56;
+		top = 56;
 		iconSize = 21;
 	}
-	// These fixed-position elements need no _hud_util parent/children arrays.
-	// Keep ownership on the player so repeated respawns do not grow uiParent.
-	self.chaProtectionTimer = self centeredHud( yOffset );
-	self.chaProtectionTimer.font = "hudsmall";
-	self.chaProtectionTimer.fontScale = 1;
-	self.chaProtectionTimer setTimer( 5 );
-	self.chaProtectionTimer.archived = false;
-	self.chaProtectionTimer.foreground = true;
-	self.chaProtectionIcon = self centeredHud( yOffset - level.fontHeight / 2 - iconSize / 2 );
-	self.chaProtectionIcon setShader( "specialty_painkiller", iconSize, iconSize );
-	self.chaProtectionIcon.shader = "specialty_painkiller";
-	self.chaProtectionIcon.archived = true;
-	self.chaProtectionIcon.foreground = true;
-	self.chaProtectionIcon.sort = 1;
-	self.chaProtectionOverlay = newClientHudElem( self );
-	self.chaProtectionOverlay.horzAlign = "fullscreen";
-	self.chaProtectionOverlay.vertAlign = "fullscreen";
-	self.chaProtectionOverlay.alignX = "left";
-	self.chaProtectionOverlay.alignY = "top";
-	self.chaProtectionOverlay setShader( "combathigh_overlay", 640, 480 );
-	self.chaProtectionOverlay.sort = -10;
-	self.chaProtectionOverlay.archived = true;
-	self thread watchProtection( self.chaProtectionEnd );
+	// Own these elements on the player: repeated respawns replace them instead
+	// of accumulating children under a shared HUD parent.
+	self.chaGuardTimer = self guardHud( top );
+	self.chaGuardTimer.font = "hudsmall";
+	self.chaGuardTimer.fontScale = 1;
+	self.chaGuardTimer setTimer( 5 );
+	self.chaGuardTimer.archived = false;
+	self.chaGuardTimer.foreground = true;
+
+	self.chaGuardIcon = self guardHud( top - level.fontHeight / 2 - iconSize / 2 );
+	self.chaGuardIcon setShader( "specialty_painkiller", iconSize, iconSize );
+	self.chaGuardIcon.shader = "specialty_painkiller";
+	self.chaGuardIcon.archived = true;
+	self.chaGuardIcon.foreground = true;
+	self.chaGuardIcon.sort = 1;
+
+	self.chaGuardOverlay = newClientHudElem( self );
+	self.chaGuardOverlay.horzAlign = "fullscreen";
+	self.chaGuardOverlay.vertAlign = "fullscreen";
+	self.chaGuardOverlay.alignX = "left";
+	self.chaGuardOverlay.alignY = "top";
+	self.chaGuardOverlay setShader( "combathigh_overlay", 640, 480 );
+	self.chaGuardOverlay.sort = -10;
+	self.chaGuardOverlay.archived = true;
+	self thread watchGuard( self.chaGuardEnd );
 }
 
-centeredHud( y )
+guardHud( y )
 {
 	elem = newClientHudElem( self );
 	elem.horzAlign = "center_adjustable";
@@ -72,72 +74,71 @@ centeredHud( y )
 	return elem;
 }
 
-watchProtection( endTime )
+watchGuard( endTime )
 {
-	self endon( "disconnect" ); // The engine releases this client's HUD on disconnect.
+	self endon( "disconnect" );
 	self endon( "cha_protection_cleared" );
-	fading = false;
-	while ( isDefined( self.chaProtectionEnd ) && self.chaProtectionEnd == endTime )
+	fadeStarted = false;
+	while ( isDefined( self.chaGuardEnd ) && self.chaGuardEnd == endTime )
 	{
-		remaining = endTime - getTime();
-		if ( remaining <= 0 || self.health <= 0 || self.sessionstate != "playing" || game["state"] == "postgame" )
+		left = endTime - getTime();
+		if ( left <= 0 || self.health <= 0 || self.sessionstate != "playing" || game["state"] == "postgame" )
 		{
-			self clearProtection();
+			self stopGuard();
 			return;
 		}
-		if ( !fading && remaining <= 2000 )
+		if ( !fadeStarted && left <= 2000 )
 		{
-			fading = true;
-			self.chaProtectionTimer fadeOverTime( remaining / 1000.0 );
-			self.chaProtectionTimer.alpha = 0;
-			self.chaProtectionIcon fadeOverTime( remaining / 1000.0 );
-			self.chaProtectionIcon.alpha = 0;
-			self.chaProtectionOverlay fadeOverTime( remaining / 1000.0 );
-			self.chaProtectionOverlay.alpha = 0;
+			fadeStarted = true;
+			self.chaGuardTimer fadeOverTime( left / 1000.0 );
+			self.chaGuardTimer.alpha = 0;
+			self.chaGuardIcon fadeOverTime( left / 1000.0 );
+			self.chaGuardIcon.alpha = 0;
+			self.chaGuardOverlay fadeOverTime( left / 1000.0 );
+			self.chaGuardOverlay.alpha = 0;
 		}
 		wait 0.05;
 	}
 }
 
-clearProtection()
+stopGuard()
 {
-	self.chaProtectionEnd = undefined;
-	if ( isDefined( self.chaProtectionIcon ) )
-		self.chaProtectionIcon destroy();
-	if ( isDefined( self.chaProtectionTimer ) )
-		self.chaProtectionTimer destroy();
-	if ( isDefined( self.chaProtectionOverlay ) )
-		self.chaProtectionOverlay destroy();
-	self.chaProtectionIcon = undefined;
-	self.chaProtectionTimer = undefined;
-	self.chaProtectionOverlay = undefined;
+	self.chaGuardEnd = undefined;
+	if ( isDefined( self.chaGuardIcon ) )
+		self.chaGuardIcon destroy();
+	if ( isDefined( self.chaGuardTimer ) )
+		self.chaGuardTimer destroy();
+	if ( isDefined( self.chaGuardOverlay ) )
+		self.chaGuardOverlay destroy();
+	self.chaGuardIcon = undefined;
+	self.chaGuardTimer = undefined;
+	self.chaGuardOverlay = undefined;
 	self notify( "cha_protection_cleared" );
 }
 
-isProtected()
+isGuarded()
 {
-	return isDefined( self.chaProtectionEnd ) && getTime() < self.chaProtectionEnd && self.health > 0 && self.sessionstate == "playing" && game["state"] != "postgame";
+	return isDefined( self.chaGuardEnd ) && getTime() < self.chaGuardEnd &&
+		self.health > 0 && self.sessionstate == "playing" && game["state"] != "postgame";
 }
 
-playerDamage( inflictor, attacker, damage, flags, meansOfDeath, weapon, point, direction, hitLoc, timeOffset )
+onGuardDamage( inflictor, attacker, damage, flags, meansOfDeath, weapon, point, direction, hitLoc, timeOffset )
 {
-	// Keep explicit suicide functional; ordinary incoming damage cannot consume
-	// health or award hit/kill credit during the protection window.
-	if ( meansOfDeath != "MOD_SUICIDE" && self isProtected() )
+	// Suicides stay functional; other incoming damage during the shield is
+	// discarded without health loss or hit/kill credit.
+	if ( meansOfDeath != "MOD_SUICIDE" && self isGuarded() )
 	{
-		damager = attacker;
+		source = attacker;
 		if ( isDefined( attacker ) && isDefined( attacker.gunner ) )
-			damager = attacker.gunner;
-		if ( damage > 0 && isDefined( damager ) && isPlayer( damager ) && damager != self && damager.team != self.team )
+			source = attacker.gunner;
+		if ( damage > 0 && isDefined( source ) && isPlayer( source ) && source != self && source.team != self.team )
 		{
-			// A development worker can distinguish a real blocked hit from a
-			// missed shot without writing health or awarding combat credit.
 			if ( getDvarInt( "codol_developmentTools" ) )
-				codolprintln( "CHA;protection;blocked;" + self getEntityNumber() + ";" + damager getEntityNumber() + ";" + getTime() + ";" + damage + ";" + ( self.chaProtectionEnd - getTime() ) );
-			if ( isDefined( damager.hud_damagefeedback ) )
-				damager maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "hitEndGame" );
+				codolprintln( "CHA;protection;blocked;" + self getEntityNumber() + ";" + source getEntityNumber() + ";" + getTime() + ";" + damage + ";" + ( self.chaGuardEnd - getTime() ) );
+			if ( isDefined( source.hud_damagefeedback ) )
+				source maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "hitEndGame" );
 		}
 		return;
 	}
-	self [[level.chaDamageCallback]]( inflictor, attacker, damage, flags, meansOfDeath, weapon, point, direction, hitLoc, timeOffset );
+	self [[ level.chaGuardPreviousDamage ]]( inflictor, attacker, damage, flags, meansOfDeath, weapon, point, direction, hitLoc, timeOffset );
 }

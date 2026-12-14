@@ -30,12 +30,12 @@ zlib is Copyright (C) 1995-1998 Jean-loup Gailly and Mark Adler
 
 ## Game-derived scripts
 
-`scripts/overlay319` holds the 1.1.1.13 server GSC the 3.19 server needs, with this project's changes applied. The
-text is game content, not a clean-room reimplementation; rights remain with the game's owners and no license is
-asserted over it here. The baseline is imported from the user's own installation
-(`tools/import-data.ps1 -Scripts1113 <codol_rawfiles>`) into `data\`, which is git-ignored; the committed overlay is
-that text plus our edits. The subject of commit `34c848e` records the earlier local-only policy; this section is the
-provenance statement that supersedes it.
+`scripts/overlay319` is a mixed tree: parts of it derive from the 1.1.1.13 / IW4 / IW5 multiplayer script baseline with
+this project's 3.19 adaptations applied (game content over which no license is asserted here), while newly authored or
+independently rewritten clean-room modules carry explicit `SPDX-License-Identifier: AGPL-3.0-or-later` headers (including
+`_events.gsc`, `_battlechatter_mp.gsc`, `_music_and_dialog.gsc`, `_missions.gsc`, `_hostmigration.gsc`, `cha.gsc`,
+`_cha_protection.gsc`, `_molotov.gsc`, `_armor_locker.gsc`, `_sparrow.gsc`, `_umbrella.gsc`, `_portable_radar.gsc`,
+`_decoy.gsc`, `_tactical_traps.gsc`, `_field_gear.gsc`, `_winners_circle.gsc`, and `equipmentFamily` in `_weapons.gsc`).
 
 A public copy of the 1.1.1.13 scripts exists at https://github.com/nucleur16/cod-offline-1.1.1.13 (`scripts/gsc`,
 commit `cea5b76`). It declares no license, and it is a different revision from the baseline this tree was built

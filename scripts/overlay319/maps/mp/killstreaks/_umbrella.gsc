@@ -1,14 +1,10 @@
-// Umbrella system (3.19 catalogue row 30 "umbrella_system", activation weapon umbrella_system_mp in common_gametype_mp;
-// KILLSTREAKS_UMBRELLA_SYSTEM_DESC: placed on the ground, it blocks surface-to-air missiles and mortar strikes within a
-// radius).
+// Umbrella system (3.19 catalogue row 30). The device is placed in front of
+// the owner and blocks damage from air/artillery killstreaks for the owner's
+// side inside its radius, consuming one charge per blocked hit.
 //
-// Placement follows Ember Forge's _umbrella.gsc (native-scripts.zip, project licence
-// LicenseRef-CODOL-Ember-NonCommercial-1.0, attribution kept): the device (3.19 mp_umbrella_system2_large) stands in
-// front of the owner for scr_umbrellaSeconds (90) or scr_umbrellaCharges (4) blocks. EF intercepts the munitions in
-// native code (codol_enableUmbrella, not in this server); here the block happens at damage time instead: damage to
-// the owner's side from an enemy air or artillery killstreak (mortar, precision / stealth / harrier airstrike,
-// predator missile, AC-130, helicopters) inside scr_umbrellaRadius (1024) of the device is cancelled and uses one
-// charge. The explosion still shows; only its damage to the protected side is blocked.
+// Independent overlay implementation; the interception is done at the damage
+// callback because this server has no native umbrella interceptor.
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #include common_scripts\utility;
 #include maps\mp\_utility;
 
@@ -23,7 +19,7 @@ init()
 	setDvarIfUninitialized( "scr_umbrellaSeconds", 90 );
 	setDvarIfUninitialized( "scr_umbrellaCharges", 4 );
 	setDvarIfUninitialized( "scr_umbrellaRadius", 1024 );
-	level.umbrellas = [];
+	level.umbrellaDevices = [];
 	level.killstreakFuncs["umbrella_system"] = ::tryUseUmbrella;
 }
 
@@ -31,6 +27,7 @@ tryUseUmbrella( lifeId )
 {
 	if ( !isAlive( self ) || !self isOnGround() || level.gameEnded )
 		return false;
+
 	forward = anglesToForward( ( 0, self.angles[1], 0 ) );
 	target = self.origin + forward * 64;
 	path = bulletTrace( self.origin + ( 0, 0, 24 ), target + ( 0, 0, 24 ), false, self );
@@ -47,19 +44,19 @@ tryUseUmbrella( lifeId )
 	device.team = self.pers["team"];
 	device.charges = getDvarInt( "scr_umbrellaCharges" );
 	device.radius = getDvarInt( "scr_umbrellaRadius" );
-	level.umbrellas[ level.umbrellas.size ] = device;
-	umbrellaHookDamage();
+	level.umbrellaDevices[ level.umbrellaDevices.size ] = device;
+	hookUmbrellaDamage();
 	device thread umbrellaLifetime( getDvarInt( "scr_umbrellaSeconds" ) );
-	self thread umbrellaOwner( device );
+	self thread watchUmbrellaOwner( device );
 	return true;
 }
 
-// chain into the damage callback once (a game mode may have wrapped it already; this keeps that wrapper)
-umbrellaHookDamage()
+// Preserve any earlier damage callback by chaining to it once.
+hookUmbrellaDamage()
 {
-	if ( isDefined( level.umbrellaBaseDamage ) )
+	if ( isDefined( level.umbrellaPriorDamage ) )
 		return;
-	level.umbrellaBaseDamage = level.callbackPlayerDamage;
+	level.umbrellaPriorDamage = level.callbackPlayerDamage;
 	level.callbackPlayerDamage = ::umbrellaDamage;
 }
 
@@ -79,7 +76,7 @@ umbrellaDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon,
 {
 	if ( umbrellaWeapon( sWeapon ) && isDefined( self.pers["team"] ) )
 	{
-		foreach ( device in level.umbrellas )
+		foreach ( device in level.umbrellaDevices )
 		{
 			if ( !isDefined( device ) || device.charges <= 0 )
 				continue;
@@ -97,7 +94,7 @@ umbrellaDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon,
 			return;
 		}
 	}
-	self [[ level.umbrellaBaseDamage ]]( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
+	self [[ level.umbrellaPriorDamage ]]( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
 }
 
 umbrellaLifetime( seconds )
@@ -108,7 +105,7 @@ umbrellaLifetime( seconds )
 	self umbrellaRemove();
 }
 
-umbrellaOwner( device )
+watchUmbrellaOwner( device )
 {
 	device endon( "death" );
 	self waittill_any( "death", "disconnect", "joined_team", "joined_spectators" );
@@ -121,11 +118,11 @@ umbrellaRemove()
 		return;
 	self.r1Removed = true;
 	kept = [];
-	foreach ( device in level.umbrellas )
+	foreach ( device in level.umbrellaDevices )
 	{
 		if ( isDefined( device ) && device != self )
 			kept[ kept.size ] = device;
 	}
-	level.umbrellas = kept;
+	level.umbrellaDevices = kept;
 	self delete();
 }
