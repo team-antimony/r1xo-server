@@ -83,6 +83,15 @@ SCRIPT_ERROR_LINE = re.compile(r"^(.+?): \(file '(.+?)', line (\d+)\)\s*$")
 UAV_ARITY = re.compile(r"too many parameters: \(file '(maps/mp/killstreaks/[^']+)'")
 STREAK = re.compile(
     r"^CoDOL streak: ev=(\S+) client=(\d+) name=(\S+) .*? \| (.*)$")
+LOG_PREFIX = re.compile(
+    r"^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[[A-Z ]+\] \[[^\]]+\] (?:Error:\s*)?")
+
+
+def strip_log_prefix(line):
+    line = line.lstrip("\ufeff")
+    if "^" in line:
+        line = re.sub(r"\^[0-9]", "", line)
+    return LOG_PREFIX.sub("", line)
 
 
 def unused_udp_port():
@@ -312,7 +321,11 @@ def streak_probe(exe_path, server_root, args, out):
         result["trace_events"] = {}
         result["refusal_reasons"] = {}
         result["active_max_ms"] = 0
-        for match in re.finditer(r"^CoDOL streak: ev=(\S+).*? \| (.*)$", text, re.MULTILINE):
+        for raw_line in text.splitlines():
+            clean_line = strip_log_prefix(raw_line)
+            match = re.match(r"^CoDOL streak: ev=(\S+).*? \| (.*)$", clean_line)
+            if not match:
+                continue
             event, detail = match.group(1), match.group(2)
             result["trace_events"][event] = result["trace_events"].get(event, 0) + 1
             if event == "refused" and "reason=" in detail:
@@ -397,9 +410,7 @@ def parse_log(text):
     for index, line in enumerate(lines):
         if "CoDOL lifecycle: map_restart" in line:
             restart_index = index
-        line = line.lstrip("\ufeff")
-        if "^" in line:
-            line = re.sub(r"\^[0-9]", "", line)
+        line = strip_log_prefix(line)
         if line.startswith("CoDOL C1 mantle start"):
             match = MANTLE_START.search(line)
             if match:
@@ -487,8 +498,7 @@ def parse_log(text):
                          "line": int(match.group(3)), "detail": match.group(4)[:180]})
         elif SCRIPT_ERROR.match(line.strip()):
             metrics["script_errors"] += 1
-            detail = lines[index + 1].strip() if index + 1 < len(lines) else ""
-            detail = re.sub(r"\^[0-9]", "", detail)
+            detail = strip_log_prefix(lines[index + 1]).strip() if index + 1 < len(lines) else ""
             match = SCRIPT_ERROR_LINE.match(detail)
             key = (match.group(2) if match else "?") + ":" + (match.group(3) if match else "?")
             key = re.sub(r"\d+", "N", key)

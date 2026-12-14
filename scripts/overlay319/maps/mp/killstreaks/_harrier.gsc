@@ -242,7 +242,10 @@ getNewPoint( pos, targ )
 		else
 		{
 			center = level.mapCenter;
-			movementDist = ( level.mapSize / 6 ) - 200; 
+			mapSize = 4000.0;
+			if ( isDefined( level.mapSize ) && level.mapSize > 0 )
+				mapSize = level.mapSize;
+			movementDist = ( mapSize / 6 ) - 200;
 		
 			pointX = RandomFloatRange( center[0]-movementDist, center[0]+movementDist );
 			pointY = RandomFloatRange( center[1]-movementDist, center[1]+movementDist );

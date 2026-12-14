@@ -1069,7 +1069,10 @@ selectAirstrikeLocation( lifeId, airStrikeType )
 	else
 		chooseDirection = false;
 
-	targetSize = level.mapSize / 5.625; // 138 in 720
+	mapSize = 4000.0;
+	if ( isDefined( level.mapSize ) && level.mapSize > 0 )
+		mapSize = level.mapSize;
+	targetSize = mapSize / 5.625; // 138 in 720
 	if ( level.splitscreen )
 		targetSize *= 1.5;
 	
