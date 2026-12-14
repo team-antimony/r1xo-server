@@ -111,7 +111,9 @@ jobs:
           # Fetch and SHA-256-verify baseline r1xo_svr_scripts.iwd (kept out of git per NOTICE.md)
           New-Item -ItemType Directory -Force dist/seed, dist/data/base/main, dist/out | Out-Null
           gh release download $env:SVR_SCRIPTS_IWD_RELEASE -R ${{ github.repository }} -p 'r1xo-server-*.zip' -D dist/seed
-          $seedZip = (Get-ChildItem dist/seed -Filter 'r1xo-server-*.zip' | Select-Object -First 1).FullName
+          $seedZip = (Get-ChildItem dist/seed -Filter 'r1xo-server-*.zip' |
+            Where-Object { $_.Name -notlike '*-symbols.zip' -and $_.Name -notlike '*-debug.zip' } |
+            Select-Object -First 1).FullName
           if (-not $seedZip) { throw "Could not download seed release zip from $env:SVR_SCRIPTS_IWD_RELEASE" }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $za = [IO.Compression.ZipFile]::OpenRead($seedZip)
@@ -136,7 +138,7 @@ jobs:
           $serverZip = "dist/out/r1xo-server-$ver.zip"
           python tools/zip_folder.py dist/stage/r1xo-server $serverZip
 
-          $symZip = "dist/out/r1xo-server-$ver-symbols.zip"
+          $symZip = "dist/out/r1xo-symbols-server-$ver.zip"
           Compress-Archive -Path bin/codoMP_319_debug.exe, bin/codoMP_319_debug.map -DestinationPath $symZip
 
           $sums = foreach ($f in Get-ChildItem dist/out -File -Filter *.zip | Sort-Object Name) {
@@ -191,4 +193,5 @@ jobs:
           generate_release_notes: true
           files: |
             dist/r1xo-server-*.zip
+            dist/r1xo-symbols-server-*.zip
             dist/SHA256SUMS.txt
