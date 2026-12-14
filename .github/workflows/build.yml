@@ -108,7 +108,7 @@ jobs:
             throw "Tag v$ver does not match R1_SERVER_VERSION '$hdrVer' in src/sys_cod4defs.h"
           }
 
-          # Fetch and SHA-256-verify baseline r1xo_svr_scripts.iwd (kept out of git per Copyright.md)
+          # Fetch and SHA-256-verify baseline r1xo_svr_scripts.iwd (kept out of git per NOTICE.md)
           New-Item -ItemType Directory -Force dist/seed, dist/data/base/main, dist/out | Out-Null
           gh release download $env:SVR_SCRIPTS_IWD_RELEASE -R ${{ github.repository }} -p 'r1xo-server-*.zip' -D dist/seed
           $seedZip = (Get-ChildItem dist/seed -Filter 'r1xo-server-*.zip' | Select-Object -First 1).FullName

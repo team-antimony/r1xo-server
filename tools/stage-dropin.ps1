@@ -44,13 +44,17 @@ function Write-Cmd([string] $from, [string] $to) {
 if ($Part -in 'both', 'client') {
     $c = Join-Path $Out 'r1xo-client'
     if ((Test-Path $c) -and (Get-ChildItem $c -Force)) { throw "$c is not empty" }
-    foreach ($need in "$Launcher\r1xo.exe", "$Launcher\r1xo.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-version.dll",
+    foreach ($need in "$Launcher\r1xo.dll", "$Launcher\r1-iips.dll", "$Launcher\r1-version.dll",
                       "$Python\python.exe", "$ModRepo\backend\local_auth\server.py") {
         if (-not (Test-Path $need)) { throw "missing source: $need" }
     }
 
     Write-Host '=== Staging r1xo-client ==='
-    foreach ($file in 'r1xo.exe', 'r1xo.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$c\client\$file" }
+    foreach ($file in 'r1xo.dll', 'r1-iips.dll', 'r1-version.dll') { Copy-One "$Launcher\$file" "$c\client\$file" }
+    if (Test-Path "$Launcher\r1xo.exe") { Copy-One "$Launcher\r1xo.exe" "$c\client\r1xo.exe" }
+    foreach ($doc in 'LICENSE', 'NOTICE.md', 'CHANGELOG.md') {
+        if (Test-Path "$ModRepo\$doc") { Copy-One "$ModRepo\$doc" "$c\$doc" }
+    }
     if (Test-Path "$Launcher\mods\r1dbg") { Copy-Tree "$Launcher\mods\r1dbg" "$c\mods\r1dbg" }
     foreach ($file in 'r1xo-english.txt', 'iw4_quick_xanims.bin') {
         if (Test-Path "$Launcher\$file") { Copy-One "$Launcher\$file" "$c\client\$file" }
@@ -80,20 +84,24 @@ if ($Part -in 'both', 'client') {
     Write-Cmd "$tree\tools\portable\play.cmd" "$c\play.cmd"
     Write-Cmd "$tree\tools\portable\stop.cmd" "$c\stop.cmd"
     $clientReadme = @'
-# r1xo-client (CoD Online 3.19.26.22)
+# r1xo-client (Call of Duty: Online 3.19.26.22)
 
-Drop-in client, launcher, and local login service for a clean retail CoD Online 3.19.26.22 (1649370) installation.
-No game files are included in this archive.
+> **Pre-release disclaimer:** r1xo is unfinished software under active development, provided "as is" without
+> warranty. Features, network compatibility, and local profile formats may be incomplete or change between releases.
 
-## First-time setup
+Drop-in client runtime and local platform service for your own local **Call of Duty: Online 3.19.26.22** (build
+`1649370`) installation. This archive contains **no retail game files** and is not affiliated with, authorized, or
+endorsed by Activision or Tencent.
 
-1. Unzip to a short ASCII path (for example `C:\Games\r1xo`). Do not put it under Program Files.
-2. Run `play.cmd`. On the first run it asks for the path to your clean `3.19.26.22` game folder (or pass
-   `python\python.exe -E -s tools\first_run.py --game-dir "D:\Path\To\CODOL_3.19.26.22"`).
-3. Start the game from the `r1xo` launcher.
-4. Optional: unzip `r1xo-server` into the **same** folder to enable in-game private/hosted matches (`devmap` / Custom Game).
+## Usage
 
-Use `stop.cmd` to stop all processes started from this folder.
+- **Recommended (`r1xo Launcher`):** download `r1xo.exe` (`r1xo-launcher`) from https://r1xo.imaginary.network/download
+  or https://github.com/team-antimony/r1xo-launcher/releases, install or point it to this client package, and select
+  your local `3.19.26.22` game folder on the **Play** tab.
+- **Portable script (`play.cmd`):** unzip to a short writable ASCII path (not under `Program Files`) and run `play.cmd`.
+  On first run it prompts for your local `3.19.26.22` folder; use `stop.cmd` to stop local services.
+
+See `NOTICE.md` for third-party attributions and `LICENSE` (`GPL-3.0`) for licensing terms.
 '@
     [IO.File]::WriteAllText("$c\README.md", ($clientReadme -replace "`r?`n", "`r`n"), [Text.Encoding]::UTF8)
 
@@ -127,8 +135,9 @@ if ($Part -in 'both', 'server') {
     Copy-Tree "$tree\config" "$s\config"
     Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
     Copy-One "$tree\start-server.sh" "$s\start-server.sh"
-    foreach ($file in 'start-server.ps1', 'License.md', 'copying.md', 'Copyright.md') {
-        Copy-One "$tree\$file" "$s\$file"
+    Copy-One "$tree\start-server.ps1" "$s\start-server.ps1"
+    foreach ($doc in 'LICENSE', 'NOTICE.md', 'CHANGELOG.md') {
+        if (Test-Path "$tree\$doc") { Copy-One "$tree\$doc" "$sRoot\$doc" }
     }
 
     $skipDataFiles = @('securitykey.bin', 'c1_keys.bin', 'game_admissions.txt', 'qa_cs_types.bin', 'local.json', '*.log', '*.tsv',
@@ -148,32 +157,48 @@ if ($Part -in 'both', 'server') {
     $commit = git -C $tree rev-parse --short HEAD
     if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
     $serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
-    Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (codoMP_319.exe from r1-server-319 $commit)"
+    Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (codoMP_319.exe from r1xo-server $commit)"
 
     Copy-One "$tree\tools\portable\host.sh" "$sRoot\host.sh"
     Copy-One "$tree\tools\portable\stop.sh" "$sRoot\stop.sh"
     Write-Cmd "$tree\tools\portable\host.cmd" "$sRoot\host.cmd"
     Write-Cmd "$tree\tools\portable\stop.cmd" "$sRoot\stop.cmd"
-    Copy-One "$tree\tools\portable\EXCEPTIONS.md" "$sRoot\EXCEPTIONS.md"
-    $serverReadme = @'
-# r1xo-server (CoD Online 3.19.26.22)
+    $serverReadme = (@'
+# r1xo-server __VER__ (Call of Duty: Online 3.19.26.22)
 
-Drop-in dedicated server (`codoMP_319.exe`) for a clean retail CoD Online 3.19.26.22 (1649370) installation.
-Works directly against a stock IIPS-only installation (`IIPS\IIPSDownload\ff_*.ifs`), extracting only the `.ff`
-zones it needs on demand into `server\data\cache\zones\`. No Python required.
+> **Pre-release disclaimer:** r1xo-server is unfinished software under active development, provided "as is" without
+> warranty. Gameplay parity, wire protocol compatibility (`r1_compat`), script APIs, and server configuration options
+> may be incomplete or change between releases.
 
-## First-time setup
+Standalone dedicated server (`server/bin/codoMP_319.exe`) for **Call of Duty: Online 3.19.26.22** (build `1649370`).
+This archive contains **no retail game files** and is not affiliated with, authorized, or endorsed by Activision or
+Tencent. At runtime, the server mounts `.ff` zones and `lf_*.ifs` streamed models directly in memory from your own local
+`3.19.26.22` installation (`IIPS\IIPSDownload\*.ifs`) without modifying your game directory. No Python installation is
+required.
 
-1. Unzip to a short ASCII path (for example `C:\Games\r1xo-server`), or merge into your `r1xo-client` folder.
-2. First launch (saves your 3.19.26.22 game folder into `server\data\local.json`):
-   ```
-   host.cmd -GameDir "C:\Path\To\CODOL_3.19.26.22"
-   ```
-3. Subsequent launches:
-   - `host.cmd` (multiplayer, `war` on `mp_nuked`, UDP 28962)
-   - `host.cmd -Map mp_raid -Gametype dm`
-4. Use `stop.cmd` to stop all servers started from this folder.
-'@
+## Quick start
+
+- **Via r1xo Launcher:** install **r1xo Server** from the launcher's **Releases** tab to enable local private matches
+  and one-click server hosting automatically.
+- **Standalone Windows (`host.cmd`):**
+  1. Extract to a writable ASCII folder (for example `C:\Games\r1xo-server`).
+  2. First launch (records your local `3.19.26.22` game directory in `server\data\local.json`):
+     ```
+     host.cmd -GameDir "D:\Path\To\CODOL_3.19.26.22"
+     ```
+  3. Subsequent launches:
+     - `host.cmd` (multiplayer, `war` on `mp_nuked`, UDP `28962`)
+     - `host.cmd -Map mp_raid -Gametype dm -Port 28962`
+  4. Run `stop.cmd` to stop server processes started from this folder.
+- **Standalone Linux via Wine (`host.sh`):**
+  ```
+  ./host.sh -GameDir /path/to/CODOL_3.19.26.22
+  ```
+
+Documentation: https://r1xo.imaginary.network/install/server
+See `NOTICE.md` for third-party attributions and script provenance, and `LICENSE` (`AGPL-3.0-or-later`) for licensing
+terms (including AGPLv3 Section 13 network source-offer requirements for modified servers).
+'@).Replace('__VER__', $serverVersion)
     [IO.File]::WriteAllText("$sRoot\README.md", ($serverReadme -replace "`r?`n", "`r`n"), [Text.Encoding]::UTF8)
 
     $sGb = (Get-ChildItem $sRoot -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1GB

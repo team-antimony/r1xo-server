@@ -1,0 +1,86 @@
+# Notice — r1xo Dedicated Server
+
+## Pre-release software disclaimer
+
+`r1xo-server` is unfinished pre-release software under active development. It is provided "as is", without warranty of
+any kind. Gameplay parity, wire protocol compatibility (`r1_compat`), GSC script interfaces, and server configuration
+options may be incomplete, unstable, or change without notice between releases. Use at your own risk.
+
+## Non-affiliation and scope
+
+`r1xo` is an independent community preservation and interoperability project for *Call of Duty: Online* (`3.19.26.22`,
+build `1649370`). It is not affiliated with, authorized, sponsored, or endorsed by Activision Publishing, Inc., Tencent
+Holdings Ltd., Raven Software, or any of their affiliates. All *Call of Duty* trademarks and game copyrights belong to
+their respective owners.
+
+This software distributes no retail game executables, fastfiles (`.ff`), IIPS archives (`.ifs`), cryptographic keys, or
+extracted retail game assets, and it includes no tools to circumvent copy protection. Running `r1xo-server` requires
+your own local installation of *Call of Duty: Online* `3.19.26.22`, from which startup zones, map zones, and streamed
+models are mounted directly in memory.
+
+## What this package contains
+
+- **Dedicated server binary (`server/bin/codoMP_319.exe`) and launch wrappers (`host.cmd`, `stop.cmd`, `host.sh`,
+  `stop.sh`, `server/start-server.ps1`, `server/start-server.sh`):** 32-bit native dedicated server and configuration
+  templates (`server/config/`, `server/data/base/main/server.cfg`, `server/data/base/main/botnames.txt`).
+- **Server script overlays (`server/scripts/r1/`, `server/scripts/overlay319/`):** AGPL-3.0-or-later server and
+  clean-room gameplay modules plus adapted `3.19` multiplayer script overlays.
+- **Baseline server script archive (`server/data/base/main/r1xo_svr_scripts.iwd`, release packages only):** community
+  baseline GSC archive kept out of the git repository and packaged during release staging (see provenance below).
+
+## License and AGPLv3 network notice
+
+`r1xo-server` (`src/`, `scripts/r1/`, `tools/`, `config/`, and clean-room modules under `scripts/overlay319/`) is
+licensed under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). See `LICENSE` for the full
+text, and https://github.com/team-antimony/r1xo-server for the source code.
+
+Under Section 13 of the GNU AGPLv3, anyone operating a modified version of `r1xo-server` accessible to remote users over
+a network must prominently offer all users interacting with it an opportunity to receive the Corresponding Source of
+that modified version.
+
+## Third-party components
+
+| Component | Location in source | License & Copyright |
+|---|---|---|
+| **CoD4x Server** & **IW4OL** | `src/` | `AGPL-3.0-or-later` — Copyright (C) Ninja, TheKelm, IceOps, and CoD4x / IW4OL contributors (https://github.com/callofduty4x/CoD4x_Server) |
+| **Quake III Arena / id Tech 3** | `src/` (engine & botlib foundations) | `GPL-2.0-or-later` — Copyright (C) 1999–2005 id Software, Inc. (https://github.com/id-Software/Quake-III-Arena) |
+| **mbed TLS** 2.16.6 | `src/mbedtls/` | `Apache-2.0` — Copyright (C) 2006–2015 ARM Limited |
+| **LibTomCrypt** & **LibTomMath** | `src/tomcrypt/`, `src/tommath/` | Public Domain — Tom St Denis (https://www.libtom.net) |
+| **zlib** 1.2.11 & **minizip (`unzip.c`)** | `src/zlib/`, `src/zlib/unzip.c` | Zlib License — Copyright (C) 1995–2017 Jean-loup Gailly and Mark Adler (`zlib`); Copyright (C) 1998–2005 Gilles Vollant (`unzip.c`) |
+| **MaxMind GeoIP** | `src/maxmind_geoip.c` | `AGPL-3.0-or-later` — Copyright (C) 2006 MaxMind LLC; Copyright (C) 2010–2013 Ninja and TheKelm |
+
+### Zlib / minizip notice (`src/zlib/`, `src/zlib/unzip.c`)
+
+```text
+zlib is Copyright (C) 1995-2017 Jean-loup Gailly and Mark Adler
+unzip.c is Copyright (C) 1998-2005 Gilles Vollant
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
+
+## Game script and baseline archive provenance
+
+- **`scripts/overlay319/`:** mixed script overlay directory. Clean-room authored and rewritten modules carry explicit
+  `SPDX-License-Identifier: AGPL-3.0-or-later` headers (including `_events.gsc`, `_battlechatter_mp.gsc`,
+  `_music_and_dialog.gsc`, `_missions.gsc`, `_hostmigration.gsc`, `cha.gsc`, `_cha_protection.gsc`, `_molotov.gsc`,
+  `_armor_locker.gsc`, `_sparrow.gsc`, `_umbrella.gsc`, `_portable_radar.gsc`, `_decoy.gsc`, `_tactical_traps.gsc`,
+  `_field_gear.gsc`, `_winners_circle.gsc`, and `equipmentFamily` in `_weapons.gsc`). Remaining unheadered files adapt
+  the 1.1.1.13 / classic multiplayer script baseline for `3.19.26.22`; `r1xo` asserts no copyright over unheadered
+  baseline script logic.
+- **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
+  Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
+  git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.

@@ -13,6 +13,10 @@ retail dedicated server: no client hooks, no injection, no proxy.
 
 ## Status
 
+> [!IMPORTANT]
+> `r1xo-server` is unfinished pre-release software under active development, provided "as is" without warranty. It
+> distributes **no retail game files** and is not affiliated with, authorized, or endorsed by Activision or Tencent.
+
 Work in progress. Bots and real retail clients join, spawn and play full matches (MP, plus work-in-progress ZM/coop);
 weapon prediction, snapshots, scoreboard, killcam and profiles have been checked against the retail client. The
 server's stability harness (`tests/test_codol_spec_qa.py`) boots the debug build with bots on a spare loopback port
@@ -58,8 +62,8 @@ Game files are **not** distributed here. To run the server you supply:
 
 | What | Used for |
 |---|---|
-| Clean retail Call of Duty: Online install (`3.19.26.22`) | maps, startup zones and streamed models, read from its IIPS set in place; `usermaps\`; table dumps; and archive keys read from `codoMP_client_shipRetail.exe`. |
-| the package's **`data\`** folder | the GSC baseline (`scripts\`), home template, and reference data; shipped inside `r1xo-server.zip` and never committed. |
+| Clean retail Call of Duty: Online install (`3.19.26.22`) | maps, startup zones and streamed models, mounted from its IIPS set in memory; `usermaps\`; and archive keys read from `codoMP_client_shipRetail.exe`. |
+| the release package's **`server\data\`** folder | `base\main\r1xo_svr_scripts.iwd`, `botnames.txt`, and `server.cfg`; shipped inside `r1xo-server-<ver>.zip` and kept out of git. |
 
 Every other game input — startup zones, map zones, streamed models, keys, and tables — is read directly from your game install's IIPS set and executable. A host needs only a clean retail installation plus the release package.
 
@@ -69,9 +73,8 @@ Every other game input — startup zones, map zones, streamed models, keys, and 
 # 1. build the release server (bin\codoMP_319.exe)
 powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL.ps1 -Jobs 8
 
-# 2. data\ ships in r1xo-server.zip; the release tree already carries it.
-#    A clean clone cannot rebuild it: the GSC baseline is still the 1.1.1.13 tree
-#    and no importer is shipped. Use the package's data\ as-is.
+# 2. server\data\base\main\r1xo_svr_scripts.iwd ships in r1xo-server-<ver>.zip
+#    (kept out of git; see NOTICE.md). Use the release package's data\ folder.
 
 # 3. start it
 .\start-server.ps1                     # multiplayer, UDP 28962, war on mp_nuked, listed on the default master
@@ -123,7 +126,7 @@ sets the msys2 PATH and a writable temp folder; a failed link removes the output
 | [docs/CODOL_SOURCE_LAYOUT.md](docs/CODOL_SOURCE_LAYOUT.md) | where each CoD Online subsystem lives |
 | [CHANGELOG.md](CHANGELOG.md) | user-visible changes by release |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | commit, changelog and documentation rules |
-| [Copyright.md](Copyright.md#game-derived-scripts) | third-party code and the script-baseline provenance |
+| [NOTICE.md](NOTICE.md) | pre-release disclaimer, third-party notices and script provenance |
 
 ## Relationship to r1xo
 
@@ -148,9 +151,10 @@ secure-profile push — are noted as such in the r1xo documentation.
 
 ## License
 
-GNU AGPL v3 or later; see [License.md](License.md), [copying.md](copying.md) and [Copyright.md](Copyright.md).
-As the AGPL requires for network servers, anyone running a modified server for others must offer them its source.
+GNU AGPL v3 or later (`AGPL-3.0-or-later`); see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
+As Section 13 of the AGPL requires for network servers, anyone running a modified server accessible to remote users must
+offer them its Corresponding Source.
 
 Call of Duty: Online belongs to Activision and Tencent. This repository contains none of its executables, zones or
-keys, and the game-derived scripts under `scripts/overlay319` are documented in
-[Copyright.md](Copyright.md#game-derived-scripts).
+keys; third-party notices and the provenance of `scripts/overlay319` and `r1xo_svr_scripts.iwd` are documented in
+[NOTICE.md](NOTICE.md#game-script-and-baseline-archive-provenance).

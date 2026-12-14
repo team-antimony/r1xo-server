@@ -1,6 +1,6 @@
 # Contributing
 
-Changes stay inside the project's scope (see [License.md](License.md) and [README.md](README.md)): a dedicated
+Changes stay inside the project's scope (see [LICENSE](LICENSE), [NOTICE.md](NOTICE.md), and [README.md](README.md)): a dedicated
 server for the retail `3.19.26.22` client, built from this source, with no game files and no tooling that decrypts,
 unpacks or circumvents game protection. Game-derived data is staged locally and shipped in the release package; it is
 kept untracked.
@@ -15,5 +15,6 @@ Follow the shared workspace guide at [`../../CONTRIBUTING.md`](../../CONTRIBUTIN
 [`../../AGENTS.md`](../../AGENTS.md) §6. Engineering rules — 32-bit ABI, NASM parity, debug builds, live-server
 safety — are in [../../AGENTS.md](../../AGENTS.md).
 
-The history includes game-derived GSC (`34c848e`; see [Copyright.md](Copyright.md#game-derived-scripts)). A change
-to `scripts/overlay319` edits that baseline, not this project's own code; `scripts/r1` and `src/` are AGPL-3.0.
+The history includes adapted baseline GSC (`34c848e`; see
+[NOTICE.md](NOTICE.md#game-script-and-baseline-archive-provenance)). Newly authored or clean-room rewritten modules under
+`scripts/overlay319`, `scripts/r1`, and `src/` carry `SPDX-License-Identifier: AGPL-3.0-or-later`.
