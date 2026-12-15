@@ -106,11 +106,8 @@ void CODOL_NetworkInit(void) {
   Cvar_RegisterInt("codol_qaChatMode", 1, 0, 2, 0,
                    "Chat lines to QA clients: 0 dropped, 1 as game messages "
                    "(drawn by the QA HUD), 2 as V/W chat lines");
-#ifdef CODOL_319
-  Cvar_RegisterInt("codol_qaDeltaEntities", 1, 0, 2, 0,
-#else
-  Cvar_RegisterInt("codol_qaDeltaEntities", 0, 0, 2, 0,
-#endif
+  Cvar_RegisterInt("codol_qaDeltaEntities",
+                   CODOL_ActiveBuildProfile()->dtls_modern ? 1 : 0, 0, 2, 0,
                    "QA snapshots: 1 sends the entity list as a delta from the "
                    "client's last acknowledged snapshot, 2 also traces every "
                    "field to qa_delta_trace.log; 0 whole every time");

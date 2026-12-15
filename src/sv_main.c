@@ -691,10 +691,11 @@ void __cdecl SV_AddServerCommand(client_t *client, int type, const char *cmd)
      * are emitted only from the script menu verbs and are rare, so log them
      * unconditionally -- correlating them against the cl_paused userinfo
      * edges logged in SV_UpdateUserinfo_f is the whole test. */
-    if(cmd && cmd[0] && (cmd[1] == '\0' || cmd[1] == ' ') &&
+    if(client->netchan.remoteAddress.type != NA_BOT &&
+       cmd && cmd[0] && (cmd[1] == '\0' || cmd[1] == ' ') &&
        (cmd[0] == 'q' || cmd[0] == 'u' || cmd[0] == 'v' || cmd[0] == 'r'))
     {
-        Com_Printf(CON_CHANNEL_SERVER, "CoDOL menucmd -> %i (%s): %s\n",
+        Com_DPrintf(CON_CHANNEL_SERVER, "CoDOL menucmd -> %i (%s): %s\n",
             (int)(client - svs.clients), client->name, cmd);
     }
 #endif

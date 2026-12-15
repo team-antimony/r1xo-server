@@ -389,6 +389,7 @@ int CODOL_Write319EntitiesDelta(codol_msg_t *msg, const float center[3], const c
         const codol_319_entity_t *o = j < old_n ? &old[j] : NULL;
         if (e && (e->number >= CODOL_319_ENTITY_NONE || (i && e->number <= entities[i - 1].number))) return 0;
         if (e && !sendable(e)) { ++i; continue; }
+        if (o && !sendable(o)) { ++j; continue; }
         if (o && (!e || o->number < e->number)) {
             entity_index(&w, (int)o->number, &previous);
             CODOL_WriteBits(&w, 1, 1);  /* removed */

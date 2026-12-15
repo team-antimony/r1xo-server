@@ -242,8 +242,12 @@ int main(int argc, char **argv)
     msg.data = buf; msg.maxsize = sizeof(buf);
     snap.reliable_ack = 3;
     snap.server_time = 10150;
+    static codol_319_client_wire_t old_clients_wire[32], cur_clients_wire[32];
+    uint32_t old_client_mask = 0, cur_client_mask = 0;
     snap.cmds = NULL; snap.ncmds = 0;
     snap.anims = anims; snap.nanims = 155;
+    snap.cur_clients_out = old_clients_wire;
+    snap.cur_client_mask_out = &old_client_mask;
     if (!CODOL_Write319Snapshot(&msg, &snap)) {
         fprintf(stderr, "full_anims_155 failed: %s\n", CODOL_319SnapshotFailure());
         return 1;
@@ -272,6 +276,38 @@ int main(int argc, char **argv)
         return 1;
     }
     write_file(out_dir, "delta_1.bin", msg.data, (size_t)msg.cursize);
+
+    /* 4b. Delta snapshot with client delta (slot 0 team 1->2, slot 1 removed, slot 5 added) */
+    {
+        codol_qa_client_t clients2[2];
+        memset(clients2, 0, sizeof(clients2));
+        clients2[0] = clients[0];
+        clients2[0].team = 2;
+        clients2[1].slot = 5;
+        clients2[1].team = 1;
+        clients2[1].char_type = 1;
+        memset(&msg, 0, sizeof(msg));
+        msg.data = buf; msg.maxsize = sizeof(buf);
+        memset(&snap, 0, sizeof(snap));
+        snap.reliable_ack = 5;
+        snap.server_time = 10233;
+        snap.delta_num = 2;
+        snap.ps = &ps;
+        snap.center = center;
+        snap.entities = ents2; snap.nentities = 3;
+        snap.old = ents1; snap.old_n = 4;
+        snap.clients = clients2; snap.nclients = 2;
+        snap.old_clients = old_clients_wire;
+        snap.old_client_mask = old_client_mask;
+        snap.cur_clients_out = cur_clients_wire;
+        snap.cur_client_mask_out = &cur_client_mask;
+        snap.actors = actors; snap.nactors = 4;
+        if (!CODOL_Write319Snapshot(&msg, &snap)) {
+            fprintf(stderr, "delta_clients failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        write_file(out_dir, "delta_clients.bin", msg.data, (size_t)msg.cursize);
+    }
 
     /* 5. Composed alt-fire snapshot matrix: unrecorded parent-valid (!ct[0]),
      * remapped Match 2+ client_alt (fields 39 & 40), and orphan empty slot. */

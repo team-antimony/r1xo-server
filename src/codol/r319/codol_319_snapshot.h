@@ -27,6 +27,11 @@ extern "C" {
 #define CODOL_319_CLIENT_FIELDS 87
 #define CODOL_319_CF_TEAM 36
 
+/* Canonical per-client wire values for delta comparison across snapshots. */
+typedef struct {
+    uint32_t val[CODOL_319_CLIENT_FIELDS];
+} codol_319_client_wire_t;
+
 /* One actor composition record (3.19's actor channel, sub_471980: 88 bytes, 24 fields at 0xDA63E8). field[i] is row i
  * of that table: 8 base model (10 bits), 13/14/16/18 part models, 23/15/17/19 their tags (6 bits), 12 part flags,
  * 20 the entity this composes. 3.19 moved the tail fields (+0x40..) of QA's record; the rest sit at QA's offsets. */
@@ -68,6 +73,18 @@ typedef struct {
     const codol_319_entity_t *old;
     size_t old_n;
     unsigned counts[4];                     /* out (delta): kept, changed, added, removed */
+    /* optional client delta (32-slot arrays indexed by client slot 0..31):
+     * when delta_num > 0 and old_clients != NULL, only added/removed/changed client fields are sent;
+     * when cur_clients_out != NULL, the built client wire states are written there for the delta ring. */
+    const codol_319_client_wire_t *old_clients;
+    uint32_t old_client_mask;
+    codol_319_client_wire_t *cur_clients_out;
+    uint32_t *cur_client_mask_out;
+    /* optional glass delta (const/mutable codol_glass_wire_piece_t[CODOL_GLASS_MAX_PIECES]) */
+    const void *old_glass;
+    size_t old_glass_count;
+    void *cur_glass_out;
+    size_t *cur_glass_count_out;
 } codol_319_snapshot_t;
 
 /* The whole message (commands, snapshot, EOF 5) into a new, unsplit msg. 0 = failed (msg->overflowed set; the

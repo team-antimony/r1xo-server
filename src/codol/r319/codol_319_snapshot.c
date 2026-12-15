@@ -295,28 +295,38 @@ static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, u
     for (i = 0; i < 4; ++i) CODOL_WriteBits(w, 0, 1);
 }
 
-/* One client state against the all-zero baseline (the baseline frame carries no clients): struct-changed bit,
- * lastChanged (87 fields -> 7 bits), mode-1 gaps (zeros, then a one), each value: nonzero bit, then the low
- * (n & 7) bits and whole bytes; a float (width 0) as bit 1 + the whole word. */
-static int write_client(codol_msg_t *w, const codol_qa_client_t *e,
-                        const codol_319_entity_t *ents, size_t nents, int archived)
+/* Bit widths for the 87-field 3.19 client state table (0 = 32-bit float; 0xFF = unused by server). */
+static const uint8_t client_field_bits[CODOL_319_CLIENT_FIELDS] = {
+    /* 0..7   */ 11, 0xFF, 32, 32, 32, 32, 32, 32,
+    /* 8..16  */ 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    /* 17..20 */ 4, 1, 1, 16,
+    /* 21..32 */ 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32,
+    /* 33..39 */ 0xFF, 0xFF, 0xFF, 11, 0xFF, 0xFF, 3,
+    /* 40..49 */ 0xFF, 11, 0xFF, 8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 8,
+    /* 50..59 */ 0xFF, 10, 10, 11, 10, 10, 0xFF, 0xFF, 0xFF, 0xFF,
+    /* 60..69 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    /* 70..79 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    /* 80..86 */ 0, 0, 0, 0, 0, 0, 0
+};
+
+static void build_client_wire(const codol_qa_client_t *e,
+                              const codol_319_entity_t *ents, size_t nents, int archived,
+                              codol_319_client_wire_t *out)
 {
-    uint8_t fi[CODOL_319_CLIENT_FIELDS], fb[CODOL_319_CLIENT_FIELDS];
-    uint32_t fv[CODOL_319_CLIENT_FIELDS];
-    unsigned nf = 0, a, b, prev, i;
+    unsigned a;
+    memset(out, 0, sizeof(*out));
     if (e->abilities) {
         /* cgame 0x54BD92 / 0x54C236: entry +152..+172 (fields 2..7) -> ps+1424 masks, +176..+316 (fields 8..16, then
          * 60..86) -> ps+1448, 36 value slots in a row (sub_4E8020). Was 3+a / 66+..: every perk read one word off. */
         for (a = 0; a < CODOL_QA_ABILITY_MASKS; ++a)
-            if (e->ability_masks[a]) { fi[nf] = (uint8_t)(2 + a); fb[nf] = 32; fv[nf++] = e->ability_masks[a]; }
+            out->val[2 + a] = e->ability_masks[a];
         for (a = 0; a < CODOL_QA_ABILITY_VALUES; ++a) {
             uint32_t word;
             memcpy(&word, &e->ability_values[a], sizeof(word));
-            if (!word) continue;
-            fi[nf] = (uint8_t)(a < 9 ? 8 + a : 60 + (a - 9)); fb[nf] = 0; fv[nf++] = word;
+            out->val[a < 9 ? 8 + a : 60 + (a - 9)] = word;
         }
     }
-    fi[nf] = CODOL_319_CF_TEAM; fb[nf] = 11; fv[nf++] = e->team;
+    out->val[CODOL_319_CF_TEAM] = e->team & 0x7FFu;
     /* Character: 3.19 builds a player's body only from these (cgame sub_541800 -> sub_80E600): +336 type (> 0, else
      * the legacy attach-model path, whose null body model crashed cgame at 0x783440 looking up a tag), +340 gender,
      * +344 skin, +124 the character's marketplace item id (16 bits), and +76..+120 a 384-bit mask of the
@@ -327,19 +337,19 @@ static int write_client(codol_msg_t *w, const codol_qa_client_t *e,
         uint32_t mask[12];
         int gender;
         CODOL_319CharacterLook(e->slot, &op, mask, &gender);
-        fi[nf] = 17; fb[nf] = 4; fv[nf++] = e->char_type ? e->char_type & 15u : 1u;
-        fi[nf] = 18; fb[nf] = 1; fv[nf++] = gender >= 0 ? (uint32_t)gender : e->gender & 1u;
-        fi[nf] = 19; fb[nf] = 1; fv[nf++] = e->skin & 1u;
-        fi[nf] = 20; fb[nf] = 16; fv[nf++] = op & 0xFFFFu;
+        out->val[17] = e->char_type ? e->char_type & 15u : 1u;
+        out->val[18] = gender >= 0 ? ((uint32_t)gender & 1u) : (e->gender & 1u);
+        out->val[19] = e->skin & 1u;
+        out->val[20] = op & 0xFFFFu;
         for (w = 0; w < 12; ++w)
-            if (mask[w]) { fi[nf] = (uint8_t)(21 + w); fb[nf] = 32; fv[nf++] = mask[w]; }
+            out->val[21 + w] = mask[w];
     }
     {
         /* The action slot [{ACTION_SLOT_HELP}] names in a killstreak splash (script setActionSlotHelp, set before the
          * splash): 3.19 client field 39, offset 16, 3 bits, slot - 1 as in C1's client state. Without it every hint said
          * slot 1's key (7) whichever slot the reward was in. */
         unsigned help = CODOL_ClientActionSlotHelp((unsigned)e->slot);
-        if (help > 1 && help <= 8) { fi[nf] = 39; fb[nf] = 3; fv[nf++] = help - 1u; }
+        if (help > 1 && help <= 8) out->val[39] = (help - 1u) & 7u;
     }
     {
         /* The killcam playercard: cgame 0x54BD4A..0x54BE1E copies entry +68 / +72 (fields 43 rank, 49 prestige) to
@@ -349,9 +359,12 @@ static int write_client(codol_msg_t *w, const codol_qa_client_t *e,
         static const uint8_t card_field[CODOL_319_CARD_VALUES] = {43, 49, 51, 52, 53, 54, 55};
         static const uint8_t card_bits[CODOL_319_CARD_VALUES] = {8, 8, 10, 10, 11, 10, 10};
         unsigned card[CODOL_319_CARD_VALUES], k;
-        if (CODOL_319ClientCard(e->slot, card))
-            for (k = 0; k < CODOL_319_CARD_VALUES; ++k)
-                if (card[k]) { fi[nf] = card_field[k]; fb[nf] = card_bits[k]; fv[nf++] = card[k]; }
+        if (CODOL_319ClientCard(e->slot, card)) {
+            for (k = 0; k < CODOL_319_CARD_VALUES; ++k) {
+                uint32_t mask = (UINT32_C(1) << card_bits[k]) - 1u;
+                out->val[card_field[k]] = card[k] & mask;
+            }
+        }
     }
     {
         /* The world gun per hand: 3.19 cgame copies entry +320 / +324 (fields 0 / 41, 11 bits each; client netfield
@@ -383,35 +396,60 @@ static int write_client(codol_msg_t *w, const codol_qa_client_t *e,
             right = CODOL_PlayerWorldWeaponEntity((unsigned)e->slot, 0);
             left = CODOL_PlayerWorldWeaponEntity((unsigned)e->slot, 1);
         }
-        if (right && right < 2048) { fi[nf] = 0; fb[nf] = 11; fv[nf++] = right; }
-        if (left && left < 2048) { fi[nf] = 41; fb[nf] = 11; fv[nf++] = left; }
+        if (right && right < 2048) out->val[0] = right & 0x7FFu;
+        if (left && left < 2048) out->val[41] = left & 0x7FFu;
     }
-    for (a = 1; a < nf; ++a)
-        for (b = a; b > 0 && fi[b - 1] > fi[b]; --b) {
-            uint8_t ti = fi[b], tb = fb[b]; uint32_t tv = fv[b];
-            fi[b] = fi[b - 1]; fb[b] = fb[b - 1]; fv[b] = fv[b - 1];
-            fi[b - 1] = ti; fb[b - 1] = tb; fv[b - 1] = tv;
-        }
+}
+
+/* One client state against `old` (or all-zero when old == NULL): struct-changed bit,
+ * lastChanged (87 fields -> 7 bits), mode-1 gaps (zeros, then a one), each value: nonzero bit, then the low
+ * (n & 7) bits and whole bytes; a float (width 0) as bit 1 + the whole word. */
+static int write_client_delta(codol_msg_t *w, const codol_319_client_wire_t *cur,
+                              const codol_319_client_wire_t *old)
+{
+    uint8_t fi[CODOL_319_CLIENT_FIELDS];
+    unsigned nf = 0, a, prev, i;
+    for (i = 0; i < CODOL_319_CLIENT_FIELDS; ++i) {
+        uint32_t ov;
+        if (client_field_bits[i] == 0xFF) continue;
+        ov = old ? old->val[i] : 0u;
+        if (cur->val[i] != ov || (!old && i == CODOL_319_CF_TEAM))
+            fi[nf++] = (uint8_t)i;
+    }
+    if (!nf) {
+        CODOL_WriteBits(w, 0, 1);                           /* struct unchanged */
+        return !w->failed;
+    }
     CODOL_WriteBits(w, 1, 1);                               /* struct changed */
     CODOL_WriteBits(w, fi[nf - 1], 7);                      /* lastChanged */
     prev = (unsigned)-1;
     for (a = 0; a < nf; ++a) {
-        for (i = 1; i < fi[a] - prev; ++i) CODOL_WriteBits(w, 0, 1);
+        unsigned idx = fi[a];
+        uint8_t bits = client_field_bits[idx];
+        uint32_t val = cur->val[idx];
+        for (i = 1; i < idx - prev; ++i) CODOL_WriteBits(w, 0, 1);
         CODOL_WriteBits(w, 1, 1);
-        prev = fi[a];
-        CODOL_WriteBits(w, fv[a] ? 1u : 0u, 1);
-        if (!fv[a]) continue;
-        if (!fb[a]) {
+        prev = idx;
+        CODOL_WriteBits(w, val ? 1u : 0u, 1);
+        if (!val) continue;
+        if (!bits) {
             CODOL_WriteBits(w, 1, 1);
-            CODOL_WriteLong(w, fv[a]);
+            CODOL_WriteLong(w, val);
         } else {
-            unsigned low = fb[a] & 7u, shift;
-            uint32_t v = fb[a] == 32 ? fv[a] : fv[a] & ((UINT32_C(1) << fb[a]) - 1u);
+            unsigned low = bits & 7u, shift;
+            uint32_t ov = old ? old->val[idx] : 0u;
+            uint32_t x = val ^ ov;
+            uint32_t v = bits == 32 ? x : x & ((UINT32_C(1) << bits) - 1u);
             if (low) CODOL_WriteBits(w, v & ((1u << low) - 1u), low);
-            for (shift = low; shift < fb[a]; shift += 8) CODOL_WriteByte(w, (uint8_t)((v >> shift) & 0xFFu));
+            for (shift = low; shift < bits; shift += 8) CODOL_WriteByte(w, (uint8_t)((v >> shift) & 0xFFu));
         }
     }
     return !w->failed;
+}
+
+static int client_wire_equal(const codol_319_client_wire_t *a, const codol_319_client_wire_t *b)
+{
+    return memcmp(a->val, b->val, sizeof(a->val)) == 0;
 }
 
 /* Actor composition list (3.19 sub_471980 / MSG_ReadDeltaStruct sub_670FF0, the same framing as QA's codol_actors.c): per
@@ -722,20 +760,66 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
         CODOL_WriteBits(&wire, 1, 1);
         CODOL_WriteBits(&wire, CODOL_319_ENTITY_NONE, 11);
     }
-    if (!s->delta_num) {
+    {
+        static codol_319_client_wire_t cur_clients[32];
+        uint32_t cur_mask = 0;
+        int archived = s->ps && s->ps->delta_time != 0;
         int prev = -1;
         size_t k;
-        if ((s->nclients && !s->clients) || s->nclients > CODOL_QA_MAX_CLIENTS) FAIL("client entries: %u", (unsigned)s->nclients);
-        for (k = 0; k < s->nclients; ++k) {
-            int slot = s->clients[k].slot;
-            if (slot < 0 || slot > 31 || slot <= prev) FAIL("client entry slot %d after %d", slot, prev);
-            CODOL_WriteBits(&wire, 1, 1);                   /* another entry */
-            if (slot == prev + 1) CODOL_WriteBits(&wire, 1, 1);
-            else { CODOL_WriteBits(&wire, 0, 1); CODOL_WriteBits(&wire, (uint32_t)slot, 5); }
-            prev = slot;
-            CODOL_WriteBits(&wire, 0, 1);                   /* not removed */
-            if (!write_client(&wire, &s->clients[k], s->entities, s->nentities,
-                              s->ps && s->ps->delta_time != 0)) FAIL("client %d entry", slot);
+        if (!s->delta_num || s->old_clients || s->cur_clients_out) {
+            if ((s->nclients && !s->clients) || s->nclients > CODOL_QA_MAX_CLIENTS)
+                FAIL("client entries: %u", (unsigned)s->nclients);
+            for (k = 0; k < s->nclients; ++k) {
+                int slot = s->clients[k].slot;
+                if (slot < 0 || slot > 31 || slot <= prev)
+                    FAIL("client entry slot %d after %d", slot, prev);
+                prev = slot;
+                build_client_wire(&s->clients[k], s->entities, s->nentities, archived, &cur_clients[slot]);
+                cur_mask |= UINT32_C(1) << slot;
+            }
+            if (s->cur_clients_out) {
+                for (k = 0; k < 32; ++k) {
+                    if (cur_mask & (UINT32_C(1) << k))
+                        s->cur_clients_out[k] = cur_clients[k];
+                }
+            }
+            if (s->cur_client_mask_out) *s->cur_client_mask_out = cur_mask;
+        }
+        prev = -1;
+        if (!s->delta_num) {
+            for (k = 0; k < 32; ++k) {
+                int slot = (int)k;
+                if (!(cur_mask & (UINT32_C(1) << k))) continue;
+                CODOL_WriteBits(&wire, 1, 1);                   /* another entry */
+                if (slot == prev + 1) CODOL_WriteBits(&wire, 1, 1);
+                else { CODOL_WriteBits(&wire, 0, 1); CODOL_WriteBits(&wire, (uint32_t)slot, 5); }
+                prev = slot;
+                CODOL_WriteBits(&wire, 0, 1);                   /* not removed */
+                if (!write_client_delta(&wire, &cur_clients[slot], NULL)) FAIL("client %d entry", slot);
+            }
+        } else if (s->old_clients) {
+            uint32_t both = cur_mask | s->old_client_mask;
+            for (k = 0; k < 32; ++k) {
+                int slot = (int)k;
+                uint32_t bit = UINT32_C(1) << k;
+                int in_cur = (cur_mask & bit) != 0;
+                int in_old = (s->old_client_mask & bit) != 0;
+                if (!(both & bit)) continue;
+                if (in_cur && in_old && client_wire_equal(&cur_clients[slot], &s->old_clients[slot]))
+                    continue;
+                CODOL_WriteBits(&wire, 1, 1);                   /* another entry */
+                if (slot == prev + 1) CODOL_WriteBits(&wire, 1, 1);
+                else { CODOL_WriteBits(&wire, 0, 1); CODOL_WriteBits(&wire, (uint32_t)slot, 5); }
+                prev = slot;
+                if (!in_cur) {
+                    CODOL_WriteBits(&wire, 1, 1);               /* removed */
+                } else {
+                    CODOL_WriteBits(&wire, 0, 1);               /* not removed */
+                    if (!write_client_delta(&wire, &cur_clients[slot],
+                                            in_old ? &s->old_clients[slot] : NULL))
+                        FAIL("client %d delta entry", slot);
+                }
+            }
         }
     }
     CODOL_WriteBits(&wire, 0, 1);                           /* clients: end */
@@ -743,10 +827,18 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
     {
         static codol_glass_wire_piece_t glass[CODOL_GLASS_MAX_PIECES];
         unsigned glass_count = 0;
-        if (CODOL_GlassWorldEnsureMap() && CODOL_GlassWorldCapture(glass, CODOL_GLASS_MAX_PIECES, &glass_count))
-            CODOL_WriteGlass(&wire, glass, glass_count, NULL, 0);
-        else
+        if (CODOL_GlassWorldEnsureMap() && CODOL_GlassWorldCapture(glass, CODOL_GLASS_MAX_PIECES, &glass_count)) {
+            const codol_glass_wire_piece_t *old_g =
+                (s->delta_num && s->old_glass) ? (const codol_glass_wire_piece_t *)s->old_glass : NULL;
+            size_t old_gn = old_g ? s->old_glass_count : 0;
+            if (s->cur_glass_out && glass_count)
+                memcpy(s->cur_glass_out, glass, (size_t)glass_count * sizeof(glass[0]));
+            if (s->cur_glass_count_out) *s->cur_glass_count_out = glass_count;
+            CODOL_WriteGlass(&wire, glass, glass_count, old_g, old_gn);
+        } else {
+            if (s->cur_glass_count_out) *s->cur_glass_count_out = 0;
             CODOL_WriteBits(&wire, 0, 1);
+        }
     }
 #else
     CODOL_WriteBits(&wire, 0, 1);

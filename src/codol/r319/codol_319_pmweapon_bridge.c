@@ -960,13 +960,13 @@ static void copy_in_weapons_and_offhands(const playerState_t *eps,
     const struct WeaponDef *od = engine_weapdef((unsigned)eps->offHandIndex);
     int off319 = ps->offHandIndex;
     last_offhand[c] = (unsigned)eps->offHandIndex;
-    Com_Printf(CON_CHANNEL_SERVER,
-               "3.19 offhand: client %d engine %u '%s' -> 3.19 %d '%s'\n", c,
-               (unsigned)eps->offHandIndex,
-               od && od->szInternalName ? od->szInternalName : "", off319,
-               off319 > 0 && CODOL_319WeaponName((unsigned)off319)
-                   ? CODOL_319WeaponName((unsigned)off319)
-                   : "");
+    Com_DPrintf(CON_CHANNEL_SERVER,
+                "3.19 offhand: client %d engine %u '%s' -> 3.19 %d '%s'\n", c,
+                (unsigned)eps->offHandIndex,
+                od && od->szInternalName ? od->szInternalName : "", off319,
+                off319 > 0 && CODOL_319WeaponName((unsigned)off319)
+                    ? CODOL_319WeaponName((unsigned)off319)
+                    : "");
   }
 }
 
@@ -1923,15 +1923,15 @@ static void trace_copy_out_shots(const struct pmove_t *pm, const pm319_ps_t *ps,
   for (unsigned s2 = event_seq_before; s2 != seq; s2 = (s2 + 1) & 0xFFu) {
     unsigned ev = (unsigned)ps->events[s2 & 3u].event;
     if (ev == 54 || ev == 55)
-      Com_Printf(CON_CHANNEL_SERVER,
-                 "3.19 shot: client %d cmd %d msec %d weapon %u time %d delay "
-                 "%d shots %u state %u\n",
-                 eps->clientNum, pm->cmd.serverTime,
-                 pm->cmd.serverTime - pm->oldcmd.serverTime,
-                 (uint32_t)ps->weapon, ps->weapState[0].weaponTime,
-                 ps->weapState[0].weaponDelay,
-                 (uint32_t)ps->weapState[0].weaponShotCount,
-                 (uint32_t)ps->weapState[0].weaponState);
+      Com_DPrintf(CON_CHANNEL_SERVER,
+                  "3.19 shot: client %d cmd %d msec %d weapon %u time %d delay "
+                  "%d shots %u state %u\n",
+                  eps->clientNum, pm->cmd.serverTime,
+                  pm->cmd.serverTime - pm->oldcmd.serverTime,
+                  (uint32_t)ps->weapon, ps->weapState[0].weaponTime,
+                  ps->weapState[0].weaponDelay,
+                  (uint32_t)ps->weapState[0].weaponShotCount,
+                  (uint32_t)ps->weapState[0].weaponState);
   }
 }
 

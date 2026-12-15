@@ -259,8 +259,13 @@ extern "C" void __cdecl ClientSpawn(gentity_s *ent, const float *spawn_origin, c
 #ifdef CODOL_SERVER
   /* C1 ClientSpawn tail 0x50f975..0x50f9ad: after PMF_RESPAWNED, client+0x70
    * and ps+0x333c both take level.time. Published as netfield 98 (TIME). */
-  if(CODOL_PlayerStateSpawnTimeSet(&client->ps, level.time))
+  if(CODOL_PlayerStateSpawnTimeSet(&client->ps, level.time)) {
+#ifdef CODOL_DEBUG_BUILD
     Com_Printf(CON_CHANNEL_SERVER,"CoDOL ps: client %d spawnTime %d\n",index,level.time);
+#else
+    Com_DPrintf(CON_CHANNEL_SERVER,"CoDOL ps: client %d spawnTime %d\n",index,level.time);
+#endif
+  }
 #endif
   client->sess.cmd.serverTime = level.time;
   client->ps.commandTime = level.time - 100;

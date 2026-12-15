@@ -269,7 +269,7 @@ void CODOL_UpdatePlayerWorldWeapons(void)
             static unsigned char melee_prev[MAX_CLIENTS];
             int in_melee=player->client->ps.weaponstate>=12 && player->client->ps.weaponstate<=14;
             if(in_melee && !melee_prev[client])
-                Com_Printf(CON_CHANNEL_DONT_FILTER,"codol_meleelog: client %u %s weapon %u held %u state %d weapAnim %d torsoAnim %d legsAnim %d knifeAnim %d pm_flags 0x%x eFlags 0x%x\n",
+                Com_DPrintf(CON_CHANNEL_SERVER,"codol_meleelog: client %u %s weapon %u held %u state %d weapAnim %d torsoAnim %d legsAnim %d knifeAnim %d pm_flags 0x%x eFlags 0x%x\n",
                     client,CODOL_ClientIsBotClient(client)?"bot":"human",weapon,held,(int)player->client->ps.weaponstate,
                     (int)player->client->ps.weapAnim,(int)player->client->ps.torsoAnim,(int)player->client->ps.legsAnim,
                     using_knife(&player->client->ps),(unsigned)player->client->ps.pm_flags,(unsigned)player->client->ps.eFlags);

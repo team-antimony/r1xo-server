@@ -86,6 +86,7 @@ extern struct XAnimTree_s *CODOL_ActorOwnedTree(gentity_t *entity);
 #include "codol_engine_state.h"
 #include "codol_entities.h"
 #include "codol_entitystate_ext.h"
+#include "codol_glass_snapshot.h"
 #include "codol_player_appearance.h"
 #include "codol_playerstate.h"
 #include "codol_script_model_scale.h"
@@ -398,13 +399,13 @@ static void SV_319TraceWeapon(int kind, int client, unsigned engine, int id) {
                                 (unsigned)(id - CODOL_319_COMPOSED_FIRST))
                           : CODOL_319WeaponName((unsigned)id))
                    : NULL;
-  Com_Printf(CON_CHANNEL_SERVER,
-             "3.19 weapon: client %d %s engine %u (%s) -> %d (%s)\n", client,
-             kind == 2 ? "world gun"
-             : kind    ? "entity"
-                       : "playerstate",
-             engine, def && def->szInternalName ? def->szInternalName : "-", id,
-             name319 ? name319 : "-");
+  Com_DPrintf(CON_CHANNEL_SERVER,
+              "3.19 weapon: client %d %s engine %u (%s) -> %d (%s)\n", client,
+              kind == 2 ? "world gun"
+              : kind    ? "entity"
+                        : "playerstate",
+              engine, def && def->szInternalName ? def->szInternalName : "-", id,
+              name319 ? name319 : "-");
 }
 
 /* An event parameter in 3.19's numbering: 1 = *out, 0 = 3.19 cannot name it
@@ -2548,6 +2549,60 @@ void CODOL_319CharacterLook(int slot, unsigned *op, uint32_t mask[12],
     SV_319ApplyJuggLook(k, mask);
 }
 
+typedef struct {
+  int valid;
+  uint32_t seq;
+  int challenge;
+  int checksum_feed;
+  int snap_server_bit;
+  uint8_t snap_flags;
+  uint8_t nactors;
+  uint16_t nanims;
+  uint16_t nents;
+  uint16_t ents_cap;
+  codol_319_entity_t *ents;
+  uint32_t client_mask;
+  codol_319_client_wire_t clients[32];
+  size_t nglass;
+  codol_glass_wire_piece_t glass[CODOL_GLASS_MAX_PIECES];
+} sv_319_delta_frame_t;
+
+typedef struct {
+  sv_319_delta_frame_t frames[32];
+} sv_319_delta_ring_t;
+
+static sv_319_delta_ring_t *sv_319_delta_rings[MAX_CLIENTS];
+
+static sv_319_delta_ring_t *SV_319DeltaRing(int slot) {
+  if (slot < 0 || slot >= MAX_CLIENTS)
+    return NULL;
+  if (!sv_319_delta_rings[slot]) {
+    sv_319_delta_rings[slot] =
+        (sv_319_delta_ring_t *)calloc(1, sizeof(sv_319_delta_ring_t));
+  }
+  return sv_319_delta_rings[slot];
+}
+
+static int SV_319DeltaHasEtypeChange(const codol_319_entity_t *cur,
+                                     size_t cur_n,
+                                     const codol_319_entity_t *old,
+                                     size_t old_n) {
+  size_t i = 0, j = 0;
+  while (i < cur_n && j < old_n) {
+    if (cur[i].number < old[j].number) {
+      ++i;
+    } else if (old[j].number < cur[i].number) {
+      ++j;
+    } else {
+      if (cur[i].etype != old[j].etype)
+        return 1;
+      ++i;
+      ++j;
+    }
+  }
+  return 0;
+}
+
 /* ACK+EOF until the client has its gamestate; then, if enabled, the empty QA
  * snapshot. */
 static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
@@ -3861,14 +3916,97 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             snap.anims = have_center ? anims319 : NULL;
             snap.nanims = have_center ? nanim319 : 0;
             {
-              int ok = CODOL_Write319Snapshot(msg, &snap);
+              static const cvar_t *delta_cvar;
+              int slot = (int)(cl - svs.clients);
+              uint32_t seq = (uint32_t)cl->netchan.outgoingSequence;
+              sv_319_delta_ring_t *ring = SV_319DeltaRing(slot);
+              sv_319_delta_frame_t *dst = ring ? &ring->frames[seq & 31u] : NULL;
+              int ok;
+              if (!delta_cvar)
+                delta_cvar = Cvar_FindVar("codol_qaDeltaEntities");
+              if (dst) {
+                dst->valid = 0;
+                snap.cur_clients_out = dst->clients;
+                snap.cur_client_mask_out = &dst->client_mask;
+                snap.cur_glass_out = dst->glass;
+                snap.cur_glass_count_out = &dst->nglass;
+              }
+              if (ring && delta_cvar && delta_cvar->integer > 0 &&
+                  !(snap.snap_flags & 0x08) && have_center &&
+                  snap.nactors == 0 && snap.nanims == 0 &&
+                  cl->deltaMessage > 0 && seq > (uint32_t)cl->deltaMessage &&
+                  (seq - (uint32_t)cl->deltaMessage) <= 28u) {
+                const sv_319_delta_frame_t *old =
+                    &ring->frames[(uint32_t)cl->deltaMessage & 31u];
+                if (old->valid && old->seq == (uint32_t)cl->deltaMessage &&
+                    old->challenge == cl->challenge &&
+                    old->checksum_feed == sv.checksumFeed &&
+                    old->snap_server_bit == svs.snapFlagServerBit &&
+                    !(old->snap_flags & 0x08) && old->nactors == 0 &&
+                    old->nanims == 0 &&
+                    !SV_319DeltaHasEtypeChange(snap.entities, snap.nentities,
+                                               old->ents, old->nents)) {
+                  snap.delta_num = (uint8_t)(seq - (uint32_t)cl->deltaMessage);
+                  snap.old = old->ents;
+                  snap.old_n = old->nents;
+                  snap.old_clients = old->clients;
+                  snap.old_client_mask = old->client_mask;
+                  snap.old_glass = old->nglass ? old->glass : NULL;
+                  snap.old_glass_count = old->nglass;
+                }
+              }
+              ok = CODOL_Write319Snapshot(msg, &snap);
+              if (!ok && snap.delta_num) {
+                /* Delta failed (e.g. unexpected field transition): fall back to
+                 * a full snapshot cleanly rather than dropping the frame. */
+                msg->cursize = 0;
+                msg->bit = 0;
+                msg->overflowed = qfalse;
+                snap.delta_num = 0;
+                snap.old = NULL;
+                snap.old_n = 0;
+                snap.old_clients = NULL;
+                snap.old_client_mask = 0;
+                snap.old_glass = NULL;
+                snap.old_glass_count = 0;
+                ok = CODOL_Write319Snapshot(msg, &snap);
+              }
+              if (ok && dst && !(snap.snap_flags & 0x08)) {
+                int ents_ok = 1;
+                if (snap.nentities > dst->ents_cap) {
+                  uint16_t new_cap = snap.nentities < 128u
+                                         ? 128u
+                                         : (uint16_t)snap.nentities;
+                  codol_319_entity_t *grown = (codol_319_entity_t *)realloc(
+                      dst->ents, (size_t)new_cap * sizeof(codol_319_entity_t));
+                  if (grown) {
+                    dst->ents = grown;
+                    dst->ents_cap = new_cap;
+                  } else {
+                    ents_ok = 0;
+                  }
+                }
+                if (ents_ok) {
+                  if (snap.nentities && snap.entities)
+                    memcpy(dst->ents, snap.entities,
+                           snap.nentities * sizeof(codol_319_entity_t));
+                  dst->nents = (uint16_t)snap.nentities;
+                  dst->seq = seq;
+                  dst->challenge = cl->challenge;
+                  dst->checksum_feed = sv.checksumFeed;
+                  dst->snap_server_bit = svs.snapFlagServerBit;
+                  dst->snap_flags = snap.snap_flags;
+                  dst->nactors = (uint8_t)snap.nactors;
+                  dst->nanims = (uint16_t)snap.nanims;
+                  dst->valid = 1;
+                }
+              }
               if (ok && anim_prepared)
                 CODOL_ActorAnimPublished(
                     (unsigned)(cl - svs.clients),
                     (uint32_t)cl->netchan.outgoingSequence);
               if (!ok) {
                 static int last_report[MAX_CLIENTS];
-                int slot = (int)(cl - svs.clients);
                 if (svs.time - last_report[slot] > 2000) {
                   last_report[slot] = svs.time;
                   Com_Printf(CON_CHANNEL_SERVER,
