@@ -215,8 +215,17 @@ bot_get_waypoints_in_radius( center, maxRadius, minRadius, maxZDiff )
     maxSq = maxRadius * maxRadius;
     minSq = minRadius * minRadius;
     count = level.botWaypoints.size;
+    step = 1;
+    start = 0;
+    if ( count > 256 )
+    {
+        step = int( count / 256 );
+        if ( step < 1 )
+            step = 1;
+        start = randomInt( step );
+    }
 
-    for ( i = 0; i < count; i++ )
+    for ( i = start; i < count; i += step )
     {
         wp = level.botWaypoints[i];
         dz = wp[2] - center[2];
@@ -230,6 +239,8 @@ bot_get_waypoints_in_radius( center, maxRadius, minRadius, maxZDiff )
             continue;
 
         result[result.size] = wp;
+        if ( result.size >= 64 )
+            break;
     }
     return result;
 }
@@ -248,8 +259,17 @@ bot_get_waypoint_indices_in_radius( center, maxRadius, minRadius, maxZDiff )
     maxSq = maxRadius * maxRadius;
     minSq = minRadius * minRadius;
     count = level.botWaypoints.size;
+    step = 1;
+    start = 0;
+    if ( count > 256 )
+    {
+        step = int( count / 256 );
+        if ( step < 1 )
+            step = 1;
+        start = randomInt( step );
+    }
 
-    for ( i = 0; i < count; i++ )
+    for ( i = start; i < count; i += step )
     {
         wp = level.botWaypoints[i];
         dz = wp[2] - center[2];
@@ -263,6 +283,8 @@ bot_get_waypoint_indices_in_radius( center, maxRadius, minRadius, maxZDiff )
             continue;
 
         result[result.size] = i;
+        if ( result.size >= 64 )
+            break;
     }
     return result;
 }
