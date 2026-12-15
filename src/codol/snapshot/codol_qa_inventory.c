@@ -815,7 +815,7 @@ static int qa_held_id(unsigned engine, const char *extra_part, const char *skin)
 
 /* Per-client alias table mapping the server's reserved composed alt-fire slot (parent + 1)
  * to the weapon index the 3.19 client actually allocated for that alt-fire. */
-#define ALT_WIRE_MAX 8
+#define ALT_WIRE_MAX 32
 static struct { unsigned server_alt, client_alt; } alt_wire319[MAX_CLIENTS][ALT_WIRE_MAX];
 static unsigned alt_wire319_gen;
 static void alt_wire319_sync_gen(void)
@@ -829,7 +829,7 @@ static void alt_wire319_sync_gen(void)
 void CODOL_319RecordClientAltWire(int client, unsigned server_alt, unsigned client_alt)
 {
     unsigned i, free_i = ALT_WIRE_MAX;
-    if (client < 0 || client >= MAX_CLIENTS || !server_alt || !client_alt || server_alt == client_alt) return;
+    if (client < 0 || client >= MAX_CLIENTS || !server_alt || !client_alt) return;
     alt_wire319_sync_gen();
     for (i = 0; i < ALT_WIRE_MAX; ++i) {
         if (alt_wire319[client][i].server_alt == server_alt) {

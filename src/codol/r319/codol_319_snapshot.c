@@ -648,7 +648,15 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
                                          ? (int)(s->ps->recipient_client_plus_one - 1u)
                                          : (int)s->ps->client_num;
                     unsigned cli_alt = CODOL_319ServerAltToClient(alt_client, (unsigned)key);
-                    key = cli_alt ? (int32_t)cli_alt : 0;
+                    if (cli_alt) {
+                        key = (int32_t)cli_alt;
+                    } else if (key > (int32_t)CODOL_319_COMPOSED_FIRST) {
+                        const char *parent_ct = CODOL_319ComposedText(
+                            (unsigned)(key - 1 - (int32_t)CODOL_319_COMPOSED_FIRST));
+                        if (!parent_ct || !parent_ct[0]) key = 0;
+                    } else {
+                        key = 0;
+                    }
                 }
             }
             if (key > 0) {

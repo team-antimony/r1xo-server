@@ -632,6 +632,14 @@ test-codol-pmweapon-diff: | $(OBJ_DIR)
 	$(CC) -m32 -msse2 -mfpmath=sse -O1 -g -DCODOL_SERVER $(CODOL_INC) tests/test_codol_319_pmweapon_diff.c $(wildcard src/codol/r319/pmweapon/*.c) src/codol/r319/codol_319_iw4_timings.c -lm -o $(OBJ_DIR)/test_codol_319_pmweapon_diff$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_319_pmweapon_diff$(BIN_EXT)
 
+# Regression test for 3.19 alt-fire wire aliasing, ADS reload, Class 2
+# alt-slot leakage, and UATT underbarrels (standalone, works on Windows & Linux).
+.PHONY: test-codol-altfire
+test-codol-altfire: | $(OBJ_DIR)
+	$(CC) -m32 -msse2 -mfpmath=sse -O1 -g -Wall -Wextra -Werror -DCODOL_SERVER $(CODOL_INC) -c tests/test_codol_319_altfire_reload.c -o $(OBJ_DIR)/test_codol_319_altfire_reload_main.o
+	$(CC) -m32 -msse2 -mfpmath=sse -O1 -g -DCODOL_SERVER $(CODOL_INC) $(OBJ_DIR)/test_codol_319_altfire_reload_main.o src/codol/snapshot/codol_qa_inventory.c src/codol/r319/codol_319_pmweapon_bridge.c src/codol/r319/codol_319_iw4_timings.c src/codol/r319/codol_319_weapon_state_map.c $(wildcard src/codol/r319/pmweapon/*.c) src/codol/weapon/codol_weapon_bits.c -lm -o $(OBJ_DIR)/test_codol_319_altfire_reload$(BIN_EXT)
+	./$(OBJ_DIR)/test_codol_319_altfire_reload$(BIN_EXT)
+
 PM319_OBJS=$(OBJ_DIR)/pm319_defs.o $(OBJ_DIR)/pm319_util.o $(OBJ_DIR)/pm319_ads.o $(OBJ_DIR)/pm319_sprint_move.o $(OBJ_DIR)/pm319_switch.o $(OBJ_DIR)/pm319_reload.o $(OBJ_DIR)/pm319_fire.o $(OBJ_DIR)/pm319_weapon.o
 V461_OBJS=$(OBJ_DIR)/v461_ncs.o $(OBJ_DIR)/v461_weapon.o $(OBJ_DIR)/v461_attach.o $(OBJ_DIR)/v461_tables.o $(OBJ_DIR)/v461_ifs_cache.o
 $(PM319_OBJS) $(V461_OBJS): DCFLAGS += -Wall -Wextra

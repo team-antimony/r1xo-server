@@ -120,6 +120,23 @@ def main():
             raise AssertionError("Malformed 3.19 snapshot was accepted!")
         print(f"PASS negative tests: {len(bad_cases)} malformed/truncated variants rejected")
 
+        # 6. Composed alt-fire wire checks (same-slot fallback, Match 2+ remap on f39/f40, orphan drop)
+        o2 = Oracle319(map_center=(12.6501, 460.6, -14.0))
+        m5a = o2.parse_server_message(open(os.path.join(tmp, "composed_alt_same.bin"), "rb").read(), msg_seq=5)
+        ps5a = m5a["snapshots"][0]["ps"]
+        assert ps5a.get(1016) == 1368 and ps5a.get(1020) == 1367, f"5a fields mismatch: {ps5a.get(1016)}/{ps5a.get(1020)}"
+        assert ps5a["_weapons"][0][0] == 1367 and ps5a["_weapons"][1][0] == 1368, f"5a weapons mismatch: {ps5a['_weapons']}"
+
+        m5b = o2.parse_server_message(open(os.path.join(tmp, "composed_alt_remap.bin"), "rb").read(), msg_seq=6)
+        ps5b = m5b["snapshots"][0]["ps"]
+        assert ps5b.get(1016) == 1412 and ps5b.get(1020) == 1412, f"5b f39/f40 remap mismatch: {ps5b.get(1016)}/{ps5b.get(1020)}"
+        assert ps5b["_weapons"][0][0] == 1367 and ps5b["_weapons"][1][0] == 1412, f"5b weapons remap mismatch: {ps5b['_weapons']}"
+
+        m5c = o2.parse_server_message(open(os.path.join(tmp, "composed_alt_orphan.bin"), "rb").read(), msg_seq=7)
+        ps5c = m5c["snapshots"][0]["ps"]
+        assert ps5c["_weapons"][0][0] == 42 and 1 not in ps5c["_weapons"], f"5c orphan alt leaked: {ps5c['_weapons']}"
+        print("PASS composed_alt (valid-parent preserve, Match2+ f39/f40 remap, orphan omit)")
+
 
 if __name__ == "__main__":
     main()

@@ -36,9 +36,18 @@ const char *CODOL_319ArmsName(void) { return "none"; }
 int CODOL_319ArmsModel(void) { return 0; }
 const char *CODOL_319WeaponName(unsigned w) { (void)w; return NULL; }
 int CODOL_319AnimSlot(const char *w, const char *c) { (void)w; (void)c; return -1; }
+static unsigned g_stub_cli_alt = 0;
 int CODOL_319ComposedFirst(void) { return 1224; }
-const char *CODOL_319ComposedText(unsigned i) { (void)i; return ""; }
-unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt) { (void)client; (void)server_alt; return 0; }
+const char *CODOL_319ComposedText(unsigned i)
+{
+    if (i == (1367u - 1224u)) return "*scarsslava_mp";
+    return "";
+}
+unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt)
+{
+    (void)client;
+    return (server_alt == 1368u) ? g_stub_cli_alt : 0u;
+}
 
 void CODOL_319CharacterLook(int slot, unsigned *op, uint32_t mask[12], int *gender)
 {
@@ -264,6 +273,86 @@ int main(int argc, char **argv)
     }
     write_file(out_dir, "delta_1.bin", msg.data, (size_t)msg.cursize);
 
-    printf("emit_319_test: emitted 4 snapshots cleanly\n");
+    /* 5. Composed alt-fire snapshot matrix: unrecorded parent-valid (!ct[0]),
+     * remapped Match 2+ client_alt (fields 39 & 40), and orphan empty slot. */
+    {
+        static uint8_t weap319_buf[0x4000];
+        uint32_t w_val, w2_val;
+        int32_t k0, k1, c0, c1, r0;
+        memset(&ps, 0, sizeof(ps));
+        memset(weap319_buf, 0, sizeof(weap319_buf));
+        ps.command_time = 10250;
+        ps.client_num = 0;
+        ps.weapon = 1367u;
+        w_val = 1368u;
+        w2_val = 1367u;
+        k0 = 1367;
+        k1 = 1368;
+        c0 = 30;
+        c1 = 1367;
+        r0 = 180;
+        memcpy(weap319_buf + 756, &k0, 4);
+        memcpy(weap319_buf + 760, &k1, 4);
+        weap319_buf[816] = 1;
+        memcpy(weap319_buf + 1016, &w_val, 4);
+        memcpy(weap319_buf + 1020, &w2_val, 4);
+        memcpy(weap319_buf + 1052, &k0, 4);
+        memcpy(weap319_buf + 1056, &r0, 4);
+        memcpy(weap319_buf + 1172, &c1, 4);
+        memcpy(weap319_buf + 1176, &c0, 4);
+        ps.weap319 = weap319_buf;
+        ps.arrays = &arrays;
+        memset(&arrays, 0, sizeof(arrays));
+
+        /* 5a. cli_alt == 0, parent 1367 valid -> preserves 1368 in weapons[1] */
+        g_stub_cli_alt = 0u;
+        memset(&msg, 0, sizeof(msg));
+        msg.data = buf; msg.maxsize = sizeof(buf);
+        memset(&snap, 0, sizeof(snap));
+        snap.reliable_ack = 5;
+        snap.server_time = 10250;
+        snap.ps = &ps;
+        snap.center = center;
+        if (!CODOL_Write319Snapshot(&msg, &snap)) {
+            fprintf(stderr, "composed_alt_same failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        write_file(out_dir, "composed_alt_same.bin", msg.data, (size_t)msg.cursize);
+
+        /* 5b. cli_alt == 1412, field 39 & field 40 both 1368 -> translated to 1412 */
+        g_stub_cli_alt = 1412u;
+        w2_val = 1368u;
+        memcpy(weap319_buf + 1020, &w2_val, 4);
+        memset(&msg, 0, sizeof(msg));
+        msg.data = buf; msg.maxsize = sizeof(buf);
+        snap.reliable_ack = 6;
+        snap.server_time = 10300;
+        if (!CODOL_Write319Snapshot(&msg, &snap)) {
+            fprintf(stderr, "composed_alt_remap failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        write_file(out_dir, "composed_alt_remap.bin", msg.data, (size_t)msg.cursize);
+
+        /* 5c. orphan !ct[0] slot 1370 with empty parent 1369 -> omitted */
+        g_stub_cli_alt = 0u;
+        ps.weapon = 42u;
+        w_val = 42u; w2_val = 0u;
+        k0 = 42; k1 = 1370;
+        memcpy(weap319_buf + 756, &k0, 4);
+        memcpy(weap319_buf + 760, &k1, 4);
+        memcpy(weap319_buf + 1016, &w_val, 4);
+        memcpy(weap319_buf + 1020, &w2_val, 4);
+        memset(&msg, 0, sizeof(msg));
+        msg.data = buf; msg.maxsize = sizeof(buf);
+        snap.reliable_ack = 7;
+        snap.server_time = 10350;
+        if (!CODOL_Write319Snapshot(&msg, &snap)) {
+            fprintf(stderr, "composed_alt_orphan failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        write_file(out_dir, "composed_alt_orphan.bin", msg.data, (size_t)msg.cursize);
+    }
+
+    printf("emit_319_test: emitted 7 snapshots cleanly\n");
     return 0;
 }

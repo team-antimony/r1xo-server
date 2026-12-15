@@ -40,6 +40,7 @@ jobs:
         run: |
           make test-codol-pmweapon-diff
           make test-codol-weapon-state-map
+          make test-codol-altfire
           make test-codol-match-status
           make test-codol-radius-distance
           make test-codol-peer-pool
@@ -82,6 +83,8 @@ jobs:
           $env:TMP = Join-Path $PWD 'obj\_tmp'
           $env:TEMP = $env:TMP
           & C:\msys64\usr\bin\make.exe test-codol-pmweapon-diff
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & C:\msys64\usr\bin\make.exe test-codol-altfire
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/oracle_319/test_oracle_319.py
 

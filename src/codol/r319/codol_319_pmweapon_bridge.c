@@ -433,6 +433,11 @@ static int plain_of(int id) {
   return text && sscanf(text, "%15s %u", tag, &base) == 2 ? (int)base : 0;
 }
 
+static int same_plain(int a, int b) {
+  int pa = plain_of(a);
+  return pa > 0 && pa == plain_of(b);
+}
+
 /* is b the alternate fire of gun a, in either of the client's namings (the
  * composed slot after a composed gun, or the plain "altfire<name>" of its
  * base)? */
@@ -457,7 +462,7 @@ static void ensure_listed(pm319_ps_t *ps, int id) {
  * uses, the two records link each other and both are in the inventory */
 static void pair_alt(pm319_ps_t *ps, int held, int req) {
   int gun, alt;
-  if (held <= 0 || req <= 0 || held == req)
+  if (held <= 0 || req <= 0 || held == req || ps_find_weapon(ps, held) < 0)
     return;
   if (is_alt_of(held, req)) {
     gun = held;
@@ -970,7 +975,8 @@ static void sync_alt_weapons_and_clips(pm319_ps_t *ps) {
    * its own: without it in the list 3.19's PM_Weapon refused the switch
    * weapalt asks for and raised weapon 0 in a loop */
   int guns[PM319_MAX_SLOTS], alts[PM319_MAX_SLOTS];
-  int nalts = 0;
+  int active_clips[48], active_ammos[48];
+  int nalts = 0, nclips = 0, nammos = 0;
   for (int i = 0; i < PM319_MAX_SLOTS; ++i) {
     guns[i] = ps->weapons[i];
     if (guns[i] > 0)
@@ -979,7 +985,10 @@ static void sync_alt_weapons_and_clips(pm319_ps_t *ps) {
   if (ps->weapon > 0)
     BG_WeaponDefEnsure(ps->weapon);
   for (int k = 0; k < PM319_MAX_SLOTS; ++k) {
-    int alt = guns[k] > 0 ? alt319_of(guns[k]) : 0;
+    int alt;
+    if (guns[k] <= 0 || inventory_type(guns[k]) == 3)
+      continue;
+    alt = alt319_of(guns[k]);
     if (alt <= 0)
       continue;
     if (nalts < PM319_MAX_SLOTS)
@@ -991,6 +1000,31 @@ static void sync_alt_weapons_and_clips(pm319_ps_t *ps) {
           ps->weapRecords[free_slot].flags[0] = 0;
           break;
         }
+    }
+  }
+  /* Prune orphaned WEAPINVENTORY_ALTMODE entries left behind when their parent
+   * weapon is removed (e.g. takeAllWeapons or class switch). */
+  for (int k = 0; k < PM319_MAX_SLOTS; ++k) {
+    int w = ps->weapons[k];
+    int owned = 0;
+    if (w <= 0 || inventory_type(w) != 3)
+      continue;
+    if (int_in_list(alts, nalts, w)) {
+      owned = 1;
+    } else {
+      for (int g = 0; g < PM319_MAX_SLOTS; ++g)
+        if (guns[g] > 0 && inventory_type(guns[g]) != 3 && is_alt_of(guns[g], w)) {
+          owned = 1;
+          break;
+        }
+    }
+    if (!owned) {
+      ps->weapons[k] = 0;
+      memset(&ps->weapRecords[k], 0, sizeof(ps->weapRecords[k]));
+      if (ps->weapon == w)
+        ps->weapon = 0;
+      if (ps->weapon2 == w)
+        ps->weapon2 = 0;
     }
   }
   /* an alternate fire seen for the first time starts with a full clip of
@@ -1021,6 +1055,40 @@ static void sync_alt_weapons_and_clips(pm319_ps_t *ps) {
         ps->ammo[slot].ammoIndex = ak;
         ps->ammo[slot].count = reserve;
       }
+    }
+  }
+  /* Collect clip/ammo keys referenced by any remaining weapon or offhand slot,
+   * and clear synthetic alt clips/reserves left behind after a class switch. */
+  {
+    int refs[PM319_MAX_SLOTS + 5];
+    int nrefs = 0;
+    for (int k = 0; k < PM319_MAX_SLOTS; ++k)
+      if (ps->weapons[k] > 0 && nrefs < (int)(sizeof(refs) / sizeof(refs[0])))
+        refs[nrefs++] = ps->weapons[k];
+    if (ps->weapon > 0 && nrefs < (int)(sizeof(refs) / sizeof(refs[0])))
+      refs[nrefs++] = ps->weapon;
+    if (ps->offHandIndex > 0 && nrefs < (int)(sizeof(refs) / sizeof(refs[0])))
+      refs[nrefs++] = ps->offHandIndex;
+    for (int s = 0; s < 3; ++s)
+      if (ps->offhandSlots[s] > 0 && nrefs < (int)(sizeof(refs) / sizeof(refs[0])))
+        refs[nrefs++] = ps->offhandSlots[s];
+    for (int r = 0; r < nrefs; ++r) {
+      int ak, ck;
+      BG_WeaponDefEnsure(refs[r]);
+      if (!def_keys(refs[r], &ak, &ck))
+        continue;
+      if (ck > 0 && nclips < 48 && !int_in_list(active_clips, nclips, ck))
+        active_clips[nclips++] = ck;
+      if (ak > 0 && nammos < 48 && !int_in_list(active_ammos, nammos, ak))
+        active_ammos[nammos++] = ak;
+    }
+    for (int s = 0; s < PM319_MAX_SLOTS; ++s) {
+      int ck = ps->ammoClip[s].clipIndex;
+      int ak = ps->ammo[s].ammoIndex;
+      if (ck > 0 && !int_in_list(active_clips, nclips, ck))
+        memset(&ps->ammoClip[s], 0, sizeof(ps->ammoClip[s]));
+      if (ak > 0 && !int_in_list(active_ammos, nammos, ak))
+        memset(&ps->ammo[s], 0, sizeof(ps->ammo[s]));
     }
   }
 }
@@ -1170,7 +1238,12 @@ static void build_cmd(pm319_usercmd_t *out, const usercmd_t *cmd,
    * the gun was dropped (live 2026-11-17). Take the composed gun the player
    * owns. */
   owned = engine_to_319(eps, client, eps->weapon);
-  if (w > 0 && owned > 0 && w != owned && plain_of(w) == plain_of(owned))
+  if (owned > 0 && inventory_type(owned) == 3) {
+    int parent_owned = resolve_alt_parent(eps, client, owned);
+    if (parent_owned > 0)
+      owned = parent_owned;
+  }
+  if (w > 0 && owned > 0 && w != owned && same_plain(w, owned))
     w = owned;
   if (w > 0)
     BG_WeaponDefEnsure(w);
@@ -2249,19 +2322,34 @@ static void prepare_pm319_cmds(struct pmove_t *pm, int client, pm319_ps_t *ps) {
    * composed id */
   req2 = in.kind == CODOL_INPUT_NETWORK ? (int)CODOL_319RequestedWeapon2(client)
                                         : 0;
+  if (req2 > 0) {
+    unsigned srv_alt2 = CODOL_319ClientAltToServer(client, (unsigned)req2);
+    if (srv_alt2)
+      req2 = (int)srv_alt2;
+  }
   held = ps->weapon;
   /* the plain name of the composed gun the player holds: the composed
    * one (see build_cmd) */
   owned = engine_to_319(pm->ps, client, pm->ps->weapon);
-  if (req2 > 0 && owned > 0 && req2 != owned &&
-      plain_of(req2) == plain_of(owned))
+  if (owned > 0 && inventory_type(owned) == 3) {
+    int parent_owned = resolve_alt_parent(pm->ps, client, owned);
+    if (parent_owned > 0)
+      owned = parent_owned;
+  }
+  if (req2 > 0 && owned > 0 && req2 != owned && same_plain(req2, owned))
     req2 = owned;
-  if (req2 > 0 && (plain_of(req2) == plain_of(held) ||
-                   plain_of(req2) == plain_of(req) || is_alt_of(req2, held) ||
-                   is_alt_of(held, req2) || is_alt_of(req2, req) ||
-                   is_alt_of(req, req2))) {
-    BG_WeaponDefEnsure(req2);
-    ensure_listed(ps, req2);
+  {
+    int held_ok = held > 0 && ps_find_weapon(ps, held) >= 0;
+    int req_ok = req > 0 && (ps_find_weapon(ps, req) >= 0 ||
+                             CODOL_319WeaponToEngineOwned(pm->ps, (unsigned)req) > 0);
+    if (req2 > 0 &&
+        ((held_ok && (same_plain(req2, held) || is_alt_of(req2, held) ||
+                      is_alt_of(held, req2))) ||
+         (req_ok && (same_plain(req2, req) || is_alt_of(req2, req) ||
+                     is_alt_of(req, req2))))) {
+      BG_WeaponDefEnsure(req2);
+      ensure_listed(ps, req2);
+    }
   }
   if (pmw_trace_flag() && req > 0 &&
       (last_pair[client][0] != held || last_pair[client][1] != req ||

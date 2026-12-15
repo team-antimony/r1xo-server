@@ -453,7 +453,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
             for (k2 = 0; k2 < sizeof(own) / sizeof(own[0]); ++k2) {
                 uint32_t value;
                 memcpy(&value, ps->weap319 + own[k2].off, 4);
-                if (own[k2].index == 39u) {
+                if (own[k2].index == 39u || own[k2].index == 40u) {
                     if (value >= (uint32_t)CODOL_319_COMPOSED_FIRST) {
                         extern unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt);
                         int alt_client = ps->recipient_client_plus_one
@@ -461,7 +461,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
                                              : (int)ps->client_num;
                         unsigned cli_alt = CODOL_319ServerAltToClient(alt_client, (unsigned)value);
                         if (cli_alt) value = (uint32_t)cli_alt;
-                    } else if (ps->weapon >= (uint32_t)CODOL_319_COMPOSED_FIRST) {
+                    } else if (own[k2].index == 39u && ps->weapon >= (uint32_t)CODOL_319_COMPOSED_FIRST) {
                         /* Never let an archived plain/0 weapon id overwrite a
                          * valid composed weapon id (plain ids render invisible),
                          * unless weap319 is actively holding a plain alt-mode
