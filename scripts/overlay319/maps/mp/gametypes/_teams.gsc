@@ -584,11 +584,19 @@ getJoinTeamPermissions( team )
 	{
 		player = players[i];
 
+		if ( player == self )
+			continue;
+
 		if((isdefined(player.pers["team"])) && (player.pers["team"] == team))
 			teamcount++;
 	}
 
-	if( teamCount < level.teamLimit )
+	teamLimit = level.teamLimit;
+	maxClients = getDvarInt( "sv_maxclients" );
+	if ( maxClients > 0 )
+		teamLimit = maxClients / 2;
+
+	if( teamCount < teamLimit )
 		return true;
 	else
 		return false;

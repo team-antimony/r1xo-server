@@ -555,8 +555,22 @@ codolJoinTeamForClass()
 
 	if ( level.teamBased && !maps\mp\gametypes\_teams::getJoinTeamPermissions( assignment ) )
 	{
-		self beginTeamChoice();
-		return false;
+		otherTeam = "allies";
+		if ( assignment == "allies" )
+			otherTeam = "axis";
+
+		if ( maps\mp\gametypes\_teams::getJoinTeamPermissions( otherTeam ) )
+		{
+			assignment = otherTeam;
+		}
+		else
+		{
+			playerCounts = self maps\mp\gametypes\_teams::CountPlayers();
+			if ( playerCounts["allies"] <= playerCounts["axis"] )
+				assignment = "allies";
+			else
+				assignment = "axis";
+		}
 	}
 
 	self addToTeam( assignment );
