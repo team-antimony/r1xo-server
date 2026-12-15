@@ -1054,12 +1054,16 @@ static const char *qa_weapon_count_value(void)
 {
     static char text[16];
     {
-        /* 3.19 (cgame sub_590A60, configstring 12246): CG_RegisterWeapon for 1 .. count - 1 at load and for each new
-         * id when it grows. Its weapons are its own 1223 net-consts, so the count is 1224 (CODOL_319_COMPOSED_FIRST);
-         * composed guns (1224+) register through the client's own queue (sub_59B560) as their names arrive. QA's
-         * count (468) left every 3.19 gun above 467 without world models: no player was drawn holding one, plain or
-         * composed (2026-11-18). */
-        Com_sprintf(text, sizeof(text), "%u", (unsigned)CODOL_319_COMPOSED_FIRST);
+        /* 3.19 (cgame sub_590A60, configstring 12246): CG_RegisterWeapon (sub_58F370)
+         * for 1 .. count - 1 at load and for each new id when it grows. Base net-consts
+         * occupy 1 .. CODOL_319_COMPOSED_FIRST - 1 (1223), and composed guns occupy
+         * CODOL_319_COMPOSED_FIRST .. + CODOL_319ComposedCount() - 1. Including composed
+         * slots here ensures CG_RegisterWeapon populates dword_1C1DBEC[w] (pickup/HUD icon)
+         * and cg_weaponsArray[w] (display name) for both streaming and non-streaming
+         * composed weapons (sub_59B560 only queues streaming marketplace items). */
+        unsigned total = (unsigned)CODOL_319_COMPOSED_FIRST + CODOL_319ComposedCount();
+        if (total > 1700u) total = 1700u;
+        Com_sprintf(text, sizeof(text), "%u", total);
         return text;
     }
     if (!composed_loaded) load_composed();

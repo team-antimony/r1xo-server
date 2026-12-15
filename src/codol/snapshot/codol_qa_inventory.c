@@ -1035,7 +1035,10 @@ static int compose_default319(int plain, int akimbo319)
     }
     slot = CODOL_319ComposedSlot(text, &created);
     if (slot > 0 && created) {
+        unsigned total = (unsigned)CODOL_319_COMPOSED_FIRST + CODOL_319ComposedCount();
+        if (total > 1700u) total = 1700u;
         SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+        SV_GameSendServerCommand(-1, 1, va("\x03" "d 12246 %u", total));
         CODOL_QAMarkAnnounced(300000 + slot);
         Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s %s, %u part(s)): %s\n", slot, gun ? gun : "?",
                    akimbo319 > 0 ? "akimbo" : "defaults", parts, text);
@@ -1133,7 +1136,10 @@ static int compose_native319(int plain, const char *const *attach_names, unsigne
     }
     slot = CODOL_319ComposedSlot(text, &created);
     if (slot > 0 && created) {
+        unsigned total = (unsigned)CODOL_319_COMPOSED_FIRST + CODOL_319ComposedCount();
+        if (total > 1700u) total = 1700u;
         SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+        SV_GameSendServerCommand(-1, 1, va("\x03" "d 12246 %u", total));
         CODOL_QAMarkAnnounced(300000 + slot);
         Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s, %u part(s), camo %u): %s\n",
                    slot, gun_name, parts, camo, text);
@@ -1402,7 +1408,10 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
             }
             if (slot <= 0) return plain;
             if (created) {
+                unsigned total = (unsigned)CODOL_319_COMPOSED_FIRST + CODOL_319ComposedCount();
+                if (total > 1700u) total = 1700u;
                 SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+                SV_GameSendServerCommand(-1, 1, va("\x03" "d 12246 %u", total));
                 CODOL_QAMarkAnnounced(300000 + slot);
                 Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s, %u part(s)): %s\n",
                            slot, edef->szInternalName, parts, text);
@@ -1453,7 +1462,10 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
     slot = CODOL_319ComposedSlot(text, &created);
     if (slot <= 0) return plain;
     if (created) {
+        unsigned total = (unsigned)CODOL_319_COMPOSED_FIRST + CODOL_319ComposedCount();
+        if (total > 1700u) total = 1700u;
         SV_GameSendServerCommand(-1, 1, va("\x03" "d %d %s", 5960 + slot, text));
+        SV_GameSendServerCommand(-1, 1, va("\x03" "d 12246 %u", total));
         CODOL_QAMarkAnnounced(300000 + slot);
         Com_Printf(CON_CHANNEL_SERVER, "3.19 composed weapon %d (%s, %u part(s)): %s\n", slot, name, parts, text);
     }

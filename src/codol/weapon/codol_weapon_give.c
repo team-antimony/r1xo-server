@@ -46,16 +46,31 @@ extern int __attribute__((regparm(3))) G_InitializeAmmo(gentity_t *ent, int weap
 
 /* Who dropped each weapon entity (codoMP_319: a dropped composed gun is sent as the dropper's composed id, with its
  * parts and camo, instead of the plain base gun). Drop_Weapon's two callers come through here: the script dropItem
- * (death drops) and Touch_Item's swap (_g_items.asm). The weapon is kept so a reused entity number never matches. */
-static struct { int client, weapon; } dropped_by[MAX_GENTITIES];
+ * (death drops) and Touch_Item's swap (_g_items.asm). The weapon and composed generation are kept so a reused entity
+ * number or a new map never matches, and the captured w319 survives even if the dropper switches classes or leaves. */
+static struct { int client, weapon, w319; unsigned gen319; } dropped_by[MAX_GENTITIES];
 gentity_t *__cdecl CODOL_DropWeaponTracked(gentity_t *ent, int weapon, unsigned char model, unsigned int tag)
 {
     gentity_t *drop = Drop_Weapon(ent, weapon, model, tag);
     if (drop) {
         int n = (int)(drop - g_entities);
         if (n >= 0 && n < MAX_GENTITIES) {
-            dropped_by[n].client = ent && ent->client ? ent->client->ps.clientNum : -1;
+            int client = ent && ent->client ? ent->client->ps.clientNum : -1;
+            dropped_by[n].client = client;
             dropped_by[n].weapon = weapon;
+            dropped_by[n].w319 = 0;
+            dropped_by[n].gen319 = 0;
+#ifdef CODOL_SERVER
+            if (client >= 0 && client < MAX_CLIENTS && weapon > 0) {
+                extern int CODOL_319WeaponForClient(int client, unsigned engine);
+                extern unsigned CODOL_319ComposedGeneration(void);
+                int w319 = CODOL_319WeaponForClient(client, (unsigned)weapon);
+                if (w319 > 0) {
+                    dropped_by[n].w319 = w319;
+                    dropped_by[n].gen319 = CODOL_319ComposedGeneration();
+                }
+            }
+#endif
         }
     }
     return drop;
@@ -64,6 +79,18 @@ int CODOL_DroppedWeaponOwner(int entnum, int weapon)
 {
     if (entnum < 0 || entnum >= MAX_GENTITIES || !weapon || dropped_by[entnum].weapon != weapon) return -1;
     return dropped_by[entnum].client;
+}
+int CODOL_DroppedWeapon319(int entnum, int weapon)
+{
+    if (entnum < 0 || entnum >= MAX_GENTITIES || !weapon || dropped_by[entnum].weapon != weapon) return 0;
+#ifdef CODOL_SERVER
+    {
+        extern unsigned CODOL_319ComposedGeneration(void);
+        if (dropped_by[entnum].w319 > 0 && dropped_by[entnum].gen319 == CODOL_319ComposedGeneration())
+            return dropped_by[entnum].w319;
+    }
+#endif
+    return 0;
 }
 extern void __cdecl Weapon_Throw_Grenade(gentity_t *ent, int weapon, unsigned char model, codol_weaponParms_t *parms);
 

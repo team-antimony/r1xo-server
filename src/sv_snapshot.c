@@ -365,6 +365,21 @@ static int sv_319_event_client = -1;
 int CODOL_DroppedWeaponOwner(
     int entnum,
     int weapon); /* codol_weapon_give.c: who dropped this weapon entity, -1 */
+int CODOL_DroppedWeapon319(
+    int entnum,
+    int weapon); /* codol_weapon_give.c: 3.19 wire id captured at Drop_Weapon */
+
+static int SV_319DroppedWeaponId(int entnum, unsigned engine_weapon) {
+  int w = CODOL_DroppedWeapon319(entnum, (int)engine_weapon);
+  if (w <= 0) {
+    int owner = CODOL_DroppedWeaponOwner(entnum, (int)engine_weapon);
+    if (owner >= 0 && owner < MAX_CLIENTS)
+      w = CODOL_319WeaponForClient(owner, engine_weapon);
+  }
+  if (w <= 0)
+    w = CODOL_319WeaponFromEngine(engine_weapon);
+  return w;
+}
 
 /* One line whenever the 3.19 weapon a client's player state (kind 0) or its
  * entity (kind 1) carries changes. */
@@ -988,13 +1003,9 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
     if (type == 3) {
       /* dropped weapon: 3.19's item +156 is a 12-bit weapon id, composed ids
        * included, so a gun its dropper held composed (parts, camo) is sent as
-       * that player's composed id (CODOL_DroppedWeaponOwner records the dropper
-       * at Drop_Weapon); otherwise the plain base gun */
+       * that player's composed id (captured at Drop_Weapon); otherwise plain */
       unsigned engine_weapon = CODOL_ItemIndexWeapon(es->index);
-      int owner = CODOL_DroppedWeaponOwner(es->number, (int)engine_weapon);
-      int w = owner >= 0 && owner < MAX_CLIENTS
-                  ? CODOL_319WeaponForClient(owner, engine_weapon)
-                  : CODOL_319WeaponFromEngine(engine_weapon);
+      int w = SV_319DroppedWeaponId(es->number, engine_weapon);
       if (w <= 0)
         return 0;
       sv_319_set(e, 156, (uint32_t)w);
@@ -2619,15 +2630,22 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
         placement.cursor_hint_ent = CODOL_QA_ENTITY_NONE;
         placement.cursor_hint_string = -1;
         /* the use hint over a dropped gun or a use trigger: 3.19 shows "pick up
-         * / swap" from it (sub_45A510) */
-        if (ps->cursorHint > 0 && ps->cursorHintEntIndex >= 0 &&
-            ps->cursorHintEntIndex < ENTITYNUM_WORLD) {
+         * / swap" from it (sub_45A510). Forced script hints use ENTITYNUM_NONE
+         * with cursorHint 1..3 (sm_PLATFORM_PICKUPHEALTH handles v14 == 2047). */
+        if (ps->cursorHint > 0 &&
+            ((ps->cursorHintEntIndex >= 0 &&
+              ps->cursorHintEntIndex < ENTITYNUM_WORLD) ||
+             (ps->cursorHint < 4 && ps->cursorHintEntIndex == ENTITYNUM_NONE))) {
           /* 1..3 icons; C1's icon 4 would read as weapon 0 in 3.19 (hint - 4),
            * so it is not sent */
           if (ps->cursorHint < 4)
             placement.cursor_hint = (uint32_t)ps->cursorHint;
           else if (ps->cursorHint > 4) {
-            int w = CODOL_319WeaponFromEngine((unsigned)(ps->cursorHint - 4));
+            unsigned engine_w = (unsigned)(ps->cursorHint - 4);
+            const gentity_t *he = SV_GentityNum(ps->cursorHintEntIndex);
+            int w = (he && he->r.inuse && he->s.eType == ET_ITEM)
+                        ? SV_319DroppedWeaponId(ps->cursorHintEntIndex, engine_w)
+                        : CODOL_319WeaponFromEngine(engine_w);
             if (w > 0)
               placement.cursor_hint = 4u + (uint32_t)w;
           }
