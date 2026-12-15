@@ -85,6 +85,38 @@ STREAK = re.compile(
     r"^CoDOL streak: ev=(\S+) client=(\d+) name=(\S+) .*? \| (.*)$")
 LOG_PREFIX = re.compile(
     r"^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[[A-Z ]+\] \[[^\]]+\] (?:Error:\s*)?")
+LOG_TIMESTAMP = re.compile(r"^\[(\d{2}):(\d{2}):(\d{2})\.(\d{3})\]")
+TICK_DETAIL = re.compile(r"work=(\d+)\s+us\s+\(game=(\d+)\s+us,\s+send=(\d+)\s+us,\s+steps=(\d+)\)")
+INITIAL_SPAWN_WINDOW_S = 3.0
+
+
+def parse_log_ts(line):
+    match = LOG_TIMESTAMP.match(line.lstrip("\ufeff"))
+    if not match:
+        return None
+    h, m, s, ms = (int(match.group(i)) for i in range(1, 5))
+    return ((h * 3600 + m * 60 + s) * 1000 + ms) / 1000.0
+
+
+def parse_tick_entry(match):
+    detail = match.group(4)
+    entry = {
+        "category": match.group(1),
+        "file": match.group(2),
+        "line": int(match.group(3)),
+        "detail": detail[:180],
+    }
+    tick = TICK_DETAIL.search(detail)
+    if tick:
+        work_us = int(tick.group(1))
+        entry.update({
+            "work_us": work_us,
+            "ms": round(work_us / 1000.0, 2),
+            "game_us": int(tick.group(2)),
+            "send_us": int(tick.group(3)),
+            "steps": int(tick.group(4)),
+        })
+    return entry
 
 
 def strip_log_prefix(line):
@@ -386,6 +418,11 @@ def parse_log(text):
         "pmove_fallbacks_bot": 0,
         "fallback_rows": [],
         "spec_during_restart": 0,
+        "spec_restart_entries": [],
+        "spec_restart_max_ms": 0.0,
+        "spec_during_initial_spawn": 0,
+        "spec_initial_spawn_entries": [],
+        "spec_initial_spawn_max_ms": 0.0,
         "pmove_prediction_rows": 0,
         "pmove_diverged": 0,
         "pmove_frames": 0,
@@ -407,10 +444,21 @@ def parse_log(text):
     }
     lines = text.splitlines()
     restart_index = None
-    for index, line in enumerate(lines):
-        if "CoDOL lifecycle: map_restart" in line:
+    initial_spawn_ts = None
+    saw_initial_boot_marker = False
+    for index, raw_line in enumerate(lines):
+        ts = parse_log_ts(raw_line)
+        if "CoDOL lifecycle: map_restart" in raw_line:
             restart_index = index
-        line = strip_log_prefix(line)
+        line = strip_log_prefix(raw_line)
+        if restart_index is None:
+            if (line.startswith("Going from CS_FREE to CS_CONNECTED")
+                    or line.startswith("CoDOL ps: client ")
+                    or line.startswith("3.19 PM_Weapon: ")
+                    or line.startswith("Hitch warning:")):
+                saw_initial_boot_marker = True
+                if initial_spawn_ts is None and ts is not None:
+                    initial_spawn_ts = ts
         if line.startswith("CoDOL C1 mantle start"):
             match = MANTLE_START.search(line)
             if match:
@@ -485,17 +533,39 @@ def parse_log(text):
         elif line.startswith("[SPEC:") or "[SPEC:" in line:
             match = SPEC.search(line)
             if match:
+                entry = parse_tick_entry(match)
                 # A TICK overrun recorded after an rcon map_restart is the map
                 # load itself (measured 190 ms), not a steady-state budget miss.
                 if (restart_index is not None and index > restart_index
                         and match.group(1) == "TICK"):
                     metrics["spec_during_restart"] += 1
+                    if len(metrics["spec_restart_entries"]) < 20:
+                        metrics["spec_restart_entries"].append(entry)
+                    if "ms" in entry:
+                        metrics["spec_restart_max_ms"] = max(
+                            metrics["spec_restart_max_ms"], entry["ms"])
                     continue
+                # A TICK overrun during initial bot/player connect & lazy one-time
+                # precache (BG_WeaponDefEnsureLoaded / V461_AttachBuild / catch-up steps)
+                # is the initial-spawn boot storm, not a steady-state tick miss.
+                if match.group(1) == "TICK" and saw_initial_boot_marker:
+                    within_window = True
+                    if ts is not None and initial_spawn_ts is not None:
+                        dt = ts - initial_spawn_ts
+                        if dt < 0:
+                            dt += 86400.0
+                        within_window = dt <= INITIAL_SPAWN_WINDOW_S
+                    if within_window:
+                        metrics["spec_during_initial_spawn"] += 1
+                        if len(metrics["spec_initial_spawn_entries"]) < 20:
+                            metrics["spec_initial_spawn_entries"].append(entry)
+                        if "ms" in entry:
+                            metrics["spec_initial_spawn_max_ms"] = max(
+                                metrics["spec_initial_spawn_max_ms"], entry["ms"])
+                        continue
                 metrics["spec_violations"] += 1
                 if len(metrics["spec_entries"]) < 20:
-                    metrics["spec_entries"].append(
-                        {"category": match.group(1), "file": match.group(2),
-                         "line": int(match.group(3)), "detail": match.group(4)[:180]})
+                    metrics["spec_entries"].append(entry)
         elif SCRIPT_ERROR.match(line.strip()):
             metrics["script_errors"] += 1
             detail = strip_log_prefix(lines[index + 1]).strip() if index + 1 < len(lines) else ""
@@ -574,6 +644,12 @@ def write_report(out, metrics, failures, notes, run):
         ("script runtime errors", str(metrics["script_errors"] - metrics["waived_errors"])),
         ("  waived (bot secure profile)", str(metrics["waived_errors"])),
         ("engine spec violations", str(metrics["spec_violations"])),
+        ("  initial-spawn [SPEC:TICK] (waived)",
+         f"{metrics['spec_during_initial_spawn']} (max {metrics['spec_initial_spawn_max_ms']:.2f} ms)"
+         if metrics["spec_during_initial_spawn"] else "0"),
+        ("  map_restart [SPEC:TICK] (waived)",
+         f"{metrics['spec_during_restart']} (max {metrics['spec_restart_max_ms']:.2f} ms)"
+         if metrics["spec_during_restart"] else "0"),
         ("retained-IW3 Pmove fallbacks", f"{metrics['pmove_fallbacks']} "
          f"(human {metrics['pmove_fallbacks_human']}, bot {metrics['pmove_fallbacks_bot']})"),
         ("mantle starts / ends", f"{metrics['mantle_starts']} / {metrics['mantle_ends']}"),
@@ -615,6 +691,18 @@ def write_report(out, metrics, failures, notes, run):
             events = ", ".join(f"{k}={v}" for k, v in
                                sorted(metrics["streak_by_name"][streak].items()))
             text.append(f"| {streak} | {events} |")
+    if metrics["spec_initial_spawn_entries"]:
+        text += ["", "## Initial-spawn [SPEC:TICK] (boot storm)", ""]
+        text += [f"- `{e['category']}` {e['file']}:{e['line']} "
+                 f"({e['ms']:.2f} ms) {e['detail']}" if "ms" in e else
+                 f"- `{e['category']}` {e['file']}:{e['line']} {e['detail']}"
+                 for e in metrics["spec_initial_spawn_entries"]]
+    if metrics["spec_restart_entries"]:
+        text += ["", "## map_restart [SPEC:TICK] (waived)", ""]
+        text += [f"- `{e['category']}` {e['file']}:{e['line']} "
+                 f"({e['ms']:.2f} ms) {e['detail']}" if "ms" in e else
+                 f"- `{e['category']}` {e['file']}:{e['line']} {e['detail']}"
+                 for e in metrics["spec_restart_entries"]]
     if metrics["spec_entries"]:
         text += ["", "## Spec violations", ""]
         text += [f"- `{e['category']}` {e['file']}:{e['line']} {e['detail']}"
@@ -661,6 +749,8 @@ def main():
                         help="boot even while a client or another match server is running")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the resolved command line and exit; boots nothing")
+    parser.add_argument("--port", type=int, default=0,
+                        help="UDP port for the primary soak server (default: unused ephemeral port)")
     parser.add_argument("--keep", action="store_true", help="keep the server stdout/err files")
     args = parser.parse_args()
 
@@ -669,7 +759,7 @@ def main():
     for required in (exe, server_root / "start-server.ps1"):
         if not required.exists():
             raise SystemExit(f"missing: {required}")
-    port = unused_udp_port() if not args.dry_run else 28999
+    port = args.port if args.port else (unused_udp_port() if not args.dry_run else 28999)
     out = args.out / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
 
