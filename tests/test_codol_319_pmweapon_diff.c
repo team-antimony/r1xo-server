@@ -139,8 +139,8 @@ extern unsigned char *BG_WeaponDefMut(int id);
 #endif
 
 static pm319_env_t g_env;
-static pm319_weapdef_t g_synth_defs[16];
-static char g_synth_names[16][64];
+static pm319_weapdef_t g_synth_defs[18];
+static char g_synth_names[18][64];
 
 enum {
   W_RIFLE = 1700,
@@ -158,7 +158,9 @@ enum {
   W_LINK_ALLOW = 1712,
   W_LINK_BLOCK = 1713,
   W_SCOPED = 1714,
-  W_OFF_CL11 = 1715
+  W_OFF_CL11 = 1715,
+  W_M1014_NONSEG = 1716,
+  W_M1014_SEG = 1717
 };
 
 static void setup_synth_def(int id, const char *name, int weap_type,
@@ -303,6 +305,33 @@ static void init_all_defs(void) {
 
   setup_synth_def(W_OFF_CL11, "off_cl11_mp", 1, 11, 0, 1, 2, 100, 100, 100, 100);
   pm319_wr_u8(g_synth_defs[W_OFF_CL11 - W_RIFLE].raw, 3798, 0);
+
+  /* M1014 pump-reload NAC variants (IW4 timings: fire=200, rechamberBolt=550,
+   * reload=566, reloadAdd=250, reloadStart=1000, reloadStartAdd=600,
+   * reloadEnd=360, drop=829, raise=1000). */
+  for (i = 0; i < 2; ++i) {
+    int id = (i == 0) ? W_M1014_NONSEG : W_M1014_SEG;
+    unsigned char *raw = g_synth_defs[id - W_RIFLE].raw;
+    setup_synth_def(id, (i == 0) ? "m1014_nonseg_mp" : "m1014_seg_mp",
+                    0, 5, 1, 8, 48, 200, 566, 1000, 829);
+    pm319_wr_i32(raw, DEF319_OFF_RECHAMBER_TIME, 0);
+    pm319_wr_i32(raw, 2116, 550); /* iRechamberBoltTime */
+    pm319_wr_i32(raw, 2152, 566); /* iReloadEmptyTime */
+    pm319_wr_i32(raw, 2160, 250); /* iReloadAddTime */
+    pm319_wr_i32(raw, 2168, 250); /* iReloadEmptyAddTime */
+    pm319_wr_i32(raw, 2176, 1000); /* iReloadStartTime */
+    pm319_wr_i32(raw, 2180, 600);  /* iReloadStartAddTime */
+    pm319_wr_i32(raw, 2184, 360);  /* iReloadEndTime */
+    pm319_wr_i32(raw, 2200, 250);  /* quickDropTime */
+    pm319_wr_i32(raw, 2204, 500);  /* quickRaiseTime */
+    pm319_wr_i32(raw, 2212, 750);  /* iEmptyRaiseTime */
+    pm319_wr_i32(raw, 2216, 430);  /* iEmptyDropTime */
+    pm319_wr_u8(raw, 3804, 1);     /* bBoltAction */
+    pm319_wr_u8(raw, DEF319_OFF_SEGMENTED_RELOAD, (uint8_t)i);
+    pm319_wr_u8(raw, 3823, (uint8_t)i); /* bReloadAmmoAdd */
+    pm319_wr_i32(raw, 2564, i ? 1 : 0); /* iReloadAmmoAdd */
+    pm319_wr_i32(raw, 2568, i ? 1 : 0); /* iReloadStartAdd */
+  }
 
 #ifdef PM319_DIFF_ORACLE
   /* Ensure oracle defs[id] match g_env.defs[id] for loaded 3.19 weapons */
@@ -965,6 +994,191 @@ int main(void) {
     if (s.ps.weapState[0].weaponState != 0) {
       printf("FAIL: 27b_reload_pm_flags_80000 st=%d (should stay 0)\n",
              s.ps.weapState[0].weaponState);
+      ++errs;
+    }
+  }
+
+  /* 28: M1014 pump reload NAC (non-segmented 250ms & segmented first-phase 550ms/600ms)
+   * Verified against iw4mp.c sub_576370 (SetReloadAddAmmoDelay), sub_576580 (BeginReload),
+   * sub_576690 (BeginWeaponChange), sub_579B60 (ProcessState), and pm319_reload.c. */
+  for (mode = 0; mode <= 1; ++mode) {
+    const char *tag = mode ? "legacy=1" : "legacy=0";
+    sim_state_t s;
+    int t;
+    g_legacy_anims = mode;
+    g_legacy_timings = mode;
+    g_legacy_doubletap = mode;
+
+    /* 28a: non-segmented M1014: weaponDelay=250ms at both bg_legacyAnims=0 and 1.
+     * Early swap at t=16 (240ms) enters normal WEAPON_DROPPING; swap at t=17 (256ms)
+     * hits delayedAction=1 -> 0ms drop to WEAPON_RAISING, clip=4, needsRechamber=1. */
+    init_sim(&s, W_M1014_NONSEG, W_TMP);
+    s.ps.ammoClip[0].ammo[0] = 4;
+    s.ps.weapRecords[0].flags[3] = 1;
+    errs += step_and_compare("28a_m1014_nonseg_reload", 1, &s, &s, 0x10u,
+                             W_M1014_NONSEG, 0u);
+    if (s.ps.weapState[0].weaponState != 8 || s.ps.weapState[0].weaponDelay != 250) {
+      printf("FAIL: 28a_m1014_nonseg_init (%s) st=%d delay=%d\n", tag,
+             s.ps.weapState[0].weaponState, s.ps.weapState[0].weaponDelay);
+      ++errs;
+    }
+    for (t = 2; t <= 15; ++t) {
+      errs += step_and_compare("28a_m1014_nonseg_wait", t, &s, &s, 0u,
+                               W_M1014_NONSEG, 0u);
+    }
+    {
+      sim_state_t early = s;
+      early.pm.ps = &early.ps;
+      errs += step_and_compare("28a_m1014_nonseg_early240", 16, &early, &early,
+                               0u, W_TMP, 0u);
+      if (early.ps.weapon != W_M1014_NONSEG ||
+          early.ps.weapState[0].weaponState != 3 ||
+          early.ps.weapState[0].weaponTime <= 0) {
+        printf("FAIL: 28a_m1014_nonseg_early240 (%s) w=%d st=%d time=%d\n", tag,
+               early.ps.weapon, early.ps.weapState[0].weaponState,
+               early.ps.weapState[0].weaponTime);
+        ++errs;
+      }
+    }
+    errs += step_and_compare("28a_m1014_nonseg_tick16", 16, &s, &s, 0u,
+                             W_M1014_NONSEG, 0u);
+    errs += step_and_compare("28a_m1014_nonseg_nac250", 17, &s, &s, 0u,
+                             W_TMP, 0u);
+    if (s.ps.weapon != W_TMP || s.ps.weapState[0].weaponState != 1 ||
+        s.ps.ammoClip[0].ammo[0] != 4 || s.ps.weapRecords[0].flags[3] != 1) {
+      printf("FAIL: 28a_m1014_nonseg_nac250 (%s) w=%d st=%d clip=%d rec3=%d\n",
+             tag, s.ps.weapon, s.ps.weapState[0].weaponState,
+             s.ps.ammoClip[0].ammo[0], s.ps.weapRecords[0].flags[3]);
+      ++errs;
+    }
+
+    /* 28b: segmented M1014 first phase (WEAPON_RELOAD_START=10, iReloadStartAddTime=600,
+     * iRechamberBoltTime=550). legacy=1 clamps weaponDelay to 550ms (IW4 sub_576370),
+     * firing 0ms NAC at t=36 (560ms); legacy=0 keeps 600ms (check_for_rechamber requires
+     * state 12 on segmented guns), so t=36 drops normally and t=39 (608ms) fires 0ms NAC. */
+    init_sim(&s, W_M1014_SEG, W_TMP);
+    s.ps.ammoClip[0].ammo[0] = 4;
+    s.ps.weapRecords[0].flags[3] = 1;
+    errs += step_and_compare("28b_m1014_seg_reload", 1, &s, &s, 0x10u,
+                             W_M1014_SEG, 0u);
+    if (s.ps.weapState[0].weaponState != 10 ||
+        s.ps.weapState[0].weaponDelay != (mode ? 550 : 600)) {
+      printf("FAIL: 28b_m1014_seg_init (%s) st=%d delay=%d\n", tag,
+             s.ps.weapState[0].weaponState, s.ps.weapState[0].weaponDelay);
+      ++errs;
+    }
+    for (t = 2; t <= 35; ++t) {
+      errs += step_and_compare("28b_m1014_seg_wait", t, &s, &s, 0u,
+                               W_M1014_SEG, 0u);
+    }
+    if (mode) {
+      errs += step_and_compare("28b_m1014_seg_nac550", 36, &s, &s, 0u,
+                               W_TMP, 0u);
+      if (s.ps.weapon != W_TMP || s.ps.weapState[0].weaponState != 1 ||
+          s.ps.ammoClip[0].ammo[0] != 4 || s.ps.weapRecords[0].flags[3] != 1) {
+        printf("FAIL: 28b_m1014_seg_nac550 (%s) w=%d st=%d clip=%d rec3=%d\n",
+               tag, s.ps.weapon, s.ps.weapState[0].weaponState,
+               s.ps.ammoClip[0].ammo[0], s.ps.weapRecords[0].flags[3]);
+        ++errs;
+      }
+    } else {
+      sim_state_t at550 = s;
+      at550.pm.ps = &at550.ps;
+      errs += step_and_compare("28b_m1014_seg_550_nodrop", 36, &at550, &at550,
+                               0u, W_TMP, 0u);
+      if (at550.ps.weapon != W_M1014_SEG ||
+          at550.ps.weapState[0].weaponState != 3 ||
+          at550.ps.weapState[0].weaponTime <= 0) {
+        printf("FAIL: 28b_m1014_seg_550_nodrop (%s) w=%d st=%d time=%d\n", tag,
+               at550.ps.weapon, at550.ps.weapState[0].weaponState,
+               at550.ps.weapState[0].weaponTime);
+        ++errs;
+      }
+      for (t = 36; t <= 38; ++t) {
+        errs += step_and_compare("28b_m1014_seg_wait600", t, &s, &s, 0u,
+                                 W_M1014_SEG, 0u);
+      }
+      errs += step_and_compare("28b_m1014_seg_nac600", 39, &s, &s, 0u,
+                               W_TMP, 0u);
+      if (s.ps.weapon != W_TMP || s.ps.weapState[0].weaponState != 1 ||
+          s.ps.ammoClip[0].ammo[0] != 4 || s.ps.weapRecords[0].flags[3] != 1) {
+        printf("FAIL: 28b_m1014_seg_nac600 (%s) w=%d st=%d clip=%d rec3=%d\n",
+               tag, s.ps.weapon, s.ps.weapState[0].weaponState,
+               s.ps.ammoClip[0].ammo[0], s.ps.weapRecords[0].flags[3]);
+        ++errs;
+      }
+    }
+  }
+
+  /* 29: Weapon-swap & delayedAction edge cases verified from iw4mp.c:
+   *  - 29a Adelia: delayedAction + PMF_SPRINTING -> 0ms WEAPON_SPRINT_LOOP (24)
+   *  - 29b Offhand NAC: delayedAction + CMD_BUTTON_FRAG -> 0ms WEAPON_OFFHAND_PREPARE (17)
+   *  - 29c Sprint-swap: PM_BeginWeaponChange skips drop weapAnim while PMF_SPRINTING */
+  for (mode = 0; mode <= 1; ++mode) {
+    const char *tag = mode ? "legacy=1" : "legacy=0";
+    sim_state_t s;
+    int t;
+    g_legacy_anims = mode;
+    g_legacy_timings = mode;
+    g_legacy_doubletap = mode;
+
+    /* 29a: Adelia */
+    init_sim(&s, W_M1014_NONSEG, W_TMP);
+    s.ps.ammoClip[0].ammo[0] = 4;
+    errs += step_and_compare("29a_adelia_reload", 1, &s, &s, 0x10u,
+                             W_M1014_NONSEG, 0u);
+    for (t = 2; t <= 16; ++t) {
+      errs += step_and_compare("29a_adelia_wait", t, &s, &s, 0u,
+                               W_M1014_NONSEG, 0u);
+    }
+    errs += step_and_compare("29a_adelia_sprint", 17, &s, &s, 0u,
+                             W_M1014_NONSEG, 0x4000u);
+    if (s.ps.weapState[0].weaponState != 24 || s.ps.weapState[0].weaponTime != 0 ||
+        s.ps.ammoClip[0].ammo[0] != 4) {
+      printf("FAIL: 29a_adelia (%s) st=%d time=%d clip=%d\n", tag,
+             s.ps.weapState[0].weaponState, s.ps.weapState[0].weaponTime,
+             s.ps.ammoClip[0].ammo[0]);
+      ++errs;
+    }
+
+    /* 29b: Offhand/Equipment NAC */
+    {
+      int32_t saved_off_cls =
+          pm319_def_i32(&g_synth_defs[W_FRAG - W_RIFLE], 1436);
+      pm319_wr_i32(g_synth_defs[W_FRAG - W_RIFLE].raw, 1436, 1);
+      init_sim(&s, W_M1014_NONSEG, W_TMP);
+      s.ps.ammoClip[0].ammo[0] = 4;
+      s.ps.ammo[2].ammoIndex = W_FRAG - W_RIFLE + 1;
+      s.ps.ammo[2].count = 1;
+      s.ps.ammoClip[2].clipIndex = s.ps.ammo[2].ammoIndex;
+      s.ps.ammoClip[2].ammo[0] = 1;
+      errs += step_and_compare("29b_offhand_nac_reload", 1, &s, &s, 0x10u,
+                               W_M1014_NONSEG, 0u);
+      for (t = 2; t <= 16; ++t) {
+        errs += step_and_compare("29b_offhand_nac_wait", t, &s, &s, 0u,
+                                 W_M1014_NONSEG, 0u);
+      }
+      errs += step_and_compare("29b_offhand_nac_frag", 17, &s, &s, 0x4000u,
+                               W_M1014_NONSEG, 0u);
+      pm319_wr_i32(g_synth_defs[W_FRAG - W_RIFLE].raw, 1436, saved_off_cls);
+      if (s.ps.weapState[0].weaponState != 17 || (s.ps.weapFlags & 2u) == 0 ||
+          s.ps.ammoClip[0].ammo[0] != 4) {
+        printf("FAIL: 29b_offhand_nac (%s) st=%d wf=0x%x clip=%d\n", tag,
+               s.ps.weapState[0].weaponState, s.ps.weapFlags,
+               s.ps.ammoClip[0].ammo[0]);
+        ++errs;
+      }
+    }
+
+    /* 29c: Sprint-swap skips drop weapAnim (iw4mp.c sub_576690 / pm319_switch.c) */
+    init_sim(&s, W_RIFLE, W_TMP);
+    s.ps.weapState[0].weaponState = 24;
+    s.ps.weapState[0].weapAnim = 0x1B;
+    errs += step_and_compare("29c_sprint_swap", 1, &s, &s, 0u, W_TMP, 0x4000u);
+    if ((s.ps.weapState[0].weaponState != 3 && s.ps.weapState[0].weaponState != 4) ||
+        (s.ps.weapState[0].weapAnim & 0x3FF) != 0x1B) {
+      printf("FAIL: 29c_sprint_swap (%s) st=%d anim=0x%x\n", tag,
+             s.ps.weapState[0].weaponState, s.ps.weapState[0].weapAnim);
       ++errs;
     }
   }
