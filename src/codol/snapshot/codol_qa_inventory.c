@@ -863,6 +863,18 @@ unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt)
             return alt_wire319[client][i].client_alt;
     return 0;
 }
+int CODOL_319IsClientAltWireReserved(unsigned slot)
+{
+    int c;
+    unsigned i;
+    if (!slot) return 0;
+    alt_wire319_sync_gen();
+    for (c = 0; c < MAX_CLIENTS; ++c)
+        for (i = 0; i < ALT_WIRE_MAX; ++i)
+            if (alt_wire319[c][i].client_alt == slot)
+                return 1;
+    return 0;
+}
 
 /* CoD Online 3.19.26.22 clients name weapons by 3.19's own numbers (configstring 5960 + n, codol_319_csmap.h):
  * resolve directly to the engine weapon index (owned first, else any mounted definition); 0 when none. */

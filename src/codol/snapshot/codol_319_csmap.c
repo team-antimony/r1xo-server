@@ -891,14 +891,11 @@ const char *CODOL_319ComposedAltName(const char *text)
 int CODOL_319ComposedSlot(const char *text, int *created)
 {
     unsigned i;
+    int has_alt = 0;
     if (created) *created = 0;
     if (!text || !text[0]) return 0;
     for (i = 0; i < composed319_count; ++i)
         if (!strcmp(composed319[i], text)) return (int)(COMPOSED319_FIRST + i);
-    if (composed319_count >= COMPOSED319_MAX) return 0;
-    snprintf(composed319[composed319_count], sizeof(composed319[0]), "%s", text);
-    if (created) *created = 1;
-    i = composed319_count++;
     {
         /* The client registers a composed gun's alternate fire itself, right after the gun (sub_42F1E0 ->
          * sub_42EF60 -> sub_431490 composes it from the gun's assembly whenever WeaponDef+0xE84 szAltWeaponName
@@ -912,7 +909,6 @@ int CODOL_319ComposedSlot(const char *text, int *created)
         char tag[16], alt[96];
         const char *gun;
         if (sscanf(text, "%15s %u", tag, &base) == 2 && (gun = CODOL_319WeaponName(base)) != NULL && gun[0]) {
-            int has_alt = 0;
 #ifdef CODOL_SERVER
             {
                 const unsigned char *bdef;
@@ -935,10 +931,27 @@ int CODOL_319ComposedSlot(const char *text, int *created)
                 const char *att_alt = CODOL_319ComposedAltName(text);
                 if (att_alt && att_alt[0] && CODOL_319WeaponId(att_alt) > 0) has_alt = 1;
             }
-            if (has_alt && composed319_count < COMPOSED319_MAX)
-                composed319[composed319_count++][0] = 0;
         }
     }
+#ifdef CODOL_SERVER
+    /* Skip any slot already claimed as a connected client's composed alt-fire wire index
+     * (live 2026-12-14: mid-match composition of slot 1245 overwrote client 4's Destroyer
+     * alt-fire slot 1245 and corrupted alt-fire switching to stale slot 1246). */
+    while (composed319_count < COMPOSED319_MAX) {
+        extern int CODOL_319IsClientAltWireReserved(unsigned slot);
+        unsigned cand = (unsigned)(COMPOSED319_FIRST + composed319_count);
+        if (!CODOL_319IsClientAltWireReserved(cand) &&
+            (!has_alt || !CODOL_319IsClientAltWireReserved(cand + 1u)))
+            break;
+        composed319[composed319_count++][0] = 0;
+    }
+#endif
+    if (composed319_count >= COMPOSED319_MAX) return 0;
+    snprintf(composed319[composed319_count], sizeof(composed319[0]), "%s", text);
+    if (created) *created = 1;
+    i = composed319_count++;
+    if (has_alt && composed319_count < COMPOSED319_MAX)
+        composed319[composed319_count++][0] = 0;
     return (int)(COMPOSED319_FIRST + i);
 }
 unsigned CODOL_319ComposedCount(void) { return composed319_count; }

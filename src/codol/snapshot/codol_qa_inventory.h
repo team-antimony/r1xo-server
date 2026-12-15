@@ -45,6 +45,7 @@ int CODOL_319WeaponForClient(int client, unsigned engine);
 void CODOL_319RecordClientAltWire(int client, unsigned server_alt, unsigned client_alt);
 unsigned CODOL_319ClientAltToServer(int client, unsigned client_alt);
 unsigned CODOL_319ServerAltToClient(int client, unsigned server_alt);
+int CODOL_319IsClientAltWireReserved(unsigned slot);
 #ifdef __cplusplus
 }
 #endif
