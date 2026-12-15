@@ -1197,8 +1197,10 @@ freeGameplayHudElems()
 	self notify("perks_hidden"); // stop any threads that are waiting to hide the perk icons
 	
 	// lower message
-	self.lowerMessage destroyElem();
-	self.lowerTimer destroyElem();
+	if ( isDefined( self.lowerMessage ) )
+		self.lowerMessage destroyElem();
+	if ( isDefined( self.lowerTimer ) )
+		self.lowerTimer destroyElem();
 	
 	// progress bar
 	if ( isDefined( self.proxBar ) )
