@@ -2,6 +2,7 @@
  * consumer and registry, and the exact bounds of what this module publishes. */
 #include "codol_model_animation.h"
 #include "codol_assets.h"
+#include "codol_dog_states.h"
 #include "v461_ncs.h"
 #include "codol_319_csmap.h"
 #include "q_shared.h"
@@ -79,6 +80,19 @@ typedef struct {
 /* Scr_FindAnim keeps the output pointer until animtree construction, so these
  * references need map lifetime rather than parser-stack lifetime. */
 static codol_animlist_ref_t s_animlist_refs[CODOL_ANIMLIST_MAX_ENTRIES];
+/* 3.19 retires .animlist rawfiles in favor of V461_CAT_ATR, leaving native
+ * setanimstate()-driven actors (dogs) with zero %anim references in GSC.
+ * Register the dog clip table against the server "dog" tree before
+ * Scr_PrecacheAnimTrees() so AnimTreeParseInternal keeps its nodes and
+ * production builds (debugAnimNames == NULL) can still resolve blend/knob
+ * heads without polluting script-model animlist lookups. */
+#define CODOL_DOG_ANIM_REFS 64u
+typedef struct {
+    const char *anim;
+    uint32_t resolved;
+} codol_dog_anim_ref_t;
+static codol_dog_anim_ref_t s_dog_refs[CODOL_DOG_ANIM_REFS];
+static unsigned s_dog_ref_count;
 static codol_model_anim_t s_entities[CODOL_MODEL_ANIMATION_ENTITIES];
 static unsigned s_entity_trees[CODOL_MODEL_ANIMATION_ENTITIES];
 
@@ -143,6 +157,8 @@ void CODOL_ResetModelAnimations(void)
     s_client_tree_count = 0;
     s_animlist_entries = 0;
     memset(s_animlist_refs, 0, sizeof(s_animlist_refs));
+    s_dog_ref_count = 0;
+    memset(s_dog_refs, 0, sizeof(s_dog_refs));
     memset(s_entities, 0, sizeof(s_entities));
     memset(s_entity_trees, 0, sizeof(s_entity_trees));
 }
@@ -271,6 +287,11 @@ const char *CODOL_ServerAnimNameByAnims(const void *anims_in, unsigned index)
             if(resolved && (resolved >> 16) == t && (resolved & 0xffffu) == index && s_animlist_refs[i].anim[0])
                 return s_animlist_refs[i].anim;
         }
+        for(i = 0; i < s_dog_ref_count; ++i) {
+            uint32_t resolved = s_dog_refs[i].resolved;
+            if(resolved && (resolved >> 16) == t && (resolved & 0xffffu) == index && s_dog_refs[i].anim)
+                return s_dog_refs[i].anim;
+        }
         break;
     }
     if(anims->size && index < anims->size) {
@@ -295,6 +316,14 @@ int CODOL_FindAnimInServerTree(unsigned server_tree, const char *name, unsigned 
         uint32_t resolved = s_animlist_refs[i].resolved;
         if(!resolved || (resolved >> 16) != server_tree ||
            !same_name(s_animlist_refs[i].anim, name)) continue;
+        if((resolved & 0xffffu) > CODOL_MODEL_ANIM_INDEX_MASK) return 0;
+        if(index) *index = resolved & 0xffffu;
+        return 1;
+    }
+    for(i = 0; i < s_dog_ref_count; ++i) {
+        uint32_t resolved = s_dog_refs[i].resolved;
+        if(!resolved || (resolved >> 16) != server_tree ||
+           !same_name(s_dog_refs[i].anim, name)) continue;
         if((resolved & 0xffffu) > CODOL_MODEL_ANIM_INDEX_MASK) return 0;
         if(index) *index = resolved & 0xffffu;
         return 1;
@@ -504,6 +533,8 @@ int CODOL_LoadClientAnimTrees(const char *map_name, unsigned anim_flags,
     s_client_tree_count = 0;
     s_animlist_entries = 0;
     memset(s_animlist_refs, 0, sizeof(s_animlist_refs));
+    s_dog_ref_count = 0;
+    memset(s_dog_refs, 0, sizeof(s_dog_refs));
     s_register_directives = 1;
 
     if(V461_NcsCategoryCount(V461_CAT_ATR) > 0) {
@@ -576,35 +607,61 @@ invalid:
     return -1;
 }
 
+static int server_declares_tree(const char *tree_name)
+{
+    unsigned tree, count;
+    if(!tree_name || !*tree_name) return 0;
+    count = CODOL_ServerAnimTreeCount();
+    for(tree = 1; tree <= count; ++tree) {
+        unsigned variable = CODOL_ANIM_TREE_NAMES[
+            CODOL_MODEL_ANIM_SERVER_REALM * CODOL_MODEL_ANIM_TREES + tree];
+        unsigned handle = variable ? GetVariableName(variable) : 0;
+        const char *name = handle ? SL_ConvertToString(handle) : NULL;
+        if(name && same_name(name, tree_name)) return 1;
+    }
+    return 0;
+}
+
 unsigned CODOL_RegisterServerAnimListReferences(void)
 {
     unsigned i, registered = 0;
+    int dog_in_animlists = 0;
+    s_dog_ref_count = 0;
+    memset(s_dog_refs, 0, sizeof(s_dog_refs));
+    CODOL_DogClipBindingsReset();
     for(i = 0; i < s_animlist_entries; ++i) {
         codol_animlist_ref_t *ref = &s_animlist_refs[i];
-        unsigned tree, count;
-        int server_uses_tree = 0;
         /* C1 still consumes an entry before the first '=tree', but an empty
          * name is not a legal retained server tree. */
         if(!ref->tree[0] || !ref->anim[0]) continue;
-        count = CODOL_ServerAnimTreeCount();
-        for(tree = 1; tree <= count; ++tree) {
-            unsigned variable = CODOL_ANIM_TREE_NAMES[
-                CODOL_MODEL_ANIM_SERVER_REALM * CODOL_MODEL_ANIM_TREES + tree];
-            unsigned handle = variable ? GetVariableName(variable) : 0;
-            const char *name = handle ? SL_ConvertToString(handle) : NULL;
-            if(name && same_name(name, ref->tree)) {
-                server_uses_tree = 1;
-                break;
-            }
-        }
         /* Client animlists also name client-only trees. Loading those in the
          * dedicated VM can demand XAnim assets intentionally absent from its
          * zones. Only augment trees already declared by server scripts. */
-        if(!server_uses_tree) continue;
+        if(!server_declares_tree(ref->tree)) continue;
+        if(same_name(ref->tree, "dog")) dog_in_animlists = 1;
         ref->resolved = 0;
         Scr_FindAnim(ref->tree, ref->anim, &ref->resolved,
                      CODOL_MODEL_ANIM_SERVER_REALM);
         registered++;
+    }
+    if(!dog_in_animlists && server_declares_tree("dog")) {
+        unsigned clip_count = CODOL_DogClipCount();
+        for(i = 1; i < clip_count && s_dog_ref_count < CODOL_DOG_ANIM_REFS; ++i) {
+            const char *clip = CODOL_DogClipName(i);
+            unsigned j;
+            int seen = 0;
+            if(!valid_name(clip)) continue;
+            for(j = 0; j < s_dog_ref_count; ++j) {
+                if(same_name(s_dog_refs[j].anim, clip)) { seen = 1; break; }
+            }
+            if(seen) continue;
+            s_dog_refs[s_dog_ref_count].anim = clip;
+            s_dog_refs[s_dog_ref_count].resolved = 0;
+            Scr_FindAnim("dog", clip, &s_dog_refs[s_dog_ref_count].resolved,
+                         CODOL_MODEL_ANIM_SERVER_REALM);
+            s_dog_ref_count++;
+            registered++;
+        }
     }
     return registered;
 }
