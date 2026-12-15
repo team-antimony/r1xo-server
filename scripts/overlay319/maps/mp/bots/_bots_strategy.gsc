@@ -196,7 +196,11 @@ bot_defend_think( defendCenter, defendRadius, defenseType, zoneNodes, captureTri
         if ( !isDefined( chosenSpot ) )
             chosenSpot = center;
 
-        self bot_set_goal( chosenSpot, goalRadius, goalType, 20.0 );
+        if ( !self bot_set_goal( chosenSpot, goalRadius, goalType, 20.0 ) )
+        {
+            wait 0.5;
+            continue;
+        }
         res = self bot_waittill_goal_or_fail( 12.0, "defend_stop" );
 
         if ( res == "bad_path" )
@@ -217,7 +221,10 @@ bot_defend_think( defendCenter, defendRadius, defenseType, zoneNodes, captureTri
             if ( defenseType == "bodyguard" && bot_is_alive_participant( self.bot_defend_player_guarding ) )
             {
                 if ( distanceSquared( self.origin, self.bot_defend_player_guarding.origin ) > ( defendRadius * 1.25 ) * ( defendRadius * 1.25 ) )
+                {
+                    wait 0.25;
                     break;
+                }
             }
 
             // Capturing/protecting: occasionally crouch in place while unengaged
@@ -229,6 +236,8 @@ bot_defend_think( defendCenter, defendRadius, defenseType, zoneNodes, captureTri
 
             wait 0.5;
         }
+
+        wait 0.05;
     }
 }
 
