@@ -3971,7 +3971,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
                 snap.old_glass_count = 0;
                 ok = CODOL_Write319Snapshot(msg, &snap);
               }
-              if (ok && dst && !(snap.snap_flags & 0x08)) {
+              if (ok && dst && !(snap.snap_flags & 0x08) &&
+                  !CODOL_319EntitiesSkipped()) {
                 int ents_ok = 1;
                 if (snap.nentities > dst->ents_cap) {
                   uint16_t new_cap = snap.nentities < 128u

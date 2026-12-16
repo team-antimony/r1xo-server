@@ -26,9 +26,22 @@ cvar_t *Cvar_FindVar(const char *var_name)
     return NULL;
 }
 
-int CODOL_GlassWorldEnsureMap(void) { return 0; }
-int CODOL_GlassWorldCapture(codol_glass_wire_piece_t *out, unsigned max, unsigned *count) { (void)out; (void)max; if (count) *count = 0; return 0; }
-int CODOL_WriteGlass(codol_msg_t *m, const codol_glass_wire_piece_t *p, unsigned n, const codol_glass_wire_piece_t *o, unsigned on) { (void)p; (void)n; (void)o; (void)on; CODOL_WriteBits(m, 0, 1); return 1; }
+static int g_stub_glass_active = 0;
+int CODOL_GlassWorldEnsureMap(void) { return g_stub_glass_active; }
+int CODOL_GlassWorldCapture(codol_glass_wire_piece_t *out, unsigned max, unsigned *count)
+{
+    if (!g_stub_glass_active || !out || max < 16) {
+        if (count) *count = 0;
+        return 0;
+    }
+    memset(out, 0, 16 * sizeof(*out));
+    out[7].state = 2;
+    out[7].direction = 42;
+    out[7].impact_x = 12;
+    out[7].impact_y = 34;
+    if (count) *count = 16;
+    return 1;
+}
 int CODOL_319SendWeaponAnims(void) { return 1; }
 int CODOL_319TraceWeaponAnims(void) { return 0; }
 void CODOL_319Trace(const char *fmt, ...) { (void)fmt; }
@@ -165,6 +178,10 @@ int main(int argc, char **argv)
     /* Clients */
     memset(clients, 0, sizeof(clients));
     clients[0].slot = 0; clients[0].team = 1; clients[0].char_type = 1;
+    clients[0].abilities = 1;
+    clients[0].ability_values[0] = 1.5f;
+    clients[0].ability_values[1] = 1.5f;
+    clients[0].ability_values[2] = 0.5f;
     clients[1].slot = 3; clients[1].team = 2; clients[1].char_type = 1;
 
     /* Actors */
@@ -277,15 +294,23 @@ int main(int argc, char **argv)
     }
     write_file(out_dir, "delta_1.bin", msg.data, (size_t)msg.cursize);
 
-    /* 4b. Delta snapshot with client delta (slot 0 team 1->2, slot 1 removed, slot 5 added) */
+    /* 4b. Delta snapshot with client delta (slot 0 team 1->2, ability floats 1.5->+0.0 / 1.5->2.25 / 0.5->-0.0,
+     * slot 3 removed, slot 5 added) + real sparse glass right after clients */
     {
         codol_qa_client_t clients2[2];
+        uint32_t neg_zero_bits = 0x80000000u;
+        float neg_zero = 0.0f;
+        memcpy(&neg_zero, &neg_zero_bits, 4);
         memset(clients2, 0, sizeof(clients2));
         clients2[0] = clients[0];
         clients2[0].team = 2;
+        clients2[0].ability_values[0] = 0.0f;
+        clients2[0].ability_values[1] = 2.25f;
+        clients2[0].ability_values[2] = neg_zero;
         clients2[1].slot = 5;
         clients2[1].team = 1;
         clients2[1].char_type = 1;
+        g_stub_glass_active = 1;
         memset(&msg, 0, sizeof(msg));
         msg.data = buf; msg.maxsize = sizeof(buf);
         memset(&snap, 0, sizeof(snap));
@@ -304,6 +329,11 @@ int main(int argc, char **argv)
         snap.actors = actors; snap.nactors = 4;
         if (!CODOL_Write319Snapshot(&msg, &snap)) {
             fprintf(stderr, "delta_clients failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        g_stub_glass_active = 0;
+        if (CODOL_319EntitiesSkipped() != 0) {
+            fprintf(stderr, "delta_clients unexpected skipped=%u\n", CODOL_319EntitiesSkipped());
             return 1;
         }
         write_file(out_dir, "delta_clients.bin", msg.data, (size_t)msg.cursize);

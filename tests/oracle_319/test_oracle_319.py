@@ -40,6 +40,7 @@ def build_emitter(exe_path):
         os.path.join(CODOL, "snapshot", "codol_qa_playerstate.c"),
         os.path.join(CODOL, "snapshot", "codol_delta.c"),
         os.path.join(CODOL, "snapshot", "codol_player_arrays.c"),
+        os.path.join(CODOL, "snapshot", "codol_glass_snapshot.c"),
         os.path.join(CODOL, "net", "codol_msg.c"),
     ]
     cmd = [
@@ -106,14 +107,18 @@ def main():
         assert abs(u2f(s4["entities"][0][24]) - 115.0) <= 1.0
         print(f"PASS delta_1: {m4['bytes_read']} bytes, 3 ents (200 removed), exact EOF")
 
-        # 4b. Delta snapshot with client delta (delta_num = 2 against msg_seq 3)
+        # 4b. Delta snapshot with client delta (delta_num = 2 against msg_seq 3) + float clears/XOR + sparse glass
         raw_dc = open(os.path.join(tmp, "delta_clients.bin"), "rb").read()
         m4b = oracle.parse_server_message(raw_dc, msg_seq=5)
         s4b = m4b["snapshots"][0]
         assert s4b["delta_num"] == 2 and s4b["delta_seq"] == 3
         assert set(s4b["clients"].keys()) == {0, 5}, f"got clients {set(s4b['clients'].keys())}"
         assert s4b["clients"][0][4] == 2 and s4b["clients"][5][4] == 1, f"teams: {s4b['clients']}"
-        print(f"PASS delta_clients: {m4b['bytes_read']} bytes, clients {{0(team=2), 5(team=1)}} (1 removed), exact EOF")
+        assert s4b["clients"][0].get(176) == 0, f"ability[0] +0.0f mismatch: {s4b['clients'][0].get(176):#x}"
+        assert abs(u2f(s4b["clients"][0].get(180, 0)) - 2.25) < 1e-6, f"ability[1] 2.25f XOR mismatch: {s4b['clients'][0].get(180)}"
+        assert s4b["clients"][0].get(184) == 0x80000000, f"ability[2] -0.0f mismatch: {s4b['clients'][0].get(184):#x}"
+        assert 7 in s4b["glass"] and s4b["glass"][7][0] == 2, f"glass mismatch: {s4b['glass']}"
+        print(f"PASS delta_clients: {m4b['bytes_read']} bytes, clients {{0(team=2, floats=+0.0/2.25/-0.0), 5(team=1)}} + sparse glass[7], exact EOF")
 
         # 5. Negative tests: truncated / trailing / bad EOF must all raise ParseError
         bad_cases = [

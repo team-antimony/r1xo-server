@@ -383,6 +383,7 @@ int CODOL_Write319EntitiesDelta(codol_msg_t *msg, const float center[3], const c
     unsigned kept = 0, changed = 0, added = 0, removed = 0;
     if (!msg || msg->failed || !msg->data || !center) return 0;
     if (n > CODOL_319_MAX_ENTITIES || old_n > CODOL_319_MAX_ENTITIES || (n && !entities) || (old_n && !old)) return 0;
+    skipped = 0;
     w = *msg;
     while (i < n || j < old_n) {
         const codol_319_entity_t *e = i < n ? &entities[i] : NULL;

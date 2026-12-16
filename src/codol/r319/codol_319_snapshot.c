@@ -430,18 +430,30 @@ static int write_client_delta(codol_msg_t *w, const codol_319_client_wire_t *cur
         for (i = 1; i < idx - prev; ++i) CODOL_WriteBits(w, 0, 1);
         CODOL_WriteBits(w, 1, 1);
         prev = idx;
-        CODOL_WriteBits(w, val ? 1u : 0u, 1);
-        if (!val) continue;
         if (!bits) {
-            CODOL_WriteBits(w, 1, 1);
-            CODOL_WriteLong(w, val);
-        } else {
-            unsigned low = bits & 7u, shift;
             uint32_t ov = old ? old->val[idx] : 0u;
-            uint32_t x = val ^ ov;
-            uint32_t v = bits == 32 ? x : x & ((UINT32_C(1) << bits) - 1u);
-            if (low) CODOL_WriteBits(w, v & ((1u << low) - 1u), low);
-            for (shift = low; shift < bits; shift += 8) CODOL_WriteByte(w, (uint8_t)((v >> shift) & 0xFFu));
+            if (val == 0u) {
+                CODOL_WriteBits(w, 0, 1);
+                CODOL_WriteBits(w, 0, 1);
+            } else if (val == 0x80000000u) {
+                CODOL_WriteBits(w, 0, 1);
+                CODOL_WriteBits(w, 1, 1);
+            } else {
+                CODOL_WriteBits(w, 1, 1);
+                CODOL_WriteBits(w, 1, 1);
+                CODOL_WriteLong(w, val ^ ov);
+            }
+        } else {
+            CODOL_WriteBits(w, val ? 1u : 0u, 1);
+            if (!val) continue;
+            {
+                unsigned low = bits & 7u, shift;
+                uint32_t ov = old ? old->val[idx] : 0u;
+                uint32_t x = val ^ ov;
+                uint32_t v = bits == 32 ? x : x & ((UINT32_C(1) << bits) - 1u);
+                if (low) CODOL_WriteBits(w, v & ((1u << low) - 1u), low);
+                for (shift = low; shift < bits; shift += 8) CODOL_WriteByte(w, (uint8_t)((v >> shift) & 0xFFu));
+            }
         }
     }
     return !w->failed;
