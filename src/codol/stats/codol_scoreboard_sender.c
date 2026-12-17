@@ -194,12 +194,14 @@ static unsigned CODOL_ScoreboardSignature(void)
     CODOL_MIX(level.teamScores[TEAM_BLUE]);
     count=level.numConnectedClients;
     if(count>MAX_CLIENTS) count=MAX_CLIENTS;
+    CODOL_MIX(count);
     for(i=0;i<count;++i) {
         int slot=level.sortedClients[i];
         gclient_t *client;
         if(slot<0 || slot>=level.maxclients) continue;
         client=&level.clients[slot];
         CODOL_MIX(slot);
+        CODOL_MIX(client->sess.cs.team);
         CODOL_MIX(client->sess.score);
         CODOL_MIX(client->sess.kills);
         CODOL_MIX(client->sess.deaths);
@@ -216,28 +218,40 @@ static unsigned CODOL_ScoreboardSignature(void)
 
 /* Push the whole board reply when any row field moves, instead of waiting for
  * each client's two-second 's' request: kills, deaths, assists and ping then
- * reach an open scoreboard as they change. Coalesced to 200 ms so a busy
- * server does not fill the reliable window with board replies. */
+ * reach an open scoreboard as they change. Tracked per-client so a client
+ * transitioning CS_PRIMED -> CS_ACTIVE (e.g. after map_rotate while bots have
+ * already spawned) always receives the current board immediately instead of
+ * being skipped by a global signature cache. Coalesced to 200 ms per client so
+ * a busy server does not fill the reliable window with board replies. */
 void CODOL_PublishScoreboardRows(void)
 {
-    static unsigned last;
-    static int next_send;
+    static unsigned last_sig[MAX_CLIENTS];
+    static int next_send[MAX_CLIENTS];
+    static unsigned char primed[MAX_CLIENTS];
     unsigned sig;
-    int i,limit;
+    int i,limit,sent=0;
     if(!level.clients || !sv_maxclients) return;
     sig=CODOL_ScoreboardSignature();
-    if(sig==last) return;
-    if(next_send>svs.time) return;
-    last=sig;
-    next_send=svs.time+200;
     limit=sv_maxclients->integer;
     if(limit>level.maxclients) limit=level.maxclients;
     if(limit>MAX_CLIENTS) limit=MAX_CLIENTS;
     for(i=0;i<limit;++i) {
         client_t *client=&svs.clients[i];
         if(client->state!=CS_ACTIVE || !client->gamestateSent ||
-           client->netchan.remoteAddress.type==NA_BOT) continue;
+           client->netchan.remoteAddress.type==NA_BOT) {
+            primed[i]=0;
+            continue;
+        }
+        if(primed[i]) {
+            if(last_sig[i]==sig) continue;
+            if(svs.time-next_send[i]<0) continue;
+        }
+        primed[i]=1;
+        last_sig[i]=sig;
+        next_send[i]=svs.time+200;
         CODOL_SendScoreboard(&g_entities[i]);
+        ++sent;
     }
-    Com_DPrintf(CON_CHANNEL_SERVER,"3.19 scoreboard refresh: sig %08x\n",sig);
+    if(sent)
+        Com_DPrintf(CON_CHANNEL_SERVER,"3.19 scoreboard refresh: sig %08x (%d clients)\n",sig,sent);
 }
