@@ -1395,6 +1395,9 @@ watchMissileUsage()
 	{
 		self waittill( "missile_fire", missile, weaponName );
 		
+		if ( isDefined( missile ) && isDefined( weaponName ) && isSubStr( weaponName, "knifeballistic" ) )
+			missile thread trackBallisticKnifePickup( self, weaponName );
+
 		if ( isSubStr( weaponName, "gl_" ) )
 		{
 			missile.primaryWeapon = self getCurrentPrimaryWeapon();
@@ -1551,6 +1554,69 @@ trackThrowingKnifePickup( owner, weapname )
 				player playLocalSound( "scavenger_pack_pickup" );
 				self delete();
 				return;
+			}
+		}
+		wait 0.1;
+	}
+}
+
+
+trackBallisticKnifePickup( owner, weapname )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+
+	self waittill( "stationary" );
+	wait 0.15;
+	for ( ;; )
+	{
+		if ( !isDefined( self ) )
+			return;
+		foreach ( player in level.players )
+		{
+			if ( !isDefined( player ) || !isAlive( player ) )
+				continue;
+			if ( !player hasWeapon( weapname ) )
+				continue;
+			if ( distanceSquared( player.origin + ( 0, 0, 24 ), self.origin ) > 2304 )
+				continue;
+			clip = player getWeaponAmmoClip( weapname );
+			maxClip = weaponClipSize( weapname );
+			if ( maxClip <= 0 )
+				maxClip = 1;
+			stock = player getWeaponAmmoStock( weapname );
+			maxStock = weaponMaxAmmo( weapname );
+			if ( maxStock <= 0 )
+				maxStock = 4;
+			if ( stock > 0 && stock < maxStock )
+			{
+				player setWeaponAmmoStock( weapname, stock + 1 );
+				if ( player getWeaponAmmoStock( weapname ) > stock )
+				{
+					player playLocalSound( "scavenger_pack_pickup" );
+					self delete();
+					return;
+				}
+			}
+			if ( clip < maxClip )
+			{
+				player setWeaponAmmoClip( weapname, clip + 1 );
+				if ( player getWeaponAmmoClip( weapname ) > clip )
+				{
+					player playLocalSound( "scavenger_pack_pickup" );
+					self delete();
+					return;
+				}
+			}
+			if ( stock < maxStock )
+			{
+				player setWeaponAmmoStock( weapname, stock + 1 );
+				if ( player getWeaponAmmoStock( weapname ) > stock )
+				{
+					player playLocalSound( "scavenger_pack_pickup" );
+					self delete();
+					return;
+				}
 			}
 		}
 		wait 0.1;
