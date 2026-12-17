@@ -1779,15 +1779,35 @@ clearUsingRemote()
 	// current weapon "none" AND getLastWeapon() "none"; IW4's unconditional
 	// switchToWeapon( "none" ) then raised "unknown weapon 'none'" at the end
 	// of every RC-XD ride. Only switch to a last weapon the player still has.
+	self freezeControlsWrapper( false );
+
 	if( !( isDefined( self.codolRideSwitchCancelled ) && self.codolRideSwitchCancelled ) &&
 	    ( curWeapon == "none" || isKillstreakWeapon( curWeapon ) ) )
 	{
+		if ( isKillstreakWeapon( curWeapon ) && self hasWeapon( curWeapon ) )
+		{
+			stillOwned = false;
+			if ( isDefined( self.pers ) && isDefined( self.pers["killstreaks"] ) )
+			{
+				foreach ( reward in self.pers["killstreaks"] )
+				{
+					if ( isDefined( reward.streakName ) &&
+					     maps\mp\killstreaks\_killstreaks::getKillstreakWeapon( reward.streakName ) == curWeapon )
+						stillOwned = true;
+				}
+			}
+			if ( !stillOwned )
+				self takeWeapon( curWeapon );
+		}
+
 		lastWeapon = self Getlastweapon();
+		if ( !isDefined( lastWeapon ) || lastWeapon == "none" || !self hasWeapon( lastWeapon ) || isKillstreakWeapon( lastWeapon ) )
+			lastWeapon = self.codolRewardReturnWeapon;
+		if ( !isDefined( lastWeapon ) || lastWeapon == "none" || !self hasWeapon( lastWeapon ) || isKillstreakWeapon( lastWeapon ) )
+			lastWeapon = self maps\mp\killstreaks\_killstreaks::getFirstPrimaryWeapon();
 		if ( isDefined( lastWeapon ) && lastWeapon != "none" && self hasWeapon( lastWeapon ) )
 			self switchToWeapon( lastWeapon );
 	}
-	
-	self freezeControlsWrapper( false );
 	
 	self notify( "stopped_using_remote" );
 }
