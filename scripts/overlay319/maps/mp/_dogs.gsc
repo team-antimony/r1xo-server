@@ -830,7 +830,7 @@ dog_watch_for_owner_team_change(owner)
 	{
 		owner waittill("joined_team");
 
-		if ( owner.team != self.aiteam )
+		if ( level.teamBased && owner.team != self.aiteam )
 		{
 			self clearentityowner();
 			self notify("clear_owner");

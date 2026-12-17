@@ -557,7 +557,7 @@ static void BG_Dog_Move_Walk(dog_state_context *ctx, int prevState)
             ctx->rate,
             1,
             2u,
-            1,
+            prevState != ACTOR_ANIMATION_MOVE_WALK ? 1 : 0,
             -1);
     }
 }
@@ -580,7 +580,7 @@ static void BG_Dog_Move_Walk_Think(dog_state_context *ctx)
             ctx->rate,
             1,
             2u,
-            1,
+            0,
             -1);
     }
 }
