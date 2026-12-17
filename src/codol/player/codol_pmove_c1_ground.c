@@ -39,6 +39,7 @@ extern int16_t __cdecl Trace_GetEntityHitId(trace_t *trace);
 extern void __cdecl PM_AddTouchEnt(struct pmove_t *pm,int entityNum);
 extern void __cdecl PM_AddEvent(playerState_t *ps,int event);
 extern int __cdecl BG_AnimScriptAnimation(playerState_t *ps,int state,int movetype,int force);
+extern int __cdecl BG_AnimScriptEvent(playerState_t *ps,int event,int isContinue,int force);
 extern int __cdecl PM_ShouldMakeFootsteps(struct pmove_t *pm);
 extern void __cdecl PM_FootstepEvent(struct pmove_t *pm,struct pml_t *pml,
     int old_cycle,int new_cycle,int make_footsteps);
@@ -110,8 +111,16 @@ static void ground_trace_missed(codol_pmove_c1_t *m,int old_ground)
     trace_move(m,&tr,m->ps->origin,end);
     if(old_ground==C1_ENTITYNUM_NONE)
         m->local.almostGroundPlane=tr.fraction<1.0f;
-    else
+    else {
         m->local.almostGroundPlane=tr.fraction<(1.0f/64.0f);
+        /* 3.19 PM_GroundTraceMissed (0x416C60): when stepping off a ledge > 64u,
+         * trigger jump/jumpbk unless diving (PMF_DIVETOPRONE already played
+         * dtp_takeoff) or suppressed (0x100000). */
+        if(tr.fraction>=1.0f &&
+           !(m->ps->pm_flags&(0x00100000u|0x40000000u))) {
+            BG_AnimScriptEvent(m->ps,m->host->cmd.forwardmove<0?4:3,0,1);
+        }
+    }
     m->ps->groundEntityNum=C1_ENTITYNUM_NONE;
     m->local.walking=0;
     m->local.groundPlane=0;
@@ -148,6 +157,10 @@ static void crash_land(codol_pmove_c1_t *m)
     /* C1 0x41134b -> 0x408a00: a diving landing takes its damage from the
      * 65..200 dive fall band, replacing the ordinary result. */
     CODOL_DiveCrashLandDamage(ps,delta,&damage);
+    /* 3.19 PM_CrashLand (0x4166C0): trigger land animation on impactful falls.
+     * Skip while diving so dtp_land (event 23) is not overwritten on bumps. */
+    if(intensity>0 && !(ps->pm_flags&0x40000000u))
+        BG_AnimScriptEvent(ps,5,0,1);
     surface=(m->local.groundTrace.sflags&0x2000)?0:
             (((unsigned)m->local.groundTrace.sflags>>20)&31u);
     if(damage>0) {
@@ -349,6 +362,9 @@ static void ground_trace_c1_inner(codol_pmove_c1_t *m)
     m->local.groundPlane=1;
     if(!(ps->pm_flags&8) && ps->velocity[2]>0.0f &&
        dot3(ps->velocity,tr.normal)>10.0f) {
+        /* 3.19 PM_GroundTrace (0x416E20): non-forced jump/jumpbk when leaving
+         * ground with upward velocity (force=0 preserves active dtp_takeoff). */
+        BG_AnimScriptEvent(ps,m->host->cmd.forwardmove<0?4:3,0,0);
         m->local.groundPlane=0;
         m->local.almostGroundPlane=0;
         ps->groundEntityNum=C1_ENTITYNUM_NONE; return;
@@ -975,6 +991,8 @@ int CODOL_PM_CheckJumpC1(codol_pmove_c1_t *m)
     surface=(m->local.groundTrace.sflags&0x2000)?21u:
             ((unsigned)m->local.groundTrace.sflags>>20)&31u;
     add_event_param(ps,EV_JUMP,surface);
+    /* 3.19 Jump_Check (0x40C810): trigger 3P jump / jumpbk animation. */
+    BG_AnimScriptEvent(ps,m->host->cmd.forwardmove<0?4:3,0,1);
     m->local.walking=m->local.groundPlane=m->local.almostGroundPlane=0;
     return 1;
 }
@@ -1252,7 +1270,15 @@ void CODOL_PM_FootstepsC1(codol_pmove_c1_t *m,int msec)
         player_dmgtimer_stumbleTime?player_dmgtimer_stumbleTime->integer:500);
     move_anim=CODOL_PainMoveAnim(stumble,ads,anim_stance+backward,sprinting);
     if(m->ps->pm_flags&0x40000000u)move_anim=54;
-    if(BG_AnimScriptAnimation(m->ps,0,move_anim,0)<0)BG_AnimScriptAnimation(m->ps,0,1,0);
+    if(BG_AnimScriptAnimation(m->ps,0,move_anim,0)<0) {
+        /* 3.19 mp/playeranim.script defines dtp_takeoff/dtp_land events but no
+         * dtp_move state. Never fall back to standing idle (1) while prone,
+         * crouching, laststand, or diving, which would snap the server DObj
+         * hitbox upright. */
+        static const int fallback_idle[4]={1,3,2,51};
+        int fb=(m->ps->pm_flags&0x40000000u) ? 3 : fallback_idle[anim_stance];
+        BG_AnimScriptAnimation(m->ps,0,fb,0);
+    }
     divisor=(float)m->ps->speed*dirscale*stance;
     if(ads || m->ps->leanf!=0.0f)divisor*=0.4f;
     else if(sprinting)divisor*=1.5f;
