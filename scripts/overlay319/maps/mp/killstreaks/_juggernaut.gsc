@@ -64,30 +64,53 @@ isJuggernautPlayer()
 
 tryUseJuggernaut( lifeId )
 {
-	if ( self isJuggernautPlayer() )
+	if ( !isAlive( self ) || level.gameEnded )
+		return false;
+
+	if ( !isDefined( level.juggWeaponPrimary ) && !isDefined( level.juggWeaponSecondary ) )
+		return false;
+
+	if ( self isJuggernautPlayer() || ( isDefined( self.r1JuggernautPending ) && self.r1JuggernautPending ) )
 		return false;
 
 	if ( self isUsingRemote() )
 		return false;
 
+	self.r1JuggernautPending = true;
+	self thread juggPendingCleanup();
 	self thread giveJuggernaut();
 	return true;
 }
 
+juggPendingCleanup()
+{
+	self endon( "disconnect" );
+	self endon( "jugg_equipped_local" );
+	self waittill_any( "death", "joined_team", "joined_spectators" );
+	self.r1JuggernautPending = undefined;
+}
+
 giveJuggernaut()
 {
+	self notify( "give_juggernaut" );
+	self endon( "give_juggernaut" );
 	self endon( "death" );
 	self endon( "disconnect" );
+	self endon( "joined_team" );
+	self endon( "joined_spectators" );
+	level endon( "game_ended" );
 
 	// let the activation weapon finish being consumed by the reward code first
 	wait( 0.05 );
 
+	self.r1JuggernautPending = undefined;
+	self notify( "jugg_equipped_local" );
 	self.isJuggernaut = true;
 
 	// out of the old loadout, but not the streak items waiting on the d-pad
 	foreach ( weapon in self getWeaponsListAll() )
 	{
-		if ( isKillstreakWeapon( weapon ) )
+		if ( isKillstreakWeapon( weapon ) || ( isDefined( level.killstreakWeapons ) && isDefined( level.killstreakWeapons[ weapon ] ) ) )
 			continue;
 		self takeWeapon( weapon );
 	}
@@ -96,24 +119,38 @@ giveJuggernaut()
 	{
 		self giveWeapon( level.juggWeaponPrimary );
 		self giveStartAmmo( level.juggWeaponPrimary );
+		self.primaryWeapon = level.juggWeaponPrimary;
 	}
 	if ( isDefined( level.juggWeaponSecondary ) )
 	{
 		self giveWeapon( level.juggWeaponSecondary );
 		self giveStartAmmo( level.juggWeaponSecondary );
+		self.secondaryWeapon = level.juggWeaponSecondary;
 	}
 	if ( isDefined( level.juggWeaponPrimary ) )
 		self thread juggRaisePrimary();
 
 	self setJuggernautModel();
 
-	self.maxhealth = getDvarInt( "scr_juggernaut_health" );
+	juggHealth = getDvarInt( "scr_juggernaut_health" );
+	if ( juggHealth <= 0 )
+		juggHealth = 500;
+	self.maxhealth = juggHealth;
 	self.health = self.maxhealth;
 
 	self _setPerk( "specialty_armorvest" );
 
-	self.moveSpeedScaler = getDvarInt( "scr_juggernaut_speed" ) / 100;
-	self maps\mp\gametypes\_weapons::updateMoveSpeedScale();
+	// Clear any prior timed speed modifiers so their expiry does not overwrite Juggernaut speed.
+	self.r1ConsumableAppliedSpeed = undefined;
+	self.r1SuperKatanaAppliedSpeed = undefined;
+	juggSpeed = getDvarInt( "scr_juggernaut_speed" );
+	if ( juggSpeed <= 0 )
+		juggSpeed = 80;
+	self.moveSpeedScaler = juggSpeed / 100;
+	if ( isDefined( level.juggWeaponPrimary ) )
+		self maps\mp\gametypes\_weapons::updateMoveSpeedScale( level.juggWeaponPrimary );
+	else
+		self maps\mp\gametypes\_weapons::updateMoveSpeedScale( self getCurrentWeapon() );
 
 	self iPrintLnBold( &"SPLASHES_GOT_JUGGERNAUT_DESC" );
 	self thread juggRemover();
@@ -137,20 +174,23 @@ juggRaisePrimary()
 		else
 			self setSpawnWeapon( level.juggWeaponPrimary );
 		wait( 0.5 );
-		if ( self getCurrentWeapon() == level.juggWeaponPrimary )
+		cur = self getCurrentWeapon();
+		if ( cur == level.juggWeaponPrimary || ( isDefined( level.juggWeaponSecondary ) && cur == level.juggWeaponSecondary ) )
 			return;
 	}
 }
 
 setJuggernautModel()
 {
-	look = level.juggModels[self.team];
+	look = undefined;
+	if ( isDefined( self.team ) )
+		look = level.juggModels[self.team];
 	if ( !isDefined( look ) )
 		look = level.juggModelFallback;
 	if ( !isDefined( look ) )
 		return;
 
-	self detachAll();
+	self maps\mp\gametypes\_class::_detachAll();
 	self setModel( look["body"] );
 	self setViewModel( look["arms"] );
 }
@@ -163,7 +203,10 @@ juggRemover()
 	self waittill_any( "death", "joined_team", "joined_spectators", "lost_juggernaut" );
 
 	self.isJuggernaut = false;
+	self.r1JuggernautPending = undefined;
 	self.moveSpeedScaler = 1;
 	self _unsetPerk( "specialty_armorvest" );
+	if ( isAlive( self ) )
+		self maps\mp\gametypes\_weapons::updateMoveSpeedScale( self getCurrentWeapon() );
 	self notify( "jugg_removed" );
 }

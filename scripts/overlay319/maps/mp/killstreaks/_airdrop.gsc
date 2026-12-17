@@ -122,6 +122,7 @@ init()
 
 	addCrateType( "airdrop_sentry_minigun",	"sentry", 			0,			::killstreakCrateThink );
 	addCrateType( "airdrop_sam_turret",	"sam_turret", 			0,			::killstreakCrateThink );
+	addCrateType( "airdrop_predator_missile", "predator_missile", 0,		::killstreakCrateThink );
 	
 	addCrateType( "nuke_drop",		"nuke", 					100,		::nukeCrateThink );
 
@@ -141,6 +142,8 @@ init()
 	}
 	
 	tdmSpawns = getEntArray( "mp_tdm_spawn" , "classname" );
+	if ( !tdmSpawns.size )
+		tdmSpawns = getEntArray( "mp_dm_spawn", "classname" );
 	lowSpawn = undefined;
 	
 	foreach ( lspawn in tdmSpawns )
@@ -163,6 +166,9 @@ addCrateType( dropType, crateType, crateWeight, crateFunc )
 
 getRandomCrateType( dropType )
 {
+	if ( !isDefined( level.crateMaxVal[dropType] ) || level.crateMaxVal[dropType] <= 0 )
+		return "ammo";
+
 	value = randomInt( level.crateMaxVal[dropType] );
 
 	// CoDOL: pick the SMALLEST cumulative weight above the draw instead of
@@ -311,6 +317,8 @@ tryUseAirdrop( lifeId, kID, dropType )
 watchDisconnect()
 {
 	self endon( "markerDetermined" );
+	self endon( "grenade_fire" );
+	level endon( "game_ended" );
 	
 	self waittill( "disconnect" );
 	decrementLittleBirdCount();
@@ -343,7 +351,6 @@ watchMarkerDeath()
 beginAirdropViaMarker( lifeId, kID, dropType )
 {	
 	self endon ( "death" );
-	self endon ( "grenade_fire" );
 	self.airDropMarker = undefined;
 
 	self thread watchAirDropMarkerUsage( dropType, kID );
@@ -357,9 +364,6 @@ beginAirdropViaMarker( lifeId, kID, dropType )
 		isCombatBot = true;
 	if ( isCombatBot )
 	{
-		// The throw emits "grenade_fire", and this function ends on that event.
-		// Start the throw in its own thread and return immediately: the marker
-		// watcher (already running) records the throw and consumes the reward.
 		weapon = maps\mp\killstreaks\_killstreaks::getKillstreakWeapon( dropType );
 		self thread codolBotAirdropThrow( weapon, dropType );
 		return true;
@@ -380,25 +384,40 @@ beginAirdropViaMarker( lifeId, kID, dropType )
 	// staying here adopted that marker, so its throw was taken as this drop:
 	// the wrong reward was consumed, the wrong crate type called, and the
 	// other reward was left owned with an empty marker stuck in hand.
-	while( isDefined( airdropMarkerWeapon ) && currentWeapon == airdropMarkerWeapon )
-		self waittill( "weapon_change", currentWeapon );
+	// Wait on both weapon_change and grenade_fire so a human marker throw returns
+	// cleanly to tryUseAirdrop/killstreakUsePressed instead of aborting the thread.
+	while( isDefined( airdropMarkerWeapon ) && currentWeapon == airdropMarkerWeapon && isDefined( self.pers["kIDs_valid"][kID] ) )
+	{
+		event = self waittill_any_return( "weapon_change", "grenade_fire" );
+		if ( event == "grenade_fire" )
+		{
+			waittillframeend;
+			if ( !isDefined( self.pers["kIDs_valid"][kID] ) )
+				break;
+		}
+		currentWeapon = self getCurrentWeapon();
+	}
 	
 	self notify ( "stopWatchingAirDropMarker" );
 	
 	if ( !isDefined( airdropMarkerWeapon ) )
 		return false;
+
+	if ( !isDefined( self.pers["kIDs_valid"][kID] ) )
+		return true;
 	
 	return( !(self getAmmoCount( airdropMarkerWeapon ) && self hasWeapon( airdropMarkerWeapon )) );
 }
 
 
-// Server-side bot marker throw. Runs outside beginAirdropViaMarker, whose
-// "grenade_fire" endon would otherwise kill the code after the throw.
+// Server-side bot marker throw.
 codolBotAirdropThrow( weapon, dropType )
 {
 	self endon( "death" );
 	self endon( "disconnect" );
 	accepted = self codol_botRewardThrow( weapon, 0.5 );
+	if ( !accepted && dropType != "airdrop_mega" )
+		decrementLittleBirdCount();
 	if ( getDvarInt( "scr_codol_bot_goal_log" ) > 0 )
 		codolPrintLn( "CoDOL airdrop: bot throw " + dropType + " weapon " + weapon +
 			" accepted " + accepted );
@@ -423,7 +442,7 @@ watchAirDropMarkerUsage( dropType, kID )
 
 		self _disableUsability();
 
-		self beginAirDropMarkerTracking();
+		self thread beginAirDropMarkerTracking();
 	}
 }
 
@@ -537,7 +556,13 @@ initAirDropCrate()
 
 deleteOnOwnerDeath( owner )
 {
+	self endon ( "death" );
 	wait ( 0.25 );
+	if ( !isDefined( owner ) )
+	{
+		self delete();
+		return;
+	}
 	self linkTo( owner, "tag_origin", (0,0,0), (0,0,0) );
 
 	owner waittill ( "death" );
@@ -547,28 +572,36 @@ deleteOnOwnerDeath( owner )
 
 
 
-crateModelTeamUpdater( showForTeam )
+crateModelTeamUpdater( showForTeam, owner, isFriendly )
 {
 	self endon ( "death" );
 
-	self hide();
-
-	foreach ( player in level.players )
-	{
-		if ( player.team == showForTeam )
-			self showToPlayer( player );
-	}
-
 	for ( ;; )
 	{
-		level waittill ( "joined_team" );
-		
 		self hide();
 		foreach ( player in level.players )
 		{
-			if ( player.team == showForTeam )
-				self showToPlayer( player );
+			if ( level.teamBased )
+			{
+				if ( player.team == showForTeam )
+					self showToPlayer( player );
+			}
+			else
+			{
+				if ( isDefined( isFriendly ) && isFriendly )
+				{
+					if ( isDefined( owner ) && player == owner )
+						self showToPlayer( player );
+				}
+				else
+				{
+					if ( !isDefined( owner ) || player != owner )
+						self showToPlayer( player );
+				}
+			}
 		}
+
+		level waittill ( "joined_team" );
 	}	
 }
 
@@ -606,10 +639,10 @@ createAirDropCrate( owner, dropType, crateType, startPos )
 	dropCrate.enemyModel notSolid();
 
 	dropCrate.friendlyModel thread deleteOnOwnerDeath( dropCrate );
-	dropCrate.friendlyModel thread crateModelTeamUpdater( dropCrate.team );
+	dropCrate.friendlyModel thread crateModelTeamUpdater( dropCrate.team, dropCrate.owner, true );
 	
 	dropCrate.enemyModel thread deleteOnOwnerDeath( dropCrate );
-	dropCrate.enemyModel thread crateModelTeamUpdater( level.otherTeam[dropCrate.team] );
+	dropCrate.enemyModel thread crateModelTeamUpdater( level.otherTeam[dropCrate.team], dropCrate.owner, false );
 
 	dropCrate.inUse = false;
 	
@@ -759,7 +792,6 @@ setUsableOnceByTeam( team )
 dropTheCrate( dropPoint, dropType, lbHeight, dropImmediately, crateOverride, startPos )
 {
 	dropCrate = [];
-	self.owner endon ( "disconnect" );
 	
 	if ( !isDefined( crateOverride ) )
 		crateType = getCrateTypeForDropType( dropType );		
@@ -794,7 +826,7 @@ physicsWaiter( dropType, crateType )
 	self thread [[ level.crateFuncs[ dropType ][ crateType ] ]]( dropType );
 	level thread dropTimeOut( self, self.owner );
 		
-	if ( abs(self.origin[2] - level.lowSpawn.origin[2]) > 3000 )
+	if ( isDefined( level.lowSpawn ) && abs(self.origin[2] - level.lowSpawn.origin[2]) > 3000 )
 	{
 		if ( isDefined( self.objIdFriendly ) )
 			_objective_delete( self.objIdFriendly );
@@ -818,7 +850,7 @@ dropTimeOut( dropCrate, owner )
 	
 	maps\mp\gametypes\_hostmigration::waitLongDurationWithHostMigrationPause( 90.0 );
 	
-	while ( dropCrate.curProgress != 0 )
+	while ( dropCrate.curProgress != 0 || ( isDefined( dropCrate.otherInUse ) && dropCrate.otherInUse ) )
 		wait 1;
 	
 	if ( isDefined( dropcrate.objIdFriendly ) )
@@ -864,6 +896,8 @@ getFlyHeightOffset( dropSite )
 	lbFlyHeight = 850;
 	
 	heightEnt = GetEnt( "airstrikeheight", "targetname" );
+	if ( !isDefined( heightEnt ) )
+		heightEnt = GetEnt( "air_support_height", "targetname" );
 	
 	if ( !isDefined( heightEnt ) )//old system 
 	{
@@ -949,7 +983,6 @@ doFlyBy( owner, dropSite, dropYaw, dropType, heightAdjustment )
 	chopper waittill ( "goal" );
 	codolPrintLn( "CoDOL airdrop: " + dropType + " helicopter left at " + chopper.origin );
 	chopper notify( "leaving" );
-	chopper trimActiveBirdList();
 	decrementLittleBirdCount();
 	chopper notify( "delete" );
 	chopper delete();
@@ -968,6 +1001,9 @@ doMegaFlyBy( owner, dropSite, dropYaw, dropType )
 
 doC130FlyBy( owner, dropSite, dropYaw, dropType )
 {	
+	if ( !isDefined( owner ) )
+		return;
+
 	planeHalfDistance = 24000;
 	planeFlySpeed = 2000;
 	yaw = vectorToYaw( dropsite - owner.origin );
@@ -986,6 +1022,8 @@ doC130FlyBy( owner, dropSite, dropYaw, dropType )
 	flyTime = ( d / planeFlySpeed );
 	
 	c130 = c130Setup( owner, pathStart, pathEnd );
+	if ( !isDefined( c130 ) )
+		return;
 	c130.veh_speed = planeFlySpeed;
 	c130.dropType = dropType;
  	c130 playloopsound( "veh_ac130_dist_loop" );
@@ -1150,10 +1188,10 @@ c130Setup( owner, pathStart, pathGoal )
 {
 	forward = vectorToAngles( pathGoal - pathStart );
 	c130 = spawnplane( owner, "script_model", pathStart, "compass_objpoint_c130_friendly", "compass_objpoint_c130_enemy" );
-	c130 setModel( "vehicle_ac130_low_mp" );
-	
 	if ( !isDefined( c130 ) )
-		return;
+		return undefined;
+
+	c130 setModel( "vehicle_ac130_low_mp" );
 
 	//chopper playLoopSound( "littlebird_move" );
 	c130.owner = owner;
@@ -1200,10 +1238,14 @@ heli_existence()
 
 Callback_VehicleDamage( inflictor, attacker, damage, dFlags, meansOfDeath, weapon, point, dir, hitLoc, timeOffset, modelIndex, partName )
 {
-	if ( ( attacker == self || ( isDefined( attacker.pers ) && attacker.pers["team"] == self.team ) ) && ( attacker != self.owner || meansOfDeath == "MOD_MELEE" ) )
+	if ( !isDefined( attacker ) )
 		return;
 
-	attacker maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "" );
+	if ( ( attacker == self || ( level.teamBased && isDefined( attacker.pers ) && isDefined( attacker.pers["team"] ) && attacker.pers["team"] == self.team ) ) && ( !isDefined( self.owner ) || attacker != self.owner || meansOfDeath == "MOD_MELEE" ) )
+		return;
+
+	if ( isPlayer( attacker ) )
+		attacker maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "" );
 	
 	if ( self.health <= damage )
 		attacker notify( "destroyed_killstreak" );
@@ -1266,18 +1308,14 @@ lbSpin( speed )
 
 trimActiveBirdList()
 {
-	for ( i=0; i < level.littlebird.size; i++ )
+	updated = [];
+	for ( i = 0; i < level.littlebird.size; i++ )
 	{
-		if ( level.littlebird.size == 1 )
-		{
-				level.littlebird = [];
-		}
-		else if ( level.littlebird[i] == self )
-		{
-			level.littlebird[i] = level.littlebird[ level.littlebird.size - 1 ];
-			level.littlebird[ level.littlebird.size - 1 ] = undefined;		
-		}	
+		if ( !isDefined( level.littlebird[i] ) || level.littlebird[i] == self )
+			continue;
+		updated[updated.size] = level.littlebird[i];
 	}
+	level.littlebird = updated;
 }
 
 /**********************************************************
@@ -1314,8 +1352,10 @@ crateOtherCaptureThink()
 			continue;
 
 		useEnt = self createUseEnt();
+		self.otherInUse = true;
 		// Hacker Pro (modOpenCrateAsOwner): an enemy crate opens in the owner's time.
 		result = useEnt useHoldThink( player, self maps\mp\perks\_codol_equipperks::crateStealTime( player ) );
+		self.otherInUse = false;
 		
 		if ( isDefined( useEnt ) )
 			useEnt delete();
@@ -1341,7 +1381,7 @@ crateOwnerCaptureThink()
 		//if ( !player isOnGround() )
 		//	continue;
 
-		if ( isDefined( self.owner ) && player != self.owner )
+		if ( !isDefined( self.owner ) || player != self.owner )
 			continue;
 
 		if ( !useHoldThink( player, 500 ) )
@@ -1546,6 +1586,9 @@ refillAmmo()
 	
 	foreach ( weaponName in weaponList )
 	{
+		if ( isKillstreakWeapon( weaponName ) || ( isDefined( level.killstreakWeapons ) && isDefined( level.killstreakWeapons[weaponName] ) ) )
+			continue;
+
 		if ( isSubStr( weaponName, "grenade" ) )
 		{
 			if ( self getAmmoCount( weaponName ) >= 1 )

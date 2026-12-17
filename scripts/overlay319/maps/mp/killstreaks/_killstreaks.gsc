@@ -333,7 +333,7 @@ waitForChangeTeam()
 	
 	for ( ;; )
 	{
-		self waittill ( "joined_team" );
+		self waittill_any( "joined_team", "joined_spectators" );
 		clearKillstreaks();
 	}
 }
@@ -534,7 +534,7 @@ killstreakUsePressed( selectedID )
 		}
 	}
 
-	if ( (level.teamBased && level.teamEMPed[self.team]) || (!level.teamBased && isDefined( level.empPlayer ) && level.empPlayer != self) )
+	if ( self isEMPed() )
 	{
 		self iPrintLnBold( &"MP_UNAVAILABLE_WHEN_EMP" );
 		return ( false );
@@ -699,21 +699,24 @@ usedKillstreak( streakName, awardXp )
 
 	team = self.team;
 
-	if ( level.teamBased )
+	if ( isDefined( team ) && ( team == "allies" || team == "axis" ) )
 	{
-		thread leaderDialog( team + "_friendly_" + streakName + "_inbound", team );
-		
-		if ( getKillstreakInformEnemy( streakName ) )
-			thread leaderDialog( team + "_enemy_" + streakName + "_inbound", level.otherTeam[ team ] );
-	}
-	else
-	{
-		self thread leaderDialogOnPlayer( team + "_friendly_" + streakName + "_inbound" );
-		
-		if ( getKillstreakInformEnemy( streakName ) )
+		if ( level.teamBased )
 		{
-			excludeList[0] = self;
-			thread leaderDialog( team + "_enemy_" + streakName + "_inbound", undefined, undefined, excludeList );
+			thread leaderDialog( team + "_friendly_" + streakName + "_inbound", team );
+
+			if ( getKillstreakInformEnemy( streakName ) )
+				thread leaderDialog( team + "_enemy_" + streakName + "_inbound", level.otherTeam[ team ] );
+		}
+		else
+		{
+			self thread leaderDialogOnPlayer( team + "_friendly_" + streakName + "_inbound" );
+
+			if ( getKillstreakInformEnemy( streakName ) )
+			{
+				excludeList[0] = self;
+				thread leaderDialog( team + "_enemy_" + streakName + "_inbound", undefined, undefined, excludeList );
+			}
 		}
 	}
 }
@@ -752,12 +755,12 @@ clearKillstreaks()
 		self.pers["kIDs_valid"][streakStruct.kID] = undefined;
 		self.pers["killstreaks"][index] = undefined;
 	}
-	// Team changes discard all reward activation slots.
+	// Team changes discard all reward activation slots and script-owned icon overrides.
 	for ( slot = 1; slot <= 5; slot++ )
+	{
 		self _setActionSlot( slot, "" );
-	// The actionslot1 override is script-owned (see giveOwnedKillstreakItem);
-	// the engine only clears it on respawn, so drop it on an explicit reset too.
-	self codolSetSlotIconOverride( 1, "" );
+		self codolSetSlotIconOverride( slot, "" );
+	}
 	self.codolPendingRewardID = undefined;
 	self setKillstreakID( 0, 0 );
 	self setKillstreakTarget( 0, 0 );
@@ -770,18 +773,31 @@ getFirstPrimaryWeapon()
 {
 	weaponsList = self getWeaponsListPrimaries();
 	
-	assert ( isDefined( weaponsList[0] ) );
-	assert ( !isKillstreakWeapon( weaponsList[0] ) );
-
-	if ( weaponsList[0] == "onemanarmy_mp" )
+	for ( i = 0; i < weaponsList.size; i++ )
 	{
-		assert ( isDefined( weaponsList[1] ) );
-		assert ( !isKillstreakWeapon( weaponsList[1] ) );
-		
-		return weaponsList[1];
+		weapon = weaponsList[i];
+		if ( !isDefined( weapon ) || weapon == "none" || weapon == "onemanarmy_mp" )
+			continue;
+		if ( isKillstreakWeapon( weapon ) )
+			continue;
+		return weapon;
 	}
 
-	return weaponsList[0];
+	allWeapons = self getWeaponsListAll();
+	for ( i = 0; i < allWeapons.size; i++ )
+	{
+		weapon = allWeapons[i];
+		if ( !isDefined( weapon ) || weapon == "none" || weapon == "onemanarmy_mp" )
+			continue;
+		if ( isKillstreakWeapon( weapon ) )
+			continue;
+		invType = codol_weaponInventoryType( weapon );
+		if ( invType == "offhand" || invType == "item" )
+			continue;
+		return weapon;
+	}
+
+	return undefined;
 }
 
 
@@ -835,35 +851,46 @@ killstreakUseWaiter()
 		if ( !isAlive( self ) )
 			continue;
 
+		if ( !isDefined( newWeapon ) || newWeapon == "none" )
+			continue;
+
+		// Do not let switching to an already-active special streak weapon
+		// auto-consume or yank away a second owned copy.
+		if ( newWeapon == "sparrow_mp" && isDefined( self.r1SparrowActive ) && self.r1SparrowActive )
+			continue;
+		if ( isDefined( level.superKatanaWeapon ) && newWeapon == level.superKatanaWeapon &&
+		     isDefined( self.r1SuperKatanaActive ) && self.r1SuperKatanaActive )
+			continue;
+
         // The weapon a finished reward goes back to (see codolRunRewardUse).
-        if ( newWeapon != "none" && !isDefined( level.killstreakWeapons[newWeapon] ) )
+        if ( !isDefined( level.killstreakWeapons[newWeapon] ) )
             self.codolRewardReturnWeapon = newWeapon;
 
         // A direct same-weapon use can still receive a delayed change edge.
         // Do not let that edge consume the next copy of the same reward.
         // Only a press of a slot holding that same weapon asks for it; a
         // press of another reward (cancelling a carried turret, whose weapon
-        // is raised again as the carry ends) does not. A "none" edge (the
-        // weapons put down) is no switch away from it either.
+        // is raised again as the carry ends) does not.
         reward = self codolRewardByID( self.codolPendingRewardID );
         if ( isDefined( self.codolRewardSuppressWeapon ) )
         {
             if ( newWeapon == self.codolRewardSuppressWeapon &&
                  ( !isDefined( reward ) || getKillstreakWeapon( reward.streakName ) != newWeapon ) )
                 continue;
-            if ( newWeapon != self.codolRewardSuppressWeapon && newWeapon != "none" )
+            if ( newWeapon != self.codolRewardSuppressWeapon )
                 self.codolRewardSuppressWeapon = undefined;
         }
         if ( !isDefined( reward ) || newWeapon != getKillstreakWeapon( reward.streakName ) )
         {
             reward = undefined;
-            foreach ( candidate in self.pers["killstreaks"] )
+            for ( idx = self.pers["killstreaks"].size - 1; idx >= 0; idx-- )
             {
-                // Native foreach keeps sibling insertion order, so the first
-                // matching record is the oldest earned copy.
-                if ( newWeapon == getKillstreakWeapon( candidate.streakName ) &&
-                     !isDefined( reward ) )
+                candidate = self.pers["killstreaks"][idx];
+                if ( isDefined( candidate ) && newWeapon == getKillstreakWeapon( candidate.streakName ) )
+                {
                     reward = candidate;
+                    break;
+                }
             }
         }
         self.codolPendingRewardID = undefined;
@@ -986,7 +1013,7 @@ codolRunRewardUse( selectedID, life, use )
                 // After switching between rewards the last weapon is the
                 // previous reward's; go back to the gun held before either.
                 lastWeapon = self getLastWeapon();
-                if ( !self hasWeapon( lastWeapon ) || isDefined( level.killstreakWeapons[lastWeapon] ) )
+                if ( !isDefined( lastWeapon ) || !self hasWeapon( lastWeapon ) || isDefined( level.killstreakWeapons[lastWeapon] ) )
                     lastWeapon = self.codolRewardReturnWeapon;
                 if ( !isDefined( lastWeapon ) || !self hasWeapon( lastWeapon ) ||
                      isDefined( level.killstreakWeapons[lastWeapon] ) )
@@ -1000,9 +1027,12 @@ codolRunRewardUse( selectedID, life, use )
                      getKillstreakWeapon( pressed.streakName ) != getKillstreakWeapon( streakName ) &&
                      self hasWeapon( getKillstreakWeapon( pressed.streakName ) ) )
                     lastWeapon = getKillstreakWeapon( pressed.streakName );
-                self switchToWeapon( lastWeapon );
-                if ( getDvarInt( "developer" ) > 0 )
-                    codolPrintLn( "CoDOL killstreak use: " + self.name + " " + streakName + " returns to " + lastWeapon );
+                if ( isDefined( lastWeapon ) && lastWeapon != "none" && self hasWeapon( lastWeapon ) )
+                {
+                    self switchToWeapon( lastWeapon );
+                    if ( getDvarInt( "developer" ) > 0 )
+                        codolPrintLn( "CoDOL killstreak use: " + self.name + " " + streakName + " returns to " + lastWeapon );
+                }
             }
 
             // give time to switch to the near weapon; when the weapon is none (such as during a "disableWeapon()" period
@@ -1010,8 +1040,12 @@ codolRunRewardUse( selectedID, life, use )
             // we have two of that killstreak, it immediately uses the second one
             if ( self getCurrentWeapon() == "none" )
             {
-                while ( isAlive( self ) && self getCurrentWeapon() == "none" )
+                noneTicks = 0;
+                while ( isAlive( self ) && self codolIsRewardLife( life ) && self getCurrentWeapon() == "none" && noneTicks < 40 )
+                {
                     wait ( 0.05 );
+                    noneTicks++;
+                }
 
                 waittillframeend;
             }
@@ -1036,14 +1070,17 @@ codolIsRewardLife( life )
 
 finishDeathWaiter()
 {
+	self notify( "finishDeathWaiter" );
+	self endon( "finishDeathWaiter" );
 	self endon ( "disconnect" );
+	self endon ( "spawned_player" );
 	level endon ( "game_ended" );
 	
 	self waittill ( "death" );
 	self setKillstreak( 0 );
+	self.pers["lastEarnedStreak"] = undefined;
 	wait ( 0.05 );
 	self notify ( "finish_death" );
-	self.pers["lastEarnedStreak"] = undefined;
 }
 
 
@@ -1053,6 +1090,9 @@ checkKillstreakReward( streakCount )
 		" mod=" + self codolStreakValue( level.killStreakMod ) );
 	self codolPublishStreakHudCount( streakCount );
 	self notify( "got_killstreak", streakCount );
+
+	if ( !isDefined( self.killStreaks ) )
+		return;
 
 	maxVal = 0;
 	killStreaks = [];
@@ -1096,7 +1136,9 @@ checkKillstreakReward( streakCount )
 		if ( actualVal > streakCount )
 			break;
 		
-		if ( isDefined( self.pers["lastEarnedStreak"] ) && killStreaks[streakName] <= killStreaks[self.pers["lastEarnedStreak"]] )
+		if ( isDefined( self.pers["lastEarnedStreak"] ) &&
+		     isDefined( killStreaks[self.pers["lastEarnedStreak"]] ) &&
+		     killStreaks[streakName] <= killStreaks[self.pers["lastEarnedStreak"]] )
 			continue;
 
 		// As in IW4, a reward is earned once per life: the rollover entries
@@ -1497,9 +1539,12 @@ codolRewardAvailable( reward )
 
 codolRewardForSlot( slot )
 {
-    foreach ( reward in self.pers["killstreaks"] )
+    for ( i = 0; i < self.pers["killstreaks"].size; i++ )
+    {
+        reward = self.pers["killstreaks"][i];
         if ( codolRewardAvailable( reward ) && isDefined( reward.actionSlot ) && reward.actionSlot == slot )
             return reward;
+    }
     return undefined;
 }
 
@@ -1531,6 +1576,8 @@ codolPublishWeaponKillCounter()
 
 codolWeaponKillCounterWatch()
 {
+	self notify( "codolWeaponKillCounterWatch" );
+	self endon( "codolWeaponKillCounterWatch" );
 	self endon( "disconnect" );
 	self endon( "finish_death" );
 	level endon( "game_ended" );
@@ -1549,7 +1596,8 @@ codolRewardActionWaiter( slot )
     self endon( "finish_death" );
     level endon( "game_ended" );
     event = "codol_reward_slot_" + slot;
-    self notifyOnPlayerCommand( event, "+actionslot " + slot );
+    if ( !isDefined( self.isbot ) || !self.isbot )
+        self notifyOnPlayerCommand( event, "+actionslot " + slot );
     for ( ;; )
     {
         self waittill( event );
@@ -1636,8 +1684,7 @@ giveOwnedKillstreakItem( skipDialog )
                 " was not granted (no publishable index); action slot left empty," +
                 " reward kept pending" );
             self _setActionSlot( slot, "" );
-            if ( slot == 1 )
-                self codolSetSlotIconOverride( slot, "" );
+            self codolSetSlotIconOverride( slot, "" );
             continue;
         }
         self _setActionSlot( slot, "weapon", weapon );
@@ -1714,10 +1761,15 @@ initRideKillstreak_internal()
 	
 	if ( laptopWait == "weapon_switch_started" || laptopWait == "codol_ride_laptop_switched" )
 	{
-		if ( laptopWait == "weapon_switch_started" )
-			self.codolRideSwitchCancelled = true;
+		self.codolRideSwitchCancelled = true;
 		self notify( "codol_ride_laptop_done" );
 		return ( "fail" );
+	}
+
+	if ( laptopWait == "disconnect" )
+	{
+		self notify( "codol_ride_laptop_done" );
+		return ( "disconnect" );
 	}
 
 	if ( !isAlive( self ) )
@@ -1726,16 +1778,13 @@ initRideKillstreak_internal()
 		return "fail";
 	}
 
-	if ( laptopWait == "disconnect" || laptopWait == "death" )
+	if ( laptopWait == "death" )
 	{
 		self notify( "codol_ride_laptop_done" );
-		if ( laptopWait == "disconnect" )
-			return ( "disconnect" );
-
 		if ( self.team == "spectator" )
 			return "fail";
 
-		return ( "success" );		
+		return ( "success" );
 	}
 	
 	if ( self isEMPed() || self isNuked() )
@@ -1750,30 +1799,22 @@ initRideKillstreak_internal()
 
 	if ( blackOutWait == "weapon_switch_started" || blackOutWait == "codol_ride_laptop_switched" )
 	{
-		if ( blackOutWait == "weapon_switch_started" )
-			self.codolRideSwitchCancelled = true;
+		self.codolRideSwitchCancelled = true;
 		self thread clearRideIntro( 0 );
 		return "fail";
 	}
 
-	if ( blackOutWait != "disconnect" ) 
-	{
-		self thread clearRideIntro( 1.0 );
-		
-		if ( self.team == "spectator" )
-			return "fail";
-	}
-
-	if ( !isAlive( self ) )
-		return "fail";
-
-	if ( self isEMPed() || self isNuked() )
-		return "fail";
-	
 	if ( blackOutWait == "disconnect" )
 		return ( "disconnect" );
-	else
-		return ( "success" );		
+
+	if ( self.team == "spectator" || !isAlive( self ) || self isEMPed() || self isNuked() )
+	{
+		self thread clearRideIntro( 0 );
+		return "fail";
+	}
+
+	self thread clearRideIntro( 1.0 );
+	return ( "success" );
 }
 
 

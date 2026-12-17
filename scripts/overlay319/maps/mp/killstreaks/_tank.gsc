@@ -8,5 +8,6 @@ init()
 
 tryUseTank( lifeId )
 {
+	self iPrintLnBold( "Killstreak not implemented: tank" );
 	return false;
 }

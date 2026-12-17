@@ -964,7 +964,7 @@ playLeaderDialogOnPlayer( dialog, team )
 
 	// Silent catalogue entries still finish their queue item. Returning here
 	// strands pending announcements and leaves a grouped dialog marked active.
-	if ( !isSubStr( game[ "dialog" ][ dialog ], "null" ) )
+	if ( isDefined( game[ "dialog" ][ dialog ] ) && !isSubStr( game[ "dialog" ][ dialog ], "null" ) )
 	{
 		self.leaderDialogActive = game[ "voice" ][ team ] + game[ "dialog" ][ dialog ];
 		self playLocalSound( game[ "voice" ][ team ] + game[ "dialog" ][ dialog ] );
@@ -1769,8 +1769,10 @@ clearUsingRemote()
 	if ( isDefined( self.carryIcon) )
 		self.carryIcon.alpha = 1;
 
+	wasRemote = isDefined( self.usingRemote );
 	self.usingRemote = undefined;
-	self _enableOffhandWeapons();
+	if ( wasRemote )
+		self _enableOffhandWeapons();
 	
 	curWeapon = self getCurrentWeapon();
 	
@@ -1779,10 +1781,12 @@ clearUsingRemote()
 	// current weapon "none" AND getLastWeapon() "none"; IW4's unconditional
 	// switchToWeapon( "none" ) then raised "unknown weapon 'none'" at the end
 	// of every RC-XD ride. Only switch to a last weapon the player still has.
-	self freezeControlsWrapper( false );
+	if ( !level.gameEnded && gameFlag( "prematch_done" ) )
+		self freezeControlsWrapper( false );
 
-	if( !( isDefined( self.codolRideSwitchCancelled ) && self.codolRideSwitchCancelled ) &&
-	    ( curWeapon == "none" || isKillstreakWeapon( curWeapon ) ) )
+	if ( isAlive( self ) &&
+	     !( isDefined( self.codolRideSwitchCancelled ) && self.codolRideSwitchCancelled ) &&
+	     ( curWeapon == "none" || isKillstreakWeapon( curWeapon ) ) )
 	{
 		if ( isKillstreakWeapon( curWeapon ) && self hasWeapon( curWeapon ) )
 		{
@@ -2199,7 +2203,7 @@ isChangingWeapon()
 
 isKillstreakWeapon( weapon )
 {
-	if ( weapon == "none" )
+	if ( !isDefined( weapon ) || weapon == "" || weapon == "none" )
 		return false;
 	
 	if ( codol_weaponInventoryType( weapon ) == "exclusive" && weapon != "destructible_car" )
@@ -2213,18 +2217,32 @@ isKillstreakWeapon( weapon )
 		case "airdrop_sentry_marker_mp":
 		case "airdrop_mega_marker_mp":
 		case "airdrop_marker_mp":
+		case "airdrop_sam_marker_mp":
 		case "cobra_player_minigun_mp":	// Chopper Gunner
+		case "heli_remote_mp":			// Chopper Gunner remote
 		case "artillery_mp":			// Precision Airstrike
 		case "stealth_bomb_mp":			// Stealth Bomber
 		case "pavelow_minigun_mp":		// Pave Low
 		case "sentry_minigun_mp":		// Sentry Gun
 		case "harrier_20mm_mp":			// Harrier Strike
+		case "harrier_FFAR_mp":			// Harrier / Heli missiles
 		case "ac130_105mm_mp":			// AC130
 		case "ac130_40mm_mp":			// AC130
 		case "ac130_25mm_mp":			// AC130
 		case "remotemissile_projectile_mp":	// Hellfire
 		case "cobra_20mm_mp":			// Attack Helicopter
-		case "nuke_mp":					// Nuke			
+		case "nuke_mp":					// Nuke
+		case "rcbomb_mp":				// RC-XD
+		case "mortar_mp":				// Mortar Team
+		case "missile_drone_projectile_mp":	// Missile Drone
+		case "sam_projectile_mp":		// SAM Turret
+		case "tow_turret_mp":			// SAM / TOW Turret
+		case "auto_tow_mp":				// Auto TOW
+		case "dogs_mp":					// Attack Dogs
+		case "dog_bite":				// Attack Dogs
+		case "rcdisposalrobot_mp":		// Disposal Robot
+		case "umbrella_system_mp":		// Umbrella
+		case "sparrow_mp":				// Sparrow
 			return true;
 		default:
 			return false;
@@ -2585,7 +2603,7 @@ getWeaponAttachments( weapon )
 
 isEMPed()
 {
-	if ( self.team == "spectator" )
+	if ( !isDefined( self.team ) || self.team == "spectator" )
 		return false;
 	empScale = self getSelectedPerkModifierValue( "modEmpProtectionScale" );
 	if ( isDefined( empScale ) && empScale <= 0 )
@@ -2593,10 +2611,10 @@ isEMPed()
 	if ( isDefined( self.empGrenaded ) && self.empGrenaded )
 		return true;
 		
-    if ( level.teamBased )
-    	return ( level.teamEMPed[self.team] );
-    else
-    	return ( isDefined( level.empPlayer ) && level.empPlayer != self );
+	if ( level.teamBased )
+		return ( isDefined( level.teamEMPed ) && isDefined( level.teamEMPed[self.team] ) && level.teamEMPed[self.team] );
+	else
+		return ( isDefined( level.empPlayer ) && level.empPlayer != self );
 }
 
 isNuked()

@@ -21,8 +21,11 @@ useConsumable( lifeId )
 	primaries = self getWeaponsListPrimaries();
 	foreach ( weapon in primaries )
 	{
-		if ( isDefined( weapon ) && weapon != "none" )
-			self giveMaxAmmo( weapon );
+		if ( !isDefined( weapon ) || weapon == "none" )
+			continue;
+		if ( isKillstreakWeapon( weapon ) || ( isDefined( level.killstreakWeapons ) && isDefined( level.killstreakWeapons[weapon] ) ) )
+			continue;
+		self giveMaxAmmo( weapon );
 	}
 
 	self playLocalSound( "scavenger_pack_pickup" );
@@ -34,6 +37,8 @@ consumableBoost()
 {
 	self endon( "disconnect" );
 	self endon( "death" );
+	self endon( "joined_team" );
+	self endon( "joined_spectators" );
 	level endon( "game_ended" );
 
 	self notify( "consumable_boost" );
@@ -43,17 +48,17 @@ consumableBoost()
 	if ( duration <= 0 )
 		duration = 10;
 
-	if ( !isDefined( self.r1ConsumableBaseSpeed ) )
+	if ( !isDefined( self.r1ConsumableAppliedSpeed ) || !self.r1ConsumableAppliedSpeed )
 	{
-		if ( isDefined( self.moveSpeedScaler ) )
-			self.r1ConsumableBaseSpeed = self.moveSpeedScaler;
-		else
-			self.r1ConsumableBaseSpeed = 1.0;
+		if ( !isDefined( self.moveSpeedScaler ) )
+			self.moveSpeedScaler = 1.0;
+		self.moveSpeedScaler *= 1.10;
+		self.r1ConsumableAppliedSpeed = true;
+		self maps\mp\gametypes\_weapons::updateMoveSpeedScale( self getCurrentWeapon() );
 	}
 
-	self.moveSpeedScaler = self.r1ConsumableBaseSpeed * 1.10;
-	self maps\mp\gametypes\_weapons::updateMoveSpeedScale( "primary" );
 	self thread consumableCleanupOnDeath();
+	self thread consumableGameEndCleanup();
 
 	wait duration;
 	self consumableRestore();
@@ -61,20 +66,35 @@ consumableBoost()
 
 consumableCleanupOnDeath()
 {
+	self notify( "consumable_cleanup" );
+	self endon( "consumable_cleanup" );
 	self endon( "disconnect" );
 	self endon( "consumable_done" );
-	self waittill( "death" );
-	self.r1ConsumableBaseSpeed = undefined;
+	self waittill_any( "death", "joined_team", "joined_spectators" );
+	self consumableRestore();
+}
+
+consumableGameEndCleanup()
+{
+	self notify( "consumable_game_end" );
+	self endon( "consumable_game_end" );
+	self endon( "disconnect" );
+	self endon( "consumable_done" );
+	level waittill( "game_ended" );
+	self consumableRestore();
 }
 
 consumableRestore()
 {
 	self notify( "consumable_done" );
-	if ( isDefined( self.r1ConsumableBaseSpeed ) )
+	if ( isDefined( self.r1ConsumableAppliedSpeed ) && self.r1ConsumableAppliedSpeed )
 	{
-		self.moveSpeedScaler = self.r1ConsumableBaseSpeed;
-		self.r1ConsumableBaseSpeed = undefined;
+		self.r1ConsumableAppliedSpeed = undefined;
+		if ( isDefined( self.moveSpeedScaler ) )
+			self.moveSpeedScaler = self.moveSpeedScaler / 1.10;
+		else
+			self.moveSpeedScaler = 1.0;
 		if ( isAlive( self ) )
-			self maps\mp\gametypes\_weapons::updateMoveSpeedScale( "primary" );
+			self maps\mp\gametypes\_weapons::updateMoveSpeedScale( self getCurrentWeapon() );
 	}
 }

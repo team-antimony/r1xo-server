@@ -59,19 +59,24 @@ useMissileDrone( lifeId )
 		}
 	}
 
-	while ( self isChangingWeapon() )
+	while ( isAlive( self ) && self isChangingWeapon() )
 		wait ( 0.05 );
+
+	if ( !isAlive( self ) || level.gameEnded )
+		return false;
 
 	throwState = spawnStruct();
 	self thread droneThrowWatcher( throwState );
 
-	result = self waittill_any_return( "drone_thrown", "weapon_change", "death", "disconnect" );
+	result = self waittill_any_return( "drone_thrown", "weapon_change", "death", "disconnect", "joined_team", "joined_spectators" );
+	if ( result == "weapon_change" )
+		waittillframeend;
 	self notify( "drone_throw_watch_done" );
 
-	if ( result != "drone_thrown" || !isDefined( throwState.grenade ) )
+	if ( !isDefined( throwState.grenade ) )
 		return false;
 
-	self thread launchDrone( throwState.grenade, throwState.origin );
+	self thread launchDrone( lifeId, throwState.grenade, throwState.origin );
 	return true;
 }
 
@@ -107,7 +112,7 @@ codolDroneCompact( list )
 }
 
 
-launchDrone( grenade, origin )
+launchDrone( lifeId, grenade, origin )
 {
 	team = self.team;
 	forward = anglesToForward( self getPlayerAngles() );
@@ -130,6 +135,7 @@ launchDrone( grenade, origin )
 
 	drone.owner = self;
 	drone.team = team;
+	drone.lifeId = lifeId;
 	drone.goal = goal;
 	drone.targetname = "remote_drone";
 	drone Missile_SetTargetEnt( goal );
@@ -140,6 +146,7 @@ launchDrone( grenade, origin )
 	self.missileDroneActive = true;
 	drone thread droneCleanup( self );
 	drone thread droneAbortThink();
+	drone thread droneAbortOnGameEnd();
 	drone thread droneLifeLimit();
 	drone thread droneDamageWatcher();
 	drone thread droneTargetSearch();
@@ -183,7 +190,14 @@ droneTrace()
 droneAbortThink()
 {
 	self endon( "death" );
-	self.owner waittill_any( "disconnect", "joined_team" );
+	self.owner waittill_any( "disconnect", "joined_team", "joined_spectators" );
+	self detonate();
+}
+
+droneAbortOnGameEnd()
+{
+	self endon( "death" );
+	level waittill( "game_ended" );
 	self detonate();
 }
 
@@ -216,6 +230,9 @@ droneDamageWatcher()
 		if ( attacker == self.owner )
 			continue;
 
+		attacker maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "" );
+		attacker thread maps\mp\gametypes\_rank::giveRankXP( "kill", 100 );
+		attacker notify( "destroyed_killstreak" );
 		self detonate();
 	}
 }
@@ -290,6 +307,7 @@ droneTargetSearch()
 
 droneAttack( target )
 {
+	self notify( "drone_attack_done" );
 	self endon( "target_lost" );
 
 	entity = target["entity"];
@@ -320,19 +338,22 @@ droneAttack( target )
 	{
 		wait 0.1;
 		if ( !isDefined( entity ) )
-			return;
+			break;
 		if ( isPlayer( entity ) )
 		{
 			if ( !isAlive( entity ) || entity.sessionstate != "playing" )
-				return;
+				break;
 			if ( level.teamBased && entity.team == self.team )
-				return;
+				break;
 		}
 		else if ( isDefined( entity.health ) && entity.health <= 0 )
 		{
-			return;
+			break;
 		}
 	}
+
+	self.swarm_target = undefined;
+	self notify( "drone_attack_done" );
 }
 
 
@@ -340,14 +361,28 @@ droneAttack( target )
 droneCheckTargetLost( target )
 {
 	self endon( "death" );
+	self endon( "target_lost" );
+	self endon( "drone_attack_done" );
 	entity = target["entity"];
+	if ( !isDefined( entity ) )
+	{
+		self notify( "target_lost" );
+		return;
+	}
 	entity endon( "death" );
 	entity endon( "disconnect" );
 	entity endon( "joined_team" );
+	entity endon( "joined_spectators" );
 
 	failures = 0;
 	for ( ;; )
 	{
+		if ( !isDefined( entity ) )
+		{
+			self notify( "target_lost" );
+			return;
+		}
+
 		offset = ( 0, 0, 0 );
 		if ( isDefined( target["offset"] ) )
 			offset = target["offset"];
@@ -439,6 +474,10 @@ droneFindKillstreakTarget( owner, minCos )
 			continue;
 		if ( isDefined( candidate.vehicletype ) && candidate.vehicletype == "heli_supplydrop_mp" )
 			continue;
+		if ( isDefined( candidate.health ) && candidate.health <= 0 )
+			continue;
+		if ( isDefined( candidate.codolSamIgnored ) && candidate.codolSamIgnored )
+			continue;
 
 		if ( bulletTracePassed( self.origin, candidate.origin, false, candidate ) )
 		{
@@ -462,9 +501,9 @@ droneValidPlayer( player, owner )
 		return false;
 	if ( player.sessionstate != "playing" )
 		return false;
-	if ( player == owner )
+	if ( isDefined( owner ) && player == owner )
 		return false;
-	if ( level.teamBased && player.team == owner.team )
+	if ( level.teamBased && player.team == self.team )
 		return false;
 	if ( player _hasPerk( "specialty_coldblooded" ) || player _hasPerk( "specialty_nottargetedbyairsupport" ) )
 		return false;

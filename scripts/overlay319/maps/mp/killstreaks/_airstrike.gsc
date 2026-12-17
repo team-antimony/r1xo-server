@@ -67,6 +67,16 @@ init()
 	level.dangerMinRadius["harrier"] = 300;
 	level.dangerForwardPush["harrier"] = 1.5;
 	level.dangerOvalScale["harrier"] = 6.0;
+
+	level.dangerMaxRadius["super"] = 550;
+	level.dangerMinRadius["super"] = 300;
+	level.dangerForwardPush["super"] = 1.5;
+	level.dangerOvalScale["super"] = 6.0;
+
+	level.dangerMaxRadius["none"] = 550;
+	level.dangerMinRadius["none"] = 300;
+	level.dangerForwardPush["none"] = 1.5;
+	level.dangerOvalScale["none"] = 6.0;
 	
 	level.artilleryDangerCenters = [];
 	
@@ -113,7 +123,7 @@ tryUseAirstrike( lifeId, airStrikeType )
 	}
 
 	if ( !isDefined( airStrikeType ) )
-		airStrikeType = "none";
+		airStrikeType = "default";
 
 	switch( airStrikeType )
 	{
@@ -222,11 +232,12 @@ doAirstrike( lifeId, origin, yaw, owner, team )
 	level.artilleryDangerCenters[ level.artilleryDangerCenters.size ] = dangerCenter;
 	/# level thread debugArtilleryDangerCenters( airstrikeType ); #/
 	
-	harrierEnt = callStrike( lifeId, owner, targetpos, yaw );
+	harrierEnt = callStrike( lifeId, owner, targetpos, yaw, airstrikeType );
 	
 	wait( 1.0 );
 	level.airstrikeInProgress = undefined;
-	owner notify ( "begin_airstrike" );
+	if ( isDefined( owner ) )
+		owner notify ( "begin_airstrike" );
 	level notify ( "begin_airstrike" );
 	
 	wait 7.5;
@@ -466,7 +477,7 @@ radiusArtilleryShellshock(pos, radius, maxduration, minduration, team )
 		if ( !isAlive( player ) )
 			continue;
 			
-		if ( player.team == team || player.team == "spectator" )
+		if ( ( level.teamBased && player.team == team ) || player.team == "spectator" )
 			continue;
 			
 		playerPos = player.origin + (0,0,32);
@@ -561,6 +572,9 @@ doBomberStrike( lifeId, owner, requiredDeathCount, bombsite, startPoint, endPoin
 
 bomberDropBombs( plane, bombSite, owner )
 {
+	plane endon( "delete" );
+	plane endon( "death" );
+
 	while ( !targetIsClose( plane, bombsite, 5000 ) )
 		wait ( 0.05 );
 
@@ -598,6 +612,8 @@ bomberDropBombs( plane, bombSite, owner )
 playBombFx()
 {
 	self endon ( "stop_bombing" );
+	self endon ( "delete" );
+	self endon ( "death" );
 
 	for ( ;; )
 	{
@@ -647,6 +663,9 @@ callStrike_bomb( coord, owner, offset, showFx )
 		return;
 
 	wait ( 0.85 * (bombHeight / 2000) );
+
+	if ( !isDefined( self ) )
+		return;
 
 	if ( !isDefined( owner ) || owner isEMPed() )
 	{
@@ -838,7 +857,9 @@ spawnbomb( origin, angles )
 deleteAfterTime( time )
 {
 	self endon ( "death" );
-	wait ( 10.0 );
+	if ( !isDefined( time ) )
+		time = 10.0;
+	wait ( time );
 	
 	self delete();
 }
@@ -857,8 +878,15 @@ playPlaneFx()
 	playfxontag( level.fx_airstrike_contrail, self, "tag_left_wingtip" );
 }
 
-callStrike( lifeId, owner, coord, yaw )
+callStrike( lifeId, owner, coord, yaw, airstrikeType )
 {	
+	if ( !isDefined( airstrikeType ) )
+	{
+		if ( isDefined( self.airStrikeType ) )
+			airstrikeType = self.airStrikeType;
+		else
+			airstrikeType = "default";
+	}
 	
 	heightEnt = undefined;
 	planeBombExplodeDistance = 0;
@@ -874,7 +902,7 @@ callStrike( lifeId, owner, coord, yaw )
 	if ( !isDefined( heightEnt ) )
 		heightEnt = GetEnt( "air_support_height", "targetname" );
 
-	if ( self.airStrikeType == "stealth" )
+	if ( airstrikeType == "stealth" )
 	{
 		thread teamPlayerCardSplash( "used_stealth_airstrike", owner, owner.team );
 		
@@ -923,7 +951,7 @@ callStrike( lifeId, owner, coord, yaw )
 		
 	startPoint += ( 0, 0, planeFlyHeight );
 
-	if ( self.airStrikeType == "stealth" )
+	if ( airstrikeType == "stealth" )
 		endPoint = coord + vector_multiply( anglestoforward( direction ), planeHalfDistance*4 );
 	else
 		endPoint = coord + vector_multiply( anglestoforward( direction ), planeHalfDistance );
@@ -943,52 +971,61 @@ callStrike( lifeId, owner, coord, yaw )
 	
 	assert( flyTime > bombTime );
 	
-	owner endon("disconnect");
-	
 	requiredDeathCount = lifeId;
 	
 	level.airstrikeDamagedEnts = [];
 	level.airStrikeDamagedEntsCount = 0;
 	level.airStrikeDamagedEntsIndex = 0;
 	
-	if ( self.airStrikeType == "harrier" )
+	if ( airstrikeType == "harrier" )
 	{
-		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(500)), endPoint+(0,0,randomInt(500)), bombTime, flyTime, direction, self.airStrikeType );
+		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(500)), endPoint+(0,0,randomInt(500)), bombTime, flyTime, direction, airstrikeType );
 		
 		wait randomfloatrange( 1.5, 2.5 );
 		maps\mp\gametypes\_hostmigration::waitTillHostMigrationDone();
-		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(200)), endPoint+(0,0,randomInt(200)), bombTime, flyTime, direction, self.airStrikeType );
+		if ( !isDefined( owner ) )
+			return undefined;
+		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(200)), endPoint+(0,0,randomInt(200)), bombTime, flyTime, direction, airstrikeType );
 		
 		wait randomfloatrange( 1.5, 2.5 );
 		maps\mp\gametypes\_hostmigration::waitTillHostMigrationDone();
+		if ( !isDefined( owner ) )
+			return undefined;
 		harrier = beginHarrier( lifeId, startPoint, coord );
-		owner thread defendLocation( harrier );
+		if ( isDefined( harrier ) )
+			owner thread defendLocation( harrier );
 
 		return harrier;		
 		//owner thread harrierMissileStrike( startPoint, coord );
 	
 	}
-	else if ( self.airStrikeType == "stealth" )
+	else if ( airstrikeType == "stealth" )
 	{
-		level thread doBomberStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(1000)), endPoint+(0,0,randomInt(1000)), bombTime, flyTime, direction, self.airStrikeType  );
+		level thread doBomberStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(1000)), endPoint+(0,0,randomInt(1000)), bombTime, flyTime, direction, airstrikeType  );
 	}
 	else	//common airstrike
 	{
-		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(500)), endPoint+(0,0,randomInt(500)), bombTime, flyTime, direction, self.airStrikeType );
+		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(500)), endPoint+(0,0,randomInt(500)), bombTime, flyTime, direction, airstrikeType );
 		
 		wait randomfloatrange( 1.5, 2.5 );
 		maps\mp\gametypes\_hostmigration::waitTillHostMigrationDone();
-		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(200)), endPoint+(0,0,randomInt(200)), bombTime, flyTime, direction, self.airStrikeType );
+		if ( !isDefined( owner ) )
+			return undefined;
+		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(200)), endPoint+(0,0,randomInt(200)), bombTime, flyTime, direction, airstrikeType );
 		
 		wait randomfloatrange( 1.5, 2.5 );
 		maps\mp\gametypes\_hostmigration::waitTillHostMigrationDone();
-		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(200)), endPoint+(0,0,randomInt(200)), bombTime, flyTime, direction, self.airStrikeType );	
+		if ( !isDefined( owner ) )
+			return undefined;
+		level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(200)), endPoint+(0,0,randomInt(200)), bombTime, flyTime, direction, airstrikeType );
 
-		if ( self.airStrikeType == "super" )
+		if ( airstrikeType == "super" )
 		{
 			wait randomfloatrange( 2.5, 3.5 );
 			maps\mp\gametypes\_hostmigration::waitTillHostMigrationDone();
-			level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(200)), endPoint+(0,0,randomInt(200)), bombTime, flyTime, direction, self.airStrikeType );	
+			if ( !isDefined( owner ) )
+				return undefined;
+			level thread doPlaneStrike( lifeId, owner, requiredDeathCount, coord, startPoint+(0,0,randomInt(200)), endPoint+(0,0,randomInt(200)), bombTime, flyTime, direction, airstrikeType );
 		}
 	}
 }
@@ -998,6 +1035,8 @@ getExplodeDistance( height )
 {
 	standardHeight = 850;
 	standardDistance = 1500;
+	if ( !isDefined( height ) || height <= 0 )
+		return standardDistance;
 	distanceFrac = standardHeight/height;
 	
 	newDistance = distanceFrac * standardDistance;
@@ -1082,20 +1121,29 @@ selectAirstrikeLocation( lifeId, airStrikeType )
 	self.selectingLocation = true;
 
 	self setblurforplayer( 4.0, 0.3 );
-	self thread waitForAirstrikeCancel();
 
 	self thread endSelectionOn( "cancel_location" );
 	self thread endSelectionOn( "death" );
 	self thread endSelectionOn( "disconnect" );
+	self thread endSelectionOn( "joined_team" );
+	self thread endSelectionOn( "joined_spectators" );
 	self thread endSelectionOn( "used" ); // so that this thread doesn't kill itself when we use an airstrike
 	self thread endSelectionOnGameEnd();
 	self thread endSelectionOnEMP();
-	self thread endSelectionOnWeaponChange( maps\mp\killstreaks\_killstreaks::getKillstreakWeapon( airStrikeType + "_airstrike" ) );
+	streakKey = airStrikeType + "_airstrike";
+	if ( airStrikeType == "default" || airStrikeType == "none" )
+		streakKey = "airstrike";
+	self thread endSelectionOnWeaponChange( maps\mp\killstreaks\_killstreaks::getKillstreakWeapon( streakKey ) );
 
 	self endon( "stop_location_selection" );
 
 	// wait for the selection. randomize the yaw if we're not doing a precision airstrike.
 	self waittill( "confirm_location", location, directionYaw );
+	if ( !isDefined( location ) )
+	{
+		self notify( "cancel_location" );
+		return false;
+	}
 	if ( !chooseDirection )
 		directionYaw = randomint(360);
 
@@ -1195,6 +1243,10 @@ useAirstrike( lifeId, pos, yaw )
 handleEMP( owner )
 {
 	self endon ( "death" );
+	self endon ( "delete" );
+
+	if ( !isDefined( owner ) )
+		return;
 
 	if ( owner isEMPed() )
 	{
@@ -1207,10 +1259,13 @@ handleEMP( owner )
 	{
 		level waittill ( "emp_update" );
 		
+		if ( !isDefined( owner ) )
+			return;
 		if ( !owner isEMPed() )
 			continue;
 			
 		playFxOnTag( level.onfirefx, self, "tag_engine_right" );
-		playFxOnTag( level.onfirefx, self, "tag_engine_left" );		
+		playFxOnTag( level.onfirefx, self, "tag_engine_left" );
+		return;
 	}
 }

@@ -21,25 +21,33 @@ tryUseSR71( lifeId )
         return false;
     if ( self.pers["team"] != "allies" && self.pers["team"] != "axis" )
         return false;
+    if ( self maps\mp\_utility::isUsingRemote() || self maps\mp\_utility::isEMPed() )
+        return false;
 
     // Retail-164: the chaos playlist keeps the satellite 45 s instead of 30.
     duration = 30000;
     if ( level.teamBased && level.gameType == "cha" )
         duration = 45000;
-    deadline = getTime() + duration;
+    now = getTime();
     if ( level.teamBased )
     {
         team = self.pers["team"];
+        base = now;
+        if ( level.sr71TeamUntil[team] > base )
+            base = level.sr71TeamUntil[team];
         if ( !level.sr71TeamUntil[team] )
             level.sr71TeamPrevious[team] = getTeamSatellite( team );
-        level.sr71TeamUntil[team] = deadline;
+        level.sr71TeamUntil[team] = base + duration;
         setTeamSatellite( team, 1 );
     }
     else
     {
+        base = now;
+        if ( isDefined( self.pers["sr71Until"] ) && self.pers["sr71Until"] > base )
+            base = self.pers["sr71Until"];
         if ( !isDefined( self.pers["sr71Until"] ) || !self.pers["sr71Until"] )
             self.pers["sr71Previous"] = self.hasSatellite;
-        self.pers["sr71Until"] = deadline;
+        self.pers["sr71Until"] = base + duration;
         self.pers["sr71Team"] = self.pers["team"];
         self.hasSatellite = 1;
     }
@@ -64,28 +72,32 @@ updateSR71()
                 level.sr71TeamUntil[team] = 0;
             }
         }
-        foreach ( player in level.players )
+        if ( !level.teamBased )
         {
-            if ( !isDefined( player.pers["sr71Until"] ) || !player.pers["sr71Until"] )
-                continue;
-            if ( player.pers["team"] != player.pers["sr71Team"] )
+            foreach ( player in level.players )
             {
-                if ( player.hasSatellite == 1 )
-                    player.hasSatellite = player.pers["sr71Previous"];
-                player.pers["sr71Until"] = 0;
-                continue;
-            }
-            if ( player.pers["sr71Until"] > now )
-            {
-                // Native respawn clears the individual input; the earned
-                // timed effect persists independently of the owner's life.
-                player.hasSatellite = 1;
-            }
-            else
-            {
-                if ( player.hasSatellite == 1 )
-                    player.hasSatellite = player.pers["sr71Previous"];
-                player.pers["sr71Until"] = 0;
+                if ( !isDefined( player.pers["sr71Until"] ) || !player.pers["sr71Until"] )
+                    continue;
+                if ( player.pers["team"] != player.pers["sr71Team"] )
+                {
+                    if ( player.hasSatellite == 1 )
+                        player.hasSatellite = player.pers["sr71Previous"];
+                    player.pers["sr71Until"] = 0;
+                    continue;
+                }
+                if ( player.pers["sr71Until"] > now )
+                {
+                    // Native respawn clears the individual input; the earned
+                    // timed effect persists independently of the owner's life.
+                    if ( !player.hasSatellite )
+                        player.hasSatellite = 1;
+                }
+                else
+                {
+                    if ( player.hasSatellite == 1 )
+                        player.hasSatellite = player.pers["sr71Previous"];
+                    player.pers["sr71Until"] = 0;
+                }
             }
         }
         wait( 0.05 );

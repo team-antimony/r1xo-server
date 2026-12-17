@@ -91,6 +91,8 @@ selectTargets( selection )
 cancelOn( selection, event )
 {
     self endon( "codol_mortar_selection_done" );
+    if ( event != "disconnect" )
+        self endon( "disconnect" );
     self waittill( event );
     // Detached cleanup survives the notification that ends these waiters.
     level thread finishSelection( self, selection, false );
@@ -99,6 +101,7 @@ cancelOn( selection, event )
 cancelOnGameEnd( selection )
 {
     self endon( "codol_mortar_selection_done" );
+    self endon( "disconnect" );
     level waittill( "game_ended" );
     level thread finishSelection( self, selection, false );
 }
@@ -111,11 +114,12 @@ cancelOnGameEnd( selection )
 cancelOnWeaponChange( selection )
 {
     self endon( "codol_mortar_selection_done" );
+    self endon( "disconnect" );
     tablet = maps\mp\killstreaks\_killstreaks::getKillstreakWeapon( "mortar_mp" );
     for ( ;; )
     {
         self waittill( "weapon_change", newWeapon );
-        if ( isDefined( newWeapon ) && newWeapon == tablet )
+        if ( !isDefined( newWeapon ) || newWeapon == "none" || newWeapon == tablet )
             continue;
         level thread finishSelection( self, selection, false );
         return;
@@ -125,6 +129,7 @@ cancelOnWeaponChange( selection )
 cancelOnEMP( selection )
 {
     self endon( "codol_mortar_selection_done" );
+    self endon( "disconnect" );
     for ( ;; )
     {
         level waittill( "emp_update" );
@@ -159,39 +164,47 @@ commitMortar( lifeId, kID )
     self.codolMortarPending = undefined;
     if ( pending.kID != kID || pending.lifeId != lifeId )
         return;
-    self thread fireMortar( pending.targets );
+    self maps\mp\_matchdata::logKillstreakEvent( "mortar_mp", self.origin );
+    self thread fireMortar( pending.targets, lifeId );
 }
 
-fireMortar( targets )
+fireMortar( targets, lifeId )
 {
     self endon( "disconnect" );
+    self endon( "joined_team" );
+    self endon( "joined_spectators" );
     level endon( "game_ended" );
+    team = self.team;
     for ( i = 0; i < targets.size; i++ )
     {
-        self thread fireCannon( targets[i], bestDirection( targets[i], self.team ) );
+        self thread fireCannon( targets[i], bestDirection( targets[i], team ), lifeId );
         if ( i + 1 < targets.size )
             wait 2.5;
     }
 }
 
-fireCannon( target, yaw )
+fireCannon( target, yaw, lifeId )
 {
     self endon( "disconnect" );
+    self endon( "joined_team" );
+    self endon( "joined_spectators" );
     level endon( "game_ended" );
     // T5 _tweakables: mortarCanonCount3, mortarCanonShellCount2.
     for ( shell = 0; shell < 2; shell++ )
     {
-        launchShell( self, target, yaw );
+        launchShell( self, target, yaw, lifeId );
         if ( shell == 0 )
             wait randomFloatRange( 1.1, 1.5 );
     }
 }
 
-launchShell( owner, target, yaw )
+launchShell( owner, target, yaw, lifeId )
 {
     // Stock T5 trajectory:75 degrees,6000 horizontal units, start30% into
     // flight. Query the native trajectory evaluator used by the actual bomb.
     gravity = codol_getProjectileGravity();
+    if ( !isDefined( gravity ) || gravity <= 0 )
+        gravity = 800;
     distance = 6000;
     ratio = 0.3;
     pitch = 75;
@@ -205,6 +218,8 @@ launchShell( owner, target, yaw )
     start += (0,0,height);
     velocity = scaleVector( forward, horizontal ) + (0,0,vertical-gravity*elapsed);
     bomb = owner codol_launchmortarbomb( "mortar_mp", start, velocity );
+    if ( isDefined( bomb ) )
+        bomb.lifeId = lifeId;
     // Real projectile/explosion owns damage, native surface normal, visual
     // effect and sound. T5 incoming aliases are absent from shipped C1 MP.
 }
