@@ -42,6 +42,7 @@ int CODOL_NotifyDamageEntity(gentity_t *entity, unsigned notify, unsigned count)
  * waits for missile_stuck with the impact entity as its sole argument.
  * Its exact C1 native notification order has not been established. */
 extern int BG_FindWeaponIndexForName(const char *name);
+extern void CODOL_AttachStuckMissile(gentity_t *entity);
 const char *CODOL_GetNativeWeaponBoltWeapon(const struct WeaponDef *);
 
 /* QA bolts (crossbow_mp: projectile explosion type 7, sticky): a bolt that has stuck becomes the weapon its
@@ -76,6 +77,7 @@ int CODOL_NotifyMissileStationary(gentity_t *entity)
         target=&g_entities[hit];
         target_generation=target->useCount;
     }
+    CODOL_AttachStuckMissile(entity);
     notify=SL_GetString("stationary",0);
     Scr_Notify(entity,notify,0);
     SL_RemoveRefToString(notify);

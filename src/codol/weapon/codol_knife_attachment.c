@@ -2,6 +2,7 @@
  * wall incidence is an explicit r1xo policy, not recovered C1 authority. */
 #include "codol_knife_attachment.h"
 #include "codol_knife_pickup.h"
+#include "codol_missile_stickiness.h"
 #include "g_shared.h"
 #include "bg_public.h"
 #include "cm_public.h"
@@ -22,12 +23,17 @@ extern void G_Damage(gentity_t *,gentity_t *,gentity_t *,const float *,const flo
 
 typedef struct { unsigned number; int generation; } knife_ref_t;
 typedef struct {
- int active,generation,player_generation,death_seen,bolt;
+ int active,generation,player_generation,death_seen,bolt,sticky;
  unsigned corpse_serial;
  unsigned player,tag;
  knife_ref_t target;
 } knife_attachment_t;
+typedef struct {
+ int generation;
+ unsigned hit,part_group,part_name;
+} missile_impact_t;
 static knife_attachment_t attachments[ENTITYNUM_WORLD];
+static missile_impact_t last_impacts[ENTITYNUM_WORLD];
 static knife_ref_t corpses[MAX_CLIENTS];
 static int corpse_player_generation[MAX_CLIENTS];
 static unsigned corpse_serial[MAX_CLIENTS];
@@ -153,6 +159,13 @@ int CODOL_KnifeWorldImpact(gentity_t *e,trace_t *tr,const float *velocity)
 {
  unsigned hit; gentity_t *target=NULL; float speed,dot;
  if(e && tr && trace_missiles())trace_missile("impact",e,tr);
+ if(e && tr && (unsigned)e->s.number<ENTITYNUM_WORLD) {
+  missile_impact_t *imp=&last_impacts[e->s.number];
+  imp->generation=e->useCount;
+  imp->hit=(unsigned)(unsigned short)Trace_GetEntityHitId(tr);
+  imp->part_group=tr->partGroup;
+  imp->part_name=tr->partName;
+ }
  if(!(knife(e) || bolt(e)) || !tr || !velocity)return 0;
  hit=(unsigned)(unsigned short)Trace_GetEntityHitId(tr);
  if(hit<ENTITYNUM_WORLD && g_entities[hit].r.inuse)target=&g_entities[hit];
@@ -221,7 +234,7 @@ int CODOL_RunAttachedKnife(gentity_t *e)
  a=&attachments[e->s.number];
  if(!a->active || a->generation!=e->useCount)return 0;
  /* a stuck explosive bolt is its bolt weapon by now (not type 7): the record says what it was */
- if(!a->bolt && !knife(e)) { memset(a,0,sizeof(*a)); return 0; }
+ if(!a->bolt && !a->sticky && !knife(e)) { memset(a,0,sizeof(*a)); return 0; }
  if(a->bolt && trace_missiles()) {
   static int pinned[ENTITYNUM_WORLD];
   if(pinned[e->s.number]!=e->useCount+1) { pinned[e->s.number]=e->useCount+1; trace_missile("pinned",e,NULL); }
@@ -246,9 +259,44 @@ int CODOL_RunAttachedKnife(gentity_t *e)
  if(a->target.number && (!target || !e->tagInfo))detach(e,a);
  if(e->tagInfo)G_GeneralLink(e);
  SV_LinkEntity(e);
- /* G_RunMissile, skipped for a pinned missile, is what runs its think: the bolt's fuse. Last, as it may free e. */
- if(a->bolt)G_RunThink(e);
+ /* G_RunMissile, skipped for a pinned missile, is what runs its think: the bolt/semtex fuse. Last, as it may free e. */
+ if(a->bolt || a->sticky)G_RunThink(e);
  return 1;
+}
+void CODOL_AttachStuckMissile(gentity_t *e)
+{
+ knife_attachment_t *a; gentity_t *target; unsigned hit,tag=0;
+ const struct WeaponDef *def; int is_knife,is_bolt,is_sticky;
+ if(!e || !e->r.inuse || e->s.eType!=ET_MISSILE || (unsigned)e->s.number>=ENTITYNUM_WORLD)return;
+ a=&attachments[e->s.number];
+ if(a->active && a->generation==e->useCount)return;
+ hit=(unsigned)e->s.groundEntityNum;
+ if(hit>=ENTITYNUM_WORLD || !g_entities[hit].r.inuse)return;
+ is_knife=knife(e); is_bolt=bolt(e);
+ def=e->s.weapon && e->s.weapon<(unsigned)BG_GetNumWeapons() ? BG_GetWeaponDef(e->s.weapon) : NULL;
+ is_sticky=!is_knife && !is_bolt && def && CODOL_NativeMissileSupportsAttachment(def);
+ if(!is_knife && !is_bolt && !is_sticky)return;
+ target=&g_entities[hit];
+ if(target->client && target->health<=0 && (unsigned)target->s.number<MAX_CLIENTS &&
+    corpse_player_generation[target->s.number]==target->useCount) {
+  gentity_t *corpse=resolve(corpses[target->s.number]);
+  if(corpse)target=corpse;
+ }
+ if(last_impacts[e->s.number].generation==e->useCount && last_impacts[e->s.number].hit==hit) {
+  tag=bone(last_impacts[e->s.number].part_group);
+  if(!tag)tag=last_impacts[e->s.number].part_name;
+ }
+ if(!link_target(e,target,tag))return;
+ memset(a,0,sizeof(*a));
+ a->active=1; a->generation=e->useCount; a->bolt=is_bolt; a->sticky=is_sticky;
+ a->target=reference(target); a->tag=tag;
+ e->s.groundEntityNum=target->s.number;
+ if(target->client && (unsigned)target->s.number<MAX_CLIENTS) {
+  a->player=target->s.number+1; a->player_generation=target->useCount;
+  a->corpse_serial=corpse_serial[target->s.number];
+  a->death_seen=target->health<=0;
+ }
+ SV_LinkEntity(e);
 }
 void CODOL_KnifeCorpseCreated(unsigned corpse,unsigned player)
 {
@@ -283,6 +331,7 @@ void CODOL_ResetKnifeAttachment(unsigned n)
  unsigned i;
  if(n>=ENTITYNUM_WORLD)return;
  memset(&attachments[n],0,sizeof(attachments[n]));
+ memset(&last_impacts[n],0,sizeof(last_impacts[n]));
  if(n<MAX_CLIENTS) { memset(&corpses[n],0,sizeof(corpses[n])); corpse_player_generation[n]=0; }
  for(i=0;i<MAX_CLIENTS;++i)if(corpses[i].number==n+1)memset(&corpses[i],0,sizeof(corpses[i]));
  /* Native G_FreeEntity tears down tag children. Their next update detaches
@@ -290,7 +339,7 @@ void CODOL_ResetKnifeAttachment(unsigned n)
 }
 void CODOL_ResetKnifeAttachments(void)
 {
- memset(attachments,0,sizeof(attachments)); memset(corpses,0,sizeof(corpses));
+ memset(attachments,0,sizeof(attachments)); memset(last_impacts,0,sizeof(last_impacts)); memset(corpses,0,sizeof(corpses));
  memset(corpse_player_generation,0,sizeof(corpse_player_generation));
  memset(corpse_serial,0,sizeof(corpse_serial));
 }
