@@ -1208,7 +1208,8 @@ static void build_cmd(pm319_usercmd_t *out, const usercmd_t *cmd,
         spawn_reliable_seq[client] = svs.clients[client].reliableSequence;
         spawn_await_ack[client] = 2;
       }
-      if (svs.clients[client].reliableAcknowledge >= spawn_reliable_seq[client]) {
+      if (svs.clients[client].reliableAcknowledge >= spawn_reliable_seq[client] &&
+          cmd->serverTime > respawn_time[client]) {
         spawn_await_ack[client] = 0;
       } else if (eps && eps->weapon) {
         requested = -1;
