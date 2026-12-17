@@ -31,7 +31,7 @@ init()
 	level.killStreakFuncs["counter_uav"] = ::tryUseCounterUAV;
 	
 	minimapOrigins = getEntArray( "minimap_corner", "targetname" );
-	if ( miniMapOrigins.size )
+	if ( miniMapOrigins.size >= 2 )
 		uavOrigin = maps\mp\gametypes\_spawnlogic::findBoxCenter( miniMapOrigins[0].origin, miniMapOrigins[1].origin );
 	else
 		uavOrigin = (0,0,0);
@@ -65,7 +65,6 @@ init()
 		
 		level thread onPlayerConnect();		
 		level thread onSpawnedPlayersFFA();
-		level thread onPlayerDisconnect();
 	}
 
 	level thread UAVTracker();
@@ -75,6 +74,8 @@ init()
 
 onPlayerConnect()
 {
+	level endon( "game_ended" );
+
 	for(;;)
 	{
 		level waittill( "connected", player );
@@ -83,7 +84,24 @@ onPlayerConnect()
 		level.activeCounterUAVs[ player.guid ] = 0;
 		
 		level.radarMode[ player.guid ] = "normal_radar";
+
+		player thread watchPlayerDisconnectFFA( player.guid );
 	}
+}
+
+watchPlayerDisconnectFFA( guid )
+{
+	level endon( "game_ended" );
+	self waittill( "disconnect" );
+
+	if ( !isDefined( guid ) )
+		return;
+
+	level.activeUAVs[ guid ] = 0;
+	level.activeCounterUAVs[ guid ] = 0;
+	level.radarMode[ guid ] = "normal_radar";
+	waitframe();
+	level notify( "uav_update" );
 }
 
 
@@ -96,9 +114,11 @@ onPlayerConnect()
 // re-evaluates the whole FFA set, which is idempotent.
 onSpawnedPlayersFFA()
 {
+	level endon( "game_ended" );
+
 	for(;;)
 	{
-		level waittill( "spawned_player", player );
+		level waittill( "player_spawned", player );
 		updatePlayersUAVStatus();
 	}
 }
@@ -191,18 +211,31 @@ launchUAV( owner, team, duration, isCounter )
 
 		UAVModel waittill_notify_or_timeout_hostmigration_pause( "death", 3 );
 
-		UAVModel moveTo( destPoint, 4, 4, 0.0 );
-	
-		UAVModel waittill_notify_or_timeout_hostmigration_pause( "death", 4 );
+		if ( isDefined( UAVModel ) && UAVModel.health > 0 )
+		{
+			UAVModel moveTo( destPoint, 4, 4, 0.0 );
+
+			UAVModel waittill_notify_or_timeout_hostmigration_pause( "death", 4 );
+		}
+
+		if ( isDefined( UAVModel ) && UAVModel.health <= 0 )
+		{
+			forward = vector_multiply( anglesToRight( UAVModel.angles ), 200 );
+			playFx ( level.uav_fx[ "explode" ], UAVModel.origin, forward );
+		}
 	}
 
-	if ( isCounter )
-		UAVModel removeActiveCounterUAV();
-	else
-		UAVModel removeActiveUAV();
+	uavTeam = team;
+	if ( isDefined( UAVModel ) )
+	{
+		if ( isCounter )
+			UAVModel removeActiveCounterUAV();
+		else
+			UAVModel removeActiveUAV();
 
-	UAVModel delete();
-	removeUAVModel( UAVModel );
+		UAVModel delete();
+	}
+	removeUAVModel( UAVModel, uavTeam );
 
 	level notify ( "uav_update" );
 }
@@ -251,16 +284,25 @@ damageTracker( isCounterUAV )
 	self setCanDamage( true );
 	self.maxhealth = 700;
 	self.health = self.maxhealth;
+	owner = self.owner;
+	team = self.team;
 	
 	for ( ;; )
 	{
 		self waittill ( "damage", damage, attacker, direction_vec, point, sMeansOfDeath );
 		
-		if ( !isPlayer( attacker ) )
+		if ( !isDefined( attacker ) || !isPlayer( attacker ) )
 		{
-			if ( !isDefined( self ) )
+			if ( !isDefined( self ) || self.health <= 0 )
 				return;
 				
+			continue;
+		}
+
+		if ( level.teamBased && isDefined( attacker.team ) && attacker.team == team )
+		{
+			if ( isDefined( self ) )
+				self.health += damage;
 			continue;
 		}
 			
@@ -272,19 +314,21 @@ damageTracker( isCounterUAV )
 			self.health -= int(damageAdd);
 		}
 		
-		if ( !isDefined( self ) )
+		if ( !isDefined( self ) || self.health <= 0 )
 		{
-			if ( isPlayer( attacker ) && (!isDefined(self.owner) || attacker != self.owner) )
+			if ( !isDefined( owner ) || attacker != owner )
 			{
 				if ( isCounterUAV )
 					thread teamPlayerCardSplash( "callout_destroyed_counter_uav", attacker );
 				else
 					thread teamPlayerCardSplash( "callout_destroyed_uav", attacker );
 
-				thread maps\mp\gametypes\_missions::vehicleKilled( self.owner, self, undefined, attacker, damage, sMeansOfDeath );
+				thread maps\mp\gametypes\_missions::vehicleKilled( owner, self, undefined, attacker, damage, sMeansOfDeath );
 				attacker thread maps\mp\gametypes\_rank::giveRankXP( "kill", 50 );
 				attacker notify( "destroyed_killstreak" );
 			}
+			if ( isDefined( self ) )
+				self notify( "death" );
 			return;
 		}
 	}
@@ -435,6 +479,7 @@ updateTeamUAVStatus( team )
 		
 	if ( !activeUAVs )
 	{
+		level.radarMode[team] = "normal_radar";
 		// 3.19: the client reads the spyplane input slot (set by setTeamSpyplane), not radarMode. EF's _uav.gsc does the same.
 		setTeamSpyplane( team, 0 );
 		setTeamRadarWrapper( team, 0 );
@@ -608,7 +653,7 @@ stingerProximityDetonate( targetEnt, player )
 			if ( curDist > 1536 )
 				return;
 				
-			radiusDamage( self.origin, 1536, 600, 600, player );
+			radiusDamage( self.origin, 1536, 1000, 1000, player );
 			playFx( level.stingerFXid, self.origin );
 
 			//self playSound( "remotemissile_explode" );
@@ -617,7 +662,9 @@ stingerProximityDetonate( targetEnt, player )
 			self notify("deleted");
 			wait ( 0.05 );
 			self delete();
-			player notify( "killstreak_destroyed" );
+			if ( isDefined( player ) )
+				player notify( "killstreak_destroyed" );
+			return;
 		}
 		
 		wait ( 0.05 );
@@ -634,13 +681,16 @@ addUAVModel( UAVModel )
 }	
 
 
-removeUAVModel( UAVModel )
+removeUAVModel( UAVModel, team )
 {
 	UAVModels = [];
 
 	if ( level.teamBased )
 	{
-		team = UAVModel.team;
+		if ( !isDefined( team ) && isDefined( UAVModel ) )
+			team = UAVModel.team;
+		if ( !isDefined( team ) || !isDefined( level.UAVModels[team] ) )
+			return;
 		
 		foreach ( uavModel in level.UAVModels[team] )
 		{

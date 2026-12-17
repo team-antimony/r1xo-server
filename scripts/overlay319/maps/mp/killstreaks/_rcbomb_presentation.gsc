@@ -46,9 +46,9 @@ blink()
         friendly = viewers["friendly"];
         enemy = viewers["enemy"];
         if ( friendly.size )
-            playFXOnTagForClients( level._effect["rcbomb_green"], self, "tag_origin", friendly );
+            playFXOnTagForClientsChunked( level._effect["rcbomb_green"], self, "tag_origin", friendly );
         if ( enemy.size )
-            playFXOnTagForClients( level._effect["rcbomb_red"], self, "tag_origin", enemy );
+            playFXOnTagForClientsChunked( level._effect["rcbomb_red"], self, "tag_origin", enemy );
         wait self.codolRCBlinkInterval;
         self.codolRCBlinkInterval = self.codolRCBlinkInterval / 1.17;
         if ( self.codolRCBlinkInterval < 0.1 )
@@ -64,8 +64,31 @@ start()
     self endon( "death" );
     self endon( "codol_rc_hidden" );
     self.codolRCLightOn = false;
+    self thread monitor();
     self thread persistentLight();
     self thread treadFx();
+}
+
+// Native playFXOnTagForClients rejects arrays larger than 18 players.
+playFXOnTagForClientsChunked( fx, ent, tag, clients )
+{
+    if ( !clients.size )
+        return;
+    if ( clients.size <= 18 )
+    {
+        playFXOnTagForClients( fx, ent, tag, clients );
+        return;
+    }
+    chunk = [];
+    for ( i = 0; i < clients.size; i++ )
+    {
+        chunk[chunk.size] = clients[i];
+        if ( chunk.size == 18 || i == clients.size - 1 )
+        {
+            playFXOnTagForClients( fx, ent, tag, chunk );
+            chunk = [];
+        }
+    }
 }
 
 // Same friend/foe split the T5 CSC made per local client (friendNotFoe):
@@ -96,9 +119,9 @@ persistentLight()
     self endon( "codol_rc_hidden" );
     viewers = self splitViewers();
     if ( viewers["friendly"].size )
-        playFXOnTagForClients( level._effect["rcbomb_solid"], self, "tag_origin", viewers["friendly"] );
+        playFXOnTagForClientsChunked( level._effect["rcbomb_solid"], self, "tag_origin", viewers["friendly"] );
     if ( viewers["enemy"].size )
-        playFXOnTagForClients( level._effect["rcbomb_blinky"], self, "tag_origin", viewers["enemy"] );
+        playFXOnTagForClientsChunked( level._effect["rcbomb_blinky"], self, "tag_origin", viewers["enemy"] );
     self.codolRCLightOn = true;
 }
 
@@ -131,6 +154,8 @@ treadSurface()
 {
     trace = codol_rcPlacementTrace( self.origin + (0,0,6), self.origin - (0,0,14), (-2,-2,0), (2,2,1), self, 3 );
     surface = trace["surfacetype"];
+    if ( !isDefined( surface ) )
+        return "concrete";
     switch ( surface )
     {
         case "dirt":
@@ -202,7 +227,7 @@ treadFx()
             if ( isDefined( self.owner ) )
                 playFXOnTagForClients( level._effect["rcbomb_tread_" + surface + "_first_person"], self, "tag_origin", self.owner );
             if ( others.size )
-                playFXOnTagForClients( level._effect["rcbomb_tread_" + surface + "_slow"], self, "tag_origin", others );
+                playFXOnTagForClientsChunked( level._effect["rcbomb_tread_" + surface + "_slow"], self, "tag_origin", others );
         }
         else if ( mph > 5 )
             playFXOnTag( level._effect["rcbomb_tread_" + surface + "_slow"], self, "tag_origin" );
@@ -226,14 +251,14 @@ rcFadeValue( name, default_value )
 // covers the 0.9 s freeze and the view swap to the car.
 fadeIn()
 {
-    self thread fadeToBlackForXSec( rcFadeValue( "scr_rcbomb_fadeIn_delay", 0.25 ), rcFadeValue( "scr_rcbomb_fadeIn_timeIn", 0.5 ), rcFadeValue( "scr_rcbomb_fadeIn_timeBlack", 0.5 ), rcFadeValue( "scr_rcbomb_fadeIn_timeOut", 0.5 ) );
+    self thread fadeToBlackForXSec( rcFadeValue( "scr_rcbomb_fadeIn_delay", 0.25 ), rcFadeValue( "scr_rcbomb_fadeIn_timeBlack", 0.5 ), rcFadeValue( "scr_rcbomb_fadeIn_timeIn", 0.5 ), rcFadeValue( "scr_rcbomb_fadeIn_timeOut", 0.5 ) );
 }
 
 // T5 _rcbomb.gsc:355/:378 — threaded on the player when the ride ends so the
 // return to the player's view is hidden.
 fadeOut()
 {
-    self thread fadeToBlackForXSec( rcFadeValue( "scr_rcbomb_fadeOut_delay", 0.5 ), rcFadeValue( "scr_rcbomb_fadeOut_timeIn", 0.5 ), rcFadeValue( "scr_rcbomb_fadeOut_timeBlack", 0.25 ), rcFadeValue( "scr_rcbomb_fadeOut_timeOut", 0.5 ) );
+    self thread fadeToBlackForXSec( rcFadeValue( "scr_rcbomb_fadeOut_delay", 0.5 ), rcFadeValue( "scr_rcbomb_fadeOut_timeBlack", 0.25 ), rcFadeValue( "scr_rcbomb_fadeOut_timeIn", 0.5 ), rcFadeValue( "scr_rcbomb_fadeOut_timeOut", 0.5 ) );
 }
 
 // T5 maps/mp/gametypes/_hud.gsc:240-286 fadeToBlackForXSec, verbatim port
@@ -241,6 +266,8 @@ fadeOut()
 // C1 code_post_gfx_mp and is precached by _gamelogic. Self is the player.
 fadeToBlackForXSec( startwait, blackscreenwait, fadeintime, fadeouttime )
 {
+    self notify( "codol_rc_fade" );
+    self endon( "codol_rc_fade" );
     self endon( "disconnect" );
     wait( startwait );
 

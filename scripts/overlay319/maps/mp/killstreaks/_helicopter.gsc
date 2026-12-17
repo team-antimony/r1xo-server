@@ -604,8 +604,14 @@ endRide( chopper )
 	self RemoteCameraSoundscapeOff();
 	self ThermalVisionOff();
 	self ThermalVisionFOFOverlayOff();
+	self weaponLockFree();
 	self unlink();
-	self switchToWeapon( self getLastWeapon() );
+	if ( isAlive( self ) )
+	{
+		lastWeapon = self getLastWeapon();
+		if ( isDefined( lastWeapon ) && lastWeapon != "none" && self hasWeapon( lastWeapon ) )
+			self switchToWeapon( lastWeapon );
+	}
 	self clearUsingRemote();
 
 	if ( getDvarInt( "camera_thirdPerson" ) )
@@ -613,9 +619,8 @@ endRide( chopper )
 
 	self visionSetThermalForPlayer( game["thermal_vision"], 0 );
 
-	weaponList = self GetWeaponsListExclusives();
-	foreach ( weapon in weaponList )
-		self takeWeapon( weapon );
+	if ( self hasWeapon( "heli_remote_mp" ) )
+		self takeWeapon( "heli_remote_mp" );
 	
 	if ( isDefined( chopper ) )
 		chopper VehicleTurretControlOff( self );
@@ -643,7 +648,10 @@ getPosNearEnemies()
 		if ( player.team == "spectator" )
 			continue;
 			
-		if ( player.team == self.team )
+		if ( level.teamBased && player.team == self.team )
+			continue;
+
+		if ( isDefined( self.owner ) && player == self.owner )
 			continue;
 			
 		if ( !isAlive( player ) )
@@ -696,7 +704,10 @@ updateAreaNodes( areaNodes )
 		if ( !isAlive( player ) )
 			continue;
 
-		if ( player.team == self.team )
+		if ( level.teamBased && player.team == self.team )
+			continue;
+
+		if ( isDefined( self.owner ) && player == self.owner )
 			continue;
 			
 		foreach ( node in areaNodes )
@@ -757,7 +768,7 @@ heli_think( lifeId, owner, startnode, heli_team, heliType, streakName )
 			// CoDOL killstreak skin: helicopter_flares_tiger flies the shipped
 			// pavelow tiger reskin (same bones, so the gunship turrets and
 			// pavelowLightFX anchors still resolve).
-			if ( streakName == "helicopter_flares_tiger" )
+			if ( isDefined( streakName ) && streakName == "helicopter_flares_tiger" )
 				vehicleModel = "vehicle_pavelow_tiger";
 			break;
 		default:
@@ -767,7 +778,7 @@ heli_think( lifeId, owner, startnode, heli_team, heliType, streakName )
 			vehicleType = "cobra_mp";
 			vehicleModel = "vehicle_mi24p_hind_mp";
 			// CoDOL killstreak skin: helicopter_shark is the hind shark reskin.
-			if ( streakName == "helicopter_shark" )
+			if ( isDefined( streakName ) && streakName == "helicopter_shark" )
 				vehicleModel = "vehicle_mi24p_hind_mp_shark";
 			break;
 	}
@@ -923,10 +934,12 @@ makeGunShip()
 
 deleteTurretsWhenDone()
 {
- 	self waittill ( "helicopter_done" );
- 	
- 	self.mgTurretRight delete();
- 	self.mgTurretLeft delete();
+	self waittill ( "helicopter_done" );
+
+	if ( isDefined( self.mgTurretRight ) )
+		self.mgTurretRight delete();
+	if ( isDefined( self.mgTurretLeft ) )
+		self.mgTurretLeft delete();
 }
 
 
@@ -997,28 +1010,30 @@ heli_existance()
 	
 	self notify( "helicopter_done" );
 	
-	player = undefined;
-	queueEnt = queueRemoveFirst( "helicopter" );
-	if ( !isDefined( queueEnt ) )
-	{
-		level.chopper = undefined;
+	level.chopper = undefined;
+
+	if ( level.gameEnded )
 		return;
-	}
-	
-	player = queueEnt.player;
-	lifeId = queueEnt.lifeId;
-	streakName = queueEnt.streakName;
-	heliType = queueEnt.heliType;
-	queueEnt delete();
-	
-	if ( isDefined( player ) && (player.sessionstate == "playing" || player.sessionstate == "dead") )
+
+	for ( ;; )
 	{
-		player maps\mp\killstreaks\_killstreaks::usedKillstreak( streakName, true );
-		player startHelicopter( lifeId, heliType, streakName );
-	}
-	else
-	{
-		level.chopper = undefined;
+		queueEnt = queueRemoveFirst( "helicopter" );
+		if ( !isDefined( queueEnt ) )
+			return;
+
+		player = queueEnt.player;
+		lifeId = queueEnt.lifeId;
+		streakName = queueEnt.streakName;
+		heliType = queueEnt.heliType;
+		queueEnt delete();
+
+		if ( isDefined( player ) && (player.sessionstate == "playing" || player.sessionstate == "dead") )
+		{
+			player maps\mp\killstreaks\_killstreaks::usedKillstreak( streakName, true );
+			player startHelicopter( lifeId, heliType, streakName );
+			if ( isDefined( level.chopper ) )
+				return;
+		}
 	}
 }
 
@@ -1267,7 +1282,7 @@ heli_damage_monitor()
 
 		self thread addRecentDamage( damage );
 
-		if( self.damageTaken > self.maxhealth  && ((level.teamBased && self.team != attacker.team) || !level.teamBased) )
+		if( self.damageTaken >= self.maxhealth && ((level.teamBased && (!isDefined( attacker.team ) || self.team != attacker.team)) || !level.teamBased) )
 		{
 			validAttacker = undefined;
 			if ( isDefined( attacker.owner ) && (!isDefined(self.owner) || attacker.owner != self.owner) )
@@ -1301,6 +1316,7 @@ heli_damage_monitor()
 				thread maps\mp\gametypes\_missions::vehicleKilled( self.owner, self, undefined, validAttacker, damage, type );
 				
 			}
+			return;
 		}
 	}
 }
@@ -1336,7 +1352,7 @@ heli_health()
 			stopFxOnTag( level.chopper_fx["damage"]["light_smoke"], self, "tag_engine_left" );
 			playFxOnTag( level.chopper_fx["damage"]["heavy_smoke"], self, "tag_engine_left" );
 		}
-		else if( self.damageTaken > self.maxhealth )
+		else if( self.damageTaken >= self.maxhealth )
 		{
 			damageState = 0;
 			self setDamageStage( damageState );
@@ -2248,8 +2264,8 @@ playFlareFx()
 
 deployFlares()
 {
-	flareObject = spawn( "script_origin", level.ac130.planemodel.origin );
-	flareObject.angles = level.ac130.planemodel.angles;
+	flareObject = spawn( "script_origin", self.origin );
+	flareObject.angles = self.angles;
 
 	flareObject moveGravity( (0, 0, 0), 5.0 );
 	
@@ -2262,6 +2278,8 @@ deployFlares()
 heli_flares_monitor()
 {
 	level endon ( "game_ended" );
+	self endon ( "death" );
+	self endon ( "helicopter_done" );
 	
 	for ( ;; )
 	{

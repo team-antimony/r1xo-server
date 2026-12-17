@@ -38,6 +38,9 @@ tryUsePredatorMissile( lifeId )
 		return false;
 	}
 
+	if ( self isUsingRemote() )
+		return false;
+
 	self setUsingRemote( "remotemissile" );
 	result = self maps\mp\killstreaks\_killstreaks::initRideKillstreak();
 	if ( result != "success" )
@@ -98,6 +101,8 @@ getBestSpawnPoint( spawns )
 			continue;
 		if ( level.teamBased && player.team == self.team )
 			continue;
+		if ( player _hasPerk( "specialty_coldblooded" ) || player HasAbilityModifier( "modNoHelicopter" ) )
+			continue;
 		scoreEnemyForSpawns( player, spawns );
 	}
 
@@ -106,7 +111,6 @@ getBestSpawnPoint( spawns )
 	{
 		foreach ( enemy in spawn.validPlayers )
 		{
-			spawn.spawnScore += 1;
 			if ( bulletTracePassed( enemy.origin + ( 0, 0, 32 ), spawn.origin, false, enemy ) )
 				spawn.spawnScore += 3;
 		}
@@ -172,6 +176,13 @@ ridePredatorMissile( player, rocket )
 	player endon( "joined_team" );
 	player endon( "joined_spectators" );
 	player endon( "disconnect" );
+	level endon( "game_ended" );
+
+	if ( !isDefined( rocket ) )
+	{
+		player clearUsingRemote();
+		return;
+	}
 
 	rocket thread cleanupRocketOnDeath();
 	player thread cleanupOnGameEnded( rocket );
@@ -179,38 +190,35 @@ ridePredatorMissile( player, rocket )
 
 	player visionSetMissilecamForPlayer( "black_bw", 0 );
 
+	vision = "thermal_mp";
+	if ( isDefined( game[ "thermal_vision" ] ) && game[ "thermal_vision" ] != "" )
+		vision = game[ "thermal_vision" ];
+	player visionSetMissilecamForPlayer( vision, 1.0 );
+	player thread delayedFOFOverlay();
+	player cameraLinkTo( rocket, "tag_origin" );
+	player controlsLinkTo( rocket );
+
+	if ( getDvarInt( "camera_thirdPerson" ) )
+		player setThirdPersonDOF( false );
+
+	rocket waittill( "death" );
+
 	if ( isDefined( rocket ) )
-	{
-		vision = "thermal_mp";
-		if ( isDefined( game[ "thermal_vision" ] ) && game[ "thermal_vision" ] != "" )
-			vision = game[ "thermal_vision" ];
-		player visionSetMissilecamForPlayer( vision, 1.0 );
-		player thread delayedFOFOverlay();
-		player cameraLinkTo( rocket, "tag_origin" );
-		player controlsLinkTo( rocket );
+		player maps\mp\_matchdata::logKillstreakEvent( "predator_missile", rocket.origin );
 
-		if ( getDvarInt( "camera_thirdPerson" ) )
-			player setThirdPersonDOF( false );
+	player controlsUnlink();
+	player freezeControlsWrapper( true );
 
-		rocket waittill( "death" );
+	if ( !level.gameEnded || isDefined( player.finalKill ) )
+		player thread staticFlash( 0.5 );
 
-		if ( isDefined( rocket ) )
-			player maps\mp\_matchdata::logKillstreakEvent( "predator_missile", rocket.origin );
+	wait( 0.5 );
 
-		player controlsUnlink();
-		player freezeControlsWrapper( true );
+	player thermalVisionFOFOverlayOff();
+	player cameraUnlink();
 
-		if ( !level.gameEnded || isDefined( player.finalKill ) )
-			player thread staticFlash( 0.5 );
-
-		wait( 0.5 );
-
-		player thermalVisionFOFOverlayOff();
-		player cameraUnlink();
-
-		if ( getDvarInt( "camera_thirdPerson" ) )
-			player setThirdPersonDOF( true );
-	}
+	if ( getDvarInt( "camera_thirdPerson" ) )
+		player setThirdPersonDOF( true );
 
 	player clearUsingRemote();
 }
@@ -219,6 +227,9 @@ delayedFOFOverlay()
 {
 	self endon( "death" );
 	self endon( "disconnect" );
+	self endon( "stopped_using_remote" );
+	self endon( "joined_team" );
+	self endon( "joined_spectators" );
 	level endon( "game_ended" );
 	wait( 0.15 );
 	self thermalVisionFOFOverlayOn();
@@ -241,24 +252,21 @@ staticFlash( duration )
 
 cleanupOnTeamChange( rocket )
 {
-	rocket endon( "death" );
+	self endon( "stopped_using_remote" );
 	self endon( "disconnect" );
 	self waittill_any( "joined_team", "joined_spectators" );
 
-	if ( self.team != "spectator" )
-	{
-		self thermalVisionFOFOverlayOff();
-		self controlsUnlink();
-		self cameraUnlink();
-		if ( getDvarInt( "camera_thirdPerson" ) )
-			self setThirdPersonDOF( true );
-	}
+	self thermalVisionFOFOverlayOff();
+	self controlsUnlink();
+	self cameraUnlink();
+	if ( getDvarInt( "camera_thirdPerson" ) )
+		self setThirdPersonDOF( true );
 	self clearUsingRemote();
 }
 
 cleanupOnGameEnded( rocket )
 {
-	rocket endon( "death" );
+	self endon( "stopped_using_remote" );
 	self endon( "disconnect" );
 	level waittill( "game_ended" );
 

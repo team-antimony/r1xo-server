@@ -150,6 +150,7 @@ setCarryingSentry( sentryGun, allowCancel )
 {
 	self endon ( "death" );
 	self endon ( "disconnect" );
+	level endon ( "game_ended" );
 	
 	assert( isReallyAlive( self ) );
 	
@@ -163,6 +164,7 @@ setCarryingSentry( sentryGun, allowCancel )
 		restoreAngles = sentryGun.angles;
 	}
 
+	sentryGun.codolAllowCancel = allowCancel;
 	sentryGun sentry_setCarried( self );
 	
 	self _disableWeapon();
@@ -188,6 +190,14 @@ setCarryingSentry( sentryGun, allowCancel )
 	for ( ;; )
 	{
 		result = waittill_any_return( "place_sentry", "cancel_sentry" );
+
+		if ( !isDefined( sentryGun ) )
+		{
+			self _enableWeapon();
+			self forceUseHintOff();
+			self notify( "codol_sentry_carry_done" );
+			return false;
+		}
 
 		if ( result == "cancel_sentry" )
 		{
@@ -405,6 +415,7 @@ sentry_handleDeath()
 		return;
 		
 	self setModel( self.sentryModelDestroyed );
+	self setCanDamage( false );
 
 	self sentry_setInactive();
 	self setDefaultDropPitch( 40 );
@@ -454,7 +465,8 @@ sentry_handleUse()
 		if ( !isReallyAlive( player ) )
 			continue;
 		
-		player setCarryingSentry( self, false );
+		player thread setCarryingSentry( self, false );
+		self waittill( "placed" );
 	}
 }
 
@@ -604,7 +616,7 @@ sentry_onCarrierDeath( carrier )
 
 	carrier waittill ( "death" );
 	
-	if ( self.canBePlaced )
+	if ( self.canBePlaced && !( isDefined( self.codolAllowCancel ) && self.codolAllowCancel ) )
 		self sentry_setPlaced();
 	else
 		self sentry_delete();
@@ -717,6 +729,11 @@ removeFromTurretList( entNum )
 // first, without the destroyed-turret effects a "death" notify would play.
 sentry_delete()
 {
+	if ( isDefined( self.carriedBy ) )
+	{
+		self.carriedBy forceUseHintOff();
+		self.carriedBy = undefined;
+	}
 	self removeFromTurretList( self getEntityNumber() );
 	self delete();
 }
@@ -999,6 +1016,8 @@ sam_acquireTarget()
 	{
 		foreach ( heli in level.helis )
 		{
+			if ( !isDefined( heli ) || ( isDefined( heli.codolSamIgnored ) && heli.codolSamIgnored ) )
+				continue;
 			if ( !self sam_isEnemyAircraft( heli ) )
 				continue;
 			if ( self sam_canSee( heli ) )
@@ -1067,6 +1086,7 @@ sam_fireOnTarget()
 	// error shuts the whole server down.
 	target = self.samTargetEnt;
 
+	self notify( "sam_watch_stop" );
 	self thread sam_watchLineOfSight();
 	self thread sam_watchCrashing();
 	self thread sam_watchLeaving();
@@ -1077,10 +1097,16 @@ sam_fireOnTarget()
 	for ( i = 0; i < 4; i++ )
 	{
 		if ( !self sam_targetStillValid() || !isDefined( target ) || self.samTargetEnt != target )
+		{
+			self notify( "sam_watch_stop" );
 			return;
+		}
 
 		if ( isDefined( self.carriedBy ) )
+		{
+			self notify( "sam_watch_stop" );
 			return;
+		}
 
 		missile = magicBullet( level.sentrySettings[ self.sentryType ].weaponInfo,
 			self getTagOrigin( "tag_flash" ), target.origin, self.owner );
@@ -1113,6 +1139,7 @@ sam_fireOnTarget()
 	else
 		codolPrintLn( "CoDOL killstreak: sam_turret fired a salvo; target already gone" );
 
+	self notify( "sam_watch_stop" );
 	wait ( 3.0 );
 }
 
@@ -1122,6 +1149,7 @@ sam_watchLineOfSight()
 	level endon( "game_ended" );
 	self endon( "death" );
 	self endon( "carried" );
+	self endon( "sam_watch_stop" );
 
 	while ( isDefined( self.samTargetEnt ) )
 	{
@@ -1141,6 +1169,7 @@ sam_watchCrashing()
 {
 	self endon( "death" );
 	self endon( "carried" );
+	self endon( "sam_watch_stop" );
 
 	target = self.samTargetEnt;
 	if ( !isDefined( target ) )
@@ -1149,6 +1178,7 @@ sam_watchCrashing()
 
 	target waittill( "crashing" );
 
+	target.codolSamIgnored = true;
 	if ( isDefined( self.samTargetEnt ) && self.samTargetEnt == target )
 	{
 		self clearTargetEntity();
@@ -1161,6 +1191,7 @@ sam_watchLeaving()
 {
 	self endon( "death" );
 	self endon( "carried" );
+	self endon( "sam_watch_stop" );
 
 	target = self.samTargetEnt;
 	if ( !isDefined( target ) )
@@ -1169,6 +1200,7 @@ sam_watchLeaving()
 
 	target waittill( "leaving" );
 
+	target.codolSamIgnored = true;
 	if ( isDefined( self.samTargetEnt ) && self.samTargetEnt == target )
 	{
 		self clearTargetEntity();
