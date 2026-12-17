@@ -244,7 +244,7 @@ doMeleeAfterWait( time )
 	hitEnt = self melee( );
 	if ( isdefined( hitEnt ) )
 	{
-		if ( isplayer(hitEnt) )
+		if ( isplayer(hitEnt) && !( isdefined( self.script_owner ) && self.script_owner == hitEnt ) && !( level.teamBased && isdefined( self.aiteam ) && isdefined( hitEnt.team ) && self.aiteam == hitEnt.team ) )
 			hitEnt shellshock("dog_bite", 1);
 	}
 }
@@ -265,7 +265,7 @@ handleMeleeBiteAttackNoteTracks( note, player )
 
 			if ( isdefined( hitEnt ) )
 			{
-				if ( isplayer(hitEnt) )
+				if ( isplayer(hitEnt) && !( isdefined( self.script_owner ) && self.script_owner == hitEnt ) && !( level.teamBased && isdefined( self.aiteam ) && isdefined( hitEnt.team ) && self.aiteam == hitEnt.team ) )
 					hitEnt shellshock("dog_bite", 1);
 			}
 			else

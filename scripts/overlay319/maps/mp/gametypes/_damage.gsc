@@ -1244,6 +1244,23 @@ Callback_PlayerDamage_internal( eInflictor, eAttacker, victim, iDamage, iDFlags,
 	
 	if ( isDefined( eAttacker ) && isDefined( eAttacker.gunner ) )
 		eAttacker = eAttacker.gunner;
+
+	// Attack dogs must never damage their caller (FFA or team modes) or
+	// teammates in team-based modes.
+	if ( isDefined( eAttacker ) && isai( eAttacker ) )
+	{
+		if ( isDefined( eAttacker.script_owner ) && eAttacker.script_owner == victim )
+			return;
+		if ( level.teamBased && isDefined( eAttacker.aiteam ) && isDefined( victim.pers["team"] ) && eAttacker.aiteam == victim.pers["team"] )
+			return;
+	}
+	if ( isDefined( eInflictor ) && isai( eInflictor ) )
+	{
+		if ( isDefined( eInflictor.script_owner ) && eInflictor.script_owner == victim )
+			return;
+		if ( level.teamBased && isDefined( eInflictor.aiteam ) && isDefined( victim.pers["team"] ) && eInflictor.aiteam == victim.pers["team"] )
+			return;
+	}
 	
 	attackerIsNPC = isDefined( eAttacker ) && !isDefined( eAttacker.gunner ) && (eAttacker.classname == "script_vehicle" || eAttacker.classname == "misc_turret" || eAttacker.classname == "script_model");
 	attackerIsHittingTeammate = level.teamBased && isDefined( eAttacker ) && ( victim != eAttacker ) && isDefined( eAttacker.team ) && ( victim.pers[ "team" ] == eAttacker.team );

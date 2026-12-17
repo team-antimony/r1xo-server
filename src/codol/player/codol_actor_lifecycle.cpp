@@ -394,8 +394,9 @@ gentity_s *CODOL_ActorEnemy(gentity_s *entity)
     codol_actor_lifetime_t *a = CODOL_ActorForEntity(entity);
     if (!a || (unsigned)a->enemyNum >= ENTITYNUM_WORLD) return NULL;
     gentity_s *enemy = &g_entities[a->enemyNum];
+    codol_sentient_t *target = CODOL_Sentient_ForEntity(enemy);
     if (!enemy->r.inuse || (unsigned)enemy->useCount != a->enemyGeneration ||
-        enemy->health <= 0 || !CODOL_Sentient_ForEntity(enemy)) {
+        enemy->health <= 0 || !target || !ActorMayTarget(a, target)) {
         a->enemyNum = -1;
         CODOL_DogCombatRelease(entity);
         return NULL;
@@ -1040,13 +1041,18 @@ int CODOL_ActorAdvanceGoalAnimation(gentity_s *entity, int time, int useGoalWeig
 }
 
 /* Team NONE is free-for-all: everything except the owner and fellow actors is
- * hostile (T5 TEAM_FREE dogs). Any other team is hostile to other teams. */
+ * hostile (T5 TEAM_FREE dogs). Any other team is hostile to other teams.
+ * Regardless of team/mode, an actor may NEVER target its own owner. */
 static int ActorMayTarget(const codol_actor_lifetime_t *a, const codol_sentient_t *s)
 {
-    if (!s || !s->entity) return 0;
+    if (!a || !a->sentient || !s || !s->entity) return 0;
+    if (a->sentient->ownerNum >= 0 &&
+        s->entity->s.number == a->sentient->ownerNum) return 0;
+    if (a->entity && a->entity->r.ownerNum.isDefined() &&
+        a->entity->r.ownerNum.ent() == s->entity) return 0;
     if (a->sentient->team) return s->team && s->team != a->sentient->team;
     if (s->isActor) return 0;
-    return s->entity->s.number != a->sentient->ownerNum;
+    return 1;
 }
 /* MP sight acquisition over the real sentient registry. A retained enemy
  * remains available when temporarily occluded; visible challengers are ranked
@@ -1113,7 +1119,8 @@ static void ActorUpdateVisibleEnemy(gentity_s *entity)
             codol_actor_lifetime_t *sender=&actors[i];
             if(!sender->initialized || sender==a || !(sender->talkMask & ActorTalkBit(a)) ||
                 sender->enemySeenTime<=a->enemySeenTime ||
-                sender->sentient->team!=a->sentient->team)continue;
+                sender->sentient->team!=a->sentient->team ||
+                (!a->sentient->team && sender->sentient->ownerNum!=a->sentient->ownerNum))continue;
             gentity_s *known=CODOL_ActorEnemy(sender->entity);
             if(known && CODOL_ActorSetEnemy(entity,known))a->enemySeenTime=sender->enemySeenTime;
         }
@@ -1125,7 +1132,9 @@ void CODOL_ActorInheritSight(gentity_s *entity)
     for(unsigned i=0;i<CODOL_MAX_ACTOR_SLOTS;++i) {
         codol_actor_lifetime_t *sender=&actors[i];
         if(!sender->initialized || sender==a || !(sender->talkMask & ActorTalkBit(a)) ||
-           sender->sentient->team!=a->sentient->team || sender->enemySeenTime<=a->enemySeenTime)continue;
+           sender->sentient->team!=a->sentient->team ||
+           (!a->sentient->team && sender->sentient->ownerNum!=a->sentient->ownerNum) ||
+           sender->enemySeenTime<=a->enemySeenTime)continue;
         gentity_s *enemy=CODOL_ActorEnemy(sender->entity);
         if(enemy && CODOL_ActorSetEnemy(entity,enemy))a->enemySeenTime=sender->enemySeenTime;
     }
@@ -2203,6 +2212,7 @@ static void ActorOwner(scr_entref_t ref)
     gentity_s *owner=Scr_GetEntity(0);
     a->entity->r.ownerNum.setEnt(owner);
     a->sentient->ownerNum=owner?owner->s.number:-1;
+    if(owner && a->enemyNum==owner->s.number)CODOL_ActorSetEnemy(a->entity,NULL);
 }
 static void ActorClearOwner(scr_entref_t ref)
 {
@@ -2331,7 +2341,10 @@ static void ActorMelee(scr_entref_t ref)
     a->entity->s.weapon=weapon;
     gentity_s *hit=CODOL_ActorMeleeTrace(a->entity,&params,actorMeleeRange->value,
         actorMeleeWidth->value,actorMeleeHeight->value);
-    if(hit && hit->r.inuse)Scr_AddEntity(hit);
+    if(hit && hit->r.inuse) {
+        codol_sentient_t *hitSentient=CODOL_Sentient_ForEntity(hit);
+        if(!hitSentient || ActorMayTarget(a,hitSentient))Scr_AddEntity(hit);
+    }
 }
 static void ActorVelocity(scr_entref_t ref)
 {
