@@ -32,12 +32,14 @@
 #include "codol_weapon_bits.h"
 #include "codol_weapon_input.h"
 #include "codol_weapon_state.h"
+#include "cscr_stringlist.h"
 #include "cvar.h"
 #include "g_shared.h"
 #include "player.h"
 #include "pmweapon/pm319_types.h"
 #include "q_shared.h"
 #include "qcommon_io.h"
+#include "scr_vm.h"
 #include "server.h"
 #include "sys_main.h"
 #include "v461_tables.h"
@@ -1874,6 +1876,31 @@ static void copy_out_events(playerState_t *eps, pm319_ps_t *ps,
       const struct WeaponDef *hd = engine_weapdef(eps->weapon);
       if (hd && hd->weapType == WEAPTYPE_GRENADE)
         clear_grenade_time = 1;
+    }
+    if (ev == 35 && eps->clientNum >= 0 && eps->clientNum < MAX_CLIENTS &&
+        g_entities[eps->clientNum].r.inuse &&
+        g_entities[eps->clientNum].client) {
+      /* 3.19 EV_CHANGE_WEAPON_START (pm319_begin_weapon_change): QA's engine
+       * has no matching BGEvent, so raise GSC "weapon_switch_started" directly
+       * with the target engine weapon name so laptop killstreak cancels and
+       * weapon-switch waiters fire immediately when the drop begins. */
+      unsigned target = find_owned_engine_weapon(eps, (int)parm);
+      if (!target && parm) {
+        int owned = CODOL_319WeaponToEngineOwned(eps, parm);
+        if (owned > 0)
+          target = (unsigned)owned;
+      }
+      const struct WeaponDef *td = engine_weapdef(target);
+      const char *tname =
+          (td && td->szInternalName && td->szInternalName[0])
+              ? td->szInternalName
+              : "none";
+      unsigned notify = SL_GetString("weapon_switch_started", 0);
+      if (notify) {
+        Scr_AddString(tname);
+        Scr_Notify(&g_entities[eps->clientNum], (unsigned short)notify, 1);
+        SL_RemoveRefToString(notify);
+      }
     }
     if (engine > 0)
       BG_AddPredictableEventToPlayerstate(engine, parm & 0xFFu, eps);

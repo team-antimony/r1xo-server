@@ -1779,7 +1779,8 @@ clearUsingRemote()
 	// current weapon "none" AND getLastWeapon() "none"; IW4's unconditional
 	// switchToWeapon( "none" ) then raised "unknown weapon 'none'" at the end
 	// of every RC-XD ride. Only switch to a last weapon the player still has.
-	if( curWeapon == "none" || isKillstreakWeapon( curWeapon ) )
+	if( !( isDefined( self.codolRideSwitchCancelled ) && self.codolRideSwitchCancelled ) &&
+	    ( curWeapon == "none" || isKillstreakWeapon( curWeapon ) ) )
 	{
 		lastWeapon = self Getlastweapon();
 		if ( isDefined( lastWeapon ) && lastWeapon != "none" && self hasWeapon( lastWeapon ) )

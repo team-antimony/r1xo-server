@@ -969,6 +969,8 @@ codolRunRewardUse( selectedID, life, use )
 
         // The weapon belongs to the life that raised the reward weapon. After
         // a death (or a respawn during a ride) the spawn loadout owns it.
+        switchCancelled = isDefined( self.codolRideSwitchCancelled ) && self.codolRideSwitchCancelled;
+        self.codolRideSwitchCancelled = undefined;
         if ( isAlive( self ) && self codolIsRewardLife( life ) )
         {
             //no force switching weapon for ridable killstreaks
@@ -977,7 +979,8 @@ codolRunRewardUse( selectedID, life, use )
             // and a reward weapon is never the one switched back to - that
             // raised the tablet again and re-entered the selection.
             current = self getCurrentWeapon();
-            if ( ( !isRideKillstreak( streakName ) || !result ) &&
+            if ( !switchCancelled &&
+                 ( !isRideKillstreak( streakName ) || !result ) &&
                  ( current == "none" || current == getKillstreakWeapon( streakName ) ) )
             {
                 // After switching between rewards the last weapon is the
@@ -1702,22 +1705,30 @@ initRideKillstreak()
 
 initRideKillstreak_internal()
 {
-	// IW4's engine raises "weapon_switch_started" when the player switches
-	// away from the laptop; this one never does, so a switch to another
-	// weapon during the laptop (another reward's action slot, say) must
-	// cancel the ride here, or the ride started anyway with that weapon up.
+	// codol_319_pmweapon_bridge raises "weapon_switch_started" on
+	// EV_CHANGE_WEAPON_START; keep watchRideLaptopSwitch as a fallback for
+	// no-drop switches across both the laptop raise and blackout fade.
+	self.codolRideSwitchCancelled = undefined;
 	self thread watchRideLaptopSwitch( self getCurrentWeapon() );
 	laptopWait = self waittill_any_timeout( 1.0, "disconnect", "death", "weapon_switch_started", "codol_ride_laptop_switched" );
-	self notify( "codol_ride_laptop_done" );
 	
 	if ( laptopWait == "weapon_switch_started" || laptopWait == "codol_ride_laptop_switched" )
+	{
+		if ( laptopWait == "weapon_switch_started" )
+			self.codolRideSwitchCancelled = true;
+		self notify( "codol_ride_laptop_done" );
 		return ( "fail" );
+	}
 
 	if ( !isAlive( self ) )
+	{
+		self notify( "codol_ride_laptop_done" );
 		return "fail";
+	}
 
 	if ( laptopWait == "disconnect" || laptopWait == "death" )
 	{
+		self notify( "codol_ride_laptop_done" );
 		if ( laptopWait == "disconnect" )
 			return ( "disconnect" );
 
@@ -1729,11 +1740,21 @@ initRideKillstreak_internal()
 	
 	if ( self isEMPed() || self isNuked() )
 	{
+		self notify( "codol_ride_laptop_done" );
 		return ( "fail" );
 	}
 	
 	self VisionSetNakedForPlayer( "black_bw", 0.75 );
-	blackOutWait = self waittill_any_timeout( 0.80, "disconnect", "death" );
+	blackOutWait = self waittill_any_timeout( 0.80, "disconnect", "death", "weapon_switch_started", "codol_ride_laptop_switched" );
+	self notify( "codol_ride_laptop_done" );
+
+	if ( blackOutWait == "weapon_switch_started" || blackOutWait == "codol_ride_laptop_switched" )
+	{
+		if ( blackOutWait == "weapon_switch_started" )
+			self.codolRideSwitchCancelled = true;
+		self thread clearRideIntro( 0 );
+		return "fail";
+	}
 
 	if ( blackOutWait != "disconnect" ) 
 	{
