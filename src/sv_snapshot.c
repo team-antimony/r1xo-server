@@ -968,6 +968,18 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
         w = CODOL_319WeaponFromEngine((unsigned)es->weapon);
       sv_319_set(e, CODOL_319_ES_WEAPON, w > 0 ? (uint32_t)w : 0u);
     }
+    /* Explosion temp events (98 EV_GRENADE_EXPLODE, 101/102 EV_ROCKET_EXPLODE,
+     * 103 EV_FLASHBANG_EXPLODE, 104/105 EV_CUSTOM_EXPLODE, 107 EV_DUD_EXPLODE,
+     * 108 EV_DUD_IMPACT, 109 EV_TROPHY_EXPLODE): retail CG_EntityEvent
+     * (0x532910) resolves WeaponDef from es->weapon (+216) for
+     * projExplosionEffect/projExplosionSound. CODOL_QASeedEntity seeded C1's
+     * weapon ID; remap from engine weapon index to 3.19 weapon ID. */
+    if ((ev == 98u || ev == 101u || ev == 102u || ev == 103u || ev == 104u ||
+         ev == 105u || ev == 107u || ev == 108u || ev == 109u) &&
+        es->weapon > 0) {
+      int w = CODOL_319WeaponFromEngine((unsigned)es->weapon);
+      sv_319_set(e, CODOL_319_ES_WEAPON, w > 0 ? (uint32_t)w : 0u);
+    }
   } else {
     uint32_t v;
     /* 12 = turret (sentry, SAM), 14 = plane (UAV, Harrier, AC-130, Stealth
@@ -4463,6 +4475,10 @@ static void SV_AddCachedEntitiesVisibleFromPoint(
         CM_BoxLeafnums(aent->r.absmin, aent->r.absmax, clusternums,
                        sizeof(clusternums) / sizeof(clusternums[0]), &lastLeaf);
     if (!boxleafnums) {
+      /* Match SV_AddEntitiesVisibleFromPoint ("Different in CoD"): sky /
+       * out-of-BSP entities (airstrike planes, killCamEnt, mid-air playfx)
+       * have no BSP leaves and must stay visible in archived killcams too. */
+      SV_AddEntToSnapshot(e, eNums);
       continue;
     }
 
@@ -4834,6 +4850,9 @@ static void SV_CodolAddKillcamCachedEntities(int from_num_entities,
             aent->r.absmin, aent->r.absmax, clusternums,
             sizeof(clusternums) / sizeof(clusternums[0]), &lastLeaf);
         if (!boxleafnums) {
+          present[e] = 1;
+          eNums->snapshotEntities[eNums->numSnapshotEntities++] = e;
+          added = 1;
           continue;
         }
         for (i = 0; i < boxleafnums; i++) {
@@ -6014,9 +6033,7 @@ void SV_ArchiveSnapshot(msg_t *msg) {
                     gent->r.currentOrigin[1], gent->r.currentOrigin[2]);
 
             if (gent->r.broadcastTime /*|| gent->s.clientLinkInfo.flags & 1*/
-                || (!(gent->r.svFlags & 1) &&
-                    (gent->r.svFlags & 0x18 ||
-                     svsHeader.svEntities[gent->s.number].numClusters))
+                || !(gent->r.svFlags & 1)
                 /* && !(gent->r.svFlags & 0x80)*/
             ) {
               baseline = &svsHeader.svEntities[gent->s.number].baseline;
@@ -6166,9 +6183,7 @@ void SV_ArchiveSnapshot(msg_t *msg) {
 
       if (gent->r.broadcastTime
           /* || gent->s.clientLinkInfo.flags & 1*/
-          || (!(gent->r.svFlags & 1) &&
-              (gent->r.svFlags & 0x18 ||
-               svsHeader.svEntities[gent->s.number].numClusters))
+          || !(gent->r.svFlags & 1)
           /*&& !(gent->r.svFlags & 0x80)*/) {
         baseline = &svsHeader.svEntities[gent->s.number].baseline;
 

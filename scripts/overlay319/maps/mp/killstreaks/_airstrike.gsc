@@ -740,7 +740,7 @@ callStrike_bombEffect( plane, pathEnd, flyTime, launchTime, owner, requiredDeath
 	bomb.airstrikeType = typeOfStrike;
 	killCamEnt.startTime = gettime();
 	killCamEnt thread deleteAfterTime( 15.0 );
-	killCamEnt.angles = planedir;
+	killCamEnt.angles = plane.angles;
 	killCamEnt moveTo( pathEnd + (0,0,100), flyTime, 0, 0 );
 	
 	/#
@@ -767,7 +767,9 @@ callStrike_bombEffect( plane, pathEnd, flyTime, launchTime, owner, requiredDeath
 	
 	bombOrigin = newBomb.origin;
 	bombAngles = newBomb.angles;
-	playfxontag( level.airstrikefx, newBomb, "tag_origin" );
+	// CoDOL 3.19: EV_PLAY_FX_ON_TAG is unmapped in SV_319EventParam; newBomb is
+	// a stationary tag_origin, so playfx (EV_PLAY_FX) renders live & in killcam.
+	playfx( level.airstrikefx, bombOrigin, anglesToForward( bombAngles ), anglesToUp( bombAngles ) );
 	
 	wait .05;
 	killCamEnt moveTo( killCamEnt.origin + (planedir + (0,0,-.25)) * 2500, 2, 0, 0 );
