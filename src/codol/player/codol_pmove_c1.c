@@ -131,6 +131,7 @@ extern void __cdecl PM_AddEvent(playerState_t *ps, int event);
 extern void __cdecl PM_UpdatePronePitch(struct pmove_t *pm,struct pml_t *pml);
 extern void REGPARM(2) PM_MeleeChargeUpdate(struct pmove_t *pm,struct pml_t *pml);
 extern void __cdecl BG_AnimUpdatePlayerStateConditions(struct pmove_t *pm);
+extern int __cdecl BG_AnimScriptEvent(playerState_t *ps,int event,int isContinue,int force);
 extern int __cdecl BG_GetMaxSprintTime(const playerState_t *ps);
 extern double __cdecl PitchForYawOnNormal(float yaw,const vec3_t normal);
 extern double __cdecl UnGetLeanFraction(float fraction);
@@ -153,6 +154,35 @@ static codol_usercmd_t c1_previous[MAX_CLIENTS];
 static unsigned char c1_previous_valid[MAX_CLIENTS];
 static void c1_ladder_fall(playerState_t *ps);
 static int c1_ladder_jump(codol_pmove_c1_t *move);
+static void stance_hull(struct pmove_t *pm,float height);
+
+/* Keep pm->mins/maxs populated from the player's current stance even when
+ * CODOL_PmoveC1Try returns early (duplicate/stale commandTime) or runs a
+ * non-normal pm_type (INTERMISSION/NOCLIP/UFO) that skips UpdateStance:
+ * ClientThink_real (_g_active_mp.asm) zeroes pm before Pmove and copies
+ * pm.mins/maxs back into ent->r.mins/maxs afterwards. */
+static void init_stance_bounds_c1(struct pmove_t *pm)
+{
+    const playerState_t *ps;
+    if(!pm || !(ps=pm->ps)) return;
+    if(ps->pm_type==C1_PM_SPECTATOR) {
+        pm->mins[0]=pm->mins[1]=pm->mins[2]=-8.0f;
+        pm->maxs[0]=pm->maxs[1]=8.0f; pm->maxs[2]=16.0f;
+        return;
+    }
+    switch(ps->viewHeightTarget) {
+    case C1_VH_LASTSTAND:
+    case C1_VH_CROUCH:
+        stance_hull(pm,50.0f);
+        break;
+    case C1_VH_PRONE:
+        stance_hull(pm,30.0f);
+        break;
+    default:
+        stance_hull(pm,70.0f);
+        break;
+    }
+}
 static uint32_t codol_stance_wire_buttons[MAX_CLIENTS];
 static int stance_clear(struct pmove_t *pm,unsigned want);
 static int weapon_locks_stance_c1(const playerState_t *ps);
@@ -909,7 +939,7 @@ static void update_sprint(codol_pmove_c1_t *move,int now)
     }
 
     if(s->sprintDelay && now-s->lastSprintEnd<CODOL_SprintRechargePauseMs(ps)) return;
-    if(!pressed || (flags&0x00020000u) || s->sprintButtonUpRequired) return;
+    if(!pressed || (flags&(0x00020000u|C1_PMF_DIVE_TO_PRONE)) || s->sprintButtonUpRequired) return;
     blocked=!(move->cmd.direction&1) ||
             !!(buttons&C1_SPRINT_START_BUTTONS) ||
             !!(flags&C1_SPRINT_START_FLAGS) || ps->leanf!=0.0f;
@@ -1152,7 +1182,10 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
        final_time>c1_clock_ceiling[client])
         final_time=c1_clock_ceiling[client];
     c1_clock_valid[client]=0;
-    if(final_time<=pm->ps->commandTime) return 1;
+    if(final_time<=pm->ps->commandTime) {
+        init_stance_bounds_c1(pm);
+        return 1;
+    }
     /* C1 permits exactly 1000ms of catch-up before retiming the playerState
      * (0x416c7a..0x416c89). The former 200ms IW3 cap discarded valid C1
      * simulation time and amplified visible replay after a hitch. */
@@ -1322,12 +1355,14 @@ int CODOL_PmoveC1Try(struct pmove_t *pm)
         /* C1 PmoveSingle 0x416abc dispatch.  Special modes do not pass
          * through the normal ground/mantle arm. */
         if(move.ps->pm_type==C1_PM_INTERMISSION) {
+            init_stance_bounds_c1(pm);
             c1_ladder_fall(move.ps);
             update_aim_down_sight_flag(&move);
             update_sprint(&move,next_time);
             update_ads_lerp_c1(&move);
         } else if(move.ps->pm_type==C1_PM_NOCLIP ||
                   move.ps->pm_type==C1_PM_UFO) {
+            init_stance_bounds_c1(pm);
             c1_ladder_fall(move.ps);
             move.ps->groundEntityNum=C1_ENTITYNUM_NONE;
             update_aim_down_sight_flag(&move);
@@ -1582,7 +1617,11 @@ void CODOL_PM_CheckLadderC1(codol_pmove_c1_t *move)
     }
     distance=move->local.walking?C1_LADDER_GROUND_DIST:C1_LADDER_AIR_DIST;
     if(!c1_ladder_trace(move,direction,distance,&first)) {
-        c1_ladder_fall(ps); return;
+        c1_ladder_fall(ps);
+        /* 3.19 PM_CheckLadderMove (0x41B080): mid-air ladder exit triggers jump. */
+        if(was_ladder && !move->local.walking)
+            BG_AnimScriptEvent(ps,3,0,1);
+        return;
     }
     if(move->local.walking && !(move->cmd.direction&1)) {
         c1_ladder_fall(ps); return;
@@ -1593,7 +1632,10 @@ void CODOL_PM_CheckLadderC1(codol_pmove_c1_t *move)
     ps->vLadderVec[2]=first.normal[2];
     back[0]=-first.normal[0]; back[1]=-first.normal[1]; back[2]=-first.normal[2];
     if(!c1_ladder_trace(move,back,distance,&proof)) {
-        c1_ladder_fall(ps); return;
+        c1_ladder_fall(ps);
+        if(was_ladder && !move->local.walking)
+            BG_AnimScriptEvent(ps,3,0,1);
+        return;
     }
     ps->pm_flags|=C1_PMF_LADDER;
 }
@@ -2233,12 +2275,19 @@ static int stance_request_c1(struct pmove_t *pm,int *blocked)
     }
     if(b&C1_BUTTON_CROUCH) {
         if(!(ps->pm_flags&C1_PMF_PRONE)) {
+            if(!(ps->pm_flags&C1_PMF_CROUCH))
+                BG_AnimScriptEvent(ps,13,0,0);
             ps->pm_flags|=C1_PMF_CROUCH;
             return 3;
         }
         stance_hull(pm,50.0f);
         if(stance_clear(pm,C1_PMF_CROUCH)) {
-            ps->pm_flags=(ps->pm_flags&~C1_PMF_PRONE)|C1_PMF_CROUCH;
+            /* 3.19 PM_UpdateStance (0x417D10): prone->crouch plays event 12,
+             * clears PMF_DIVETOPRONE (0x40000000), and sets viewHeightTarget
+             * to crouch immediately. */
+            BG_AnimScriptEvent(ps,12,0,0);
+            ps->pm_flags=(ps->pm_flags&~(C1_PMF_PRONE|C1_PMF_DIVE_TO_PRONE))|C1_PMF_CROUCH;
+            ps->viewHeightTarget=C1_VH_CROUCH;
             return 3;
         }
         *blocked=1;
@@ -2247,6 +2296,7 @@ static int stance_request_c1(struct pmove_t *pm,int *blocked)
     }
     if(ps->pm_flags&C1_PMF_PRONE) {
         if(stance_clear(pm,0)) {
+            BG_AnimScriptEvent(ps,16,0,0);
             ps->pm_flags&=~3;
             return 4;
         }
@@ -2261,6 +2311,7 @@ static int stance_request_c1(struct pmove_t *pm,int *blocked)
     }
     if(ps->pm_flags&C1_PMF_CROUCH) {
         if(stance_clear(pm,0)) {
+            BG_AnimScriptEvent(ps,14,0,0);
             ps->pm_flags&=~C1_PMF_CROUCH;
             return 4;
         }
@@ -2338,7 +2389,8 @@ void REGPARM(2) CODOL_PM_UpdateStanceC1(struct pmove_t *pm, struct pml_t *pml)
     } else if(ps->pm_type==C1_PM_LASTSTAND) {
         ps->pm_flags=(ps->pm_flags&~C1_PMF_CROUCH)|C1_PMF_PRONE;
         branch=2;
-    } else if((ps->pm_flags&C1_PMF_DIVE_TO_PRONE) || CODOL_DiveLockoutActive(pm)) {
+    } else if(((ps->pm_flags&C1_PMF_DIVE_TO_PRONE) || CODOL_DiveLockoutActive(pm)) &&
+              !(ps->pm_flags&C1_PMF_DENY_PRONE)) {
         /* 0x412de7: the dive owns prone and sets the target directly
          * (0x412e02); the movement input is left alone here. */
         ps->pm_flags=(ps->pm_flags&~C1_PMF_CROUCH)|C1_PMF_PRONE;

@@ -601,6 +601,10 @@ test-codol: test-external test-codol-weapon-state-map test-codol-missile test-co
 	./$(OBJ_DIR)/test_codol_vehicle_nodes$(BIN_EXT)
 	$(CC) -m32 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER $(CODOL_INC) tests/test_codol_animation_tables.c src/codol/player/codol_animation_tables.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_animation_tables$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_animation_tables$(BIN_EXT)
+	$(NASM) -f elf -dCODOL_SERVER src/asmsource/_bg_animation_mp.asm -o $(OBJ_DIR)/test_codol_dive_bg_anim.o
+	$(CC) -m32 -msse2 -mfpmath=sse -O1 -g -DCODOL_SERVER -DBG_AnimScriptEvent=test_BG_AnimScriptEvent $(CODOL_INC) -c src/codol/player/codol_dive.c -o $(OBJ_DIR)/test_codol_dive_obj.o
+	$(CC) -m32 -msse2 -mfpmath=sse -O1 -g -no-pie -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) tests/test_codol_dive_and_anim_eflags.c src/codol/player/codol_animation_tables.c $(OBJ_DIR)/test_codol_dive_obj.o $(OBJ_DIR)/test_codol_dive_bg_anim.o -lm -o $(OBJ_DIR)/test_codol_dive_and_anim_eflags$(BIN_EXT)
+	./$(OBJ_DIR)/test_codol_dive_and_anim_eflags$(BIN_EXT)
 	$(CC) -m32 -O1 $(CODOL_INC) tests/test_codol_trigger_models.c src/codol/collision/codol_map_entities.c -lm -o $(OBJ_DIR)/test_codol_trigger_models$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_trigger_models$(BIN_EXT)
 	$(CC) -m32 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER $(CODOL_INC) tests/test_codol_script_menu.c src/codol/script/codol_script_menu.c src/codol/snapshot/codol_configstrings.c src/codol/snapshot/codol_sv_state.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_script_menu$(BIN_EXT)

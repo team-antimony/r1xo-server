@@ -207,6 +207,12 @@ void CODOL_UpdateAnimConditionsFromPlayerState(int client,
   if (!script_owner || script_owner != (void *)bgs || client < 0 ||
       client >= 64 || !ps)
     return;
+  /* 3.19 BG_AnimUpdatePlayerStateConditions (0x407EA0) derives condition 7
+   * (weapon_position: hip vs ADS) from ps->pm_flags & 0x10 (PMF_ADS). The
+   * retained IW3 asm tests ps->eFlags & 0x40000, which is only set on
+   * entityState_s in BG_PlayerStateToEntityState, leaving pmove footstep and
+   * idle animations stuck in hip-fire pose during ADS. */
+  CODOL_SetAnimConditionValue(client, 7, (ps->pm_flags & 0x10u) ? 1u : 0u);
   CODOL_SetAnimConditionValue(client, 13,
                               CODOL_WeaponStateIsDualWielding(ps) ? 1u : 0u);
   /* C1 405f78..405fc9 uses ps+33c (held weapon), while 405f0d..405f25

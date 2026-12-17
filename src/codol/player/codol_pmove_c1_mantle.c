@@ -7,6 +7,7 @@
  * traces, state transitions and snapshot-visible state are owned here.
  */
 #include "codol_pmove_c1_mantle.h"
+#include "codol_animation_tables.h"
 #include "codol_weapon_state.h"
 #include "codol_playerstate_ext.h"
 #include "codol_assets.h"
@@ -52,6 +53,8 @@ extern void __cdecl PM_playerTrace(struct pmove_t *pm, trace_t *result,
 extern XAnim_s *s_mantleAnims;
 extern c1_mantle_transition_t s_mantleTrans[8];
 extern void __cdecl PM_AddEvent(playerState_t *ps, int event);
+extern int __cdecl BG_AnimScriptAnimation(playerState_t *ps, int state,
+                                          int movetype, int force);
 extern XAnim_s *__cdecl XAnimCreateAnims(const char *name, int size,
                                          void *(*alloc)(int));
 extern void __cdecl XAnimBlend(XAnim_s *anims, unsigned animIndex,
@@ -370,6 +373,18 @@ void CODOL_PM_MantleMoveC1(codol_pmove_c1_t *move)
     ps->mantleState.timer=next; applied=next-old;
     mantle_anim_delta(&ps->mantleState,old,before);
     mantle_anim_delta(&ps->mantleState,next,after);
+    /* 3.19 Mantle_Move (0x40DC30): publish fastmantle (condition 17) and drive
+     * the mantle body animation on the server DObj so hitboxes follow the
+     * mantling skeleton instead of remaining in standing idle. */
+    if(ps->mantleState.transIndex>=0 && ps->mantleState.transIndex<8) {
+        int anim_index=(next>mantle_up_ms(&ps->mantleState) &&
+                        (ps->mantleState.flags&C1_MANTLE_OVER)) ?
+            s_mantleTrans[ps->mantleState.transIndex].over :
+            s_mantleTrans[ps->mantleState.transIndex].up;
+        CODOL_SetAnimConditionValue(ps->clientNum,17,
+            (ps->mantleState.flags&C1_MANTLE_FAST)?1u:0u);
+        BG_AnimScriptAnimation(ps,0,anim_index+21,1);
+    }
     delta[0]=after[0]-before[0]; delta[1]=after[1]-before[1]; delta[2]=after[2]-before[2];
     ps->origin[0]+=delta[0]; ps->origin[1]+=delta[1]; ps->origin[2]+=delta[2];
     if(applied>0) {

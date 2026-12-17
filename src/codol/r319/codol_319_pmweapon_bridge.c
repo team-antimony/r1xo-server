@@ -145,6 +145,7 @@ static const ps_field_copy_t ps_in[] = {
     {164, 88},  /* gravity */
     {176, 96},  /* speed */
     {192, 112}, /* groundEntityNum */
+    {208, 128}, /* jumpTime (Dtp_IsSliding: < 0 while sliding) */
     {220, 140}, /* legsAnim */
     {228, 148}, /* torsoAnim */
     {260, 176}, /* eFlags */

@@ -41,11 +41,17 @@
 #define DIVE_MAX_SLIDE_ADD_MS 0 /* dvar 2335 (0x1508880) default */
 #define DIVE_FALL_MIN 65.0f     /* dvar 2338 (0x15088a0): no damage at or below */
 #define DIVE_FALL_MAX 200.0f    /* dvar 2339 (0x150887c): full damage at or above */
+#define DIVE_MIN_FORWARD_DOT 0.98f /* 3.19 dvar 2783 (0x40B640): vel/yaw alignment */
 #define BUTTON_DIVE_RAW 0x800000u
 #define PMF_DIVETOPRONE 0x40000000  /* C1 and wire bit; unused by IW3 */
+#define PMF_DENY_PRONE  0x02000000  /* 3.19 Dtp_IsDtp 0x40BE00 */
+#define ANIM_ET_DTP_TAKEOFF 22      /* 3.19 Dtp_Start 0x40B9E0 */
+#define ANIM_ET_DTP_LAND    23      /* 3.19 Dtp_Update 0x40BF10 */
 
 void __cdecl BG_AddPredictableEventToPlayerstate(int event, unsigned int eventParm,
                                                  playerState_t *ps);
+int __cdecl BG_AnimScriptEvent(playerState_t *ps, int event, int isContinue,
+                               int force);
 void __cdecl PM_playerTrace(struct pmove_t *pm, trace_t *result,
     const float *start, const float *mins, const float *maxs, const float *end,
     int passEntityNum, int contentMask);
@@ -154,8 +160,9 @@ int CODOL_DiveGroundFrame(struct pmove_t *pm, struct pml_t *pml)
         if(ps->jumpTime<0 && vx*vx+vy*vy+vz*vz<=DIVE_MIN_SPEED*DIVE_MIN_SPEED) {
             dive_end(pm);
         } else if(ps->jumpTime>0 && pml->walking) {
-            /* Phase 1 (0x409022): touched down. */
+            /* Phase 1 (0x409022 / 3.19 0x40BF10): touched down. */
             ps->jumpTime=-now;
+            BG_AnimScriptEvent(ps,ANIM_ET_DTP_LAND,1,1);
             BG_AddPredictableEventToPlayerstate(CODOL_EV_DTP_LAND,
                                                 dive_surface_parm(pml),ps);
         }
@@ -166,7 +173,10 @@ int CODOL_DiveGroundFrame(struct pmove_t *pm, struct pml_t *pml)
             return 1;
         }
     }
+    /* 3.19 Dtp_Update (0x40BF10) is only entered from PM_WalkMove (walking). */
+    if(!pml->walking) return 0;
     if(ps->pm_type!=0) return 0;
+    if(ps->pm_flags & PMF_DENY_PRONE) return 0;
     /* PM_CanDive 0x408ed3: a definition that refuses prone refuses dive. */
     if(CODOL_WeaponBlocksProneC1(ps->weapon)) return 0;
     /* Use the command being executed. Reading the newest accepted packet here
@@ -177,6 +187,15 @@ int CODOL_DiveGroundFrame(struct pmove_t *pm, struct pml_t *pml)
     if(ps->sprintState.lastSprintEnd!=now) return 0;
     vx=ps->velocity[0]; vy=ps->velocity[1];
     if(vx*vx+vy*vy<=DIVE_MIN_SPEED*DIVE_MIN_SPEED) return 0;
+    /* 3.19 Dtp_IsDtp 0x40BE00: horizontal velocity must align with view yaw
+     * (dot >= 0.98, dvar "2783") so strafe-canceling sprint cannot launch. */
+    {
+        float speed_xy=(float)sqrt((double)(vx*vx+vy*vy));
+        float inv=speed_xy>0.0f ? 1.0f/speed_xy : 1.0f;
+        float yaw=ps->viewangles[1]*0.01745329238474369f;
+        float dot=(vx*inv)*(float)cos(yaw)+(vy*inv)*(float)sin(yaw);
+        if(dot<DIVE_MIN_FORWARD_DOT) return 0;
+    }
     /* 0x409046: cooldown from ps+0x234; a negative interval passes. */
     elapsed=now-dive_end_time_c1(ps);
     if(!(DIVE_COOLDOWN_MS<(float)elapsed) && elapsed>=0) return 0;
@@ -191,6 +210,7 @@ int CODOL_DiveGroundFrame(struct pmove_t *pm, struct pml_t *pml)
     ps->pm_flags&=~0x2180;
     ps->pm_time=0;
     ps->jumpOriginZ=ps->origin[2];
+    BG_AnimScriptEvent(ps,ANIM_ET_DTP_TAKEOFF,0,1);
     BG_AddPredictableEventToPlayerstate(CODOL_EV_DTP_LAUNCH,
                                         dive_surface_parm(pml),ps);
     pml->walking=0; pml->groundPlane=0;

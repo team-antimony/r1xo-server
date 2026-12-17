@@ -4143,7 +4143,11 @@ BG_PlayerAnimation:
 	fstp dword [ebp-0x1c]
 	mov ecx, [ebp-0x38]
 	mov eax, [ecx+0x8]
+%ifdef CODOL_SERVER
+	test eax, PLAYER_EFLAG_TURRET_MASK
+%else
 	test ah, 0x3
+%endif
 	jz BG_PlayerAnimation_10
 	mov eax, [ebp-0x3c]
 	mov dword [eax+0x3b0], 0x1
@@ -4159,8 +4163,13 @@ BG_PlayerAnimation_230:
 	mov edx, [ebp-0x3c]
 	test dword [edx+0x470], 0xc0000
 	jnz BG_PlayerAnimation_30
+%ifdef CODOL_SERVER
+	test eax, 0x10000
+	jz BG_PlayerAnimation_40
+%else
 	test ax, ax
 	jns BG_PlayerAnimation_40
+%endif
 BG_PlayerAnimation_20:
 	movss xmm4, dword [ebp-0x1c]
 	movaps xmm0, xmm4
@@ -4194,7 +4203,11 @@ BG_PlayerAnimation_270:
 BG_PlayerAnimation_360:
 	mov edx, [ebp-0x38]
 	mov eax, [edx+0x8]
+%ifdef CODOL_SERVER
+	test eax, PLAYER_EFLAG_TURRET_MASK
+%else
 	test ah, 0x3
+%endif
 	jnz BG_PlayerAnimation_70
 BG_PlayerAnimation_260:
 	mov edx, [ebp-0x3c]
@@ -4208,7 +4221,11 @@ BG_PlayerAnimation_260:
 BG_PlayerAnimation_80:
 	test eax, 0x20000
 	jnz BG_PlayerAnimation_90
+%ifdef CODOL_SERVER
+	test eax, PLAYER_EFLAG_TURRET_MASK
+%else
 	test ah, 0x3
+%endif
 	jnz BG_PlayerAnimation_90
 	mov ecx, [ebp-0x3c]
 	test dword [ecx+0x470], 0xc0000
@@ -4292,7 +4309,11 @@ BG_PlayerAnimation_410:
 	mov dword [eax+0xc], 0x1
 	mov dword [eax+0x10], 0x0
 	mov eax, [ebp-0x38]
+%ifdef CODOL_SERVER
+	test dword [eax+0x8], PLAYER_EFLAG_TURRET_MASK
+%else
 	test dword [eax+0x8], 0x300
+%endif
 	jz BG_PlayerAnimation_120
 BG_PlayerAnimation_330:
 	mov edx, [eax+0x8c]
@@ -4337,7 +4358,11 @@ BG_PlayerAnimation_340:
 	mov dword [eax+0x10], 0x0
 BG_PlayerAnimation_350:
 	mov edx, [ebp-0x38]
+%ifdef CODOL_SERVER
+	test dword [edx+0x8], 0x200
+%else
 	test byte [edx+0x8], 0x40
+%endif
 	jz BG_PlayerAnimation_140
 	mov edx, [edx+0x8c]
 	lea eax, [edx+edx*8]
@@ -4460,8 +4485,13 @@ BG_PlayerAnimation_10:
 	mov edx, [ecx+0x470]
 	test edx, 0xc0000
 	jnz BG_PlayerAnimation_210
+%ifdef CODOL_SERVER
+	test eax, 0x10000
+	jnz BG_PlayerAnimation_220
+%else
 	test ax, ax
 	js BG_PlayerAnimation_220
+%endif
 	and dl, 0x6
 	jz BG_PlayerAnimation_220
 	mov ecx, [ebp-0x3c]
@@ -4506,7 +4536,11 @@ BG_PlayerAnimation_60:
 	call BG_SwingAngles
 	mov edx, [ebp-0x38]
 	mov eax, [edx+0x8]
+%ifdef CODOL_SERVER
+	test eax, PLAYER_EFLAG_TURRET_MASK
+%else
 	test ah, 0x3
+%endif
 	jz BG_PlayerAnimation_260
 BG_PlayerAnimation_70:
 	movss xmm0, dword [ebp-0x1c]
@@ -4618,7 +4652,11 @@ BG_PlayerAnimation_110:
 	mov dword [eax+0xc], 0x0
 	mov dword [eax+0x10], 0x0
 	mov eax, [ebp-0x38]
+%ifdef CODOL_SERVER
+	test dword [eax+0x8], PLAYER_EFLAG_TURRET_MASK
+%else
 	test dword [eax+0x8], 0x300
+%endif
 	jnz BG_PlayerAnimation_330
 BG_PlayerAnimation_120:
 	mov edx, [eax+0x8c]
@@ -4675,7 +4713,11 @@ BG_PlayerAnimation_290:
 BG_PlayerAnimation_40:
 	test al, 0x8
 	jnz BG_PlayerAnimation_380
+%ifdef CODOL_SERVER
+	test eax, 0x200
+%else
 	test al, 0x40
+%endif
 	jnz BG_PlayerAnimation_390
 	test eax, 0x40000
 	jnz BG_PlayerAnimation_380
@@ -4689,7 +4731,11 @@ BG_PlayerAnimation_40:
 	pxor xmm1, xmm1
 	jmp BG_PlayerAnimation_270
 BG_PlayerAnimation_100:
+%ifdef CODOL_SERVER
+	cmp eax, 0x10000
+%else
 	cmp eax, 0x8000
+%endif
 	jz BG_PlayerAnimation_90
 	movss xmm0, dword [ebp-0x24]
 	ucomiss xmm0, [_float_180_00000000]
@@ -4864,7 +4910,11 @@ BG_UpdatePlayerDObj:
 	sub esp, 0x13c
 	xor ebx, ebx
 	mov eax, [ebp+0x10]
+%ifdef CODOL_SERVER
+	test dword [eax+0x8], PLAYER_EFLAG_TURRET_MASK
+%else
 	test dword [eax+0x8], 0x300
+%endif
 	cmovz ebx, [eax+0xc4]
 	mov edx, [ebp+0x14]
 	mov edx, [edx+0x4a8]
@@ -5449,7 +5499,11 @@ BG_Player_DoControllersSetup:
 	sub esp, 0x1ac
 	mov esi, [ebp+0x8]
 	mov ecx, [esi+0x8]
+%ifdef CODOL_SERVER
+	test ecx, PLAYER_EFLAG_TURRET_MASK
+%else
 	test ch, 0x3
+%endif
 	jnz BG_Player_DoControllersSetup_10
 	pxor xmm1, xmm1
 	movss [ebp-0x24], xmm1
