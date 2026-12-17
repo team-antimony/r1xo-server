@@ -85,7 +85,7 @@ init()
 	minimapOrigins = getEntArray( "minimap_corner", "targetname" );
 	ac130Origin = (0,0,0);
 	
-	if ( miniMapOrigins.size )
+	if ( miniMapOrigins.size >= 2 )
 		ac130Origin = maps\mp\gametypes\_spawnlogic::findBoxCenter( miniMapOrigins[0].origin, miniMapOrigins[1].origin );
 	
 	level.ac130 = spawn( "script_model", ac130Origin );
@@ -147,6 +147,13 @@ tryUseAC130( lifeId )
 		return false;
 	}	
 
+	if ( !isDefined( level.ac130 ) || !isDefined( level.ac130.planeModel ) )
+	{
+		self clearUsingRemote();
+		level.ac130InUse = false;
+		return false;
+	}
+
 	self maps\mp\_matchdata::logKillstreakEvent( "ac130", self.origin );
 	
 	self.ac130LifeId = lifeId;
@@ -160,12 +167,22 @@ tryUseAC130( lifeId )
 codolAc130InUseWatch( player )
 {
 	player endon( "codol_ac130_ride_done" );
-	player waittill( "disconnect" );
+	level thread codolAc130InUseWatchGameEnd( player );
+	player waittill_any( "disconnect", "finish_death" );
 	if ( !isDefined( level.ac130player ) )
 	{
-		codolPrintLn( "CoDOL ac130: caller left during the ride intro, air space cleared" );
+		codolPrintLn( "CoDOL ac130: caller aborted during the ride intro, air space cleared" );
 		level.ac130InUse = false;
 	}
+}
+
+codolAc130InUseWatchGameEnd( player )
+{
+	player endon( "codol_ac130_ride_done" );
+	player endon( "disconnect" );
+	level waittill( "game_ended" );
+	if ( !isDefined( level.ac130player ) )
+		level.ac130InUse = false;
 }
 
 
@@ -188,21 +205,21 @@ init_sounds()
 	add_context_sensative_dialog( "ai", "in_sight", 7, "ac130_fco_gonnagethim" );		// You gonna get him?
 	add_context_sensative_dialog( "ai", "in_sight", 8, "ac130_fco_personnelthere" );	// Personnel right there.
 	add_context_sensative_dialog( "ai", "in_sight", 9, "ac130_fco_nailthoseguys" );		// Nail those guys.
-	add_context_sensative_dialog( "ai", "in_sight", 11, "ac130_fco_lightemup" );		// Light ‘em up.
+	add_context_sensative_dialog( "ai", "in_sight", 11, "ac130_fco_lightemup" );		// Light 'em up.
 	add_context_sensative_dialog( "ai", "in_sight", 12, "ac130_fco_takehimout" );		// Yeah take him out.
 	add_context_sensative_dialog( "ai", "in_sight", 14, "ac130_plt_yeahcleared" );		// Yeah, cleared to engage.
-	add_context_sensative_dialog( "ai", "in_sight", 15, "ac130_plt_copysmoke" );		// Copy, smoke ‘em.
+	add_context_sensative_dialog( "ai", "in_sight", 15, "ac130_plt_copysmoke" );		// Copy, smoke 'em.
 	add_context_sensative_dialog( "ai", "in_sight", 16, "ac130_fco_rightthere" );		// Right there...tracking.
 	add_context_sensative_dialog( "ai", "in_sight", 17, "ac130_fco_tracking" );			// Tracking.
 	
-	add_context_sensative_dialog( "ai", "wounded_crawl", 0, "ac130_fco_movingagain" );		// Ok he’s moving again.
+	add_context_sensative_dialog( "ai", "wounded_crawl", 0, "ac130_fco_movingagain" );		// Ok he's moving again.
 	add_context_sensative_timeout( "ai", "wounded_crawl", undefined, 6 );
 	
 	add_context_sensative_dialog( "ai", "wounded_pain", 0, "ac130_fco_doveonground" );		// Yeah, he just dove on the ground.	
 	add_context_sensative_dialog( "ai", "wounded_pain", 1, "ac130_fco_knockedwind" );		// Probably just knocked the wind out of him.
 	add_context_sensative_dialog( "ai", "wounded_pain", 2, "ac130_fco_downstillmoving" );	// That guy's down but still moving.
 	add_context_sensative_dialog( "ai", "wounded_pain", 3, "ac130_fco_gettinbackup" );		// He's gettin' back up.
-	add_context_sensative_dialog( "ai", "wounded_pain", 4, "ac130_fco_yepstillmoving" );	// Yep, that guy’s still moving.
+	add_context_sensative_dialog( "ai", "wounded_pain", 4, "ac130_fco_yepstillmoving" );	// Yep, that guy's still moving.
 	add_context_sensative_dialog( "ai", "wounded_pain", 5, "ac130_fco_stillmoving" );		// He's still moving.
 	add_context_sensative_timeout( "ai", "wounded_pain", undefined, 12 );
 	
@@ -296,7 +313,8 @@ add_context_sensative_timeout( name1, name2, groupNum, timeoutDuration )
 	
 	if ( isdefined( groupNum ) )
 	{
-		level.context_sensative_dialog_timeouts[ name1 ][ name2 ].groups = [];
+		if ( !isdefined( level.context_sensative_dialog_timeouts[ name1 ][ name2 ].groups ) )
+			level.context_sensative_dialog_timeouts[ name1 ][ name2 ].groups = [];
 		level.context_sensative_dialog_timeouts[ name1 ][ name2 ].groups[ string( groupNum ) ] = spawnStruct();
 		level.context_sensative_dialog_timeouts[ name1 ][ name2 ].groups[ string( groupNum ) ].v["timeoutDuration"] = timeoutDuration * 1000;
 		level.context_sensative_dialog_timeouts[ name1 ][ name2 ].groups[ string( groupNum ) ].v["lastPlayed"] = ( timeoutDuration * -1000 );
@@ -502,7 +520,8 @@ playAC130Effects()
 
 AC130_AltScene()
 {
-	// need team check
+	if ( !level.teamBased || !isDefined( level.ac130player ) )
+		return;
 	foreach ( player in level.players )
 	{
 		if ( player != level.ac130player && player.team == level.ac130player.team )
@@ -615,20 +634,23 @@ removeAC130Player( player, disconnected )
 		if ( getDvarInt( "camera_thirdPerson" ) )
 			player setThirdPersonDOF( true );
 
-		weaponList = player GetWeaponsListExclusives();
-		foreach ( weapon in weaponList )
-			player takeWeapon( weapon );
+		if ( player hasWeapon( "ac130_105mm_mp" ) )
+			player takeWeapon( "ac130_105mm_mp" );
+		if ( player hasWeapon( "ac130_40mm_mp" ) )
+			player takeWeapon( "ac130_40mm_mp" );
+		if ( player hasWeapon( "ac130_25mm_mp" ) )
+			player takeWeapon( "ac130_25mm_mp" );
 
 		if ( isDefined( player.darkScreenOverlay ) )
 			player.darkScreenOverlay destroy();	
+	}
 
-		keys = getArrayKeys( level.HUDItem );	
-		
-		foreach ( key in keys )
-		{
+	keys = getArrayKeys( level.HUDItem );
+	foreach ( key in keys )
+	{
+		if ( !disconnected && isDefined( level.HUDItem[key] ) )
 			level.HUDItem[key] destroy();
-			level.HUDItem[key] = undefined;
-		}
+		level.HUDItem[key] = undefined;
 	}
 	
 	// delay before AC130 can be used again
@@ -678,6 +700,12 @@ damageTracker()
 	for ( ;; )
 	{
 		self waittill ( "damage", damage, attacker, dir, point, type );
+
+		if ( !isDefined( level.ac130player ) )
+		{
+			self.health += damage;
+			continue;
+		}
 
 		if ( isDefined( level.ac130player ) && level.teambased && isPlayer( attacker ) && attacker.team == level.ac130player.team && !isDefined( level.nukeDetonated ) )
 		{
@@ -928,7 +956,7 @@ changeWeapons()
 
 	for(;;)
 	{
-		self waittill ( "change_weapon", newWeapon );
+		self waittill ( "weapon_change", newWeapon );
 
 		self thread play_sound_on_entity( "ac130_weapon_switch" );		
 	}
@@ -954,6 +982,9 @@ weaponFiredThread()
 		{
 			earthquake (0.1, 0.5, level.ac130.planeModel.origin, 1000);
 		}
+
+		if ( !isDefined( weapon ) || !isDefined( level.weaponReloadTime[ weapon ] ) )
+			continue;
 
 		if ( self getWeaponAmmoClip( weapon ) )
 			continue;
@@ -1478,7 +1509,7 @@ context_Sensative_Dialog_Play_Random_Group_Sound( name1, name2, force_transmit_o
 		return;
 	
 	level.scr_sound[ name1 ][ name2 ][ validGroupNum ].played = true;
-	randSound = randomint( level.scr_sound[ name1 ][ name2 ][ validGroupNum ].size );
+	randSound = randomint( level.scr_sound[ name1 ][ name2 ][ validGroupNum ].sounds.size );
 	playSoundOverRadio( level.scr_sound[ name1 ][ name2 ][ validGroupNum ].sounds[ randSound ], force_transmit_on_turn );
 }
 
@@ -1570,9 +1601,9 @@ playAliasOverRadio( soundAlias )
 		return false;
 	
 	level.radio_in_use = true;
-	if ( self.team == "allies" || self.team == "axis" )
+	if ( isDefined( level.ac130player.team ) && ( level.ac130player.team == "allies" || level.ac130player.team == "axis" ) )
 	{
-		soundAlias = maps\mp\gametypes\_teams::getTeamVoicePrefix( self.team ) + soundAlias;
+		soundAlias = maps\mp\gametypes\_teams::getTeamVoicePrefix( level.ac130player.team ) + soundAlias;
 		level.ac130player playLocalSound( soundAlias );
 	}
 	wait ( 4.0 );
@@ -1684,6 +1715,9 @@ stingerProximityDetonate( player, missileTeam )
 
 	for ( ;; )
 	{
+		if ( !isDefined( missileTarget ) )
+			return;
+
 		center = missileTarget GetPointInBounds( 0, 0, 0 );
 		
 		curDist = distance( self.origin, center );
@@ -1732,7 +1766,8 @@ stingerProximityDetonate( player, missileTeam )
 			{
 				level.ac130player stopLocalSound( "missile_incoming" ); 
 				
-				if ( level.ac130player.team != missileTeam )
+				if ( ( level.teamBased && level.ac130player.team != missileTeam ) ||
+				     ( !level.teamBased && ( !isDefined( player ) || player != level.ac130player ) ) )
 					radiusDamage( self.origin, 1000, 1000, 1000, player );
 			}
 
@@ -1746,6 +1781,7 @@ stingerProximityDetonate( player, missileTeam )
 			
 			wait ( 0.05 );
 			self delete();
+			return;
 		}
 		
 		wait ( 0.05 );

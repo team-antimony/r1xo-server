@@ -33,11 +33,20 @@ tryUseDisposalRobot( lifeId )
 	target = self.origin + forward * 50;
 	path = bulletTrace( self.origin + ( 0, 0, 24 ), target + ( 0, 0, 24 ), false, self );
 	if ( path["fraction"] < 1 )
+	{
+		self iPrintLnBold( "Cannot place Disposal Robot here" );
 		return false;
+	}
 
 	ground = bulletTrace( target + ( 0, 0, 40 ), target - ( 0, 0, 80 ), false, self );
 	if ( ground["fraction"] >= 1 || ground["normal"][2] < 0.7 )
+	{
+		self iPrintLnBold( "Cannot place Disposal Robot here" );
 		return false;
+	}
+
+	if ( isDefined( self.r1DisposalRobot ) )
+		self.r1DisposalRobot disposalRobotDestroy( undefined );
 
 	spawnPos = ground["position"] + ( 0, 0, 4 );
 	spawnAngles = ( 0, self.angles[1], 0 );
@@ -49,6 +58,7 @@ tryUseDisposalRobot( lifeId )
 	robot.angles = spawnAngles;
 	robot.owner = self;
 	robot.team = self.pers["team"];
+	robot.lifeId = lifeId;
 	robot.health = 99999;
 	robot.maxHealth = getDvarInt( "scr_disposalRobotHealth" );
 	if ( robot.maxHealth <= 0 )
@@ -56,10 +66,12 @@ tryUseDisposalRobot( lifeId )
 	robot.damageTaken = 0;
 	robot.r1Destroyed = false;
 	robot setCanDamage( true );
+	self.r1DisposalRobot = robot;
 
 	robot thread disposalRobotDamage();
 	robot thread disposalRobotPatrol();
 	robot thread disposalRobotLifetime( getDvarInt( "scr_disposalRobotSeconds" ) );
+	robot thread disposalRobotGameEnd();
 	self thread disposalRobotWatchOwner( robot );
 	return true;
 }
@@ -106,11 +118,11 @@ disposalRobotPatrol()
 		bestDistSq = 900 * 900;
 		foreach ( player in level.players )
 		{
-			if ( !isAlive( player ) || player == self.owner )
+			if ( !isReallyAlive( player ) || player.sessionstate != "playing" || player == self.owner )
 				continue;
 			if ( level.teamBased && player.pers["team"] == self.team )
 				continue;
-			if ( player _hasPerk( "specialty_blindeye" ) )
+			if ( player HasAbilityModifier( "modNoHelicopter" ) || player _hasPerk( "specialty_coldblooded" ) || player _hasPerk( "specialty_nottargetedbyairsupport" ) )
 				continue;
 			dSq = distanceSquared( self.origin, player.origin );
 			if ( dSq < bestDistSq )
@@ -163,6 +175,13 @@ disposalRobotLifetime( seconds )
 	self disposalRobotDestroy( self.owner );
 }
 
+disposalRobotGameEnd()
+{
+	self endon( "death" );
+	level waittill( "game_ended" );
+	self disposalRobotDestroy( undefined );
+}
+
 disposalRobotWatchOwner( robot )
 {
 	robot endon( "death" );
@@ -179,7 +198,24 @@ disposalRobotDestroy( attacker )
 
 	pos = self.origin;
 	owner = self.owner;
-	if ( isDefined( owner ) && isPlayer( owner ) )
-		self radiusDamage( pos + ( 0, 0, 16 ), 220, 180, 40, owner, "MOD_EXPLOSIVE", "frag_grenade_mp" );
+	if ( isDefined( owner ) && isDefined( owner.r1DisposalRobot ) && owner.r1DisposalRobot == self )
+		owner.r1DisposalRobot = undefined;
+
+	if ( isDefined( attacker ) && isPlayer( attacker ) )
+	{
+		if ( !isDefined( owner ) || attacker != owner )
+		{
+			attacker thread maps\mp\gametypes\_rank::giveRankXP( "kill", 100 );
+			attacker notify( "destroyed_killstreak" );
+		}
+		damageWeapon = "frag_grenade_mp";
+		if ( codol_isWeaponMounted( "rcdisposalrobot_mp" ) )
+			damageWeapon = "rcdisposalrobot_mp";
+		playSoundAtPosition( "exp_suitcase_bomb_main", pos );
+		if ( isDefined( level.c4Death ) )
+			playFX( level.c4Death, pos );
+		earthquake( 0.4, 0.5, pos, 512 );
+		self radiusDamage( pos + ( 0, 0, 16 ), 220, 180, 40, attacker, "MOD_EXPLOSIVE", damageWeapon );
+	}
 	self delete();
 }

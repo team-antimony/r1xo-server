@@ -116,23 +116,37 @@ weaponObjectDamage( watcher )
         self waittill( "damage", damage, attacker, direction, point, type,
                        modelName, tagName, partName, flags, weapon );
         if ( !isDefined( attacker ) || !isPlayer( attacker ) )
-            continue;
-        if ( weapon == "flash_grenade_mp" || weapon == "concussion_grenade_mp" )
         {
+            self.health = self.maxhealth;
+            continue;
+        }
+        family = "";
+        if ( isDefined( weapon ) )
+            family = maps\mp\gametypes\_weapons::equipmentFamily( weapon );
+        if ( family == "flash_grenade_mp" || family == "concussion_grenade_mp" )
+        {
+            self.health = self.maxhealth;
             self thread stun( watcher.stunTime );
             continue;
         }
-        if ( weapon == "white_phosphorus_grenade_mp" )
+        if ( family == "white_phosphorus_grenade_mp" )
+        {
+            self.health = self.maxhealth;
             continue;
+        }
         // T5 _globallogic_vehicle::AllowFriendlyFireDamage: a vehicle's
         // allowFriendlyFireDamageOverride decides team damage before the
         // default rule. C1's damage notify carries no inflictor entity.
         if ( level.teamBased && !level.hardcoreMode &&
+             isDefined( self.owner ) && isDefined( self.owner.team ) &&
              self.owner.team == attacker.team && self.owner != attacker )
         {
             if ( !isDefined( self.allowFriendlyFireDamageOverride ) ||
                  !self [[ self.allowFriendlyFireDamageOverride ]]( undefined, attacker, type, weapon ) )
+            {
+                self.health = self.maxhealth;
                 continue;
+            }
         }
         attacker maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "" );
         self.wasDamaged = true;

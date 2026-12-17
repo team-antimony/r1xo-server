@@ -54,6 +54,7 @@ tryUseNuke( lifeId, allowCancel )
 delaythread_nuke( delay, func )
 {
 	level endon ( "nuke_cancelled" );
+	level endon ( "game_ended" );
 	
 	wait ( delay );
 	
@@ -63,6 +64,7 @@ delaythread_nuke( delay, func )
 doNuke( allowCancel )
 {
 	level endon ( "nuke_cancelled" );
+	level endon ( "game_ended" );
 	
 	level.nukeInfo = spawnStruct();
 	level.nukeInfo.player = self;
@@ -111,7 +113,11 @@ doNuke( allowCancel )
 			self iprintlnbold(&"MP_FRIENDLY_TACTICAL_NUKE");
 	}
 
-	level thread delaythread_nuke( (level.nukeTimer - 3.3), ::nukeSoundIncoming );
+	incomingDelay = level.nukeTimer - 3.3;
+	if ( incomingDelay < 0.05 )
+		incomingDelay = 0.05;
+
+	level thread delaythread_nuke( incomingDelay, ::nukeSoundIncoming );
 	level thread delaythread_nuke( level.nukeTimer, ::nukeSoundExplosion );
 	level thread delaythread_nuke( level.nukeTimer, ::nukeSlowMo );
 	level thread delaythread_nuke( level.nukeTimer, ::nukeEffects );
@@ -141,10 +147,14 @@ cleanupNukeState( strike )
 	if ( !isDefined( level.nukeInfo ) || level.nukeInfo != strike )
 		return;
 
-	if ( isDefined( level.nukeVisionInProgress ) )
+	if ( !isDefined( level.nukeDetonated ) )
 	{
-		visionSetNaked( getDvar( "mapname" ), 0 );
-		level.nukeVisionInProgress = undefined;
+		setSlowMotion( 1.0, 1.0, 0.0 );
+		if ( isDefined( level.nukeVisionInProgress ) )
+		{
+			visionSetNaked( getDvar( "mapname" ), 0 );
+			level.nukeVisionInProgress = undefined;
+		}
 	}
 	foreach ( player in level.players )
 		player.nuked = undefined;
@@ -155,10 +165,13 @@ cleanupNukeState( strike )
 
 cancelNukeOnDeath( player )
 {
+	level endon ( "nuke_detonated" );
+	level endon ( "game_ended" );
+
 	player waittill_any( "death", "disconnect" );
 
 	if ( isDefined( player ) && level.cancelMode == 2 )
-		player thread maps\mp\killstreaks\_emp::EMP_Use( 0, 0 );
+		player thread maps\mp\killstreaks\_emp::EMP_Use( 0 );
 
 
 	maps\mp\gametypes\_gamelogic::resumeTimer();
@@ -196,7 +209,8 @@ nukeEffects()
 	setGameEndTime( 0 );
 
 	level.nukeDetonated = true;
-	level maps\mp\killstreaks\_emp::destroyActiveVehicles( level.nukeInfo.player );
+	level notify( "nuke_detonated" );
+	level maps\mp\killstreaks\_emp::destroyActiveVehicles( level.nukeInfo.player, true );
 
 	foreach( player in level.players )
 	{
@@ -226,12 +240,13 @@ nukeEffects()
 
 nukeEffect( player )
 {
-	level endon ( "nuke_cancelled" );
-
-	player endon( "disconnect" );
-
 	waitframe();
-	PlayFXOnTagForClients( level._effect[ "nuke_flash" ], self, "tag_origin", player );
+	if ( isDefined( player ) && isDefined( self ) )
+		PlayFXOnTagForClients( level._effect[ "nuke_flash" ], self, "tag_origin", player );
+
+	wait( 5.0 );
+	if ( isDefined( self ) )
+		self delete();
 }
 
 nukeAftermathEffect()
@@ -241,6 +256,9 @@ nukeAftermathEffect()
 	level waittill ( "spawning_intermission" );
 	
 	afermathEnt = getEntArray( "mp_global_intermission", "classname" );
+	if ( !afermathEnt.size )
+		return;
+
 	afermathEnt = afermathEnt[0];
 	up = anglestoup( afermathEnt.angles );
 	right = anglestoright( afermathEnt.angles );
@@ -299,7 +317,7 @@ nukeDeath()
 		if ( isDefined( level.nukeInfo.player ) )
 			thread maps\mp\gametypes\_gamelogic::endGame( level.nukeInfo.player, game["strings"]["nuclear_strike"], true );
 		else
-			thread maps\mp\gametypes\_gamelogic::endGame( level.nukeInfo, game["strings"]["nuclear_strike"], true );
+			thread maps\mp\gametypes\_gamelogic::endGame( undefined, game["strings"]["nuclear_strike"], true );
 	}
 }
 

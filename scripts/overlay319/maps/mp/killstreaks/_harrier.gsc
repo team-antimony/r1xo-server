@@ -29,7 +29,8 @@ beginHarrier( lifeId, startPoint, pos )
 	pathGoal = pos + (0,0, trueHeight );
 	
 	harrier = self spawnDefensiveHarrier( lifeId, self, startPoint, pathGoal );
-	harrier.pathGoal = pathGoal;
+	if ( isDefined( harrier ) )
+		harrier.pathGoal = pathGoal;
 
 	return harrier;
 }
@@ -148,7 +149,8 @@ harrierLeave()
 	self breakTarget( true );
 	self notify("stopRand");
 	
-	for ( ;; )
+	pathGoal = self.origin + ( 0, 0, 900 );
+	for ( attempts = 0; attempts < 10; attempts++ )
 	{
 		self Vehicle_SetSpeed( 35, 25 );
 		pathGoal = self.origin + ( vector_multiply( anglestoforward( (0,RandomInt(360),0) ), 500 ) );
@@ -225,7 +227,7 @@ getNewPoint( pos, targ )
 		
 		foreach( player in level.players )
 		{
-			if ( player == self )
+			if ( isDefined( self.owner ) && player == self.owner )
 				continue;
 			
 			if ( !level.teambased || player.team != self.team )
@@ -258,22 +260,21 @@ getNewPoint( pos, targ )
 		if( coinToss() )
 		{
 			directVector = self.origin - self.bestTarget.origin;
-			pointX = directVector[0];
-			pointY = directVector[1] * -1;
-			newHeight = self getCorrectHeight( pointX, PointY, 20 );
-			perpendicularVector = ( pointY,pointX,newHeight );
-		
-			if ( distance2D( self.origin, perpendicularVector ) > 1200 )
+			perpX = directVector[1] * -1;
+			perpY = directVector[0];
+			if ( length( ( perpX, perpY, 0 ) ) > 1200 )
 			{
-				pointY *= .5;
-				pointX *= .5;	
-				perpendicularVector = ( pointY,pointX,newHeight );
+				perpX *= .5;
+				perpY *= .5;
 			}
+			pointX = self.origin[0] + perpX;
+			pointY = self.origin[1] + perpY;
+			newHeight = self getCorrectHeight( pointX, pointY, 20 );
 		}
 		else
 		{	
 			if ( distance2D( self.origin, self.bestTarget.origin ) < 200 )
-				return;
+				return self.origin;
 			
 			yaw = self.angles[1];	
 			direction = (0,yaw,0);
@@ -505,6 +506,7 @@ fireOnTarget( facingTolerance, zOffset )
 	self endon("explode");
 	self endon("death");
 	self.bestTarget endon( "death" );
+	self.bestTarget endon( "disconnect" );
 	
 	acquiredTime = getTime();
 	missileTime = getTime();
@@ -628,7 +630,7 @@ watchTargetDeath()
 	self endon( "death" );
 	self endon( "leaving" );
 
-	self.bestTarget waittill( "death" );
+	self.bestTarget waittill_any( "death", "disconnect" );
 	self thread breakTarget();
 }
 
@@ -868,7 +870,12 @@ checkForFriendlies( missileTarget, radiusSize )
 	self endon( "death" );
 	self endon( "leaving" );
 	
-	targets = [];
+	if ( !level.teamBased )
+		return false;
+
+	if ( !isDefined( radiusSize ) )
+		radiusSize = 512;
+
 	players = level.players;
 	strikePosition = missileTarget.origin;
 	
@@ -876,12 +883,12 @@ checkForFriendlies( missileTarget, radiusSize )
 	{
 		potentialCollateral = players[i];
 	
-		if ( potentialCollateral.team != self.team )
+		if ( !isAlive( potentialCollateral ) || potentialCollateral.team != self.team )
 			continue;
 		
 		potentialPosition = potentialCollateral.origin;
 		
-		if ( distance2D( potentialPosition, strikePosition ) < 512 )
+		if ( distance2D( potentialPosition, strikePosition ) < radiusSize )
 			return true;
 	}
 	return false;
@@ -896,7 +903,10 @@ checkForFriendlies( missileTarget, radiusSize )
 
 Callback_VehicleDamage( inflictor, attacker, damage, dFlags, meansOfDeath, weapon, point, dir, hitLoc, timeOffset, modelIndex, partName )
 {
-	if ( ( attacker == self || ( isDefined( attacker.pers ) && attacker.pers["team"] == self.team ) && level.teamBased ) && ( attacker != self.owner ) )
+	if ( !isDefined( attacker ) )
+		return;
+
+	if ( ( attacker == self || ( isDefined( attacker.pers ) && isDefined( attacker.pers["team"] ) && attacker.pers["team"] == self.team ) && level.teamBased ) && ( !isDefined( self.owner ) || attacker != self.owner ) )
 		return;
 	
 	if ( self.health <= 0 )
@@ -924,7 +934,8 @@ Callback_VehicleDamage( inflictor, attacker, damage, dFlags, meansOfDeath, weapo
 			break;
 	}
 	
-	attacker maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "" );
+	if ( isPlayer( attacker ) )
+		attacker maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "" );
 	
 	if ( isPlayer( attacker ) && attacker _hasPerk( "specialty_armorpiercing" ) )
 	{
@@ -982,7 +993,7 @@ harrierDestroyed()
 	if (! isDefined(self) )
 		return;
 
-	if ( !isDefined( self.largeProjectileDamage ) )
+	if ( !isDefined( self.largeProjectileDamage ) || !self.largeProjectileDamage )
 	{
 		self Vehicle_SetSpeed( 25, 5 );
 		self thread harrierSpin( RandomIntRange(180, 220) );
@@ -1038,6 +1049,7 @@ engageVehicle( vehTarget )
 
 fireOnVehicleTarget()
 {
+	self endon("death");
 	self endon("leaving");
 	self endon("stopfiring");
 	self endon("explode");
@@ -1088,7 +1100,7 @@ watchVehTargetCrash()
 	self.bestTarget endon ( "death" );
 	self.bestTarget endon ( "drop_crate" );
 	
-	self.bestTarget waittill( "crashing" );
+	self.bestTarget waittill_any( "crashing", "leaving" );
 		self breakVehTarget();
 }
 

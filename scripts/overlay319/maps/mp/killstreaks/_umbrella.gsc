@@ -19,6 +19,7 @@ init()
 	setDvarIfUninitialized( "scr_umbrellaSeconds", 90 );
 	setDvarIfUninitialized( "scr_umbrellaCharges", 4 );
 	setDvarIfUninitialized( "scr_umbrellaRadius", 1024 );
+	level.umbrellaWeaponKeys = strTok( "mortar artillery airstrike stealth harrier remotemissile predator ac130 heli cobra pavelow littlebird missile_drone sam_projectile", " " );
 	level.umbrellaDevices = [];
 	level.killstreakFuncs["umbrella_system"] = ::tryUseUmbrella;
 }
@@ -37,16 +38,27 @@ tryUseUmbrella( lifeId )
 	if ( ground["fraction"] >= 1 || ground["normal"][2] < 0.7 )
 		return false;
 
+	charges = getDvarInt( "scr_umbrellaCharges" );
+	if ( charges <= 0 )
+		charges = 4;
+	radius = getDvarInt( "scr_umbrellaRadius" );
+	if ( radius <= 0 )
+		radius = 1024;
+	seconds = getDvarInt( "scr_umbrellaSeconds" );
+	if ( seconds <= 0 )
+		seconds = 90;
+
 	device = spawn( "script_model", ground["position"] + ( 0, 0, 2 ) );
 	device setModel( level.umbrellaModel );
 	device.angles = ( 0, self.angles[1], 0 );
 	device.owner = self;
 	device.team = self.pers["team"];
-	device.charges = getDvarInt( "scr_umbrellaCharges" );
-	device.radius = getDvarInt( "scr_umbrellaRadius" );
+	device.charges = charges;
+	device.radius = radius;
 	level.umbrellaDevices[ level.umbrellaDevices.size ] = device;
 	hookUmbrellaDamage();
-	device thread umbrellaLifetime( getDvarInt( "scr_umbrellaSeconds" ) );
+	device thread umbrellaLifetime( seconds );
+	device thread umbrellaGameEnd();
 	self thread watchUmbrellaOwner( device );
 	return true;
 }
@@ -64,7 +76,7 @@ umbrellaWeapon( sWeapon )
 {
 	if ( !isDefined( sWeapon ) )
 		return false;
-	foreach ( key in strTok( "mortar artillery airstrike stealth harrier remotemissile predator ac130 heli cobra pavelow littlebird", " " ) )
+	foreach ( key in level.umbrellaWeaponKeys )
 	{
 		if ( isSubStr( sWeapon, key ) )
 			return true;
@@ -74,7 +86,8 @@ umbrellaWeapon( sWeapon )
 
 umbrellaDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset )
 {
-	if ( umbrellaWeapon( sWeapon ) && isDefined( self.pers["team"] ) )
+	if ( level.umbrellaDevices.size && iDamage > 0 && isAlive( self ) && !level.gameEnded &&
+	     !( iDFlags & level.iDFLAGS_NO_PROTECTION ) && isDefined( self.pers["team"] ) && umbrellaWeapon( sWeapon ) )
 	{
 		foreach ( device in level.umbrellaDevices )
 		{
@@ -82,10 +95,15 @@ umbrellaDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon,
 				continue;
 			if ( level.teamBased && self.pers["team"] != device.team )
 				continue;
-			if ( !level.teamBased && self != device.owner )
+			if ( !level.teamBased && ( !isDefined( device.owner ) || self != device.owner ) )
 				continue;
-			if ( isDefined( eAttacker ) && isPlayer( eAttacker ) && level.teamBased && eAttacker.pers["team"] == device.team )
-				continue;
+			if ( isDefined( eAttacker ) && isPlayer( eAttacker ) )
+			{
+				if ( level.teamBased && isDefined( eAttacker.pers["team"] ) && eAttacker.pers["team"] == device.team )
+					continue;
+				if ( !level.teamBased && isDefined( device.owner ) && eAttacker == device.owner )
+					continue;
+			}
 			if ( distanceSquared( self.origin, device.origin ) > device.radius * device.radius )
 				continue;
 			device.charges--;
@@ -102,6 +120,13 @@ umbrellaLifetime( seconds )
 	self endon( "death" );
 	level endon( "game_ended" );
 	wait seconds;
+	self umbrellaRemove();
+}
+
+umbrellaGameEnd()
+{
+	self endon( "death" );
+	level waittill( "game_ended" );
 	self umbrellaRemove();
 }
 

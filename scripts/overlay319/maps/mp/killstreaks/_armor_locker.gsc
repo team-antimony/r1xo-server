@@ -37,6 +37,10 @@ tryUseArmorLocker( lifeId )
 	if ( ground["fraction"] >= 1 || ground["normal"][2] < 0.7 )
 		return false;
 
+	seconds = getDvarInt( "scr_armorLockerSeconds" );
+	if ( seconds <= 0 )
+		seconds = 90;
+
 	pack = spawn( "script_model", ground["position"] + ( 0, 0, 2 ) );
 	pack setModel( level.armorLockerModel );
 	pack.angles = ( 0, self.angles[1], 0 );
@@ -45,9 +49,24 @@ tryUseArmorLocker( lifeId )
 	pack.claimed = [];
 	pack setCursorHint( "HINT_NOICON" );
 	pack setHintString( &"SDP_AMMO_LOCKER_HINT" );
-	pack makeUsable();
+	if ( level.teamBased )
+	{
+		pack maps\mp\_utility::makeTeamUsable( pack.team );
+	}
+	else
+	{
+		pack makeUsable();
+		foreach ( player in level.players )
+		{
+			if ( player == self )
+				pack enablePlayerUse( player );
+			else
+				pack disablePlayerUse( player );
+		}
+	}
 	pack thread watchArmorPickup();
-	pack thread expireLocker( getDvarInt( "scr_armorLockerSeconds" ) );
+	pack thread expireLocker( seconds );
+	pack thread expireLockerOnGameEnd();
 	self thread watchLockerOwner( pack );
 	return true;
 }
@@ -60,14 +79,15 @@ watchArmorPickup()
 		self waittill( "trigger", player );
 		if ( !isPlayer( player ) || !isAlive( player ) )
 			continue;
-		if ( player != self.owner && ( !level.teamBased || player.pers["team"] != self.team ) )
+		if ( player != self.owner && ( !level.teamBased || !isDefined( player.pers["team"] ) || player.pers["team"] != self.team ) )
 			continue;
 		slot = player getEntityNumber();
-		if ( isDefined( self.claimed[slot] ) && self.claimed[slot] == player.spawnTime )
+		if ( isDefined( player.spawnTime ) && isDefined( self.claimed[slot] ) && self.claimed[slot] == player.spawnTime )
 			continue;
 		if ( player _hasPerk( "specialty_armorvest" ) )
 			continue;
-		self.claimed[slot] = player.spawnTime;
+		if ( isDefined( player.spawnTime ) )
+			self.claimed[slot] = player.spawnTime;
 		player _setPerk( "specialty_armorvest" );
 		player playLocalSound( "scavenger_pack_pickup" );
 		player thread dropArmorOnDeath();
@@ -76,8 +96,10 @@ watchArmorPickup()
 
 dropArmorOnDeath()
 {
+	self notify( "armor_locker_watch" );
+	self endon( "armor_locker_watch" );
 	self endon( "disconnect" );
-	self waittill( "death" );
+	self waittill_any( "death", "joined_team", "joined_spectators" );
 	if ( !( isDefined( self.isJuggernaut ) && self.isJuggernaut ) )
 		self _unsetPerk( "specialty_armorvest" );
 }
@@ -87,6 +109,13 @@ expireLocker( seconds )
 	self endon( "death" );
 	level endon( "game_ended" );
 	wait seconds;
+	self disposeLocker();
+}
+
+expireLockerOnGameEnd()
+{
+	self endon( "death" );
+	level waittill( "game_ended" );
 	self disposeLocker();
 }
 

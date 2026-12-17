@@ -99,9 +99,6 @@ useKillstreakRCBomb( lifeId )
         return false;
     }
 
-    // T5 _rcbomb.gsc:107 _hud::fadeToBlackForXSec, ported in _rcbomb_presentation.
-    self thread maps\mp\killstreaks\_rcbomb_presentation::fadeIn();
-
     ret = self useRCBomb( placement );
 
     if ( !isDefined( ret ) && level.gameEnded )
@@ -183,6 +180,8 @@ givePlayerControlOfRCBomb()
         return;
     }
 
+    self.codolRCControlGranted = true;
+
     // T5 _hardpoints::useKillstreak awards stat/XP/inbound dialog when the
     // ride ACTIVATES; the C1 dispatcher only sees the use function return,
     // which for this T5 contract is the end of the ride. Award here, once.
@@ -216,7 +215,6 @@ givePlayerControlOfRCBomb()
     // applied by _rcbomb_watchers::weaponObjectDamage -> stun, already
     // threaded on the car by addWeaponObjectToWatcher.
     self thread carTimer( self.rcbomb );
-    self.rcbomb thread maps\mp\killstreaks\_rcbomb_presentation::monitor();
 
     self waittill( "rcbomb_done" );
     // Native remote exit has already switched C1 away from the RC view before
@@ -288,7 +286,12 @@ useRCBomb( placement )
         return false;
     }
 
+    // T5 _rcbomb.gsc:107 _hud::fadeToBlackForXSec, ported in _rcbomb_presentation.
+    // Started only after spawnRCBomb and killstreakStart accept the activation.
+    self thread maps\mp\killstreaks\_rcbomb_presentation::fadeIn();
+
     self.enteringVehicle = true;
+    self.codolRCControlGranted = false;
 
     self thread updateKillstreakOnDisconnect();
     self thread updateKillstreakOnDeletion( self.team );
@@ -319,7 +322,7 @@ useRCBomb( placement )
 
     self updateRulesOnEnd();
 
-    return true;
+    return ( isDefined( self.codolRCControlGranted ) && self.codolRCControlGranted );
 }
 
 watchForScramblers() // self == rcbomb
@@ -339,11 +342,11 @@ watchForScramblers() // self == rcbomb
         players = level.players;
         for ( i = 0; i < players.size; i++ )
         {
-            if ( !isDefined( players[i] ) || !isDefined( players[i].scrambler ) )
+            if ( !isDefined( players[i] ) || !isDefined( players[i].deployedScrambler ) )
                 continue;
 
             player = players[i];
-            scrambler = player.scrambler;
+            scrambler = player.deployedScrambler;
 
             // for teambased modes don't stun if the scrambler and rc are on the same team
             if ( level.teamBased && self.team == player.team )
@@ -483,8 +486,10 @@ changeTeamWaiter( vehicle )
 
     self waittill_either( "joined_team", "joined_spectators" );
 
-    vehicle.owner unlink();
+    if ( isDefined( vehicle.owner ) )
+        vehicle.owner unlink();
     vehicle delete();
+    self notify( "rcbomb_done" );
 }
 
 carDeathWaiter( vehicle )
@@ -550,7 +555,6 @@ detonateAllIfTouchingSphere( origin, radius )
 
 blowup( attacker )
 {
-    self.owner endon( "disconnect" );
     self endon( "death" );
 
     explosionOrigin = self.origin;
@@ -584,7 +588,7 @@ blowup( attacker )
     self setModel( self.death_model );
     self hide();
 
-    if ( isDefined( attacker ) && isPlayer( attacker ) && attacker != self.owner )
+    if ( isDefined( attacker ) && isPlayer( attacker ) && ( !isDefined( self.owner ) || attacker != self.owner ) )
     {
         // T5: rcbombdestroy XP, destroyerRCBomb medal, _properks::destroyedKillstreak,
         // per-weapon destroyed stat. The dispatcher's destroyed-killstreak
@@ -767,6 +771,7 @@ calculateSpawnOrigin( origin, angles )
 	
 	for (i = 0; i < testangles.size; i++ )
 	{
+		testCheck[i] = true;
 		startAngles[i] = ( 0, angles[1], 0 );
 		startPoint = origin + vector_scale( anglestoforward( startAngles[i] + testangles[i]), distance_from_player );
 		endPoint = startPoint - (0,0,100);
@@ -813,7 +818,7 @@ calculateSpawnOrigin( origin, angles )
 	
 	for (i = 0; i < testangles.size; i++ )
 	{
-		if ( !testCheck[i] )
+		if ( isDefined( testCheck[i] ) && !testCheck[i] && isDefined( wheelCounts[i] ) )
 		{
 			if ( wheelCounts[i] >=  2 )
 			{
