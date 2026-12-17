@@ -1378,23 +1378,15 @@ static qboolean TurretAuto_LineOfSight(gentity_s *entity, gentity_s *target,
     return hitNum == 0 ? qtrue : qfalse;
 }
 
-/* C1 0x57ca30. distSqOut receives the squared distance from the turret to the
- * aim point, which C1 writes through its fourth argument (0x57cc14) and its
- * caller uses to arbitrate between the old and the new target. */
-static qboolean TurretAuto_ValidateTarget(gentity_s *entity, turretInfo_s *turret,
-                                          gentity_s *target, vec3_t aimOut, float goal[2],
-                                          float *distSqOut)
+static qboolean TurretAuto_TestAimPoint(gentity_s *entity, turretInfo_s *turret,
+                                        gentity_s *target, const vec3_t aimPos, float goal[2],
+                                        float *distSqOut)
 {
     vec3_t delta;
     vec3_t muzzle;
     float distSq;
 
-    if (!target || !TurretTarget_ValidTarget(target) || target->health <= 0)
-    {
-        return qfalse;
-    }
-    TurretAuto_AimPoint(turret, target, aimOut);
-    VectorSubtract(aimOut, entity->r.currentOrigin, delta);
+    VectorSubtract(aimPos, entity->r.currentOrigin, delta);
     distSq = VectorLengthSquared(delta);
     if (distSqOut)
     {
@@ -1404,7 +1396,7 @@ static qboolean TurretAuto_ValidateTarget(gentity_s *entity, turretInfo_s *turre
     {
         return qfalse;
     }
-    if (!TurretTarget_CanBearOn(entity, turret, target, aimOut, goal))
+    if (!TurretTarget_CanBearOn(entity, turret, target, aimPos, goal))
     {
         return qfalse;
     }
@@ -1415,11 +1407,69 @@ static qboolean TurretAuto_ValidateTarget(gentity_s *entity, turretInfo_s *turre
     {
         return qfalse;
     }
-    if (TurretAuto_FriendlyBlocked(turret, target, muzzle, aimOut))
+    if (TurretAuto_FriendlyBlocked(turret, target, muzzle, aimPos))
     {
         return qfalse;
     }
-    return TurretAuto_LineOfSight(entity, target, muzzle, aimOut);
+    return TurretAuto_LineOfSight(entity, target, muzzle, aimPos);
+}
+
+/* C1 0x57ca30. distSqOut receives the squared distance from the turret to the
+ * aim point, which C1 writes through its fourth argument (0x57cc14) and its
+ * caller uses to arbitrate between the old and the new target.
+ *
+ * When a player or actor stands behind low cover (curb, sandbag, crate, slope),
+ * the pre-firing feet point (origin.z + 2) is occluded even while the upper
+ * body is in clear line of sight. Fall back to chest/eye (matching IW4/IW5
+ * Turret_CanTargetSentient multi-point checks) before rejecting the target. */
+static qboolean TurretAuto_ValidateTarget(gentity_s *entity, turretInfo_s *turret,
+                                          gentity_s *target, vec3_t aimOut, float goal[2],
+                                          float *distSqOut)
+{
+    vec3_t fallback;
+
+    if (!target || !TurretTarget_ValidTarget(target) || target->health <= 0)
+    {
+        return qfalse;
+    }
+    TurretAuto_AimPoint(turret, target, aimOut);
+    if (TurretAuto_TestAimPoint(entity, turret, target, aimOut, goal, distSqOut))
+    {
+        return qtrue;
+    }
+    if (target->client)
+    {
+        G_GetPlayerViewOrigin(&target->client->ps, fallback);
+        if (TurretAuto_AimChest())
+        {
+            vec3_t chest;
+
+            VectorCopy(fallback, chest);
+            chest[2] = target->r.currentOrigin[2] + (fallback[2] - target->r.currentOrigin[2]) * 0.65f;
+            VectorAdd(chest, turret->scriptTargetOffset, chest);
+            if (TurretAuto_TestAimPoint(entity, turret, target, chest, goal, distSqOut))
+            {
+                VectorCopy(chest, aimOut);
+                return qtrue;
+            }
+        }
+        VectorAdd(fallback, turret->scriptTargetOffset, fallback);
+        if (TurretAuto_TestAimPoint(entity, turret, target, fallback, goal, distSqOut))
+        {
+            VectorCopy(fallback, aimOut);
+            return qtrue;
+        }
+    }
+    else if (CODOL_ActorEyePosition(target, fallback))
+    {
+        VectorAdd(fallback, turret->scriptTargetOffset, fallback);
+        if (TurretAuto_TestAimPoint(entity, turret, target, fallback, goal, distSqOut))
+        {
+            VectorCopy(fallback, aimOut);
+            return qtrue;
+        }
+    }
+    return qfalse;
 }
 
 /* C1 keeps the turret's own team in turret+0x78 and every candidate's team in

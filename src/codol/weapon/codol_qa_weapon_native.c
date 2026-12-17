@@ -78,12 +78,14 @@ static const qa_field_t qa_fields[] = {
     F(0xb00, fHipViewKickPitchMin, QA_FLOAT), F(0xb04, fHipViewKickPitchMax, QA_FLOAT),
     F(0xb08, fHipViewKickYawMin, QA_FLOAT), F(0xb0c, fHipViewKickYawMax, QA_FLOAT),
     F(0xd72, bRifleBullet, QA_FLAG),
-    /* Turret: fixed shift from 1.1.1.13, unverified (no shared turret weapon); bounds kept as shipped. */
-    F(0xb3c, leftArc, QA_FLOAT), F(0xb40, rightArc, QA_FLOAT), F(0xb44, topArc, QA_FLOAT),
-    F(0xb48, bottomArc, QA_FLOAT), F(0xb68, pitchConvergenceTime, QA_FLOAT), F(0xb6c, yawConvergenceTime, QA_FLOAT),
-    F(0xb74, maxRange, QA_FLOAT), F(0xb50, aiSpread, QA_FLOAT), F(0xb54, playerSpread, QA_FLOAT),
-    F(0xb58, minTurnSpeed[0], QA_FLOAT), F(0xb5c, minTurnSpeed[1], QA_FLOAT),
-    F(0xb60, maxTurnSpeed[0], QA_FLOAT), F(0xb64, maxTurnSpeed[1], QA_FLOAT), F(0xb70, suppressTime, QA_FLOAT),
+    /* Turret: QA/3.19 has an extra 4-byte field at +0xb3c after iPositionReloadTransTime (+0xb38),
+     * shifting leftArc..maxRange by +4 relative to 1.1.1.13 (measured on 3.19 sentry_minigun_mp:
+     * +0xb68=60.0 maxTurnSpeed[1], +0xb6c=0.5 pitchConvergenceTime, +0xb74=3.0 suppressTime). */
+    F(0xb40, leftArc, QA_FLOAT), F(0xb44, rightArc, QA_FLOAT), F(0xb48, topArc, QA_FLOAT),
+    F(0xb4c, bottomArc, QA_FLOAT), F(0xb6c, pitchConvergenceTime, QA_FLOAT), F(0xb70, yawConvergenceTime, QA_FLOAT),
+    F(0xb78, maxRange, QA_FLOAT), F(0xb54, aiSpread, QA_FLOAT), F(0xb58, playerSpread, QA_FLOAT),
+    F(0xb5c, minTurnSpeed[0], QA_FLOAT), F(0xb60, minTurnSpeed[1], QA_FLOAT),
+    F(0xb64, maxTurnSpeed[0], QA_FLOAT), F(0xb68, maxTurnSpeed[1], QA_FLOAT), F(0xb74, suppressTime, QA_FLOAT),
     F(0xc5c, turretOverheatUpRate, QA_FLOAT), F(0xc60, turretOverheatDownRate, QA_FLOAT),
     F(0xc64, turretOverheatPenalty, QA_FLOAT), F(0xc7c, turretBarrelSpinUpTime, QA_FLOAT),
     F(0xc80, turretBarrelSpinDownTime, QA_FLOAT), F(0xd97, turretBarrelSpinEnabled, QA_FLAG),
