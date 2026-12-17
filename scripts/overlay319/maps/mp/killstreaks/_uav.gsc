@@ -118,7 +118,28 @@ launchUAV( owner, team, duration, isCounter )
 {
 	level endon( "game_ended" );
 
-	UAVModel = spawn( "script_model", level.UAVRig getTagOrigin( "tag_origin" ) );
+	zOffset = randomIntRange( 3000, 5000 );
+
+	angle = randomInt( 360 );
+	radiusOffset = randomInt( 2000 ) + 5000;
+
+	xOffset = cos( angle ) * radiusOffset;
+	yOffset = sin( angle ) * radiusOffset;
+
+	angleVector = vectorNormalize( (xOffset,yOffset,zOffset) );
+	angleVector = vector_multiply( angleVector, randomIntRange( 6000, 7000 ) );
+
+	flyInTime = 3.0;
+	rigOrigin = level.UAVRig getTagOrigin( "tag_origin" );
+	rigYawAtArrival = level.UAVRig.angles[1] - ( 6.0 * flyInTime );
+	arrivalX = rigOrigin[0] + angleVector[0] * cos( rigYawAtArrival ) - angleVector[1] * sin( rigYawAtArrival );
+	arrivalY = rigOrigin[1] + angleVector[0] * sin( rigYawAtArrival ) + angleVector[1] * cos( rigYawAtArrival );
+	arrivalOrigin = ( arrivalX, arrivalY, rigOrigin[2] + angleVector[2] );
+	arrivalAngles = ( 0, rigYawAtArrival + angle - 90, 0 );
+	startOrigin = arrivalOrigin - vector_multiply( anglesToForward( arrivalAngles ), 15000 );
+
+	UAVModel = spawn( "script_model", startOrigin );
+	UAVModel.angles = arrivalAngles;
 
 	if ( isCounter )
 		UAVModel setModel( "vehicle_counter_uav_static02_mp" );
@@ -133,19 +154,6 @@ launchUAV( owner, team, duration, isCounter )
 
 	addUAVModel( UAVModel );
 
-	zOffset = randomIntRange( 3000, 5000 );
-
-	angle = randomInt( 360 );
-	radiusOffset = randomInt( 2000 ) + 5000;
-
-	xOffset = cos( angle ) * radiusOffset;
-	yOffset = sin( angle ) * radiusOffset;
-
-	angleVector = vectorNormalize( (xOffset,yOffset,zOffset) );
-	angleVector = vector_multiply( angleVector, randomIntRange( 6000, 7000 ) );
-	
-	UAVModel linkTo( level.UAVRig, "tag_origin", angleVector, (0,angle - 90,0) );
-
 	UAVModel thread updateUAVModelVisibility();	
 		
 	if ( isCounter )
@@ -154,8 +162,18 @@ launchUAV( owner, team, duration, isCounter )
 		UAVModel addActiveUAV();
 
 	level notify ( "uav_update" );
-	
-	UAVModel waittill_notify_or_timeout_hostmigration_pause( "death", duration - 7 );
+
+	UAVModel moveTo( arrivalOrigin, flyInTime, 0, flyInTime * 0.5 );
+	UAVModel waittill_notify_or_timeout_hostmigration_pause( "death", flyInTime );
+
+	if ( isDefined( UAVModel ) && UAVModel.health > 0 )
+	{
+		UAVModel linkTo( level.UAVRig, "tag_origin", angleVector, (0,angle - 90,0) );
+		orbitTime = duration - 7 - flyInTime;
+		if ( orbitTime < 0 )
+			orbitTime = 0;
+		UAVModel waittill_notify_or_timeout_hostmigration_pause( "death", orbitTime );
+	}
 
 	if ( UAVModel.health <= 0 )
 	{
