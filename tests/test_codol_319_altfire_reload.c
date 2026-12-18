@@ -251,6 +251,10 @@ gentity_t *G_FireGrenade(gentity_t *p, float *s, float *d, int w, unsigned char 
 void __cdecl BG_AddPredictableEventToPlayerstate(int ev, unsigned parm, playerState_t *ps) { (void)ev; (void)parm; (void)ps; }
 int __cdecl BG_AnimScriptEvent(playerState_t *ps, int ev, int cont, int force) { (void)ps; (void)ev; (void)cont; (void)force; return 0; }
 void __cdecl BG_SetConditionValue(int c, int k, int v) { (void)c; (void)k; (void)v; }
+unsigned int __cdecl SL_GetString(const char *str, int type) { (void)str; (void)type; return 1u; }
+void __cdecl SL_RemoveRefToString(unsigned int stringValue) { (void)stringValue; }
+void __cdecl Scr_AddString(const char *string) { (void)string; }
+void __cdecl Scr_Notify(gentity_t *ent, unsigned short stringValue, unsigned int paramcount) { (void)ent; (void)stringValue; (void)paramcount; }
 
 /* ---- Synthetic engine + 3.19 + QA weapon registry ---- */
 static struct WeaponDef g_eng_defs[64];
