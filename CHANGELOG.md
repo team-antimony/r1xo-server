@@ -11,6 +11,9 @@ history from the previous scheme; the CoD4x server history follows them.
   `qconsole.log` and overwriting its backup; headless stdout and `qconsole.log` share the same severity
   classification so the same server line reports the same `ERROR` / `WARN ` / `OK   ` / `INFO ` level in both.
   Built, not yet run on a server. (`src/common_logprint.c`, `src/win32/win_syscon.c`)
+- Changed (Logging): Colour stripping, severity classification and structured line formatting moved into the
+  portable `common_logfmt` module used by both `qconsole.log` and headless stdout, with a standalone C test run by
+  `tools/logging_rig.py`. (`src/common_logfmt.c`, `src/common_logfmt.h`, `tests/test_logfmt.c`)
 
 ## 0.8.0 - 2026-12-17
 

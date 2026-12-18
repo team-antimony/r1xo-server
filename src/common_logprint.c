@@ -24,6 +24,7 @@
 
 #include "q_shared.h"
 #include "qcommon.h"
+#include "common_logfmt.h"
 #include "filesystem.h"
 #include "sys_thread.h"
 #include "sys_main.h"
@@ -194,35 +195,10 @@ static void qlog_get_time(int *hh, int *mm, int *ss, int *ms)
 #endif
 }
 
-static int qlog_ci_has(const char *hay, const char *needle)
-{
-	size_t n = strlen(needle);
-	if (!n)
-		return 1;
-	for (; *hay; hay++) {
-		if (!Q_stricmpn(hay, needle, (int)n))
-			return 1;
-	}
-	return 0;
-}
-
-const char *Com_LogClassify(const char *clean, int saw_red, int saw_yellow, int saw_green)
-{
-	if (saw_red || qlog_ci_has(clean, "error:") || qlog_ci_has(clean, "sys_error") ||
-	    qlog_ci_has(clean, "com_error") || qlog_ci_has(clean, "fatal"))
-		return "ERROR";
-	if (saw_yellow || qlog_ci_has(clean, "warning:") || qlog_ci_has(clean, "warning ") ||
-	    qlog_ci_has(clean, "not found") || qlog_ci_has(clean, "failed"))
-		return "WARN ";
-	if (saw_green || qlog_ci_has(clean, "listening") || qlog_ci_has(clean, "initialized"))
-		return "OK   ";
-	return "INFO ";
-}
-
 static void qlog_flush_line(fileHandle_t fh)
 {
 	char clean[MAXPRINTMSG], formatted[MAXPRINTMSG + 96];
-	size_t i = 0, out = 0;
+	size_t out;
 	int saw_red = 0, saw_yellow = 0, saw_green = 0;
 	int hh, mm, ss, ms, fn;
 	const char *lvl;
@@ -233,19 +209,7 @@ static void qlog_flush_line(fileHandle_t fh)
 		return;
 	s_qlog_line[s_qlog_len] = '\0';
 
-	while (i < s_qlog_len && out + 1 < sizeof(clean)) {
-		if (s_qlog_line[i] == '^' && i + 1 < s_qlog_len &&
-		    s_qlog_line[i + 1] >= '0' && s_qlog_line[i + 1] <= '9') {
-			char code = s_qlog_line[i + 1];
-			if (code == '1') saw_red = 1;
-			else if (code == '3') saw_yellow = 1;
-			else if (code == '2') saw_green = 1;
-			i += 2;
-			continue;
-		}
-		clean[out++] = s_qlog_line[i++];
-	}
-	clean[out] = '\0';
+	out = Com_LogStripColors(s_qlog_line, s_qlog_len, clean, sizeof(clean), &saw_red, &saw_yellow, &saw_green);
 	s_qlog_len = 0;
 	if (out == 0)
 		return;
@@ -253,11 +217,9 @@ static void qlog_flush_line(fileHandle_t fh)
 	qlog_get_time(&hh, &mm, &ss, &ms);
 	lvl = Com_LogClassify(clean, saw_red, saw_yellow, saw_green);
 #ifdef _WIN32
-	fn = Com_sprintf(formatted, sizeof(formatted), "[%02d:%02d:%02d.%03d] [%s] [server] %s\r\n",
-	                 hh, mm, ss, ms, lvl, clean);
+	fn = Com_LogFormatLine(formatted, sizeof(formatted), hh, mm, ss, ms, lvl, "server", clean, 1);
 #else
-	fn = Com_sprintf(formatted, sizeof(formatted), "[%02d:%02d:%02d.%03d] [%s] [server] %s\n",
-	                 hh, mm, ss, ms, lvl, clean);
+	fn = Com_LogFormatLine(formatted, sizeof(formatted), hh, mm, ss, ms, lvl, "server", clean, 0);
 #endif
 	if (fn > 0)
 		Com_WriteLog(formatted, fn, fh);

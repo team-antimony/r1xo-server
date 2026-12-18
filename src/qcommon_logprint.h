@@ -34,8 +34,6 @@ extern "C"{
 void QDECL SV_EnterLeaveLog( const char *fmt, ... );
 void QDECL Com_PrintAdministrativeLog( const char *msg );
 void Com_PrintLogfile( const char *msg );
-/* shared severity label ("ERROR", "WARN ", "OK   ", "INFO ") for qconsole.log and headless stdout */
-const char *Com_LogClassify(const char *clean, int saw_red, int saw_yellow, int saw_green);
 void Com_CloseLogFiles(void);
 fileHandle_t Com_OpenGameLogfile(const char* name, char mode, qboolean sync);
 void Com_CloseGameLogfile();

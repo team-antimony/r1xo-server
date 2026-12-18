@@ -22,6 +22,7 @@
 #include "../cmd.h"
 #include "../q_shared.h"
 #include "../qcommon.h"
+#include "../common_logfmt.h"
 #include "../qcommon_logprint.h"
 #include "../sys_cod4defs.h"
 #include "../sys_main.h"
@@ -64,7 +65,7 @@ static void con_headless_init_vt(void) {
 static void con_headless_flush_line(void) {
   SYSTEMTIME st;
   char clean[HEADLESS_LINE_MAX];
-  size_t i = 0, out = 0;
+  size_t out = 0;
   int saw_red = 0, saw_yellow = 0, saw_green = 0;
   const char *lvl = "INFO ";
   const char *lvl_ansi =
@@ -82,19 +83,8 @@ static void con_headless_flush_line(void) {
     return;
   s_headless_line[s_headless_len] = '\0';
 
-  while (i < s_headless_len && out + 1 < sizeof(clean)) {
-    if (s_headless_line[i] == '^' && i + 1 < s_headless_len &&
-        s_headless_line[i + 1] >= '0' && s_headless_line[i + 1] <= '9') {
-      char c = s_headless_line[i + 1];
-      if (c == '1') saw_red = 1;
-      else if (c == '3') saw_yellow = 1;
-      else if (c == '2') saw_green = 1;
-      i += 2;
-      continue;
-    }
-    clean[out++] = s_headless_line[i++];
-  }
-  clean[out] = '\0';
+  out = Com_LogStripColors(s_headless_line, s_headless_len, clean, sizeof(clean),
+                           &saw_red, &saw_yellow, &saw_green);
   s_headless_len = 0;
   if (out == 0)
     return;
@@ -126,8 +116,11 @@ static void con_headless_flush_line(void) {
 #endif
             body_ansi, clean);
   } else {
-    fprintf(stdout, "[%02u:%02u:%02u.%03u] [%s] [server] %s\n",
-            st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, lvl, clean);
+    char formatted[HEADLESS_LINE_MAX + 96];
+    int fn = Com_LogFormatLine(formatted, sizeof(formatted), st.wHour, st.wMinute,
+                               st.wSecond, st.wMilliseconds, lvl, "server", clean, 0);
+    if (fn > 0)
+      fwrite(formatted, 1, (size_t)fn, stdout);
   }
   fflush(stdout);
 }
