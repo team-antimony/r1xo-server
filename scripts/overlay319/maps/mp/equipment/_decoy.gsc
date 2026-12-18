@@ -68,6 +68,8 @@ runDecoy( owner )
 
 	soundAlias = level.decoyFireSounds[ randomInt( level.decoyFireSounds.size ) ];
 	decoy thread decoyBurstLoop( self, soundAlias, duration );
+	decoy thread decoyWatchMissile( self );
+	owner thread decoyWatchOwner( decoy );
 	level thread decoyWatchEnd( decoy );
 }
 
@@ -77,22 +79,26 @@ decoyBurstLoop( missile, soundAlias, duration )
 	level endon( "game_ended" );
 
 	endTime = getTime() + duration * 1000;
-	while ( getTime() < endTime && isDefined( self.owner ) )
+	while ( getTime() < endTime && isDefined( self.owner ) && isDefined( missile ) )
 	{
-		if ( isDefined( missile ) )
-			self.origin = missile.origin;
+		if ( level.teamBased && self.owner.pers["team"] != self.team )
+			break;
+		if ( self.owner.sessionteam == "spectator" )
+			break;
+
+		self.origin = missile.origin;
 
 		burstShots = randomIntRange( 3, 7 );
-		enemyTeam = level.otherTeam[ self.team ];
-		if ( !isDefined( enemyTeam ) )
-			enemyTeam = "axis";
+		enemyTeam = undefined;
+		if ( level.teamBased )
+			enemyTeam = level.otherTeam[ self.team ];
 
 		for ( i = 0; i < burstShots; i++ )
 		{
-			if ( getTime() >= endTime )
+			if ( getTime() >= endTime || !isDefined( missile ) || !isDefined( self.owner ) )
 				break;
 			self playSound( soundAlias );
-			level thread spawnDecoyBlip( self.origin, enemyTeam );
+			level thread spawnDecoyBlip( self.origin, self.owner, enemyTeam );
 			wait randomFloatRange( 0.08, 0.16 );
 		}
 		wait randomFloatRange( 0.8, 2.2 );
@@ -101,24 +107,78 @@ decoyBurstLoop( missile, soundAlias, duration )
 	destroyDecoy( self );
 }
 
-spawnDecoyBlip( pos, targetTeam )
+spawnDecoyBlip( pos, owner, targetTeam )
 {
-	level endon( "game_ended" );
-	name = "decoy_" + getTime() + "_" + randomInt( 99999 );
-	obj = maps\mp\gametypes\_objpoints::createTeamObjpoint( name, pos, targetTeam, "compassping_enemyfiring", 1.0, 1.0 );
-	wait 0.45;
-	if ( isDefined( obj ) )
-		maps\mp\gametypes\_objpoints::deleteObjPoint( obj );
+	if ( level.teamBased )
+	{
+		if ( !isDefined( targetTeam ) )
+			return;
+		name = "decoy_" + getTime() + "_" + randomInt( 99999 );
+		obj = maps\mp\gametypes\_objpoints::createTeamObjpoint( name, pos, targetTeam, "compassping_enemyfiring", 1.0, 1.0 );
+		if ( !isDefined( obj ) )
+			return;
+		level waittill_any_timeout( 0.45, "game_ended" );
+		if ( isDefined( obj ) )
+			maps\mp\gametypes\_objpoints::deleteObjPoint( obj );
+		return;
+	}
+
+	foreach ( player in level.players )
+	{
+		if ( !isDefined( player ) || player == owner || player.sessionteam == "spectator" )
+			continue;
+		player thread spawnDecoyClientBlip( pos );
+	}
+}
+
+spawnDecoyClientBlip( pos )
+{
+	self endon( "disconnect" );
+	elem = newClientHudElem( self );
+	elem.x = pos[0];
+	elem.y = pos[1];
+	elem.z = pos[2];
+	elem.alpha = 1.0;
+	elem.archived = false;
+	elem setShader( "compassping_enemyfiring", level.objPointSize, level.objPointSize );
+	elem setWayPoint( true, true );
+	level waittill_any_timeout( 0.45, "game_ended" );
+	if ( isDefined( elem ) )
+		elem destroy();
+}
+
+decoyWatchMissile( missile )
+{
+	self endon( "death" );
+	if ( isDefined( missile ) )
+		missile waittill( "death" );
+	destroyDecoy( self );
+}
+
+decoyWatchOwner( decoy )
+{
+	decoy endon( "death" );
+	self waittill_any( "disconnect", "joined_team", "joined_spectators" );
+	destroyDecoy( decoy );
 }
 
 decoyWatchEnd( decoy )
 {
 	decoy endon( "death" );
 	level waittill( "game_ended" );
-	destroyDecoy( decoy );
+	if ( isDefined( decoy ) )
+		destroyDecoy( decoy );
 }
 
 destroyDecoy( decoy )
+{
+	if ( !isDefined( decoy ) || isDefined( decoy.r1Destroying ) )
+		return;
+	decoy.r1Destroying = true;
+	level thread destroyDecoyDetached( decoy );
+}
+
+destroyDecoyDetached( decoy )
 {
 	if ( !isDefined( decoy ) )
 		return;

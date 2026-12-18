@@ -101,6 +101,21 @@ useKillstreakRCBomb( lifeId )
 
     ret = self useRCBomb( placement );
 
+    if ( isDefined( self ) )
+    {
+        if ( isDefined( self.enteringVehicle ) && self.enteringVehicle )
+        {
+            self.enteringVehicle = false;
+            self freeze_player_controls( false );
+        }
+        if ( isDefined( self.usingRemote ) && self.usingRemote == "rcbomb" )
+        {
+            self maps\mp\_utility::clearUsingRemote();
+            self restoreWeaponAfterRide();
+        }
+        self maps\mp\killstreaks\_rcbomb_rules::killstreakStop( "rcbomb_mp", self.team );
+    }
+
     if ( !isDefined( ret ) && level.gameEnded )
         ret = true;
     else if ( !isDefined( ret ) )
@@ -273,6 +288,7 @@ useRCBomb( placement )
         if ( !isDefined( self.rcbomb ) )
             return false;
         self.rcbomb thread carCleanupWaiter( self );
+        self.rcbomb thread carPreLinkCleanup( self );
         self.rcbomb.team = self.team;
 
         self maps\mp\killstreaks\_rcbomb_watchers::addWeaponObjectToWatcher( "rcbomb", self.rcbomb );
@@ -295,12 +311,15 @@ useRCBomb( placement )
 
     self thread updateKillstreakOnDisconnect();
     self thread updateKillstreakOnDeletion( self.team );
+    self thread GameEndWatcher( self.rcbomb );
 
     self freeze_player_controls( true );
 
     wait( 0.9 );
 
-    if ( !isDefined( self ) || !isAlive( self ) || !isDefined( self.rcbomb ) )
+    if ( !isDefined( self ) || !isAlive( self ) || !isDefined( self.rcbomb ) ||
+         ( isDefined( self.rcbomb.detonated ) && self.rcbomb.detonated ) ||
+         self isRemoteControlling() || isDefined( self.rcbomb getSeatOccupant( 0 ) ) )
     {
         if ( isDefined( self ) )
         {
@@ -379,16 +398,28 @@ updateRulesOnEnd()
     //self endon("death");
     self endon( "disconnect" );
 
-    self waittill( "rcbomb_done" );
+    self waittill_any_or_level_end();
     self maps\mp\killstreaks\_rcbomb_rules::killstreakStop( "rcbomb_mp", team );
+}
+
+waittill_any_or_level_end()
+{
+    self endon( "rcbomb_done" );
+    level waittill( "game_ended" );
 }
 
 updateKillstreakOnDisconnect()
 {
-    team = self.rcbomb.team;
+    car = self.rcbomb;
     claim = self.codolRCClaim;
     self endon( "rcbomb_done" );
     self waittill( "disconnect" );
+    if ( isDefined( car ) )
+    {
+        car maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
+        car notify( "codol_rc_hidden" );
+        car delete();
+    }
     // "disconnect" is delivered synchronously before the entity is freed;
     // the claim was captured above so the release never reads a freed player.
     maps\mp\killstreaks\_rcbomb_rules::release( claim );
@@ -459,19 +490,36 @@ playerDisconnectWaiter( vehicle )
 
 GameEndWatcher( vehicle )
 {
+    if ( isDefined( vehicle.codolGameEndWatched ) && vehicle.codolGameEndWatched )
+        return;
+    vehicle.codolGameEndWatched = true;
     vehicle endon( "death" );
     self endon( "rcbomb_done" );
 
     level waittill( "game_ended" );
 
-    watcher = maps\mp\killstreaks\_rcbomb_watchers::getWeaponObjectWatcher( "rcbomb" );
-    watcher thread maps\mp\killstreaks\_rcbomb_watchers::waitAndDetonate( vehicle, 0 );
+    if ( isDefined( self ) && isDefined( self.codolRCClaim ) )
+        maps\mp\killstreaks\_rcbomb_rules::release( self.codolRCClaim );
+    if ( isDefined( self ) && isDefined( self.codolRCControlGranted ) && self.codolRCControlGranted )
+    {
+        watcher = maps\mp\killstreaks\_rcbomb_watchers::getWeaponObjectWatcher( "rcbomb" );
+        watcher thread maps\mp\killstreaks\_rcbomb_watchers::waitAndDetonate( vehicle, 0 );
+        return;
+    }
+    if ( isDefined( vehicle ) )
+    {
+        vehicle maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
+        vehicle notify( "codol_rc_hidden" );
+        vehicle delete();
+    }
 }
 
 exitCarWaiter( vehicle )
 {
     //self endon("death");
     self endon( "disconnect" );
+    self endon( "rcbomb_done" );
+    vehicle endon( "death" );
 
     self waittill( "exit_vehicle" );
 
@@ -488,6 +536,7 @@ changeTeamWaiter( vehicle )
 
     if ( isDefined( vehicle.owner ) )
         vehicle.owner unlink();
+    self.killstreak_waitamount = undefined;
     vehicle delete();
     self notify( "rcbomb_done" );
 }
@@ -515,6 +564,36 @@ carCleanupWaiter( owner ) // self == rcbomb
     // owner's reference. A deleted car already reads undefined in script.
     if ( isDefined( owner ) && isDefined( owner.rcbomb ) && owner.rcbomb == self )
         owner.rcbomb = undefined;
+}
+
+carPreLinkCleanup( owner ) // self == rcbomb
+{
+    self endon( "death" );
+    owner endon( "rcbomb_done" );
+
+    self thread carPreLinkGameEnd( owner );
+    owner waittill( "disconnect" );
+    if ( isDefined( self ) )
+    {
+        self maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
+        self notify( "codol_rc_hidden" );
+        self delete();
+    }
+}
+
+carPreLinkGameEnd( owner ) // self == rcbomb
+{
+    self endon( "death" );
+    owner endon( "rcbomb_done" );
+    level waittill( "game_ended" );
+    if ( isDefined( owner ) && isDefined( owner.codolRCControlGranted ) && owner.codolRCControlGranted )
+        return;
+    if ( isDefined( self ) )
+    {
+        self maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
+        self notify( "codol_rc_hidden" );
+        self delete();
+    }
 }
 
 carTimer( vehicle )
@@ -716,6 +795,9 @@ trigger_monitor()
 rcbomb_force_explode()
 {
     self endon( "death" );
+    if ( isDefined( self.codolForceExploding ) && self.codolForceExploding )
+        return;
+    self.codolForceExploding = true;
     while ( !isDefined( self getSeatOccupant( 0 ) ) )
         wait 0.1;
     self doDamage( 10, self.origin + (0,0,10), self.owner, self.owner, 0, "MOD_EXPLOSIVE", 0, "rcbomb_mp" );

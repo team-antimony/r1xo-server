@@ -1355,10 +1355,11 @@ crateOtherCaptureThink()
 		self.otherInUse = true;
 		// Hacker Pro (modOpenCrateAsOwner): an enemy crate opens in the owner's time.
 		result = useEnt useHoldThink( player, self maps\mp\perks\_codol_equipperks::crateStealTime( player ) );
-		self.otherInUse = false;
-		
 		if ( isDefined( useEnt ) )
 			useEnt delete();
+		if ( !isDefined( self ) )
+			return;
+		self.otherInUse = false;
 		
 		if ( !result )
 			continue;

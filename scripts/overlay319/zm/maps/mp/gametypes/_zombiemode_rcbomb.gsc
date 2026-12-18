@@ -142,6 +142,8 @@ rcbomb_powerup()
 	car setVehicleTeam( "allies" );
 	car.team = "allies";
 	car thread maps\mp\killstreaks\_rcbomb_presentation::start();
+	car thread car_owner_disconnect_waiter( self );
+	car thread car_game_end_waiter();
 
 	self.zm_rcbomb = car;
 	codolPrintLn( "CoDOL zm rcbomb: car " + car getEntityNumber() + " spawned for " + self.name + " at " + placement.origin );
@@ -149,7 +151,7 @@ rcbomb_powerup()
 	// T5 useRCBomb: the antenna pull before control.
 	wait( 0.9 );
 
-	if ( !isDefined( car ) )
+	if ( !isDefined( car ) || is_true( car.zm_blown ) )
 	{
 		self.zm_rcbomb = undefined;
 		return;
@@ -158,6 +160,8 @@ rcbomb_powerup()
 	if ( !is_player_valid( self ) || self isRemoteControlling() || isDefined( car getSeatOccupant( 0 ) ) )
 	{
 		codolPrintLn( "CoDOL zm rcbomb: " + self.name + " could not take the wheel; car removed" );
+		car maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
+		car notify( "codol_rc_hidden" );
 		car delete();
 		self.zm_rcbomb = undefined;
 		return;
@@ -167,6 +171,8 @@ rcbomb_powerup()
 	if ( !self isRemoteControlling() )
 	{
 		codolPrintLn( "CoDOL zm rcbomb: native remote control refused for " + self.name + "; car removed" );
+		car maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
+		car notify( "codol_rc_hidden" );
 		car delete();
 		self.zm_rcbomb = undefined;
 		return;
@@ -175,7 +181,6 @@ rcbomb_powerup()
 	codolPrintLn( "CoDOL zm rcbomb: " + self.name + " is driving car " + car getEntityNumber() );
 
 	car.zm_start_origin = car.origin;
-	car thread maps\mp\killstreaks\_rcbomb_presentation::monitor();
 
 	self thread car_detonate_waiter( car );
 	self thread car_exit_waiter( car );
@@ -209,19 +214,29 @@ car_exit_waiter( car )
 	car thread blowup( self, "driver left" );
 }
 
-// A down or a disconnect ends the ride.  Two waiters, because an endon on
-// the player would end the waiting thread without detonating.
+// A down, death, disconnect or game end ends the ride.
 car_owner_waiter( car )
 {
 	self endon( "disconnect" );
 	car endon( "death" );
 	car endon( "zm_rc_blown" );
 
-	car thread car_owner_disconnect_waiter( self );
+	self thread car_owner_death_waiter( car );
 
 	self waittill( "player_downed" );
 
 	car thread blowup( self, "driver down" );
+}
+
+car_owner_death_waiter( car )
+{
+	self endon( "disconnect" );
+	car endon( "death" );
+	car endon( "zm_rc_blown" );
+
+	self waittill( "death" );
+
+	car thread blowup( self, "driver dead" );
 }
 
 car_owner_disconnect_waiter( owner )
@@ -231,7 +246,50 @@ car_owner_disconnect_waiter( owner )
 
 	owner waittill( "disconnect" );
 
+	if ( !isDefined( self.zm_start_origin ) )
+	{
+		self maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
+		self notify( "codol_rc_hidden" );
+		self delete();
+		return;
+	}
 	self thread blowup( undefined, "driver gone" );
+}
+
+car_game_end_waiter()
+{
+	self endon( "death" );
+	self endon( "zm_rc_blown" );
+
+	self thread car_legacy_game_ended_waiter();
+	level waittill( "end_game" );
+
+	self cleanup_or_blowup_on_end();
+}
+
+car_legacy_game_ended_waiter()
+{
+	self endon( "death" );
+	self endon( "zm_rc_blown" );
+	level endon( "end_game" );
+
+	level waittill( "game_ended" );
+
+	self cleanup_or_blowup_on_end();
+}
+
+cleanup_or_blowup_on_end()
+{
+	if ( !isDefined( self.zm_start_origin ) )
+	{
+		if ( isDefined( self.owner ) )
+			self.owner.zm_rcbomb = undefined;
+		self maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
+		self notify( "codol_rc_hidden" );
+		self delete();
+		return;
+	}
+	self thread blowup( self.owner, "game ended" );
 }
 
 // T5 carTimer: 20 s, countdown flag, 6 s, timeout flag, 4 s.
@@ -276,6 +334,7 @@ blowup( driver, reason )
 	earthquake( 0.5, 0.5, origin, 512 );
 	playFx( level._effect[ "rcbombexplosion" ], explosion_origin );
 
+	self maps\mp\killstreaks\_rcbomb_presentation::stopPersistentLight();
 	self notify( "codol_rc_hidden" );
 	self hide();
 
@@ -349,7 +408,7 @@ calculate_spawn_origin( origin, angles )
 
 	for ( i = 0; i < testangles.size; i++ )
 	{
-		testCheck[ i ] = false;
+		testCheck[ i ] = true;
 		wheelCounts[ i ] = 0;
 
 		startAngles[ i ] = ( 0, angles[ 1 ], 0 );
@@ -374,6 +433,8 @@ calculate_spawn_origin( origin, angles )
 			largestCount = wheelCounts[ i ];
 			largestCountIndex = i;
 		}
+
+		testCheck[ i ] = false;
 
 		if ( wheelCounts[ i ] >= 3 )
 		{

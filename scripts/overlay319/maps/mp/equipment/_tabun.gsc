@@ -54,11 +54,11 @@ throws()
     {
         self waittill( "grenade_fire", missile, weapon );
         if ( maps\mp\gametypes\_weapons::equipmentFamily( weapon ) == "tabun_gas_mp" )
-            level thread detonation( missile, self );
+            level thread detonation( missile, self, self.team );
     }
 }
 
-detonation( missile, owner )
+detonation( missile, owner, ownerTeam )
 {
     level endon( "game_ended" );
     // Native notifications queue VM waiters. G_ExplodeMissile sends explode
@@ -79,6 +79,9 @@ detonation( missile, owner )
         return;
     cloud = spawnStruct();
     cloud.owner = owner;
+    cloud.team = ownerTeam;
+    if ( !isDefined( cloud.team ) && isDefined( owner.team ) )
+        cloud.team = owner.team;
     cloud.areas = [];
     cloud.expires = getTime() + 1000 * level.codolGasDuration;
     cloud.removeAt = getTime() + 1000 * max( level.codolGasDuration, level.codolPoisonDuration );
@@ -204,8 +207,7 @@ findExposure()
         if ( getTime()>=cloud.expires && !continuing ) continue;
         if ( level.friendlyfire==0 && self!=cloud.owner )
         {
-            if ( !isDefined( cloud.owner.team ) ) continue;
-            if ( level.teambased && self.team==cloud.owner.team ) continue;
+            if ( level.teambased && ( !isDefined( cloud.team ) || self.team==cloud.team ) ) continue;
         }
         foreach ( area in cloud.areas )
         {

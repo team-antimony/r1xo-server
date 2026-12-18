@@ -125,6 +125,8 @@ hackable( kind )
             continue;
         if ( !self captureHold( trigger, player ) )
             continue;
+        if ( !self canCapture( player ) )
+            continue;
         self thread takeOver( player, kind );
         return;
     }
@@ -161,25 +163,45 @@ updateHackUsers( trigger )
 // T5 hackerResult: hold use for the whole capture time.
 captureHold( trigger, player )
 {
-    hackTime = captureTime( player );
-    perkLog( player.name + " starts taking over " + self.weaponName + " " + self getEntityNumber() + " of " +
-        nameOf( self.owner ) + " (modCaptureEnemyEquipmentTime " + hackTime + "s)" );
+    state = spawnStruct();
+    state.done = false;
+    state.success = false;
+    player thread captureHoldWorker( self, trigger, state );
+    while ( !state.done && isDefined( player ) )
+        wait 0.05;
+    if ( !isDefined( player ) )
+        return false;
+    return state.success;
+}
+
+captureHoldWorker( device, trigger, state )
+{
+    self endon( "disconnect" );
+
+    hackTime = captureTime( self );
+    if ( !isDefined( hackTime ) )
+    {
+        state.done = true;
+        return;
+    }
+    perkLog( self.name + " starts taking over " + device.weaponName + " " + device getEntityNumber() + " of " +
+        nameOf( device.owner ) + " (modCaptureEnemyEquipmentTime " + hackTime + "s)" );
     startTime = getTime();
     success = true;
 
-    player _disableWeapon();
+    self _disableWeapon();
     bar = undefined;
     text = undefined;
     if ( hackTime > 0 )
     {
-        bar = player createPrimaryProgressBar();
+        bar = self createPrimaryProgressBar();
         bar updateBar( 0.01, 1 / hackTime );
-        text = player createPrimaryProgressBarText();
+        text = self createPrimaryProgressBarText();
         text setText( &"MP_HACKING" );
     }
     for ( ;; )
     {
-        if ( !isDefined( self ) || !isDefined( trigger ) || !self canCapture( player ) || !player useButtonPressed() )
+        if ( level.gameEnded || !isDefined( device ) || !isDefined( trigger ) || !device canCapture( self ) || !self useButtonPressed() )
         {
             success = false;
             break;
@@ -192,12 +214,13 @@ captureHold( trigger, player )
         bar destroyElem();
     if ( isDefined( text ) )
         text destroyElem();
-    if ( isReallyAlive( player ) )
-        player _enableWeapon();
-    if ( isDefined( self ) )
-        perkLog( nameOf( player ) + " take-over of " + self.weaponName + " " + self getEntityNumber() + " after " +
+    if ( isReallyAlive( self ) )
+        self _enableWeapon();
+    if ( isDefined( device ) )
+        perkLog( nameOf( self ) + " take-over of " + device.weaponName + " " + device getEntityNumber() + " after " +
             ( getTime() - startTime ) + "ms: " + success );
-    return success;
+    state.success = success;
+    state.done = true;
 }
 
 // T5 hackerThink: the device changes owner and team in place.
@@ -214,31 +237,9 @@ takeOver( player, kind )
     self.codolDetectionArea = undefined;
 
     if ( kind == "claymore" )
-    {
-        if ( isDefined( previous ) && isDefined( previous.claymorearray ) )
-            previous.claymorearray = array_remove( previous.claymorearray, self );
-        if ( !isDefined( player.claymorearray ) )
-            player.claymorearray = [];
-        player.claymorearray = array_removeUndefined( player.claymorearray );
-        if ( player.claymorearray.size >= level.maxPerPlayerExplosives )
-            player.claymorearray[0] detonate();
-        player.claymorearray[player.claymorearray.size] = self;
-    }
+        self removeEquipmentFromOwner( previous, player, true );
     else
-    {
-        if ( isDefined( previous ) && isDefined( previous.c4array ) )
-            previous.c4array = array_remove( previous.c4array, self );
-        if ( !isDefined( player.c4array ) )
-            player.c4array = [];
-        player.c4array = array_removeUndefined( player.c4array );
-        if ( player.c4array.size >= level.maxPerPlayerExplosives )
-            player.c4array[0] detonate();
-        // watchC4 starts the double-tap detonator with the first C4 a player
-        // throws; a player who took one over may not have thrown any.
-        if ( !player.c4array.size )
-            player thread maps\mp\gametypes\_weapons::watchC4AltDetonate();
-        player.c4array[player.c4array.size] = self;
-    }
+        self removeEquipmentFromOwner( previous, player, false );
 
     self.owner = player;
     self.team = player.team;
@@ -251,16 +252,50 @@ takeOver( player, kind )
         previous notify( "destroyed_explosive" );
     level notify( "codol_equipment_hacked", self, player );
 
+    enemyTeam = undefined;
+    if ( level.teamBased && isDefined( level.otherTeam[player.team] ) )
+        enemyTeam = level.otherTeam[player.team];
+
     if ( kind == "claymore" )
     {
+        self thread maps\mp\gametypes\_weapons::createBombSquadModel( "weapon_claymore_bombsquad", "tag_origin", enemyTeam, player );
         self thread maps\mp\gametypes\_weapons::setClaymoreTeamHeadIcon( player.pers["team"] );
         self thread maps\mp\gametypes\_weapons::claymoreDetonation();
     }
     else
     {
+        self thread maps\mp\gametypes\_weapons::createBombSquadModel( "weapon_c4_bombsquad", "tag_origin", enemyTeam, player );
         self thread maps\mp\equipment\_pickup::missilePickup( player, self.weaponName, &"WEAPON_C4_PICKUP" );
         self thread hackable( "c4" );
     }
+}
+
+removeEquipmentFromOwner( previous, player, isClaymore )
+{
+    if ( isClaymore )
+    {
+        if ( isDefined( previous ) && isDefined( previous.claymorearray ) )
+            previous.claymorearray = array_remove( previous.claymorearray, self );
+        if ( !isDefined( player.claymorearray ) )
+            player.claymorearray = [];
+        player.claymorearray = array_removeUndefined( player.claymorearray );
+        if ( player.claymorearray.size >= level.maxPerPlayerExplosives )
+            player.claymorearray[0] detonate();
+        player.claymorearray[player.claymorearray.size] = self;
+        return;
+    }
+    if ( isDefined( previous ) && isDefined( previous.c4array ) )
+        previous.c4array = array_remove( previous.c4array, self );
+    if ( !isDefined( player.c4array ) )
+        player.c4array = [];
+    player.c4array = array_removeUndefined( player.c4array );
+    if ( player.c4array.size >= level.maxPerPlayerExplosives )
+        player.c4array[0] detonate();
+    // watchC4 starts the double-tap detonator with the first C4 a player
+    // throws; a player who took one over may not have thrown any.
+    if ( !player.c4array.size )
+        player thread maps\mp\gametypes\_weapons::watchC4AltDetonate();
+    player.c4array[player.c4array.size] = self;
 }
 
 /**********************************************************

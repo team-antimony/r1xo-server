@@ -146,16 +146,37 @@ pulseRadarAt( origin, owner, team, radiusSq, requireLOS, pingDuration )
 
 spawnTempPing( pos, owner, team, duration )
 {
-	level endon( "game_ended" );
-	name = "pradar_" + getTime() + "_" + randomInt( 99999 );
 	if ( level.teamBased )
+	{
+		name = "pradar_" + getTime() + "_" + randomInt( 99999 );
 		obj = maps\mp\gametypes\_objpoints::createTeamObjpoint( name, pos, team, "compassping_enemy", 0.9, 1.0 );
-	else
-		obj = maps\mp\gametypes\_objpoints::createTeamObjpoint( name, pos, owner.pers["team"], "compassping_enemy", 0.9, 1.0 );
+		if ( !isDefined( obj ) )
+			return;
+		level waittill_any_timeout( duration, "game_ended" );
+		if ( isDefined( obj ) )
+			maps\mp\gametypes\_objpoints::deleteObjPoint( obj );
+		return;
+	}
 
-	wait duration;
-	if ( isDefined( obj ) )
-		maps\mp\gametypes\_objpoints::deleteObjPoint( obj );
+	if ( !isDefined( owner ) )
+		return;
+	owner thread spawnClientRadarPing( pos, duration );
+}
+
+spawnClientRadarPing( pos, duration )
+{
+	self endon( "disconnect" );
+	elem = newClientHudElem( self );
+	elem.x = pos[0];
+	elem.y = pos[1];
+	elem.z = pos[2];
+	elem.alpha = 0.9;
+	elem.archived = false;
+	elem setShader( "compassping_enemy", level.objPointSize, level.objPointSize );
+	elem setWayPoint( true, true );
+	level waittill_any_timeout( duration, "game_ended" );
+	if ( isDefined( elem ) )
+		elem destroy();
 }
 
 radarDamageLoop()
@@ -264,6 +285,10 @@ runRadarGrenadePulse( pos, owner, team, radiusSq, duration )
 	endTime = getTime() + duration * 1000;
 	while ( getTime() < endTime && isDefined( owner ) )
 	{
+		if ( level.teamBased && owner.pers["team"] != team )
+			break;
+		if ( owner.sessionteam == "spectator" )
+			break;
 		pulseRadarAt( pos, owner, team, radiusSq, true, 1.15 );
 		wait 1.25;
 	}

@@ -76,10 +76,12 @@ selectTargets( selection )
         if ( level.mapCenter[2] < floor )
             floor = level.mapCenter[2];
         ground = bulletTrace( top, (top[0], top[1], floor - 20000), false, undefined );
+        if ( ground["fraction"] <= 0 && level.mapCenter[2] + 514 < top[2] )
+            ground = bulletTrace( (position[0], position[1], level.mapCenter[2] + 514), (position[0], position[1], floor - 20000), false, undefined );
         // Every confirmation the player sees accepted counts, as in T5
         // selectMortarLocation. A point with no ground below it (off the
         // playable area) is still a target, at the map-centre height.
-        if ( ground["fraction"] >= 1 )
+        if ( ground["fraction"] >= 1 || ground["fraction"] <= 0 )
             target = (position[0], position[1], level.mapCenter[2]);
         else
             target = ground["position"];

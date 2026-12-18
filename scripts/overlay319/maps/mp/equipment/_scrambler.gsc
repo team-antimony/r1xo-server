@@ -62,7 +62,7 @@ deploy( owner, weapon )
         trace = bulletTrace( owner.origin, owner.origin - (0,0,40), false, owner );
         if ( trace["fraction"] == 1 )
         {
-            owner setWeaponAmmoStock( weapon, owner getWeaponAmmoStock( weapon ) + 1 );
+            refundScramblerAmmo( owner, weapon );
             self delete();
             return;
         }
@@ -188,4 +188,22 @@ useListener()
     pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self, self.owner, self.weaponName, &"WEAPON_PICKUP_SCRAMBLER" );
     if ( isDefined( pickedUp ) && pickedUp )
         destroy( self );
+}
+
+refundScramblerAmmo( owner, weapon )
+{
+    clipBefore = owner getWeaponAmmoClip( weapon );
+    maxClip = weaponClipSize( weapon );
+    gained = false;
+    if ( !isDefined( maxClip ) || maxClip <= 0 || clipBefore < maxClip )
+    {
+        owner setWeaponAmmoClip( weapon, clipBefore + 1 );
+        if ( owner getWeaponAmmoClip( weapon ) > clipBefore )
+            gained = true;
+    }
+    if ( !gained )
+    {
+        stockBefore = owner getWeaponAmmoStock( weapon );
+        owner setWeaponAmmoStock( weapon, stockBefore + 1 );
+    }
 }
