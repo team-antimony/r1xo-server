@@ -5,6 +5,38 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.8.0 - 2026-12-17
+
+- Added & Fixed (Dive-to-Prone & Stance Hitboxes): Implemented 3.19 third-person Dive-to-Prone animations
+  (`pb_dive_prone` / `pb_dive_prone_land`), bridged first-person weapon DTP timing, and fixed mid-dive sprint/stand
+  oscillation. Fixed server-side `eFlags` bit mismatches (firing, turret mount, and mantle) that previously zeroed
+  upper-body bone controllers and tore down player weapon DObjs on every shot, restored missing jump/land/stance/ladder
+  third-person animation events, aligned server mantle poses (`fastmantle`) and ADS torso conditions (`weapon_position`),
+  and fixed zero-hull player animation bounds so hitboxes match visible player models across stand, crouch, ADS, jump,
+  mantle, and dive-to-prone.
+- Fixed (Killstreaks & AI): Completed a full multiplayer killstreak audit and rework covering EMP, UAV, Tactical Nuke,
+  helicopter flares, Predator missile, Sentry Gun, RC-XD, Care Package / Airdrop, Airstrike, Harrier, AC-130, Mortar,
+  SR-71, and special streaks (fixing crashes, laptop cancel/weapon lockouts, FFA/spectator/post-game edge cases,
+  off-map UAV fly-in, and killcam explosion weapon remaps). Fixed Sentry Gun turret offsets with chest/eye LOS
+  fallback, and fixed Attack Dogs animtree clip registration (`dogs_mp_pro`), continuous walk animations, and
+  owner/teammate immunity.
+- Added & Fixed (Networking & Delta Snapshots): Wired 3.19 delta snapshots for entities, clients, and glass (cutting
+  18-player snapshot bandwidth and packet loss), fixed float-delta bit alignment resolving glass snapshot crashes,
+  preserved out-of-BSP sky entities during killcams, refreshed per-client scoreboard state on reconnect, and gated hot
+  release log spam.
+- Fixed (Weapons, Equipment & Pickups): Preserved and reserved composed alt-fire weapon slots across multi-match
+  rotations (matching `r1xo-client` `0.8.0`), fixed stuck Semtex and throwing/ballistic knife entity attachment plus
+  ballistic knife retrieval, fixed post-respawn weapon raise behavior, wired dropped-weapon `cursorHint` pickup icons
+  and per-equipment pickup hints, and fixed gametype hintstring configstring ordering.
+- Added & Fixed (3.19 Parity & Bots): Landed 3.19 Parity Wave 1 (weapon penetration types, attachment enum overrides,
+  ADS transition rates, ability modifiers, third-person akimbo, DynEnt brush bounds, and `ET_PLANE`). Expanded default
+  multiplayer capacity to 18 slots, fixed spectator class-pick spawns in full bot lobbies, added endgame HUD guards,
+  bounded bot waypoint radius scans to prevent stalls, and added the warm private-match `PROFILE=worker` server build
+  with boot timing diagnostics.
+- Added & Changed (Audio, Scripts & Packaging): Added clean-room AGPL multiplayer audio, event, battlechatter, and
+  equipment script overlays; fixed `developer 1` boot warnings; renamed debug symbol archives to
+  `r1xo-symbols-server-<version>.zip`; aligned localization staging to `r1xo-english.txt`; and updated `NOTICE.md`.
+
 ## 0.7.4 - 2026-12-13
 
 - Packaging & CI: Server releases (`r1xo-server-<version>.zip`, debug symbols, and `SHA256SUMS.txt`) are now built,
