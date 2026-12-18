@@ -158,6 +158,13 @@ def main():
         assert ps5c["_weapons"][0][0] == 42 and 1 not in ps5c["_weapons"], f"5c orphan alt leaked: {ps5c['_weapons']}"
         print("PASS composed_alt (valid-parent preserve, Match2+ f39/f40 remap, orphan omit)")
 
+        # 7. Zarena 7-slot skill wire block (pre-objective gate 1 @ ps+14560..14615)
+        m6 = o2.parse_server_message(open(os.path.join(tmp, "zarena_skills.bin"), "rb").read(), msg_seq=8)
+        skills6 = m6["snapshots"][0]["ps"].get("_zarena_skills", [])
+        expected6 = [(101, 0), (0, 0), (204, 0), (0, 0), (0, 0), (0, 0), (307, 0)]
+        assert skills6 == expected6, f"zarena_skills mismatch: {skills6} != {expected6}"
+        print(f"PASS zarena_skills: {m6['bytes_read']} bytes, slots {{0:101, 2:204, 6:307}}, exact EOF")
+
 
 if __name__ == "__main__":
     main()

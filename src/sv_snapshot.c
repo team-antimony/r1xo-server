@@ -3978,6 +3978,11 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             snap.anims = have_center ? anims319 : NULL;
             snap.nanims = have_center ? nanim319 : 0;
             {
+              extern int CODOL_HostGetZarenaSkills(int entnum, short out[7]);
+              int zslot = (int)(cl - svs.clients);
+              CODOL_HostGetZarenaSkills(zslot, snap.zarena_skills);
+            }
+            {
               static const cvar_t *delta_cvar;
               int slot = (int)(cl - svs.clients);
               uint32_t seq = (uint32_t)cl->netchan.outgoingSequence;

@@ -545,9 +545,8 @@ void CODOL_Scr_HostDogFireball(scr_entref_t ref) {
 }
 
 /* <player> setzarenaskill( id, slot [, preview] ): the seven-slot skill block
- * the client's HudZombieArena reads from playerState. The server keeps the
- * block here; publishing it on the playerState wire is follow-on work, so this
- * records the state without inventing a wire field. */
+ * the client's HudZombieArena reads from playerState+0x38E0 (14560..14615).
+ * Published on pre-objective gate 1 in codol_319_snapshot.c. */
 #define CODOL_HOST_SKILL_SLOTS 7
 static short host_skills[MAX_GENTITIES][CODOL_HOST_SKILL_SLOTS];
 void CODOL_Scr_HostSetZarenaSkill(scr_entref_t ref) {
@@ -567,4 +566,16 @@ void CODOL_Scr_HostSetZarenaSkill(scr_entref_t ref) {
   }
   id = Scr_GetInt(0);
   host_skills[ref.entnum][slot] = (short)(id < 0 ? 0 : id > 32767 ? 32767 : id);
+}
+
+int CODOL_HostGetZarenaSkills(int entnum, short out[CODOL_HOST_SKILL_SLOTS]) {
+  int i, any = 0;
+  if (!out || entnum < 0 || entnum >= MAX_GENTITIES)
+    return 0;
+  for (i = 0; i < CODOL_HOST_SKILL_SLOTS; ++i) {
+    out[i] = host_skills[entnum][i];
+    if (out[i])
+      any = 1;
+  }
+  return any;
 }
