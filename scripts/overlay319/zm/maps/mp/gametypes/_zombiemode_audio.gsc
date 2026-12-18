@@ -17,17 +17,29 @@ intro_aliases( mapname )
 // Keep the session across death/revive/respawn so the introduction plays once.
 on_spawn()
 {
+	self init_voice_state();
 	if ( isDefined( self.zm_audio_started ) || level.gameEnded )
 		return;
 	aliases = intro_aliases( getDvar( "mapname" ) );
 	if ( aliases.size == 0 )
+	{
+		self.zm_audio_started = true;
+		self.zm_audio_intro_done = true;
+		self thread stop_on_end();
 		return;
+	}
 	self.zm_audio_started = true;
 	self.zm_audio_intro_done = false;
-	self.zm_voice_until = 0;
-	self.zm_voice_count = 0;
 	self thread stop_on_end();
 	self thread session( aliases );
+}
+
+init_voice_state()
+{
+	if ( !isDefined( self.zm_voice_until ) )
+		self.zm_voice_until = 0;
+	if ( !isDefined( self.zm_voice_count ) )
+		self.zm_voice_count = 0;
 }
 
 session( aliases )
@@ -125,6 +137,7 @@ special_reaction( alias )
 	level endon( "end_game" );
 	level endon( "end_of_round" );
 	level endon( "zm_phase_changed" );
+	self init_voice_state();
 	// Keep at most one pending cue per family per round. Wait for
 	// the intro/Cortex/portal line, but never announce a stale previous phase.
 	deadline = getTime() + 10000;
@@ -194,6 +207,7 @@ play_line( alias )
 	self endon( "disconnect" );
 	self endon( "zm_voice_interrupted" );
 	level endon( "end_game" );
+	self init_voice_state();
 	if ( level.gameEnded || cortex_blocked( alias ) ||
 		isDefined( self.zm_voice_alias ) || getTime() < self.zm_voice_until )
 		return false;

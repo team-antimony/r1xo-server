@@ -473,15 +473,29 @@ laststand_end_cleanup()
 }
 
 // T5 :201.  The downed player keeps nothing but the last-stand pistol.
+is_transient_action_weapon( weapon )
+{
+	if ( !isDefined( weapon ) || weapon == "" || weapon == "none" )
+		return true;
+	if ( weapon == "zombie_knuckle_crack" || weapon == "defaultknife_mp" || weapon == "syrette_sp" )
+		return true;
+	return getSubStr( weapon, 0, 19 ) == "zombie_perk_bottle_";
+}
+
 laststand_disable_player_weapons()
 {
 	self.laststand_weapons = [];
 	self.laststand_weapon_ammo = [];
-	self.laststand_weapon_current = self getCurrentWeapon();
+	current = self getCurrentWeapon();
+	if ( is_transient_action_weapon( current ) )
+		current = undefined;
+	self.laststand_weapon_current = current;
 
 	weapons = self getWeaponsListPrimaries();
 	for ( i = 0; i < weapons.size; i++ )
 	{
+		if ( is_transient_action_weapon( weapons[ i ] ) )
+			continue;
 		self.laststand_weapons[ self.laststand_weapons.size ] = weapons[ i ];
 		self laststand_save_weapon_ammo( weapons[ i ] );
 		alternate = weaponAltWeaponName( weapons[ i ] );
@@ -491,6 +505,8 @@ laststand_disable_player_weapons()
 	// Capture every pool before taking any weapon: carried guns may share stock.
 	for ( i = 0; i < weapons.size; i++ )
 		self takeWeapon( weapons[ i ] );
+	if ( self hasWeapon( "zombie_knuckle_crack" ) )
+		self takeWeapon( "zombie_knuckle_crack" );
 }
 
 laststand_save_weapon_ammo( weapon )
@@ -549,16 +565,33 @@ laststand_enable_player_weapons()
 		}
 	}
 
-	if ( isDefined( self.laststand_weapon_current ) && self.laststand_weapon_current != "none" &&
-		self hasWeapon( self.laststand_weapon_current ) )
-	{
-		self switchToWeapon( self.laststand_weapon_current );
-	}
+	switch_target = self laststand_pick_restore_weapon();
+	if ( isDefined( switch_target ) )
+		self switchToWeapon( switch_target );
 
 	self.laststand_weapons = undefined;
 	self.laststand_weapon_ammo = undefined;
 	self.laststand_weapon_current = undefined;
 	self.laststand_pistol = undefined;
+}
+
+laststand_pick_restore_weapon()
+{
+	if ( isDefined( self.laststand_weapon_current ) && self.laststand_weapon_current != "none" &&
+		self hasWeapon( self.laststand_weapon_current ) )
+		return self.laststand_weapon_current;
+	if ( isDefined( self.laststand_weapons ) )
+	{
+		for ( i = 0; i < self.laststand_weapons.size; i++ )
+		{
+			if ( self hasWeapon( self.laststand_weapons[ i ] ) )
+				return self.laststand_weapons[ i ];
+		}
+	}
+	primaries = self getWeaponsListPrimaries();
+	if ( primaries.size > 0 )
+		return primaries[ 0 ];
+	return undefined;
 }
 
 // T5 :326.
@@ -590,12 +623,15 @@ laststand_bleedout( delay )
 {
 	self endon( "player_revived" );
 	self endon( "disconnect" );
+	self endon( "death" );
+	self endon( "laststand_over" );
+	level endon( "end_game" );
+
+	self.bleedout_time = delay;
 	// The no-spare-life solo case starts inside the native lethal-hit
 	// callback.  Let that callback unwind before forcing the death transition.
 	if ( delay <= 0 )
 		wait( 0.05 );
-
-	self.bleedout_time = delay;
 
 	while ( self.bleedout_time > 0 )
 	{
@@ -621,6 +657,9 @@ laststand_bleedout( delay )
 
 laststand_die()
 {
+	if ( !self player_is_in_laststand() || level.gameEnded )
+		return;
+
 	codolprintln( "CoDOL zm laststand: " + self.name + " bled out" );
 
 	self.laststand = false;
@@ -638,6 +677,12 @@ laststand_die()
 	// them and the game never ended.  Mark the bleed-out ourselves so checkForAllDead counts them as dead.
 	self.zm_bled_out = true;
 	self suicide();
+	if ( isAlive( self ) && self.sessionstate != "spectator" )
+	{
+		self.zm_spawn_ready = false;
+		self.deaths++;
+		self thread maps\mp\gametypes\_zombiemode::respawnPlayer();
+	}
 
 	level notify( "player_bled_out", self );
 	level thread bled_out_all_dead_check();
@@ -834,9 +879,14 @@ is_facing( facee )
 // as the reviver, while a power-up may omit the reviver.
 revive_success( reviver, used_token, used_rampage_token )
 {
+	if ( !self player_is_in_laststand() )
+		return;
 	if ( is_true( self.zm_token_pending ) && ( !isDefined( reviver ) || reviver != self ) )
 		return;
 	self.zm_token_pending = false;
+	self.zm_bled_out = false;
+	self.is_drinking = false;
+	self enableWeaponSwitch();
 	self.laststand = false;
 	self.ignoreme = false;
 	self setDontTarget( false );
