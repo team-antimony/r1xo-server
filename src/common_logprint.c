@@ -206,7 +206,7 @@ static int qlog_ci_has(const char *hay, const char *needle)
 	return 0;
 }
 
-static const char *qlog_infer_level(const char *clean, int saw_red, int saw_yellow, int saw_green)
+const char *Com_LogClassify(const char *clean, int saw_red, int saw_yellow, int saw_green)
 {
 	if (saw_red || qlog_ci_has(clean, "error:") || qlog_ci_has(clean, "sys_error") ||
 	    qlog_ci_has(clean, "com_error") || qlog_ci_has(clean, "fatal"))
@@ -251,7 +251,7 @@ static void qlog_flush_line(fileHandle_t fh)
 		return;
 
 	qlog_get_time(&hh, &mm, &ss, &ms);
-	lvl = qlog_infer_level(clean, saw_red, saw_yellow, saw_green);
+	lvl = Com_LogClassify(clean, saw_red, saw_yellow, saw_green);
 #ifdef _WIN32
 	fn = Com_sprintf(formatted, sizeof(formatted), "[%02d:%02d:%02d.%03d] [%s] [server] %s\r\n",
 	                 hh, mm, ss, ms, lvl, clean);
@@ -350,16 +350,16 @@ void Com_DPrintLogfile( const char *msg )
         // TTimo: only open the qconsole.log if the filesystem is in an initialized state
         // also, avoid recursing in the qconsole.log opening (i.e. if fs_debug is on)
 	    if ( !debuglogfile && FS_Initialized()) {
-				struct tm *newtime;
+				char opened[64];
 				time_t aclock;
 
 				time( &aclock );
-				newtime = localtime( &aclock );
+				strftime(opened, sizeof(opened), "%Y-%m-%d %H:%M:%S", localtime( &aclock ));
 
-				/* 1st try to delete any existing old backup logfile */
-				FS_HomeRemove( "qconsole.log.old" );
-				/* Now try to rename it */
-				FS_Rename( "qconsole.log", "qconsole.log.old" );
+				/* rotate only the debug log; renaming qconsole.log here replaced the
+				 * main log's previous-session backup with the current session */
+				FS_HomeRemove( "debug_qconsole.log.old" );
+				FS_Rename( "debug_qconsole.log", "debug_qconsole.log.old" );
 
 				debuglogfile = Com_OpenLogfile( "debug_qconsole.log", 'w' );
 
@@ -371,9 +371,9 @@ void Com_DPrintLogfile( const char *msg )
 				if ( debuglogfile )
 				{
 #ifdef _WIN32
-					Com_sprintf(logwritestart, sizeof(logwritestart), "\r\nLogfile opened on %s\r\n\r\n", asctime( newtime ));
+					Com_sprintf(logwritestart, sizeof(logwritestart), "\r\nLogfile opened on %s\r\n\r\n", opened);
 #else
-					Com_sprintf(logwritestart, sizeof(logwritestart), "\nLogfile opened on %s\n\n", asctime( newtime ));
+					Com_sprintf(logwritestart, sizeof(logwritestart), "\nLogfile opened on %s\n\n", opened);
 #endif
 					Com_WriteLog(logwritestart, strlen(logwritestart), debuglogfile);
 				}

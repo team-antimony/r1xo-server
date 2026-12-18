@@ -22,6 +22,7 @@
 #include "../cmd.h"
 #include "../q_shared.h"
 #include "../qcommon.h"
+#include "../qcommon_logprint.h"
 #include "../sys_cod4defs.h"
 #include "../sys_main.h"
 #include "sys_win32.h"
@@ -98,16 +99,14 @@ static void con_headless_flush_line(void) {
   if (out == 0)
     return;
 
-  if (saw_red || strstr(clean, "Error:") || strstr(clean, "ERROR") || strstr(clean, "Sys_Error")) {
-    lvl = "ERROR";
+  lvl = Com_LogClassify(clean, saw_red, saw_yellow, saw_green);
+  if (!strcmp(lvl, "ERROR")) {
     lvl_ansi = "\x1b[1;38;2;248;113;113m";
     body_ansi = "\x1b[38;2;248;113;113m";
-  } else if (saw_yellow || strstr(clean, "Warning:") || strstr(clean, "WARNING")) {
-    lvl = "WARN ";
+  } else if (!strcmp(lvl, "WARN ")) {
     lvl_ansi = "\x1b[1;38;2;245;158;11m";
     body_ansi = "\x1b[38;2;245;158;11m";
-  } else if (saw_green) {
-    lvl = "OK   ";
+  } else if (!strcmp(lvl, "OK   ")) {
     lvl_ansi = "\x1b[1;38;2;52;211;153m";
   }
 

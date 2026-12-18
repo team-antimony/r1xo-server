@@ -5,6 +5,13 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## Unreleased
+
+- Fixed (Logging): `debug_qconsole.log` now rotates its own previous session instead of renaming the main
+  `qconsole.log` and overwriting its backup; headless stdout and `qconsole.log` share the same severity
+  classification so the same server line reports the same `ERROR` / `WARN ` / `OK   ` / `INFO ` level in both.
+  Built, not yet run on a server. (`src/common_logprint.c`, `src/win32/win_syscon.c`)
+
 ## 0.8.0 - 2026-12-17
 
 - Added & Fixed (Dive-to-Prone & Stance Hitboxes): Implemented 3.19 third-person Dive-to-Prone animations
