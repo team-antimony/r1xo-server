@@ -85,6 +85,8 @@ typedef struct {
     size_t old_glass_count;
     void *cur_glass_out;
     size_t *cur_glass_count_out;
+    /* optional 7-slot Zarena skill block (pre-obj gate 1, ps+14560..14615) */
+    int16_t zarena_skills[7];
 } codol_319_snapshot_t;
 
 /* The whole message (commands, snapshot, EOF 5) into a new, unsplit msg. 0 = failed (msg->overflowed set; the

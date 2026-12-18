@@ -215,17 +215,51 @@ static void write_objectives_gate(codol_msg_t *w, const codol_hud_state_t *hud,
     }
 }
 
-/* The 13 gates after the reserves (sub_671D80): 7 empty pre-objective gates,
- * gate 7 = objectives (32 slots, compass/minimap icons), gate 8 = HUD (archival
- * then current element list, sub_671B60 x2: hitmarkers, timers, splashes),
- * then 4 empty trailing lists. */
+/* Pre-objective gate 1 (3.19 sub_671D80 @ 14560..14615, HudZombieArena
+ * sub_717960): 1-bit any_changed; if 1, for each of 7 slots: 1-bit
+ * slot_changed, if 1: 1-bit id_changed (+ raw LE int16 id via byte cursor),
+ * 1-bit flags_changed (+ 28-bit flags & 0x0FFFFFFF). */
+static void write_zarena_skills_gate(codol_msg_t *w, const int16_t skills[7])
+{
+    unsigned i;
+    int any = 0;
+    if (skills) {
+        for (i = 0; i < 7u; ++i) {
+            if (skills[i]) { any = 1; break; }
+        }
+    }
+    if (!any) {
+        CODOL_WriteBits(w, 0, 1);
+        return;
+    }
+    CODOL_WriteBits(w, 1, 1);
+    for (i = 0; i < 7u; ++i) {
+        if (!skills[i]) {
+            CODOL_WriteBits(w, 0, 1);
+            continue;
+        }
+        CODOL_WriteBits(w, 1, 1); /* slot changed */
+        CODOL_WriteBits(w, 1, 1); /* id changed */
+        CODOL_WriteByte(w, (uint8_t)((uint16_t)skills[i] & 0xFFu));
+        CODOL_WriteByte(w, (uint8_t)(((uint16_t)skills[i] >> 8) & 0xFFu));
+        CODOL_WriteBits(w, 0, 1); /* flags unchanged */
+    }
+}
+
+/* The 13 gates after the reserves (sub_671D80): 7 pre-objective gates
+ * (gate 1 = 7-slot Zarena skill block at ps+14560..14615), gate 7 = objectives
+ * (32 slots, compass/minimap icons), gate 8 = HUD (archival then current
+ * element list, sub_671B60 x2: hitmarkers, timers, splashes), then 4 empty
+ * trailing lists. */
 static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, uint32_t server_time,
-                             const float *center)
+                             const float *center, const int16_t zarena_skills[7])
 {
     static uint8_t scratch[32768];
     unsigned i;
     int hud = 0;
-    for (i = 0; i < 7; ++i) CODOL_WriteBits(w, 0, 1);
+    CODOL_WriteBits(w, 0, 1); /* pre-obj gate 0 (14500) */
+    write_zarena_skills_gate(w, zarena_skills); /* pre-obj gate 1 (14560..14615) */
+    for (i = 2; i < 7; ++i) CODOL_WriteBits(w, 0, 1);
     write_objectives_gate(w, ps ? ps->hud : NULL, server_time, center);
     if (ps && ps->hud && center && (ps->hud->count[0] || ps->hud->count[1])) {
         /* 3.19 numbers the HUD types one higher from 4 on: its draw switch (sub_54B3F0, 0x562B97) takes 5 as the
@@ -748,7 +782,7 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
         write_inventory_values(&wire, &own, record_values);
     } else
         write_inventory(&wire, s->ps ? s->ps->arrays : NULL);
-    write_tail_gates(&wire, s->ps, s->server_time, s->center);
+    write_tail_gates(&wire, s->ps, s->server_time, s->center, s->zarena_skills);
     /* actor animation commands; a list the format cannot hold is dropped whole (the actors still go out) */
     /* codol_319ActorAnims 0 (default): no commands. The first client to receive them (2026-11-19, 155 commands in one
      * snapshot) failed in the snapshot parser right after ("156 1070": an 11-bit entity number past 1024; "155 bathroom":

@@ -295,6 +295,13 @@ srDropTag( victim, attacker )
 	{
 		wait 0.1;
 
+		// match ended or tag gone: clean up
+		if ( isDefined( level.gameEnded ) && level.gameEnded )
+		{
+			if ( isDefined( tag ) )
+				tag delete();
+			return;
+		}
 		// victim gone, moved team, or back in the round some other way: the tag means nothing now
 		if ( !isDefined( victim ) || !isDefined( victim.pers ) || !isDefined( victim.pers["team"] ) || victim.pers["team"] != victimTeam || isReallyAlive( victim ) )
 		{

@@ -99,6 +99,7 @@ mugger_onStartGameType()
 
 mugger_onPlayerConnect()
 {
+	level endon( "game_ended" );
 	for ( ;; )
 	{
 		level waittill( "connected", player );

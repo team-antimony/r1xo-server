@@ -546,10 +546,23 @@ class Oracle319:
             reserves[slot] = (weap, ammo)
         to["_reserves"] = reserves
 
-        # 7 pre-objective tail gates (must be 0 unless decoded)
+        # 7 pre-objective tail gates (gate 1 = 7-slot Zarena skill block @ ps+14560..14615)
         for gate_idx in range(7):
             if m.readbit():
-                raise ParseError(f"unsupported non-zero playerState pre-objective tail gate {gate_idx}")
+                if gate_idx == 1:
+                    skills = list(frm.get("_zarena_skills", [(0, 0)] * 7))
+                    for s_idx in range(7):
+                        if not m.readbit():
+                            continue
+                        sid, sflags = skills[s_idx]
+                        if m.readbit():
+                            sid = m.short()
+                        if m.readbit():
+                            sflags = m.bits(28) & 0x0FFFFFFF
+                        skills[s_idx] = (sid, sflags)
+                    to["_zarena_skills"] = skills
+                else:
+                    raise ParseError(f"unsupported non-zero playerState pre-objective tail gate {gate_idx}")
 
         # Gate 7: objectives (32 slots, 3-bit state + 9-field delta_struct)
         if m.readbit():

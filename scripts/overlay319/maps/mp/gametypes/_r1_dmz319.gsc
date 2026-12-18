@@ -55,7 +55,11 @@ dmz_main( teamBased )
 	level.teamBased = teamBased;
 	level.killstreakRewards = false;
 	level.dmzCircleTime = r1m_dvarInt( "scr_" + level.gameType + "_circleTime", 45 );
+	if ( level.dmzCircleTime < 5 )
+		level.dmzCircleTime = 5;
 	level.dmzCircleMin = r1m_dvarInt( "scr_" + level.gameType + "_circleMin", 400 );
+	if ( level.dmzCircleMin < 100 )
+		level.dmzCircleMin = 100;
 
 	dmz_lootTables();
 	level.dmzStart = "usp_mp";
@@ -106,6 +110,15 @@ dmz_lootTables()
 	level.dmzWeights["launcher"] = 10;
 	level.dmzWeights["health"] = 5;
 	level.dmzWeights["armor"] = 10;
+	level.dmzWeights["ammo"] = 8;
+
+	// tiered health amounts (health_1..5) clamped to player.maxhealth
+	level.dmzHealthTiers = [];
+	level.dmzHealthTiers[0] = 25;
+	level.dmzHealthTiers[1] = 40;
+	level.dmzHealthTiers[2] = 60;
+	level.dmzHealthTiers[3] = 80;
+	level.dmzHealthTiers[4] = 100;
 
 	// mp/dmzCircleDamage.csv, one value a stage
 	level.dmzStageDamage = [];
@@ -187,21 +200,23 @@ dmz_pickCategory()
 	keys = getArrayKeys( level.dmzWeights );
 	foreach ( cat in keys )
 	{
-		if ( cat != "health" && cat != "armor" && ( !isDefined( level.dmzLoot[ cat ] ) || !level.dmzLoot[ cat ].size ) )
+		if ( cat != "health" && cat != "armor" && cat != "ammo" && ( !isDefined( level.dmzLoot[ cat ] ) || !level.dmzLoot[ cat ].size ) )
 			continue;
 		total += level.dmzWeights[ cat ];
 	}
+	if ( total <= 0 )
+		return "health";
 	r = randomInt( total );
 	foreach ( cat in keys )
 	{
-		if ( cat != "health" && cat != "armor" && ( !isDefined( level.dmzLoot[ cat ] ) || !level.dmzLoot[ cat ].size ) )
+		if ( cat != "health" && cat != "armor" && cat != "ammo" && ( !isDefined( level.dmzLoot[ cat ] ) || !level.dmzLoot[ cat ].size ) )
 			continue;
 		w = level.dmzWeights[ cat ];
 		if ( r < w )
 			return cat;
 		r -= w;
 	}
-	return "rifle";
+	return "health";
 }
 
 // every spawn point of every mode on the map is a loot point (3.19 maps carry none of their own)
@@ -227,7 +242,9 @@ dmz_spawnLoot()
 		item = spawn( "script_model", points[i] + ( 0, 0, 8 ) );
 		item setModel( level.dmzModel );
 		item.dmzCat = cat;
-		if ( cat != "health" && cat != "armor" )
+		if ( cat == "health" )
+			item.dmzHeal = level.dmzHealthTiers[ randomInt( level.dmzHealthTiers.size ) ];
+		else if ( cat != "armor" && cat != "ammo" )
 			item.dmzWeapon = level.dmzLoot[ cat ][ randomInt( level.dmzLoot[ cat ].size ) ];
 		item thread r1m_pollPickup( 40, undefined, ::dmz_take, 0 );
 		level.dmzItems[ level.dmzItems.size ] = item;
@@ -247,10 +264,22 @@ dmz_cleanupOnEnd()
 
 dmz_take( player )
 {
+	if ( !isDefined( player ) || !isAlive( player ) )
+		return;
 	if ( self.dmzCat == "health" )
-		player.health = player.maxhealth;
+	{
+		heal = 100;
+		if ( isDefined( self.dmzHeal ) )
+			heal = self.dmzHeal;
+		player.health = min( player.maxhealth, player.health + heal );
+	}
 	else if ( self.dmzCat == "armor" )
 		player _setPerk( "specialty_armorvest" );
+	else if ( self.dmzCat == "ammo" )
+	{
+		foreach ( held in player getWeaponsListPrimaries() )
+			player giveMaxAmmo( held );
+	}
 	else
 	{
 		w = self.dmzWeapon;
@@ -308,7 +337,7 @@ dmz_circle()
 				inside = distance2D( player.origin, centre ) <= radius;
 				if ( !inside )
 					player thread [[ level.callbackPlayerDamage ]]( player, player, int( dmg + 0.5 ), 0, "MOD_TRIGGER_HURT", "none", player.origin, ( 0, 0, 0 ), "none", 0 );
-				else if ( level.teamBased && isDefined( player.pers["team"] ) )
+				else if ( level.teamBased && isDefined( player.pers["team"] ) && ( player.pers["team"] == "allies" || player.pers["team"] == "axis" ) )
 				{
 					// tdmz: OBJECTIVES_TDMZ "score by safe zone": a point a second for each player inside
 					maps\mp\gametypes\_gamescore::giveTeamScoreForObjective( player.pers["team"], 1 );

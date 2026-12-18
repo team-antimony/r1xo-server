@@ -147,7 +147,7 @@ nftbl_main()
 	gameFlagWait( "prematch_done" );
 	playSoundOnPlayers( "mp_suitcase_pickup" );
 
-	for ( ;; )
+	while ( !( isDefined( level.gameEnded ) && level.gameEnded ) )
 	{
 		wait 0.25;
 		ball = level.nftblBall;

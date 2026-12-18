@@ -432,6 +432,23 @@ int main(int argc, char **argv)
         write_file(out_dir, "composed_alt_orphan.bin", msg.data, (size_t)msg.cursize);
     }
 
-    printf("emit_319_test: emitted 7 snapshots cleanly\n");
+    /* 6. Zarena 7-slot skill wire block (pre-objective gate 1 @ ps+14560..14615) */
+    memset(&msg, 0, sizeof(msg));
+    msg.data = buf; msg.maxsize = sizeof(buf);
+    memset(&snap, 0, sizeof(snap));
+    snap.reliable_ack = 8;
+    snap.server_time = 10400;
+    snap.ps = &ps;
+    snap.center = center;
+    snap.zarena_skills[0] = 101;
+    snap.zarena_skills[2] = 204;
+    snap.zarena_skills[6] = 307;
+    if (!CODOL_Write319Snapshot(&msg, &snap)) {
+        fprintf(stderr, "zarena_skills failed: %s\n", CODOL_319SnapshotFailure());
+        return 1;
+    }
+    write_file(out_dir, "zarena_skills.bin", msg.data, (size_t)msg.cursize);
+
+    printf("emit_319_test: emitted 8 snapshots cleanly\n");
     return 0;
 }

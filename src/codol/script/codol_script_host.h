@@ -50,4 +50,5 @@ void CODOL_Scr_HostVisualOwner(scr_entref_t ref);
 void CODOL_Scr_HostVisualReady(scr_entref_t ref);
 void CODOL_Scr_HostDogFireball(scr_entref_t ref);
 void CODOL_Scr_HostSetZarenaSkill(scr_entref_t ref);
+int CODOL_HostGetZarenaSkills(int entnum, short out[7]);
 #endif

@@ -833,6 +833,7 @@ sdp_init()
 
 sdp_onPlayerConnect()
 {
+	level endon( "game_ended" );
 	for ( ;; )
 	{
 		level waittill( "connected", player );
@@ -845,7 +846,7 @@ sdp_onPlayerConnect()
 
 sdp_updateHud()
 {
-	if ( isDefined( self.sdpHud ) )
+	if ( isDefined( self.sdpHud ) && isDefined( self.pers["sdpFunds"] ) )
 		self.sdpHud setValue( self.pers["sdpFunds"] );
 }
 
@@ -861,7 +862,7 @@ sdp_roundIncome( winningTeam )
 {
 	foreach ( player in level.players )
 	{
-		if ( !isDefined( player.pers["team"] ) || ( player.pers["team"] != "allies" && player.pers["team"] != "axis" ) )
+		if ( !isDefined( player ) || !isDefined( player.pers["team"] ) || ( player.pers["team"] != "allies" && player.pers["team"] != "axis" ) )
 			continue;
 		if ( isDefined( winningTeam ) && player.pers["team"] == winningTeam )
 			player sdp_addFunds( level.sdpWinIncome );

@@ -10,6 +10,7 @@
 watchThrows()
 {
 	self endon( "death" );
+	level endon( "game_ended" );
 
 	for ( ;; )
 		wait 1;
@@ -18,6 +19,7 @@ watchThrows()
 watchActorGas()
 {
 	self endon( "death" );
+	level endon( "game_ended" );
 
 	for ( ;; )
 		wait 1;
