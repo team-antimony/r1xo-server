@@ -92,6 +92,8 @@ main()
 
 
 
+	strength = self getFlashBangedStrength();
+
 	self setFlashBanged( false );
 
 
@@ -100,7 +102,7 @@ main()
 
 
 
-	duration = self startFlashBanged() * 0.001;
+	duration = self startFlashBanged( strength ) * 0.001;
 
 
 
@@ -118,7 +120,7 @@ main()
 
 
 
-startFlashBanged()
+startFlashBanged( strength )
 
 {
 
@@ -128,7 +130,7 @@ startFlashBanged()
 
 	else
 
-		duration = self getFlashBangedStrength() * 1000;
+		duration = strength * 1000;
 
 
 
