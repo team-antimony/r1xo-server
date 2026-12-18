@@ -81,9 +81,16 @@ def main():
         assert s2["server_time"] == 10100
         assert len(s2["entities"]) == 4 and set(s2["entities"].keys()) == {0, 10, 100, 200}
         assert set(s2["actors"].keys()) == {0, 1, 2, 3}
+        # Actor team (offset 8) and ownerClient (offset 16): FFA owner=0, axis owner=5, default allies/-1, FFA owner=3
+        assert s2["actors"][0][8] == 0 and s2["actors"][0][16] == 0, f"actor 0 team/owner: {s2['actors'][0]}"
+        assert s2["actors"][1][8] == 1 and s2["actors"][1][16] == 5, f"actor 1 team/owner: {s2['actors'][1]}"
+        assert s2["actors"][2][8] == 2 and s2["actors"][2][16] == 0xFFFFFFFF, f"actor 2 team/owner: {s2['actors'][2]}"
+        assert s2["actors"][3][8] == 0 and s2["actors"][3][16] == 3, f"actor 3 team/owner: {s2['actors'][3]}"
         assert set(s2["clients"].keys()) == {0, 3}
         assert s2["ps"]["_stats"].get(0) == 100 and s2["ps"]["_stats"].get(2) == 100
         assert len(s2["ps"].get("_hud_current", [])) == 1
+        objs = s2["ps"].get("_objectives", [])
+        assert len(objs) == 32 and objs[0].get("_state") == 1 and objs[0].get(32) == 271 and objs[0].get(16) == 2047, f"objective 0 mismatch: {objs[0] if objs else objs}"
         assert abs(u2f(s2["entities"][0][24]) - 100.0) <= 1.0
         assert s2["entities"][100][236] == (1 | (253 << 16)), f"world gun link mismatch: {s2['entities'][100].get(236):#x}"
         print(f"PASS full_basic: {m2['bytes_read']} bytes, 4 ents, 4 actors, 2 clients, 1 HUD, world-gun link OK, exact EOF")

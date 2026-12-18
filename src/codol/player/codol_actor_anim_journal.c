@@ -27,7 +27,8 @@ int CODOL_ActorDeliveryFail(const char *format,...)
 #define FAIL CODOL_ActorDeliveryFail
 
 #define JOURNAL_CAPACITY 65536u
-#define DELIVERY_HISTORY 32u
+#define DELIVERY_HISTORY 64u
+#define MAX_PENDING_ACTOR_BOOTS 32u
 typedef struct {
     codol_actor_anim_event_t event;
     uint64_t serial;
@@ -42,11 +43,20 @@ typedef struct {
     int valid;
 } delivery_t;
 typedef struct {
+    uint16_t entity;
+    uint32_t generation;
+    codol_actor_anim_cut_t cut;
+    codol_actor_anim_event_t *events;
+    unsigned count;
+} actor_boot_t;
+typedef struct {
     uint32_t timeline,epoch;
     int initialized,pendingValid;
     codol_actor_anim_cut_t bootstrapCut;
     codol_actor_anim_event_t *bootstrap;
     unsigned bootstrapCount;
+    actor_boot_t actorBoots[MAX_PENDING_ACTOR_BOOTS];
+    unsigned actorBootCount;
     codol_animcmd_t *pending;
     unsigned pendingCount;
     delivery_t pendingDelivery,history[DELIVERY_HISTORY];
@@ -79,8 +89,10 @@ static int valid_cut(const codol_actor_anim_cut_t *cut)
 void CODOL_ActorAnimClientClear(unsigned client)
 {
     client_delivery_t *state;
+    unsigned i;
     if(client>=MAX_CLIENTS)return;
     state=&clients[client];free(state->bootstrap);free(state->pending);
+    for(i=0;i<state->actorBootCount;++i)free(state->actorBoots[i].events);
     memset(state,0,sizeof(*state));
 }
 void CODOL_ActorAnimJournalReset(void)
@@ -147,6 +159,67 @@ static int add_visible(codol_animcmd_t *out,unsigned *count,
     if(*count>=CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT)return 0;
     out[(*count)++]=event->command;return 1;
 }
+static const actor_boot_t *find_actor_boot(const client_delivery_t *state,
+                                           unsigned entity,uint32_t generation)
+{
+    unsigned i;
+    for(i=0;i<state->actorBootCount;++i)
+        if(state->actorBoots[i].entity==entity && state->actorBoots[i].generation==generation)
+            return &state->actorBoots[i];
+    return NULL;
+}
+static void remove_actor_boot(client_delivery_t *state,unsigned index)
+{
+    free(state->actorBoots[index].events);
+    if(index+1<state->actorBootCount)
+        memmove(&state->actorBoots[index],&state->actorBoots[index+1],
+                (state->actorBootCount-index-1)*sizeof(state->actorBoots[0]));
+    --state->actorBootCount;
+}
+static int store_actor_boots(client_delivery_t *state,const codol_actor_anim_cut_t *cut,
+                             const codol_actor_anim_event_t *bootstrap,unsigned bootstrapCount)
+{
+    unsigned i=0;
+    if(bootstrapCount>CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT || (bootstrapCount && !bootstrap))
+        return FAIL("journal capture: per-actor bootstrap of %u commands exceeds the %u per-snapshot cap",
+                    bootstrapCount,CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT);
+    for(i=0;i<bootstrapCount;++i){
+        if(!valid_event(bootstrap+i))
+            return FAIL("journal capture: per-actor bootstrap command %u invalid (ent %u type %u ref %u)",
+                        i,bootstrap[i].command.entity,bootstrap[i].command.type,bootstrap[i].command.ref);
+        if(bootstrap[i].command.time!=cut->time)
+            return FAIL("journal capture: per-actor bootstrap command %u time %u != cut time %u",
+                        i,bootstrap[i].command.time,cut->time);
+    }
+    i=0;
+    while(i<bootstrapCount){
+        unsigned entity=bootstrap[i].command.entity,end=i+1,k;
+        uint32_t generation=bootstrap[i].generation;
+        codol_actor_anim_event_t *copy;
+        actor_boot_t *slot=NULL;
+        while(end<bootstrapCount && bootstrap[end].command.entity==entity &&
+              bootstrap[end].generation==generation)++end;
+        for(k=0;k<state->actorBootCount;++k)
+            if(state->actorBoots[k].entity==entity && state->actorBoots[k].generation==generation){
+                slot=&state->actorBoots[k];break;
+            }
+        if(!slot){
+            if(state->actorBootCount>=MAX_PENDING_ACTOR_BOOTS)
+                return FAIL("journal capture: pending per-actor bootstrap table full (%u)",
+                            state->actorBootCount);
+            slot=&state->actorBoots[state->actorBootCount++];
+            memset(slot,0,sizeof(*slot));
+        }
+        copy=malloc((end-i)*sizeof(*copy));
+        if(!copy)return FAIL("journal capture: out of memory");
+        memcpy(copy,bootstrap+i,(end-i)*sizeof(*copy));
+        free(slot->events);
+        slot->entity=(uint16_t)entity;slot->generation=generation;
+        slot->cut=*cut;slot->events=copy;slot->count=end-i;
+        i=end;
+    }
+    return 1;
+}
 int CODOL_ActorAnimCapture(unsigned client,uint32_t sequence,uint32_t ackSequence,
     uint32_t timeline,const codol_actor_anim_cut_t *cut,
     const codol_actor_anim_event_t *bootstrap,unsigned bootstrapCount,int bootstrapKnown,
@@ -157,7 +230,7 @@ int CODOL_ActorAnimCapture(unsigned client,uint32_t sequence,uint32_t ackSequenc
     codol_animcmd_t *output;
     unsigned count=0,i;
     uint64_t start,serial;
-    int fresh=0;
+    int fresh=0,ackValid=0;
     if(client>=MAX_CLIENTS)return FAIL("journal capture: bad client %u",client);
     state=&clients[client];state->pendingValid=0;
     if(!visible)return FAIL("journal capture: no visibility callback");
@@ -192,22 +265,36 @@ int CODOL_ActorAnimCapture(unsigned client,uint32_t sequence,uint32_t ackSequenc
         state=&clients[client];state->bootstrap=saved;state->bootstrapCount=bootstrapCount;
         state->bootstrapCut=*cut;state->timeline=timeline;state->epoch=mapEpoch;state->initialized=1;
         fresh=1;
+    } else if(bootstrapKnown && bootstrapCount){
+        /* Steady-state forward playback: only newly visible actors carry a
+         * bootstrap; retain per-actor until acknowledged so already-visible
+         * actors are never cleared or phase-quantised. */
+        if(!store_actor_boots(state,cut,bootstrap,bootstrapCount))return 0;
     }
     /* Backward playback requires a new timeline and matching bootstrap. */
     if(cut->time<state->bootstrapCut.time || cut->end<state->bootstrapCut.end)
         return FAIL("journal capture: cut (time %u end %lu) is behind the timeline bootstrap (time %u end %lu)",
                     cut->time,(unsigned long)cut->end,state->bootstrapCut.time,
                     (unsigned long)state->bootstrapCut.end);
-    output=malloc(CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT*sizeof(*output));if(!output)return FAIL("journal capture: out of memory");
     ack=&state->history[ackSequence%DELIVERY_HISTORY];
-    if(ack->valid && ack->sequence==ackSequence && ack->timeline==timeline &&
-       ack->cut.epoch==mapEpoch && ack->cut.end<=cut->end && ack->cut.time<=cut->time){
+    ackValid=ack->valid && ack->sequence==ackSequence && ack->timeline==timeline &&
+        ack->cut.epoch==mapEpoch && ack->cut.end<=cut->end && ack->cut.time<=cut->time;
+    /* Retire per-actor bootstraps that are no longer visible or already
+     * covered by the client's acknowledged snapshot cut. */
+    for(i=0;i<state->actorBootCount;){
+        int vis=visible(state->actorBoots[i].entity,state->actorBoots[i].generation,context);
+        if(vis!=1 || (ackValid && ack->cut.end>=state->actorBoots[i].cut.end))
+            remove_actor_boot(state,i);
+        else ++i;
+    }
+    output=malloc(CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT*sizeof(*output));if(!output)return FAIL("journal capture: out of memory");
+    if(ackValid){
         start=ack->cut.end;
     }else{
         /* MEASUREMENT: a
          * bootstrap replayed into an ESTABLISHED timeline means the
          * acknowledged snapshot was never Published (or fell out of the
-         * 32-deep history); C1 drops the copies by timestamp watermark, but
+         * 64-deep history); C1 drops the copies by timestamp watermark, but
          * the cadence is part of the record. Bounded to 64 lines. */
         if(!fresh){
             static unsigned replayLines;
@@ -219,12 +306,15 @@ int CODOL_ActorAnimCapture(unsigned client,uint32_t sequence,uint32_t ackSequenc
             }
         }
         start=state->bootstrapCut.end;
-        for(i=0;i<state->bootstrapCount;++i)
+        for(i=0;i<state->bootstrapCount;++i){
+            if(find_actor_boot(state,state->bootstrap[i].command.entity,state->bootstrap[i].generation))
+                continue;
             if(!add_visible(output,&count,state->bootstrap+i,visible,context)){
                 FAIL("journal capture: bootstrap replay overflowed the %u per-snapshot cap at command %u",
                      CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT,i);
                 goto fail;
             }
+        }
     }
     /* Lost history is an explicit failure, never a silently incomplete pose. */
     if(start<firstSerial){
@@ -232,19 +322,38 @@ int CODOL_ActorAnimCapture(unsigned client,uint32_t sequence,uint32_t ackSequenc
              (unsigned long)start,(unsigned long)firstSerial);
         goto fail;
     }
-    for(serial=start;serial<cut->end;++serial){
-        const journal_entry_t *entry=&journal[serial%JOURNAL_CAPACITY];
-        if(entry->serial!=serial){
-            FAIL("journal capture: serial %lu missing from the journal ring",(unsigned long)serial);goto fail;
+    /* Emit any per-actor bootstraps at their exact cut serial so all commands
+     * across every entity remain in strict non-decreasing timestamp order. */
+    for(serial=start;serial<=cut->end;++serial){
+        for(i=0;i<state->actorBootCount;++i){
+            const actor_boot_t *ab=&state->actorBoots[i];
+            unsigned j;
+            if(ab->cut.end!=serial)continue;
+            for(j=0;j<ab->count;++j)
+                if(!add_visible(output,&count,ab->events+j,visible,context)){
+                    FAIL("journal capture: per-actor bootstrap overflowed the %u per-snapshot cap",
+                         CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT);
+                    goto fail;
+                }
         }
-        if(entry->event.command.time>cut->time){
-            FAIL("journal capture: event %lu time %u is newer than the cut time %u (game frame ahead of snapshot time)",
-                 (unsigned long)serial,entry->event.command.time,cut->time);
-            goto fail;
-        }
-        if(!add_visible(output,&count,&entry->event,visible,context)){
-            FAIL("journal capture: %u commands exceed the %u per-snapshot cap",count+1,CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT);
-            goto fail;
+        if(serial==cut->end)break;
+        {
+            const journal_entry_t *entry=&journal[serial%JOURNAL_CAPACITY];
+            const actor_boot_t *ab;
+            if(entry->serial!=serial){
+                FAIL("journal capture: serial %lu missing from the journal ring",(unsigned long)serial);goto fail;
+            }
+            if(entry->event.command.time>cut->time){
+                FAIL("journal capture: event %lu time %u is newer than the cut time %u (game frame ahead of snapshot time)",
+                     (unsigned long)serial,entry->event.command.time,cut->time);
+                goto fail;
+            }
+            ab=find_actor_boot(state,entry->event.command.entity,entry->event.generation);
+            if(ab && serial<ab->cut.end)continue;
+            if(!add_visible(output,&count,&entry->event,visible,context)){
+                FAIL("journal capture: %u commands exceed the %u per-snapshot cap",count+1,CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT);
+                goto fail;
+            }
         }
     }
     free(state->pending);state->pending=output;state->pendingCount=count;

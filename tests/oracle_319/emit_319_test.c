@@ -173,6 +173,13 @@ int main(int argc, char **argv)
     hud.elements[1][0].field[3] = 4; /* image -> +1 = 5 in 3.19 */
     hud.elements[1][0].field[1] = f2u(240.0f);
     hud.elements[1][0].field[2] = f2u(320.0f);
+    /* Objective 0: care package icon 271 (compass_objpoint_ammo_friendly) with no entity (2047) */
+    hud.objectives[0].state = 1;
+    hud.objectives[0].field[0] = f2u(128.0f);
+    hud.objectives[0].field[1] = f2u(512.0f);
+    hud.objectives[0].field[2] = f2u(24.0f);
+    hud.objectives[0].field[3] = 271u;
+    hud.objectives[0].field[4] = 2047u;
     ps.hud = &hud;
 
     /* Clients */
@@ -184,12 +191,18 @@ int main(int argc, char **argv)
     clients[0].ability_values[2] = 0.5f;
     clients[1].slot = 3; clients[1].team = 2; clients[1].char_type = 1;
 
-    /* Actors */
-    for (i = 0; i < 4; ++i) {
-        actors[i].number = i;
-        memcpy(actors[i].field, CODOL_319ActorDefault(), sizeof(actors[i].field));
-        actors[i].field[8] = 0x200u + i;
-        actors[i].field[20] = 10u + i;
+    /* Actors (exercise FFA team=0 + owner=0, axis team=1 + owner=5, default allies + unowned, FFA team=0 + owner=3) */
+    {
+        static const uint32_t teams[4] = { 0u, 1u, 2u, 0u };
+        static const uint32_t owners[4] = { 0u, 5u, 0xFFFFFFFFu, 3u };
+        for (i = 0; i < 4; ++i) {
+            actors[i].number = i;
+            memcpy(actors[i].field, CODOL_319ActorDefault(), sizeof(actors[i].field));
+            actors[i].field[8] = 0x200u + i;
+            actors[i].field[20] = 10u + i;
+            actors[i].field[21] = teams[i];
+            actors[i].field[22] = owners[i];
+        }
     }
 
     /* Entities */

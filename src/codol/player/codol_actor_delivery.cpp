@@ -116,32 +116,48 @@ int CODOL_ActorDeliveryPrepare(unsigned client,unsigned sequence,unsigned acknow
       entities[j].number==capture->poses[i].entity) {
     v.actors[v.count++]={capture->poses[i].entity,capture->poses[i].generation};break;
    }
- int changed=!roster->valid || roster->replay!=capture->replay ||
-  capture->cut.time<roster->time || roster->count!=v.count ||
-  memcmp(roster->actors,v.actors,v.count*sizeof(identity));
+ int hardReset=!roster->valid || roster->replay!=capture->replay ||
+  capture->cut.time<roster->time;
  unsigned timeline=roster->timeline;
- if(changed && ++timeline==0)timeline=1;
- // Membership changes reconstruct current poses at their exact captured time.
- // This avoids replaying an old, already-watermarked entry when an actor enters
- // PVS. Pending bootstrap remains frozen by the journal until acknowledged.
+ if(hardReset && ++timeline==0)timeline=1;
+ // Hard resets (first timeline, killcam replay toggle, backward time) bump
+ // the timeline and reconstruct every visible actor. During forward playback,
+ // only newly visible (entity, generation) actors are bootstrapped so already-
+ // visible actors never get their client XAnim tree cleared or phase-quantised
+ // when another actor spawns, dies, or crosses PVS.
  codol_actor_anim_event_t *bootstrap=NULL;unsigned bootstrapCount=0;
- if(changed) {
+ int hasNew=0;
+ if(!hardReset) {
+  for(unsigned i=0;i<v.count;++i) {
+   int existed=0;
+   for(unsigned j=0;j<roster->count;++j)
+    if(roster->actors[j].entity==v.actors[i].entity &&
+       roster->actors[j].generation==v.actors[i].generation) { existed=1; break; }
+   if(!existed) { hasNew=1; break; }
+  }
+ }
+ if(hardReset || hasNew) {
   bootstrap=(codol_actor_anim_event_t*)malloc(CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT*sizeof(*bootstrap));
   if(!bootstrap)return FAIL("prepare: out of memory");
   for(unsigned i=0;i<capture->count;++i) {
-   if(!visible(capture->poses[i].entity,capture->poses[i].generation,&v))continue;
+   unsigned ent=capture->poses[i].entity,gen=capture->poses[i].generation;
+   if(!visible(ent,gen,&v))continue;
+   if(!hardReset) {
+    int existed=0;
+    for(unsigned j=0;j<roster->count;++j)
+     if(roster->actors[j].entity==ent && roster->actors[j].generation==gen) { existed=1; break; }
+    if(existed)continue;
+   }
    unsigned n=0;
    if(!CODOL_DogAnimBootstrap(capture->poses+i,bootstrap+bootstrapCount,
       CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT-bootstrapCount,&n)){free(bootstrap);return 0;}
    bootstrapCount+=n;
   }
  }
- /* MEASUREMENT: every new
-  * delivery timeline re-bootstraps every visible actor's tree on the client
-  * (clear, re-knob, SetTime to a 1/31-quantised phase), so its cadence is
-  * what decides whether the client's own clip time ever gets yanked. Bounded
-  * to 64 lines per process. */
- if(changed) {
+ /* MEASUREMENT: log hard delivery timeline resets (first timeline, replay
+  * toggle, backward time). Steady-state PVS membership changes no longer bump
+  * the timeline or re-bootstrap already-visible actors. Bounded to 64 lines. */
+ if(hardReset) {
   static unsigned timelineLines;
   if(timelineLines<64) {
    ++timelineLines;
@@ -149,12 +165,11 @@ int CODOL_ActorDeliveryPrepare(unsigned client,unsigned sequence,unsigned acknow
     "CoDOL actor: delivery timeline %u for client %u at seq %u (ack %u): %s; %u visible actors, %u bootstrap commands, cut time %u%s",
     timeline,client,sequence,acknowledged,
     !roster->valid?"first timeline":roster->replay!=capture->replay?"replay toggle":
-    capture->cut.time<roster->time?"time went backwards":roster->count!=v.count?"visible actor count changed":
-    "visible actor set changed",v.count,bootstrapCount,capture->cut.time,"\n");
+    "time went backwards",v.count,bootstrapCount,capture->cut.time,"\n");
   }
  }
  int result=CODOL_ActorAnimCapture(client,sequence,acknowledged,timeline,&capture->cut,
-  bootstrap,bootstrapCount,changed,visible,&v);
+  bootstrap,bootstrapCount,hardReset || hasNew,visible,&v);
  free(bootstrap);
  if(!result || !CODOL_ActorAnimCopy(client,sequence,out,capacity,written))return 0;
  // This roster records pending capture intent, not delivered state. On

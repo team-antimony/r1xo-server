@@ -480,7 +480,7 @@ int CODOL_319ModelId(const char *name)
     if (!name || !name[0]) return 0;
     ncs_load();
     for (i = 1; i < CODOL_319_MODELS; ++i)
-        if (model_names[i][0] && !strcmp(model_names[i], name)) return i;
+        if (model_names[i][0] && !_stricmp(model_names[i], name)) return i;
 #else
     (void)name;
 #endif
@@ -488,7 +488,8 @@ int CODOL_319ModelId(const char *name)
 }
 
 /* 3.19's animation number (the 12-bit id an actor animation command carries) of an animation name, 0 when the client
- * holds none. Script names and the net-const list differ by a leading '%' on the knob nodes. */
+ * holds none. Script names and the net-const list differ by a leading '%' on the knob nodes, and 3.19's NCS list
+ * lowercases several clips that C1/dog.atr spell with uppercase suffixes (e.g. german_shepherd_run_start_L -> _l). */
 int CODOL_319AnimId(const char *name)
 {
 #ifdef CODOL_SERVER
@@ -499,7 +500,7 @@ int CODOL_319AnimId(const char *name)
     for (i = 1; i < CODOL_319_ANIMS; ++i) {
         const char *have = anim_names[i];
         if (have[0] == '%') ++have;
-        if (have[0] && !strcmp(have, name)) return i;
+        if (have[0] && !_stricmp(have, name)) return i;
     }
 #else
     (void)name;
@@ -515,7 +516,7 @@ int CODOL_319TagId(const char *name)
     if (!name || !name[0]) return 0;
     ncs_load();
     for (i = 1; i < CODOL_319_TAGS; ++i)
-        if (tag_names[i][0] && !strcmp(tag_names[i], name)) return i;
+        if (tag_names[i][0] && !_stricmp(tag_names[i], name)) return i;
 #else
     (void)name;
 #endif
@@ -530,7 +531,7 @@ int CODOL_319MaterialId(const char *name)
     if (!name || !name[0]) return 0;
     ncs_load();
     for (i = 1; i < CODOL_319_MATERIALS; ++i)
-        if (material_names[i][0] && !strcmp(material_names[i], name)) return i;
+        if (material_names[i][0] && !_stricmp(material_names[i], name)) return i;
 #else
     (void)name;
 #endif
@@ -544,7 +545,7 @@ int CODOL_319EffectId(const char *name)
     if (!name || !name[0]) return 0;
     ncs_load();
     for (i = 1; i < CODOL_319_EFFECTS; ++i)
-        if (effect_names[i][0] && !strcmp(effect_names[i], name)) return i;
+        if (effect_names[i][0] && !_stricmp(effect_names[i], name)) return i;
 #else
     (void)name;
 #endif

@@ -1816,10 +1816,11 @@ int CODOL_ActorRunFrame(gentity_s *entity)
         if (!a->hasGoal || dx*dx+dy*dy>225.0f || fabsf(goal[2]-a->goal[2])>15.0f)
             CODOL_ActorSetGoal(entity, goal);
         /* T5 Actor_UpdateMeleeGoalPos gives the attack spot its own code-goal
-         * radius; with the script's 128-unit goalradius the dog reached "goal"
-         * ~100 units short of bite range and thrashed move_start/stop_attackidle
-         * every frame the enemy moved. Reach the spot itself (bite range). */
-        a->chaseRadius = attack.goalSet ? 24.0f : fmaxf(24.0f, a->meleeAttackDistance);
+         * radius; with the script's 128-unit goalradius (or a 102-unit
+         * meleeAttackDistance fallback when attack_spot() fails) the dog
+         * reached "goal" 35-100 units short of bite range and idled in
+         * dog_stop. Keep 24u while chasing an enemy so it always closes in. */
+        a->chaseRadius = 24.0f;
     }
     float direction[3] = {0,0,0};
     int route = CODOL_ActorGoalDirection(entity, direction);
@@ -2788,6 +2789,22 @@ XAnimTree_s *CODOL_ActorOwnedTree(gentity_s *entity)
     /* The one other server-animated entity: an RC-XD whose wheel clips are
      * driven natively (codol_vehicle_wheel_anim.h). G_DObjUpdate asks here. */
     return CODOL_VehicleWheelAnimTree(entity);
+}
+const void *CODOL_ActorAnimsForSelector(unsigned treeSelector)
+{
+    unsigned count = CODOL_ActorSpeciesCount(), treeCount = CODOL_ServerAnimTreeCount();
+    for (unsigned i = 0; i < count; ++i) {
+        const codol_actor_species_t *row = CODOL_ActorSpecies(i);
+        if (!row || row->treeSelector != treeSelector || !row->animtree) continue;
+        for (unsigned t = 1; t <= treeCount; ++t) {
+            const char *name = CODOL_ServerAnimTreeName(t);
+            if (name && !strcmp(name, row->animtree)) {
+                XAnim_s *anims = Scr_GetAnims(t);
+                if (anims) return anims;
+            }
+        }
+    }
+    return NULL;
 }
 #define ANIM_WARN(...) Com_PrintWarning(CON_CHANNEL_SERVER, "CoDOL actor: animation: " __VA_ARGS__)
 int CODOL_ActorPrepareAnimation(gentity_s *entity)
