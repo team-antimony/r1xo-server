@@ -1036,25 +1036,18 @@ zm319_set_map_center()
 // is honest about that and works unchanged on the other two zm maps.
 getSpawnPoint()
 {
-	structs = get_struct_array( "initial_spawn_points", "targetname" );
-	if ( structs.size > 0 )
-		return pick_clear_spawn_point( structs );
-
 	names = [];
 	names[ 0 ] = "mp_tdm_spawn_allies_start";
 	names[ 1 ] = "mp_dm_spawn";
 	names[ 2 ] = "mp_tdm_spawn";
 	names[ 3 ] = "info_player_start";
 
-	all_points = [];
 	for ( i = 0; i < names.size; i++ )
 	{
 		points = getEntArray( names[ i ], "classname" );
-		for ( j = 0; j < points.size; j++ )
-			all_points[ all_points.size ] = points[ j ];
+		if ( points.size > 0 )
+			return pick_clear_spawn_point( points );
 	}
-	if ( all_points.size > 0 )
-		return pick_clear_spawn_point( all_points );
 
 	return undefined;
 }

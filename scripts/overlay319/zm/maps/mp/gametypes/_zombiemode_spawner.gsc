@@ -435,7 +435,8 @@ spawn_zombie( spawn_point )
 	ai apply_move_speed_scale();
 	ai.needs_run_update = false;
 
-	// T5 :3840.  zombie_death.gsc runs this after the death clip.
+	// T5 :3840.  zombie_death.gsc runs this before the death clip, so the eye
+	// glow stops and the death vocal plays as the actor goes down.
 	ai.deathanimscript = ::zombie_death_animscript;
 
 	// Publish the first emergence pose before showing the model.  A zero
@@ -902,9 +903,9 @@ make_crawler( lethal )
 	self notify( "zm_became_crawler" );
 }
 
-// T5 :3840 zombie_death_animscript.  The hook zombie_death.gsc runs after the
-// death clip has played out, i.e. the last thing that happens before the
-// actor becomes a corpse.
+// T5 :3840 zombie_death_animscript.  The hook zombie_death.gsc runs before
+// the death clip starts, so the eye glow and death vocal stop/play as the
+// actor goes down; the clip itself is bounded in zombie_death.gsc.
 zombie_death_animscript()
 {
 	self zombie_eye_glow_stop();
@@ -2028,6 +2029,8 @@ tear_into_building_inner( node, intent )
 		}
 
 		self tear_barrier_chunks( node );
+		// tear_barrier_chunks also returns when no tear clip exists; never spin.
+		wait( 0.05 );
 	}
 }
 
@@ -2062,6 +2065,15 @@ tear_barrier_chunks( node )
 		level thread recover_targeted_chunk_on_abort( self, chunk );
 		codolprintln( "CoDOL zm: ent " + self getEntityNumber() + " tearing board " + chunk.script_noteworthy + " at " + chunk.origin + " (barrier " + node.origin + ")" );
 		self thread do_zombies_playvocals( "teardown" );
+
+		// T5 :405 AnimScripted( "tear_anim", attacking_spot, node.angles,
+		// tear_anim, "normal", undefined, 1, 0.3 ): the animscript dies, the
+		// clip owns the tree, the actor is aligned to the spot facing the
+		// window.  MEASURED 2026-09-21 part 2: played with the knob-all from
+		// this thread instead, the move animscript's own knob loop drove the
+		// walk cycle back over the tear every 0.2 s and no "board" note ever
+		// fired -- no board came down all session.  animscripted is native
+		// now (codol_script_anim.c / codol_actor_lifecycle.cpp).
 		self animscripted( "tear_anim", self.attacking_spot, node.angles, tear_anim, "normal", %body, self.animplaybackrate, 0.3 );
 		self zombie_tear_notetracks( "tear_anim", chunk, node );
 		chunk notify( "zm_chunk_tear_finished" );
@@ -2074,6 +2086,8 @@ tear_barrier_chunks( node )
 			self reset_attack_spot();
 			return;
 		}
+		// T5 :912.  Between boards, reach through at anyone standing there.
+		/* inference: the 20% taunt rate is a tuning guess; T5 taunts on every pass. */
 		if ( !self should_attack_player_thru_boards( node ) && is_true( self.has_legs ) && randomInt( 100 ) < 20 )
 			self do_a_taunt( true );
 		wait_network_frame();
@@ -2224,6 +2238,7 @@ should_attack_player_thru_boards( node )
 {
 	if ( !is_true( self.has_legs ) )
 		return false;
+	/* inference: 2.5 s window-attack cooldown is a tuning guess. */
 	if ( isDefined( self.zm_last_window_attack ) && getTime() - self.zm_last_window_attack < 2500 )
 		return false;
 	if ( !isDefined( level._zombie_window_attack ) || level._zombie_window_attack.size < 1 )
@@ -2293,6 +2308,8 @@ window_attack_hit()
 	}
 	// Barrier clip brushes can stop the eye-height melee trace before the
 	// player standing immediately against the inside of the window.
+	/* inference: 84u reach, 50 damage and eye +56 are tuning guesses, not
+	 * retail values; verify against the 3.19 zombie_melee weapon before shipping. */
 	eye = self.origin + ( 0, 0, 56 );
 	players = getPlayers();
 	for ( i = 0; i < players.size; i++ )
