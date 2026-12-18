@@ -347,7 +347,7 @@ is_player_valid( player )
 		return false;
 	if ( !isPlayer( player ) )
 		return false;
-	if ( is_true( player.zm_escaped ) )
+	if ( is_true( player.zm_escaped ) || is_true( player.zm_pending_join ) || is_true( player.zm_bled_out ) )
 		return false;
 	if ( !isAlive( player ) )
 		return false;
@@ -596,7 +596,7 @@ get_zombie_hint( ref )
 	if ( isDefined( level.zombie_hints ) && isDefined( level.zombie_hints[ ref ] ) )
 		return level.zombie_hints[ ref ];
 
-	println( "CoDOL zm: no hint string registered for ref " + ref );
+	codolprintln( "CoDOL zm: no hint string registered for ref " + ref );
 	return undefined;
 }
 

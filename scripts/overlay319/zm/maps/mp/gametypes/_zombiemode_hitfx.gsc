@@ -88,20 +88,20 @@ damage( amount, mod, weapon, location, direction )
 		return;
 	if ( lethal && bullet && ( mod == "MOD_HEAD_SHOT" || location == "head" || location == "helmet" ) )
 	{
-		self sever( "head", direction );
+		self sever( "head", direction, lethal );
 		return;
 	}
 	if ( explosive && amount >= 40 )
 	{
 		// Splash has no reliable bone. A survivor becomes a real crawler;
 		// a fatal blast also tears an arm, without adding a second damage/kill.
-		self sever( "legs", direction );
+		self sever( "legs", direction, lethal );
 		if ( lethal )
 		{
 			if ( randomInt( 2 ) == 0 )
-				self sever( "left_arm", direction );
+				self sever( "left_arm", direction, lethal );
 			else
-				self sever( "right_arm", direction );
+				self sever( "right_arm", direction, lethal );
 		}
 		return;
 	}
@@ -125,10 +125,10 @@ damage( amount, mod, weapon, location, direction )
 		self.zm_limb_damage[ limb ] = 0;
 	self.zm_limb_damage[ limb ] += amount;
 	if ( lethal || self.zm_limb_damage[ limb ] >= 100 )
-		self sever( limb, direction );
+		self sever( limb, direction, lethal );
 }
 
-sever( limb, direction )
+sever( limb, direction, lethal )
 {
 	if ( !isDefined( self.zm_severed ) )
 		self.zm_severed = [];
@@ -171,7 +171,7 @@ sever( limb, direction )
 	// conversion. Their bounded lifetime also caps debris in a long match.
 	level thread debris( model, position, angles, direction );
 	if ( limb == "legs" || limb == "left_leg" || limb == "right_leg" )
-		self maps\mp\gametypes\_zombiemode_spawner::make_crawler();
+		self maps\mp\gametypes\_zombiemode_spawner::make_crawler( lethal );
 }
 
 compose()

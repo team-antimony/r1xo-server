@@ -28,6 +28,8 @@ main()
 	self endon( "killanimscript" );
 	self endon( "death" );
 
+	self setFlashBanged( false );
+
 	if ( !is_true( self.has_legs ) )
 		return;
 

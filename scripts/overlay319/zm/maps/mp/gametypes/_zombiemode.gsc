@@ -564,6 +564,7 @@ Callback_PlayerConnect()
 	self.num_perks = 0;
 	self.laststand = false;
 	self.is_drinking = false;
+	self.zm_bled_out = false;
 	self.rebuild_barrier_reward = 0;
 	self.zm_spawn_ready = false;
 	self.zm_escaped = false;
@@ -682,6 +683,14 @@ Callback_PlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, s
 	if ( self maps\mp\gametypes\_zombiemode_laststand::player_is_in_laststand() )
 		return;
 
+	if ( isDefined( eAttacker ) && is_true( eAttacker.is_zombie ) )
+	{
+		if ( isDefined( self.ignoreAttacker ) && self.ignoreAttacker == eAttacker )
+			return;
+		self.ignoreAttacker = eAttacker;
+		self thread remove_ignore_attacker();
+	}
+
 	// codoMP_319: CoDOL's zombie-hit-on-player sound (common_gametype_zm).
 	if ( isDefined( eAttacker ) && is_true( eAttacker.is_zombie ) )
 		self playLocalSound( "zmb_player_hit_melee" );
@@ -708,6 +717,15 @@ Callback_PlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, s
 	// has no equivalent gate.  C1 does.  Per the standing mandate, C1 wins.
 
 	self finishPlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
+}
+
+remove_ignore_attacker()
+{
+	self notify( "new_ignore_attacker" );
+	self endon( "new_ignore_attacker" );
+	self endon( "disconnect" );
+	wait( 0.4 );
+	self.ignoreAttacker = undefined;
 }
 
 // T5 _callbackglobal.gsc:640.  T5 tests isPlayer( eAttacker ) only; the owner
@@ -885,6 +903,8 @@ spawnPlayer()
 	self.statusicon = "";
 	self.laststand = false;
 	self.is_drinking = false;
+	self.zm_bled_out = false;
+	self.ignoreAttacker = undefined;
 	self.ignoreme = is_true( self.zm_pending_join );
 	self.maxhealth = level.zombie_vars[ "player_starting_health" ];
 	self.health = self.maxhealth;
@@ -896,7 +916,8 @@ spawnPlayer()
 	self.zm_perks = [];
 
 	self notify( "zm_intro_respawn" );
-	self spawn( spawnpoint.origin, spawnpoint.angles );
+	spawn_origin = resolve_spawn_origin( spawnpoint );
+	self spawn( spawn_origin, spawnpoint.angles );
 
 	// ClientSpawn clears the playerState extension's abilities_known flag.
 	// Commit the freshly empty script ability set so the native Zombies
@@ -1025,10 +1046,48 @@ getSpawnPoint()
 	{
 		points = getEntArray( names[ i ], "classname" );
 		if ( points.size > 0 )
-			return points[ randomInt( points.size ) ];
+			return pick_clear_spawn_point( points );
 	}
 
 	return undefined;
+}
+
+pick_clear_spawn_point( points )
+{
+	clear = [];
+	for ( i = 0; i < points.size; i++ )
+	{
+		if ( !isDefined( points[ i ].angles ) )
+			points[ i ].angles = ( 0, 0, 0 );
+		if ( !positionWouldTelefrag( points[ i ].origin ) )
+			clear[ clear.size ] = points[ i ];
+	}
+	if ( clear.size > 0 )
+		return clear[ randomInt( clear.size ) ];
+	return points[ randomInt( points.size ) ];
+}
+
+resolve_spawn_origin( spawnpoint )
+{
+	base = spawnpoint.origin;
+	if ( !positionWouldTelefrag( base ) )
+		return base;
+	radii = [];
+	radii[ 0 ] = 40;
+	radii[ 1 ] = 80;
+	for ( r = 0; r < radii.size; r++ )
+	{
+		for ( a = 0; a < 8; a++ )
+		{
+			dir = anglesToForward( ( 0, a * 45, 0 ) );
+			candidate = base + vector_scale( dir, radii[ r ] );
+			ground = playerPhysicsTrace( candidate + ( 0, 0, 24 ), candidate - ( 0, 0, 64 ) );
+			if ( abs( ground[ 2 ] - base[ 2 ] ) <= 36 && canSpawn( ground + ( 0, 0, 1 ) ) &&
+				!positionWouldTelefrag( ground + ( 0, 0, 1 ) ) )
+				return ground + ( 0, 0, 1 );
+		}
+	}
+	return base;
 }
 
 giveStartingLoadout()
@@ -1266,6 +1325,7 @@ round_think()
 
 		level.round_start_time = getTime();
 		level thread [[ level.round_spawn_func ]]();
+		level thread maps\mp\gametypes\_zombiemode_spawner::zombie_speed_up();
 
 		level notify( "start_of_round" );
 		maps\mp\gametypes\_zombiemode_roundfeedback::round_started();
@@ -1360,6 +1420,8 @@ award_grenades_for_survivors()
 	for ( i = 0; i < players.size; i++ )
 	{
 		p = players[ i ];
+		if ( !is_player_valid( p ) || is_true( p.zm_pending_join ) )
+			continue;
 
 		// Each character tops up its own lethal (semtex, money ball, betty).
 		grenade = p maps\mp\gametypes\_zombiemode_equipment::lethal_grenade();

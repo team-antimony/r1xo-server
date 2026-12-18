@@ -100,20 +100,20 @@ main()
 			self headshot_reaction();
 	}
 
+	if ( isDefined( self.deathanimscript ) )
+		self [[ self.deathanimscript ]]();
+
 	self setFlaggedAnimKnobAll( "deathanim", self.deathanim, %body, 1, 0.05, 1 );
 
 	// T5 :79.  A clip with no ragdoll notetrack gets one on a timer at 35% of
 	// its length, so the body always ends up on the floor.
+	anim_len = getAnimLength( self.deathanim );
+	if ( anim_len <= 0 )
+		anim_len = 1.5;
 	if ( !animHasNotetrack( self.deathanim, "start_ragdoll" ) )
-		self thread waitForRagdoll( getAnimLength( self.deathanim ) * 0.35 );
+		self thread waitForRagdoll( anim_len * 0.35 );
 
-	self DoNoteTracks( "deathanim", self.handle_death_notetracks );
-
-	// T5 :104.  The hook the previous pass deferred: a level script or
-	// _zombiemode_spawner may run its own tail here (the round accounting
-	// already runs off the "death" notify, so this is presentation only).
-	if ( isDefined( self.deathanimscript ) )
-		self [[ self.deathanimscript ]]();
+	self DoNoteTracksForTime( anim_len + 0.1, "deathanim", self.handle_death_notetracks );
 }
 
 // Both additional clips are shipped in common_gametype_zm (60/68 frames at
@@ -148,7 +148,7 @@ neck_spray( corpse )
 	// world-up axis on a tag_origin carrier; the actor neck's bolt orientation
 	// must not turn the stream sideways. Follow the cut at the head-base bone.
 	wait 0.05;
-	if ( !isDefined( corpse ) )
+	if ( !isDefined( corpse ) || !( corpse codol_hasTag( "j_head" ) ) )
 		return;
 	carrier = spawn( "script_model", corpse getTagOrigin( "j_head" ) );
 	carrier setModel( "tag_origin" );
@@ -158,7 +158,7 @@ neck_spray( corpse )
 	// The source loops for 1s; retain the carrier for its delayed particles.
 	// Level ownership lets cleanup run even if the actor becomes a corpse.
 	end_time = getTime() + 3000;
-	while ( isDefined( corpse ) && getTime() < end_time )
+	while ( isDefined( corpse ) && getTime() < end_time && ( corpse codol_hasTag( "j_head" ) ) )
 	{
 		carrier.origin = corpse getTagOrigin( "j_head" );
 		wait 0.05;

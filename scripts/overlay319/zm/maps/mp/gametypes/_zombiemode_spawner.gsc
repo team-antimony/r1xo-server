@@ -286,7 +286,11 @@ round_spawning()
 		}
 
 		if ( !flag( "spawn_zombies" ) )
+		{
+			spawn_failure_started = -1;
 			flag_wait( "spawn_zombies" );
+			spawn_failure_started = -1;
+		}
 		if ( is_true( level.no_zombies ) || level.enemy_spawns.size < 1 )
 		{
 			maps\mp\gametypes\_zombiemode_endgame::finish( "aborted", "active_spawners_lost" );
@@ -304,7 +308,11 @@ round_spawning()
 		if ( kind == "zombie" )
 			ai = spawn_zombie( spawn_point );
 		else
+		{
 			ai = maps\mp\gametypes\_zombiemode_special::spawn_special( kind );
+			if ( !isDefined( ai ) )
+				ai = spawn_zombie( spawn_point );
+		}
 		if ( isDefined( ai ) )
 		{
 			level.zombie_total--;
@@ -427,7 +435,8 @@ spawn_zombie( spawn_point )
 	ai apply_move_speed_scale();
 	ai.needs_run_update = false;
 
-	// T5 :3840.  zombie_death.gsc runs this after the death clip.
+	// T5 :3840.  zombie_death.gsc runs this before the death clip, so the eye
+	// glow stops and the death vocal plays as the actor goes down.
 	ai.deathanimscript = ::zombie_death_animscript;
 
 	// Publish the first emergence pose before showing the model.  A zero
@@ -870,11 +879,11 @@ play_ambient_zombie_vocals()
 //
 // _zombiemode_hitfx calls this as soon as a leg is severed, before native pain
 // or death chooses its animation. The existing crawl pools remain authoritative.
-make_crawler()
+make_crawler( lethal )
 {
 	if ( isDefined( self.zm_special_kind ) )
 		return;
-	if ( !is_true( self.has_legs ) )
+	if ( !is_true( self.has_legs ) || is_true( lethal ) || self.health <= 0 )
 		return;
 
 	self.has_legs = false;
@@ -889,13 +898,14 @@ make_crawler()
 	// explicitly rather than derived.
 	self apply_move_speed_scale( 0.35 );
 
-	// Re-pick immediately rather than at the next cycle boundary.
-	self notify( "killanimscript" );
+	// Let zombie_move interrupt its stand run cycle cleanly without sending a
+	// raw killanimscript while zombie_combat or zombie_jump holds the actor.
+	self notify( "zm_became_crawler" );
 }
 
-// T5 :3840 zombie_death_animscript.  The hook zombie_death.gsc runs after the
-// death clip has played out, i.e. the last thing that happens before the
-// actor becomes a corpse.
+// T5 :3840 zombie_death_animscript.  The hook zombie_death.gsc runs before
+// the death clip starts, so the eye glow and death vocal stop/play as the
+// actor goes down; the clip itself is bounded in zombie_death.gsc.
 zombie_death_animscript()
 {
 	self zombie_eye_glow_stop();
@@ -997,7 +1007,13 @@ zombie_damage_watch()
 		}
 
 		if ( !isDefined( attacker ) || !isPlayer( attacker ) )
+		{
+			self.attacker = undefined;
+			self.damagemod = mod;
+			self.damagelocation = undefined;
+			self.damageweapon = undefined;
 			continue;
+		}
 
 		self.attacker = attacker;
 		self.damagemod = mod;
@@ -1016,7 +1032,10 @@ zombie_damage_watch()
 		// this watcher ends with this zombie, the chain's first kill.
 		if ( maps\mp\gametypes\_zombiemode_weap_tesla::is_tesla_damage( weapon, mod ) )
 		{
-			level thread maps\mp\gametypes\_zombiemode_weap_tesla::tesla_damage_init( self, partName, point, attacker );
+			hit_origin = point;
+			if ( !isDefined( hit_origin ) )
+				hit_origin = self.origin;
+			level thread maps\mp\gametypes\_zombiemode_weap_tesla::tesla_damage_init( self, partName, hit_origin, attacker );
 			continue;
 		}
 		// END tesla hook
@@ -1098,6 +1117,7 @@ zombie_think()
 			self.zm_path_phase = "gave_up";
 			wait( 20 );
 			self.no_powerup_drop = true;
+			self.zm_bookkeeping_death = true;
 			self doDamage( self.health + 10, self.origin );
 			return;
 		}
@@ -1110,9 +1130,10 @@ zombie_think()
 
 	// T5 zombie_goto_entrance :620 and find_flesh :3934: attack mode and
 	// visibility to other AI begin once the entrance has been dealt with.
-	self zombie_setup_attack_properties();
 	self maps\mp\gametypes\_zombiemode_locomotion::release( self.zm_entrance_intent );
 	self.zm_entrance_intent = undefined;
+	self.goalradius = 32;
+	self zombie_setup_attack_properties();
 	self.ignoreme = false;
 	self.zm_path_phase = "hunt";
 
@@ -1337,7 +1358,17 @@ zombie_wait_entrance()
 
 	for ( ;; )
 	{
+		while ( is_true( self.trap_frozen ) || is_true( self.zm_smoke_suppressed ) )
+			wait( 0.1 );
+
 		result = self zombie_wait_goal_or_bad_path();
+		if ( is_true( self.trap_frozen ) || is_true( self.zm_smoke_suppressed ) )
+		{
+			while ( is_true( self.trap_frozen ) || is_true( self.zm_smoke_suppressed ) )
+				wait( 0.1 );
+			self maps\mp\gametypes\_zombiemode_locomotion::goal( self.zm_entrance_intent, self.first_node.origin, 128, true );
+			continue;
+		}
 		if ( result == "goal" )
 		{
 			// A higher-priority hold may reach its own goal while this wait is
@@ -1450,17 +1481,36 @@ zombie_climb_in( node )
 	self maps\mp\gametypes\_zombiemode_locomotion::goal( self.zm_entrance_intent, inside, 32 );
 	for ( ;; )
 	{
+		while ( is_true( self.trap_frozen ) || is_true( self.zm_smoke_suppressed ) )
+			wait( 0.1 );
+		self maps\mp\gametypes\_zombiemode_locomotion::goal( self.zm_entrance_intent, inside, 32 );
 		self thread notify_on( "zombie_end_traverse", "entrance_result" );
 		self thread notify_on( "goal", "entrance_result" );
 		self thread notify_on( "bad_path", "entrance_result" );
-		self thread notify_after( 15, "entrance_result", "timeout" );
+		self thread notify_after_unfrozen( 15, "entrance_result", "timeout" );
 		self waittill( "entrance_result", which );
 		self notify( "entrance_result_done" );
+		if ( is_true( self.trap_frozen ) || is_true( self.zm_smoke_suppressed ) )
+			continue;
 		if ( which != "goal" || self maps\mp\gametypes\_zombiemode_locomotion::at_goal( inside, 32 ) )
 			break;
 	}
 	while ( is_true( self.trap_frozen ) )
 		wait( 0.1 );
+}
+
+notify_after_unfrozen( seconds, event, value )
+{
+	self endon( "death" );
+	self endon( "entrance_result_done" );
+	elapsed = 0;
+	while ( elapsed < seconds )
+	{
+		wait( 0.1 );
+		if ( !is_true( self.trap_frozen ) && !is_true( self.zm_smoke_suppressed ) )
+			elapsed += 0.1;
+	}
+	self notify( event, value );
 }
 
 notify_after( seconds, event, value )
@@ -1544,7 +1594,10 @@ zombie_death_event( zombie )
 	if ( isDefined( zombie ) )
 		zombie thread maps\mp\gametypes\_zombiemode_special::heavy_death_explosion();
 
-	if ( !isPlayer( attacker ) && isDefined( zombie ) && isDefined( zombie.attacker ) )
+	non_player_kill = isDefined( zombie ) && ( is_true( zombie.nuked ) || is_true( zombie.no_powerup_drop ) );
+	if ( non_player_kill )
+		attacker = undefined;
+	else if ( !isPlayer( attacker ) && isDefined( zombie ) && isDefined( zombie.attacker ) )
 		attacker = zombie.attacker;
 
 	mod = undefined;
@@ -1557,7 +1610,7 @@ zombie_death_event( zombie )
 		kill_weapon = zombie.damageweapon;
 	}
 
-	if ( isDefined( attacker ) && isPlayer( attacker ) )
+	if ( !non_player_kill && isDefined( attacker ) && isPlayer( attacker ) )
 	{
 		attacker maps\mp\gametypes\_damagefeedback::updateDamageFeedback( "kill" );
 		attacker maps\mp\gametypes\_zombiemode_score::player_add_points( "death", mod, hit_location );
@@ -1628,6 +1681,9 @@ round_spawn_failsafe()
 		if ( self.origin[ 2 ] < level.zombie_vars[ "below_world_check" ] )
 		{
 			self.no_powerup_drop = true;
+			self.zm_bookkeeping_death = true;
+			level.zombie_total++;
+			level.zm_round_spawned--;
 			self doDamage( self.health + 100, ( 0, 0, 0 ) );
 			return;
 		}
@@ -1647,6 +1703,9 @@ round_spawn_failsafe()
 			if ( isDefined( self.zm_special_last_attack ) && getTime() - self.zm_special_last_attack < 8000 )
 				continue;
 			self.no_powerup_drop = true;
+			self.zm_bookkeeping_death = true;
+			level.zombie_total++;
+			level.zm_round_spawned--;
 			self doDamage( self.health + 100, ( 0, 0, 0 ) );
 			return;
 		}
@@ -1935,48 +1994,66 @@ tear_into_building_inner( node, intent )
 	if ( isDefined( node.script_noteworthy ) && node.script_noteworthy == "no_blocker" )
 		return;
 
-	if ( all_chunks_destroyed( node.barrier_chunks ) )
-		return;
-
-	// T5 :785.  No free attack spot: taunt at the window and come back.
-	if ( !self get_attack_spot( node ) )
+	while ( !all_chunks_destroyed( node.barrier_chunks ) )
 	{
-		self do_a_taunt();
-		return;
-	}
+		// T5 :785.  No free attack spot: taunt or wait outside until a spot
+		// frees up or the current tearers finish the barrier.
+		if ( !self get_attack_spot( node ) )
+		{
+			if ( is_true( self.has_legs ) && randomInt( 100 ) < 20 )
+				self do_a_taunt();
+			else
+				wait( 0.5 );
+			continue;
+		}
 
-	// T5 waits on "goal" and then on "orientdone" with a timeout.  The
-	// native mover notifies "goal" inside goalradius; arrival is also
-	// accepted within 32 units, and the wait is bounded (the spot is at most
-	// ~130 units from the entrance goal: 15 s covers it at walk speed).
-	if ( !self approach_attack_spot( node, intent, 15 ) )
-	{
-		codolprintln( "CoDOL zm: ent " + self getEntityNumber() + " did not reach attack spot " + self.attacking_spot + " from " + self.origin + " in 15 s" );
-		self.failed_attack_node = node;
-		self.failed_attack_spot = self.attacking_spot_index;
-		self.failed_attack_retry = getTime() + 10000;
-		self reset_attack_spot();
-		return;
-	}
+		// T5 waits on "goal" and then on "orientdone" with a timeout.  The
+		// native mover notifies "goal" inside goalradius; arrival is also
+		// accepted within 32 units, and the wait is bounded (the spot is at most
+		// ~130 units from the entrance goal: 15 s covers it at walk speed).
+		if ( !self approach_attack_spot( node, intent, 15 ) )
+		{
+			codolprintln( "CoDOL zm: ent " + self getEntityNumber() + " did not reach attack spot " + self.attacking_spot + " from " + self.origin + " in 15 s" );
+			self.failed_attack_node = node;
+			self.failed_attack_spot = self.attacking_spot_index;
+			self.failed_attack_retry = getTime() + 10000;
+			self reset_attack_spot();
+			wait( 0.25 );
+			continue;
+		}
 
-	if ( all_chunks_destroyed( node.barrier_chunks ) )
-	{
-		self reset_attack_spot();
-		return;
+		if ( all_chunks_destroyed( node.barrier_chunks ) )
+		{
+			self reset_attack_spot();
+			return;
+		}
+
+		self tear_barrier_chunks( node );
+		// tear_barrier_chunks also returns when no tear clip exists; never spin.
+		wait( 0.05 );
 	}
+}
+
+tear_barrier_chunks( node )
+{
+	self endon( "death" );
+	self endon( "zombie_delete" );
 
 	// T5 :820, the tear loop.
 	for ( ;; )
 	{
 		chunk = get_closest_non_destroyed_chunk( self.origin, node.barrier_chunks );
-
 		if ( !isDefined( chunk ) )
 		{
 			self stopanimscripted();
-			self reset_attack_spot();
-			return;
+			if ( all_chunks_destroyed( node.barrier_chunks ) )
+			{
+				self reset_attack_spot();
+				return;
+			}
+			wait( 0.2 );
+			continue;
 		}
-
 		tear_anim = self get_tear_anim( chunk, node );
 		if ( !isDefined( tear_anim ) )
 		{
@@ -1984,11 +2061,9 @@ tear_into_building_inner( node, intent )
 			self reset_attack_spot();
 			return;
 		}
-
 		chunk update_states( "target_by_zombie" );
-
+		level thread recover_targeted_chunk_on_abort( self, chunk );
 		codolprintln( "CoDOL zm: ent " + self getEntityNumber() + " tearing board " + chunk.script_noteworthy + " at " + chunk.origin + " (barrier " + node.origin + ")" );
-
 		self thread do_zombies_playvocals( "teardown" );
 
 		// T5 :405 AnimScripted( "tear_anim", attacking_spot, node.angles,
@@ -2000,9 +2075,10 @@ tear_into_building_inner( node, intent )
 		// fired -- no board came down all session.  animscripted is native
 		// now (codol_script_anim.c / codol_actor_lifecycle.cpp).
 		self animscripted( "tear_anim", self.attacking_spot, node.angles, tear_anim, "normal", %body, self.animplaybackrate, 0.3 );
-
 		self zombie_tear_notetracks( "tear_anim", chunk, node );
-
+		chunk notify( "zm_chunk_tear_finished" );
+		if ( isDefined( chunk ) && !is_true( chunk.destroyed ) && chunk get_chunk_state() == "target_by_zombie" )
+			chunk update_states( "repaired" );
 		if ( all_chunks_destroyed( node.barrier_chunks ) )
 		{
 			codolprintln( "CoDOL zm: ent " + self getEntityNumber() + " barrier " + node.origin + " is open" );
@@ -2010,13 +2086,25 @@ tear_into_building_inner( node, intent )
 			self reset_attack_spot();
 			return;
 		}
-
 		// T5 :912.  Between boards, reach through at anyone standing there.
-		if ( !self should_attack_player_thru_boards() && is_true( self.has_legs ) )
+		/* inference: the 20% taunt rate is a tuning guess; T5 taunts on every pass. */
+		if ( !self should_attack_player_thru_boards( node ) && is_true( self.has_legs ) && randomInt( 100 ) < 20 )
 			self do_a_taunt( true );
-
 		wait_network_frame();
 	}
+}
+
+recover_targeted_chunk_on_abort( zombie, chunk )
+{
+	if ( !isDefined( chunk ) )
+		return;
+	chunk endon( "destroyed" );
+	chunk endon( "repair_cancelled" );
+	chunk endon( "zm_chunk_tear_finished" );
+	if ( isDefined( zombie ) )
+		zombie waittill_either( "death", "zombie_delete" );
+	if ( isDefined( chunk ) && !is_true( chunk.destroyed ) && chunk get_chunk_state() == "target_by_zombie" )
+		chunk update_states( "repaired" );
 }
 
 // Use the native "goal" notify and bounded distance polling for arrival.
@@ -2129,6 +2217,8 @@ get_closest_non_destroyed_chunk( org, chunks )
 	{
 		if ( is_true( chunks[ i ].destroyed ) )
 			continue;
+		if ( chunks[ i ] get_chunk_state() == "target_by_zombie" )
+			continue;
 
 		d = distanceSquared( org, chunks[ i ].origin );
 		if ( !isDefined( best ) || d < best_dist )
@@ -2141,33 +2231,105 @@ get_closest_non_destroyed_chunk( org, chunks )
 	return best;
 }
 
-// T5 :917 should_attack_player_thru_boards, reduced to its question: is a
-// player close enough on the other side of this barrier to swipe at.  T5's
-// version additionally traces; the native melee() traces for itself, so this
-// only decides whether to play the reach-through clip instead of a taunt.
-should_attack_player_thru_boards()
+// T5 :917 should_attack_player_thru_boards.  Standing zombies reach through
+// the window at a player within 100 horizontal / 48 vertical units and land
+// melee damage on the "fire" notetrack, throttled so every board isn't stalled.
+should_attack_player_thru_boards( node )
 {
-	players = getPlayers();
+	if ( !is_true( self.has_legs ) )
+		return false;
+	/* inference: 2.5 s window-attack cooldown is a tuning guess. */
+	if ( isDefined( self.zm_last_window_attack ) && getTime() - self.zm_last_window_attack < 2500 )
+		return false;
+	if ( !isDefined( level._zombie_window_attack ) || level._zombie_window_attack.size < 1 )
+		return false;
 
+	players = getPlayers();
 	for ( i = 0; i < players.size; i++ )
 	{
-		if ( !is_player_valid( players[ i ] ) )
+		p = players[ i ];
+		if ( !is_player_valid( p ) || is_true( p.ignoreme ) )
+			continue;
+		if ( abs( self.origin[ 2 ] - p.origin[ 2 ] ) > 48 )
+			continue;
+		dx = p.origin[ 0 ] - self.origin[ 0 ];
+		dy = p.origin[ 1 ] - self.origin[ 1 ];
+		if ( dx * dx + dy * dy >= 10000 )
 			continue;
 
-		if ( distanceSquared( self.origin, players[ i ].origin ) < 16384 )
-		{
-			if ( isDefined( level._zombie_window_attack ) && level._zombie_window_attack.size > 0 )
-			{
-				reach = level._zombie_window_attack[ randomInt( level._zombie_window_attack.size ) ];
-				// T5 :471 animScripted( "window_melee", self.origin, self.angles, reach, "normal", undefined, 1, 0.3 ).
-				self animscripted( "windowattack", self.origin, self.angles, reach, "normal", %body, self.animplaybackrate, 0.3 );
-				self maps\mp\animscripts\zombie_shared::DoNoteTracksForTime( getAnimLength( reach ) / self.animplaybackrate, "windowattack" );
-			}
-			return true;
-		}
+		self.zm_last_window_attack = getTime();
+		reach = level._zombie_window_attack[ randomInt( level._zombie_window_attack.size ) ];
+		angles = self.angles;
+		if ( isDefined( node ) && isDefined( node.angles ) )
+			angles = node.angles;
+		self animscripted( "windowattack", self.origin, angles, reach, "normal", %body, self.animplaybackrate, 0.3 );
+		self window_attack_notetracks( "windowattack", getAnimLength( reach ) / self.animplaybackrate );
+		return true;
 	}
 
 	return false;
+}
+
+window_attack_notetracks( flagName, duration )
+{
+	self endon( "death" );
+	pump = spawnStruct();
+	self thread window_attack_pump( flagName, pump );
+	wait( duration );
+	pump notify( "stop_window_attack" );
+}
+
+window_attack_pump( flagName, pump )
+{
+	self endon( "death" );
+	pump endon( "stop_window_attack" );
+	for ( ;; )
+	{
+		self waittill( flagName, note );
+		if ( !isDefined( note ) || note == "end" || note == "finish" )
+			return;
+		if ( note == "fire" )
+		{
+			self window_attack_hit();
+			continue;
+		}
+		self maps\mp\animscripts\zombie_shared::HandleNoteTrack( note, flagName );
+	}
+}
+
+window_attack_hit()
+{
+	forward = anglesToForward( ( 0, self.angles[ 1 ], 0 ) );
+	if ( isDefined( self.aiweapon ) && self.aiweapon != "" )
+	{
+		hit = self melee( forward );
+		if ( isDefined( hit ) && isPlayer( hit ) )
+			return;
+	}
+	// Barrier clip brushes can stop the eye-height melee trace before the
+	// player standing immediately against the inside of the window.
+	/* inference: 84u reach, 50 damage and eye +56 are tuning guesses, not
+	 * retail values; verify against the 3.19 zombie_melee weapon before shipping. */
+	eye = self.origin + ( 0, 0, 56 );
+	players = getPlayers();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( !is_player_valid( p ) || is_true( p.ignoreme ) )
+			continue;
+		if ( abs( self.origin[ 2 ] - p.origin[ 2 ] ) > 48 )
+			continue;
+		to_p = p.origin - self.origin;
+		dist_sq = to_p[ 0 ] * to_p[ 0 ] + to_p[ 1 ] * to_p[ 1 ];
+		if ( dist_sq > 84 * 84 )
+			continue;
+		if ( dist_sq > 1 && ( to_p[ 0 ] * forward[ 0 ] + to_p[ 1 ] * forward[ 1 ] ) <= 0 )
+			continue;
+		if ( !sightTracePassed( eye, p.origin + ( 0, 0, 48 ), false, self ) )
+			continue;
+		p doDamage( 50, self.origin, self );
+		return;
+	}
 }
 
 // T5 :960 do_a_taunt.
