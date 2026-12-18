@@ -147,10 +147,11 @@ onStartGameType()
 
 clash_onPlayerConnect()
 {
+	level endon( "game_ended" );
 	for ( ;; )
 	{
 		level waittill( "connected", player );
-		if ( !isDefined( player.clashWeapon ) )
+		if ( !isDefined( player.clashWeapon ) && level.clashWeapons.size )
 			player.clashWeapon = level.clashWeapons[ randomInt( level.clashWeapons.size ) ];
 	}
 }

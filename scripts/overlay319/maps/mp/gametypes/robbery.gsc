@@ -109,7 +109,7 @@ rob_main()
 	level.robGold["axis"] = level.robBoxGold;
 
 	gameFlagWait( "prematch_done" );
-	for ( ;; )
+	while ( !( isDefined( level.gameEnded ) && level.gameEnded ) )
 	{
 		wait 0.5;
 		foreach ( player in level.players )

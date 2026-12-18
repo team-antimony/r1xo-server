@@ -204,7 +204,7 @@ hostage_main()
 	level.hostagesLeft = level.hostages.size;
 
 	gameFlagWait( "prematch_done" );
-	for ( ;; )
+	while ( !( isDefined( level.gameEnded ) && level.gameEnded ) )
 	{
 		wait 0.25;
 		foreach ( h in level.hostages )

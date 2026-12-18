@@ -394,6 +394,7 @@ livingEnemies()
 
 survivalLoop()
 {
+	level endon( "game_ended" );
 	// Wait for the match to be live before the first wave.
 	level waittill( "prematch_over" );
 
@@ -410,7 +411,7 @@ survivalLoop()
 
 	for ( wave = 1; wave <= level.survival_waves; wave++ )
 	{
-		if ( level.gameEnded )
+		if ( isDefined( level.gameEnded ) && level.gameEnded )
 			return;
 
 		level.survival_wave = wave;
@@ -419,7 +420,7 @@ survivalLoop()
 		spawnWaveEnemies( wave );
 
 		// Hold the wave until every spawned enemy is gone.
-		while ( livingEnemies() > 0 && !level.gameEnded )
+		while ( livingEnemies() > 0 && !( isDefined( level.gameEnded ) && level.gameEnded ) )
 			wait( 2 );
 
 		codolprintln( "CoDOL survival: wave " + wave + " cleared" );
