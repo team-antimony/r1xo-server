@@ -17,25 +17,26 @@ main()
 	self endon("killanimscript");
 	self endon( "stop_flashbang_effect" );
 
+	strength = self getFlashBangedStrength();
+	self setFlashBanged( false );
+
 	wait randomfloatrange( 0, 0.4 );
 
-	duration = self startFlashBanged() * 0.001;
+	duration = self startFlashBanged( strength ) * 0.001;
 
 	self setanimstate( "flashed" );
 	self maps\mp\animscripts\dog_shared::DoNoteTracks("done");
-
-	self setFlashBanged( false );
 
 	self.flashed = false;
 	self notify( "stop_flashbang_effect" );
 }
 
-startFlashBanged()
+startFlashBanged( strength )
 {
 	if ( isdefined( self.flashduration ) )
 		duration = self.flashduration;
 	else
-		duration = self getFlashBangedStrength() * 1000;
+		duration = strength * 1000;
 
 	self.flashendtime = gettime() + duration;
 	self notify("flashed");

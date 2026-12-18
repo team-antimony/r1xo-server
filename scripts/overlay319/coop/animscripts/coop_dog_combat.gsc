@@ -170,11 +170,7 @@ main()
 
 
 
-
-
-	assert( isdefined( self.enemy ) );
-
-	if ( !isalive( self.enemy ) )
+	if ( !isdefined( self.enemy ) || !isalive( self.enemy ) )
 
 	{
 
@@ -288,7 +284,13 @@ combatIdlePreventOverlappingPlayer()
 
 		if ( offset < 1 )
 
+		{
+
 			offsetVec = anglestoforward( self.angles );
+
+			offset = 1;
+
+		}
 
 
 
@@ -358,7 +360,7 @@ meleeBiteAttackPlayer(player)
 
 	{
 
-		if ( !isalive( self.enemy ) )
+		if ( !isdefined( self.enemy ) || !isalive( self.enemy ) )
 
 			break;
 
@@ -378,7 +380,7 @@ meleeBiteAttackPlayer(player)
 
 		// dog_combat for the new enemy when it is in attack range.
 
-		if ( self.enemy != player )
+		if ( !isdefined( player ) || !isalive( player ) || self.enemy != player )
 
 			break;
 
@@ -718,7 +720,7 @@ handleMeleeBiteAttackNoteTracks( note, player )
 
 		{
 
-			if ( !isdefined(level.dogMeleeBiteAttackTime) )
+			if ( !isdefined(level.dogMeleeBiteAttackTime) && isdefined(level.dogMeleeBiteAttackTimeStart) )
 
 			{
 
@@ -824,7 +826,7 @@ handleMeleeFinishAttackNoteTracks( note, player )
 
 
 
-			if ( !isdefined(level.dogMeleeFinishAttackTime) )
+			if ( !isdefined(level.dogMeleeFinishAttackTime) && isdefined(level.dogMeleeFinishAttackTimeStart) )
 
 			{
 

@@ -71,8 +71,8 @@ do_turn_anim( stopped_anim, run_anim, wait_time, run_wait_time )
 
 	debug_anim_print("dog_move::do_turn_anim() - Setting " + do_anim );
 	self setanimstate( do_anim );
-	maps\mp\animscripts\dog_shared::DoNoteTracksForTime( run_wait_time, "done" );
-	debug_anim_print("dog_move::turn_around_right() - done with " + do_anim + " wait time " + run_wait_time );
+	maps\mp\animscripts\dog_shared::DoNoteTracksForTime( wait_time, "done" );
+	debug_anim_print("dog_move::turn_around_right() - done with " + do_anim + " wait time " + wait_time );
 }
 
 turn_left()

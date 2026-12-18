@@ -35,5 +35,6 @@ main( begin, begin_angles, end, animscript )
 	self.safeToChangeScript = false;
 	self setanimstate( state );
 	maps\mp\animscripts\dog_shared::DoNoteTracks( "done" );
+	self.traverseComplete = true;
 	self.safeToChangeScript = true;
 }

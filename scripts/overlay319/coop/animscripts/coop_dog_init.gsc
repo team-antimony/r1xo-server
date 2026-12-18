@@ -128,6 +128,14 @@ main()
 
 
 
+	anim_get_dvar( "dog_turn90_angle", "70" );
+
+	anim_get_dvar( "dog_turn180_angle", "135" );
+
+	anim_get_dvar( "dog_turn_min_goal_dist", "40" );
+
+
+
 	self.ignoreSuppression = true;
 
 

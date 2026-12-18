@@ -170,6 +170,8 @@ move()
 		{
 			self orientmode( "face motion" );
 			self pose( %zombie_dog_run, "", false );
+			move_rate = self maps\mp\gametypes\_zombiemode_locomotion::playback_rate();
+			self setAnimKnob( %zombie_dog_run, 1, 0.1, move_rate );
 		}
 		wait 0.05;
 		rate = self maps\mp\gametypes\_zombiemode_locomotion::playback_rate();

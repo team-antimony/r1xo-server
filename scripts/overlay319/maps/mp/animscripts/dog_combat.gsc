@@ -49,8 +49,7 @@ main()
 	}
 
 
-	assert( isdefined( self.enemy ) );
-	if ( !isalive( self.enemy ) )
+	if ( !isdefined( self.enemy ) || !isalive( self.enemy ) )
 	{
 		combatIdle();
 		return;
@@ -107,7 +106,10 @@ combatIdlePreventOverlappingPlayer()
 		offset = length( offsetVec );
 
 		if ( offset < 1 )
+		{
 			offsetVec = anglestoforward( self.angles );
+			offset = 1;
+		}
 
 		if ( offset < 30 )
 		{
@@ -142,7 +144,10 @@ meleeBiteAttackPlayer(player)
 
 	for ( ;; )
 	{
-		if ( !isalive( self.enemy ) )
+		if ( !isdefined( self.enemy ) || !isalive( self.enemy ) )
+			break;
+
+		if ( !isdefined( player ) || !isalive( player ) || self.enemy != player )
 			break;
 
 		meleeRange = self.meleeAttackDist + attackRangeBuffer;
@@ -201,11 +206,9 @@ meleeBiteAttackPlayer(player)
 			}
 			else
 			{
-				// 1.6 is about as big as you want to go or the dog anim will "stall"
-				attack_time = 1.2 + randomfloat( 0.4 );
 				debug_anim_print("dog_combat::meleeBiteAttackPlayer() - Setting  combat_run_attack" );
 				self setanimstate( "combat_attack_run" );
-				self maps\mp\animscripts\dog_shared::DoNoteTracksForTime( attack_time, "done", ::handleMeleeBiteAttackNoteTracks, player );
+				self maps\mp\animscripts\dog_shared::DoNoteTracks( "done", ::handleMeleeBiteAttackNoteTracks, player );
 				debug_anim_print("dog_combat::meleeBiteAttackPlayer() - combat_attack_run notify done." );
 			}
 		}
@@ -249,19 +252,27 @@ doMeleeAfterWait( time )
 	}
 }
 
+dogMelee()
+{
+	if ( isDefined( self.enemy ) && distance2D( self.origin, self.enemy.origin ) < 32 )
+		return self melee();
+
+	return self melee( anglesToForward( self.angles ) );
+}
+
 handleMeleeBiteAttackNoteTracks( note, player )
 {
 	switch ( note )
 	{
 		case "dog_melee":
 		{
-			if ( !isdefined(level.dogMeleeBiteAttackTime) )
+			if ( !isdefined(level.dogMeleeBiteAttackTime) && isdefined(level.dogMeleeBiteAttackTimeStart) )
 			{
 				level.dogMeleeBiteAttackTime = GetTime() - level.dogMeleeBiteAttackTimeStart;
 				level.dogMeleeBiteAttackTime += 50;
 			}
 
-			hitEnt = self melee( anglesToForward( self.angles ) );
+			hitEnt = self dogMelee();
 
 			if ( isdefined( hitEnt ) )
 			{
@@ -304,13 +315,13 @@ handleMeleeFinishAttackNoteTracks( note, player )
 	{
 		case "dog_melee":
 
-			if ( !isdefined(level.dogMeleeFinishAttackTime) )
+			if ( !isdefined(level.dogMeleeFinishAttackTime) && isdefined(level.dogMeleeFinishAttackTimeStart) )
 			{
 				level.dogMeleeFinishAttackTime = GetTime() - level.dogMeleeFinishAttackTimeStart;
 				level.dogMeleeFinishAttackTime += 50;
 			}
 
-			hitEnt = self melee( anglesToForward( self.angles ) );
+			hitEnt = self dogMelee();
 			if ( isdefined( hitEnt ) && isalive( player ) )
 			{
 				if ( hitEnt == player )
@@ -439,7 +450,7 @@ prepareAttackPlayer(player)
 		length = ( distanceToTarget - self.meleeAttackDist ) / distanceToTarget;
 		offset = ( offset[0] * length, offset[1] * length, offset[2] * length );
 
-		self thread attackTeleportThread( offset );
+		self thread attackTeleportThread( offset, player );
 	}
 
 /#
@@ -458,17 +469,28 @@ prepareAttackPlayer(player)
 }
 
 // make up for error in intial attack jump position
-attackTeleportThread( offset )
+attackTeleportThread( offset, player )
 {
 	self endon ("death");
 	self endon ("killanimscript");
 	reps = 5;
 	increment = ( offset[0] / reps, offset[1] / reps, offset[2] / reps );
+	longStep = ( increment[0] * increment[0] + increment[1] * increment[1] + increment[2] * increment[2] ) > 100;
+
 	for ( i = 0; i < reps; i++ )
 	{
-		self teleport (self.origin + increment);
+		if ( !longStep || !attackTeleportSeen( player, self.origin + increment ) )
+			self teleport (self.origin + increment);
 		wait (0.05);
 	}
+}
+
+attackTeleportSeen( player, destination )
+{
+	if ( !isDefined( player ) || !isAlive( player ) )
+		return false;
+	eye = player getEye();
+	return sightTracePassed( eye, self.origin + ( 0, 0, 32 ), false, self ) || sightTracePassed( eye, destination + ( 0, 0, 32 ), false, self );
 }
 
 player_attacked()

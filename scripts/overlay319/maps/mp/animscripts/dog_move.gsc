@@ -167,13 +167,18 @@ movementSoundStream( stream, state, enemy, toEnemy )
 	sound = level.movementStateSound[state].sound;
 	if ( toEnemy )
 	{
-		self playSoundToPlayer( sound, enemy );
+		if ( isDefined( enemy ) && !enemy isBot() )
+			self playSoundToPlayer( sound, enemy );
+	}
+	else if ( !isDefined( enemy ) )
+	{
+		self playSound( sound );
 	}
 	else
 	{
 		foreach ( player in level.players )
 		{
-			if ( isDefined( enemy ) && player == enemy )
+			if ( !isDefined( player ) || player == enemy || player isBot() )
 				continue;
 			self playSoundToPlayer( sound, player );
 		}
