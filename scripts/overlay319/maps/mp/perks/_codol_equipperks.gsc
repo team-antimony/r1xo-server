@@ -167,8 +167,10 @@ captureHold( trigger, player )
     state.done = false;
     state.success = false;
     player thread captureHoldWorker( self, trigger, state );
-    while ( !state.done )
+    while ( !state.done && isDefined( player ) )
         wait 0.05;
+    if ( !isDefined( player ) )
+        return false;
     return state.success;
 }
 
