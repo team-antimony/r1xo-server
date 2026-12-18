@@ -92,6 +92,10 @@ main()
 
 
 
+	self setFlashBanged( false );
+
+
+
 	wait randomfloatrange( 0, 0.4 );
 
 
@@ -103,10 +107,6 @@ main()
 	self setanimstate( "flashed" );
 
 	self animscripts\coop_dog_shared::DoNoteTracks("done");
-
-
-
-	self setFlashBanged( false );
 
 
 

@@ -226,9 +226,15 @@ randomAttackIdle()
 
 		{
 
+			self notify( "stop tracking" );
+
+			self SetAimAnimWeights( 0, 0 );
+
 			self notify( "dog_combat" );
 
 			self animscripts\coop_dog_combat::meleeBiteAttackPlayer( self.enemy );
+
+			self thread lookAtTarget( "attackIdle" );
 
 			return true;
 

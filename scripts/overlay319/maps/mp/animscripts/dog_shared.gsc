@@ -404,6 +404,16 @@ debug_allow_combat()
 	return true;
 }
 
+t5DamageYaw()
+{
+	yaw = self.damageyaw + 180;
+	while ( yaw > 180 )
+		yaw -= 360;
+	while ( yaw <= -180 )
+		yaw += 360;
+	return yaw;
+}
+
 getAnimDirection( damageyaw )
 {
 	if( ( damageyaw > 135 ) ||( damageyaw <= -135 ) )	// Front quadrant

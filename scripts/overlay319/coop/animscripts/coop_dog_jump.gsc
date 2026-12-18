@@ -128,6 +128,8 @@ main( begin, begin_angles, end, animscript )
 
 	animscripts\coop_dog_shared::DoNoteTracks( "done" );
 
+	self.traverseComplete = true;
+
 	self.safeToChangeScript = true;
 
 }

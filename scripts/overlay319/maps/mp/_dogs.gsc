@@ -1595,6 +1595,8 @@ dog_patrol_when_no_enemy()
 dog_patrol_wait( wait_for, notify_name )
 {
 	self endon("attacking");
+	self endon("enemy");
+	self endon("on patrol");
 	dog_wait( wait_for, notify_name );
 }
 
@@ -2126,7 +2128,7 @@ dog_pick_node_away_from_enemy(nodes, team, owner)
 	}
 
 	avoidSpawnReuse(nodes);
-	avoidEnemies(nodes, team, true);
+	avoidEnemies(nodes, team, false);
 
 	return dog_pick_node_final(nodes, team, aliveplayers, true, owner);
 }
