@@ -453,9 +453,6 @@ sentry_handleUse()
 	{
 		self waittill ( "trigger", player );
 		
-		assert( player == self.owner );
-		assert( !isDefined( self.carriedBy ) );
-
 		// IW4 only asserts this: disablePlayerUse keeps everybody else off.
 		// A player who joined after the turret was placed was never
 		// disabled, so refuse anyone but the owner here as well.
