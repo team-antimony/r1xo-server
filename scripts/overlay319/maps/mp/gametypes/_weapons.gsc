@@ -416,13 +416,18 @@ createBombSquadModel( modelName, tagName, teamName, owner, detectAbility )
 	if ( !isDefined( detectAbility ) )
 		detectAbility = "modDetectExplosive";
 
+	if ( isDefined( self.codolBombSquadModel ) )
+		self.codolBombSquadModel delete();
+
 	bombSquadModel = spawn( "script_model", (0,0,0) );
+	self.codolBombSquadModel = bombSquadModel;
 	bombSquadModel hide();
 	wait ( 0.05 );
 
-	if (!isDefined( self ) ) //grenade model may not be around if picked up
+	if (!isDefined( self ) || !isDefined( bombSquadModel ) ) //grenade model may not be around if picked up
 	{
-		bombSquadModel delete();
+		if ( isDefined( bombSquadModel ) )
+			bombSquadModel delete();
 		return;
 	}
 
@@ -434,9 +439,12 @@ createBombSquadModel( modelName, tagName, teamName, owner, detectAbility )
 		bombSquadModel linkTo( self );
 	bombSquadModel SetContents( 0 );
 
-	self waittill ( "death" );
+	self waittill_any ( "death", "codol_hacked" );
 
-	bombSquadModel delete();
+	if ( isDefined( self ) && isDefined( self.codolBombSquadModel ) && self.codolBombSquadModel == bombSquadModel )
+		self.codolBombSquadModel = undefined;
+	if ( isDefined( bombSquadModel ) )
+		bombSquadModel delete();
 }
 
 
@@ -1574,53 +1582,54 @@ trackBallisticKnifePickup( owner, weapname )
 			return;
 		foreach ( player in level.players )
 		{
-			if ( !isDefined( player ) || !isAlive( player ) )
-				continue;
-			if ( !player hasWeapon( weapname ) )
-				continue;
-			if ( distanceSquared( player.origin + ( 0, 0, 24 ), self.origin ) > 2304 )
-				continue;
-			clip = player getWeaponAmmoClip( weapname );
-			maxClip = weaponClipSize( weapname );
-			if ( maxClip <= 0 )
-				maxClip = 1;
-			stock = player getWeaponAmmoStock( weapname );
-			maxStock = weaponMaxAmmo( weapname );
-			if ( maxStock <= 0 )
-				maxStock = 4;
-			if ( stock > 0 && stock < maxStock )
+			if ( tryPickupBallisticKnife( player, weapname ) )
 			{
-				player setWeaponAmmoStock( weapname, stock + 1 );
-				if ( player getWeaponAmmoStock( weapname ) > stock )
-				{
-					player playLocalSound( "scavenger_pack_pickup" );
-					self delete();
-					return;
-				}
-			}
-			if ( clip < maxClip )
-			{
-				player setWeaponAmmoClip( weapname, clip + 1 );
-				if ( player getWeaponAmmoClip( weapname ) > clip )
-				{
-					player playLocalSound( "scavenger_pack_pickup" );
-					self delete();
-					return;
-				}
-			}
-			if ( stock < maxStock )
-			{
-				player setWeaponAmmoStock( weapname, stock + 1 );
-				if ( player getWeaponAmmoStock( weapname ) > stock )
-				{
-					player playLocalSound( "scavenger_pack_pickup" );
-					self delete();
-					return;
-				}
+				self delete();
+				return;
 			}
 		}
 		wait 0.1;
 	}
+}
+
+tryPickupBallisticKnife( player, weapname )
+{
+	if ( !isDefined( player ) || !isAlive( player ) || !player hasWeapon( weapname ) )
+		return false;
+	if ( distanceSquared( player.origin + ( 0, 0, 24 ), self.origin ) > 2304 )
+		return false;
+
+	clip = player getWeaponAmmoClip( weapname );
+	maxClip = weaponClipSize( weapname );
+	if ( maxClip <= 0 )
+		maxClip = 1;
+	stock = player getWeaponAmmoStock( weapname );
+	maxStock = weaponMaxAmmo( weapname );
+	if ( maxStock <= 0 )
+		maxStock = 4;
+
+	totalAmmo = clip + stock;
+	current = player getCurrentWeapon();
+	// Only write to clip when clip is empty and we are not mid-reload on the active
+	// ballistic knife; otherwise stock holds the retrieved blade.
+	canWriteClip = ( clip < maxClip ) && !( totalAmmo > 0 && stock == totalAmmo && current == weapname );
+	if ( canWriteClip )
+	{
+		player setWeaponAmmoClip( weapname, clip + 1 );
+		if ( player getWeaponAmmoClip( weapname ) <= clip )
+			return false;
+	}
+	else
+	{
+		if ( stock >= maxStock )
+			return false;
+		player setWeaponAmmoStock( weapname, stock + 1 );
+		if ( player getWeaponAmmoStock( weapname ) <= stock )
+			return false;
+	}
+
+	player playLocalSound( "scavenger_pack_pickup" );
+	return true;
 }
 
 

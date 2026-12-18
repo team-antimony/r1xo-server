@@ -832,7 +832,7 @@ monitorTIUse()
 		if ( isDefined( lightstick ) ) lightstick delete();
 		if ( !isDefined( self.TISpawnPosition ) || self touchingBadTrigger() )
 		{
-			self setWeaponAmmoStock( "flare_mp", self getWeaponAmmoStock( "flare_mp" ) + 1 );
+			self refundOffhandAmmo( "flare_mp" );
 			continue;
 		}
 		if ( isDefined( self.setSpawnPoint ) )
@@ -982,14 +982,45 @@ GlowStickUseListener( owner )
     }
 }
 
+refundOffhandAmmo( weapon )
+{
+	clipBefore = self getWeaponAmmoClip( weapon );
+	maxClip = weaponClipSize( weapon );
+	gained = false;
+	if ( !isDefined( maxClip ) || maxClip <= 0 || clipBefore < maxClip )
+	{
+		self setWeaponAmmoClip( weapon, clipBefore + 1 );
+		if ( self getWeaponAmmoClip( weapon ) > clipBefore )
+			gained = true;
+	}
+	if ( !gained )
+	{
+		stockBefore = self getWeaponAmmoStock( weapon );
+		self setWeaponAmmoStock( weapon, stockBefore + 1 );
+	}
+}
+
 updateEnemyUse( owner )
 {
 	self endon ( "death" );
-	
+	level endon ( "game_ended" );
+	owner endon ( "disconnect" );
+
+	self makeUsable();
+
 	for ( ;; )
 	{
-		self setSelfUsable( owner );
-		level waittill_either ( "joined_team", "player_spawned" );
+		foreach ( player in level.players )
+		{
+			if ( !isDefined( player ) )
+				continue;
+			isEnemy = ( player != owner ) && ( !level.teamBased || !isDefined( owner ) || player.team != owner.team );
+			if ( isEnemy )
+				self enablePlayerUse( player );
+			else
+				self disablePlayerUse( player );
+		}
+		level waittill_any ( "joined_team", "player_spawned", "connected" );
 	}
 }
 
@@ -1032,7 +1063,7 @@ GlowStickEnemyUseListener( owner )
 	
 	self.enemyTrigger setCursorHint( "HINT_NOICON" );
 	self.enemyTrigger setHintString( &"MP_DESTROY_TI" );
-	self.enemyTrigger makeEnemyUsable( owner );
+	self.enemyTrigger thread updateEnemyUse( owner );
 	
 	for ( ;; )
 	{
