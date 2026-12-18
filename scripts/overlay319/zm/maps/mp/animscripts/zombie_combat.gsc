@@ -100,7 +100,7 @@ MeleeCombat()
 		angles = vectorToAngles( self.enemy.origin - self.origin );
 		self orientmode( "face angle", angles[ 1 ] );
 
-		self play_sound_on_ent( "zombie_attack" );
+		play_attack_vox();
 
 		zombie_attack = pick_zombie_melee_anim();
 		if ( !isDefined( zombie_attack ) )
@@ -171,6 +171,20 @@ swing_notetracks()
 }
 
 // The guarded call.  See the header: melee() needs a real aiweapon.
+play_attack_vox()
+{
+	now = getTime();
+	if ( !isDefined( level.zm_attack_vox_time ) || level.zm_attack_vox_time != now )
+	{
+		level.zm_attack_vox_time = now;
+		level.zm_attack_vox_count = 0;
+	}
+	if ( level.zm_attack_vox_count >= 2 )
+		return;
+	level.zm_attack_vox_count++;
+	self play_sound_on_ent( "zombie_attack" );
+}
+
 land_melee_hit()
 {
 	if ( !isDefined( self.aiweapon ) || self.aiweapon == "" )
@@ -178,7 +192,7 @@ land_melee_hit()
 		if ( !isDefined( self.melee_weapon_warned ) )
 		{
 			self.melee_weapon_warned = true;
-			println( "CoDOL zm: a zombie has no aiweapon; its melee notetrack cannot damage anyone" );
+			codolprintln( "CoDOL zm: a zombie has no aiweapon; its melee notetrack cannot damage anyone" );
 		}
 		return;
 	}
@@ -215,7 +229,12 @@ CanContinueToMelee()
 	if ( !isDefined( self.enemy ) )
 		return false;
 
-	if ( !isAlive( self.enemy ) )
+	if ( isPlayer( self.enemy ) )
+	{
+		if ( !is_player_valid( self.enemy ) || is_true( self.enemy.ignoreme ) )
+			return false;
+	}
+	else if ( !isAlive( self.enemy ) )
 		return false;
 
 	// T5 allows a little slack over the attack distance before it gives up,

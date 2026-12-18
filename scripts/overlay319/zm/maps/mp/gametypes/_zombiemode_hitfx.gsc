@@ -171,7 +171,7 @@ sever( limb, direction )
 	// conversion. Their bounded lifetime also caps debris in a long match.
 	level thread debris( model, position, angles, direction );
 	if ( limb == "legs" || limb == "left_leg" || limb == "right_leg" )
-		self maps\mp\gametypes\_zombiemode_spawner::make_crawler();
+		self maps\mp\gametypes\_zombiemode_spawner::make_crawler( lethal );
 }
 
 compose()

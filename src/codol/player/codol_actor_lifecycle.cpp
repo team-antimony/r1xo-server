@@ -396,7 +396,7 @@ gentity_s *CODOL_ActorEnemy(gentity_s *entity)
     gentity_s *enemy = &g_entities[a->enemyNum];
     codol_sentient_t *target = CODOL_Sentient_ForEntity(enemy);
     if (!enemy->r.inuse || (unsigned)enemy->useCount != a->enemyGeneration ||
-        enemy->health <= 0 || !target || !ActorMayTarget(a, target)) {
+        enemy->health <= 0 || !target || target->dontTarget || !ActorMayTarget(a, target)) {
         a->enemyNum = -1;
         CODOL_DogCombatRelease(entity);
         return NULL;

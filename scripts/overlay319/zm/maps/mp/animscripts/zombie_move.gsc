@@ -84,9 +84,22 @@ MoveRun()
 	self endon( "killanimscript" );
 
 	if ( is_true( self.has_legs ) )
-		MoveStandRun();
+	{
+		self.zm_stand_move_done = false;
+		self thread MoveStandRun_guarded();
+		while ( !is_true( self.zm_stand_move_done ) && is_true( self.has_legs ) )
+			wait( 0.05 );
+	}
 	else
 		MoveCrawl();
+}
+
+MoveStandRun_guarded()
+{
+	self endon( "killanimscript" );
+	self endon( "zm_became_crawler" );
+	MoveStandRun();
+	self.zm_stand_move_done = true;
 }
 
 // T5 zombie_run.gsc:228 MoveStandNoncombatOverride, verbatim apart from the
