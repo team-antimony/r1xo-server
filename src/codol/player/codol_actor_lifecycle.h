@@ -48,6 +48,8 @@ int CODOL_ActorScriptModes(gentity_s *, int *moveMode, int *animMode);
  * Enables capture from that real tree, never an invented idle pose. */
 /* Bind real dog tree after aitype model creation, before animscript init. */
 struct XAnimTree_s *CODOL_ActorOwnedTree(gentity_s *entity);
+const void *CODOL_ActorAnimsForSelector(unsigned treeSelector);
+void CODOL_ActorsPassable(gentity_s *self, int passable);
 int CODOL_ActorPrepareAnimation(gentity_s *entity);
 int CODOL_ActorFinishInitialization(gentity_s *entity, unsigned treeSelector);
 int CODOL_ActorCaptureSources(codol_dog_anim_capture_source_t *out,

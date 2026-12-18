@@ -9,6 +9,8 @@
 #include <math.h>
 #include <string.h>
 
+extern void CODOL_ActorsPassable(gentity_t *self, int passable);
+
 typedef struct { int entity, generation; } dog_claim_t;
 typedef struct { int targetGeneration; dog_claim_t slot[4]; } dog_target_t;
 static dog_target_t targets[MAX_GENTITIES];
@@ -70,6 +72,7 @@ static int attack_spot(gentity_t *dog,gentity_t *enemy,const float *enemyPos,
         for(j=i-1;j>=0 && dots[indices[j]]<=dots[index];--j)indices[j+1]=indices[j];
         indices[j+1]=index;
     }
+    CODOL_ActorsPassable(dog,1);
     for(i=0;i<4;++i){
         index=indices[i];
         position[0]=enemyPos[0]+radius*offsets[index][0];
@@ -88,16 +91,19 @@ static int attack_spot(gentity_t *dog,gentity_t *enemy,const float *enemyPos,
         if(tr.fraction<1 && !tr.startsolid && !tr.allsolid){
             position[2]-=90*tr.fraction;position[2]+=1;
             target->slot[index].entity=dog->s.number;
-            target->slot[index].generation=dog->useCount;return 1;
+            target->slot[index].generation=dog->useCount;
+            CODOL_ActorsPassable(dog,0);
+            return 1;
         }
     }
+    CODOL_ActorsPassable(dog,0);
     if(bestFraction<=0.95f)return 0;
     memcpy(position,best,12);return 1;
 }
 void CODOL_DogCombatGoal(gentity_t *dog,gentity_t *enemy,float attackDistance,
                         int enemyInSyncedMelee,codol_dog_attack_goal_t *out)
 {
-    float buffer,height,a[2],b[2];int i;trace_t tr;
+    float buffer,height,actualDist2,a[2],b[2];int i,needLosTrace=0;trace_t tr;
     if(!out)return;
     memset(out,0,sizeof(*out));
     if(!valid_entity(dog) || !valid_entity(enemy) || dog==enemy ||
@@ -106,19 +112,47 @@ void CODOL_DogCombatGoal(gentity_t *dog,gentity_t *enemy,float attackDistance,
     if(enemy->client){
         const float *velocity=enemy->client->ps.velocity;
         if(velocity[0]*velocity[0]+velocity[1]*velocity[1]>1){
-            for(i=0;i<3;++i)out->enemyPosition[i]+=0.25f*velocity[i];
+            float predicted[3];
+            for(i=0;i<3;++i)predicted[i]=out->enemyPosition[i]+0.25f*velocity[i];
+            /* Clamp predicted target against world geometry so strafing next
+             * to a wall never pushes the attack spot / range check into solid. */
+            CODOL_ActorsPassable(dog,1);
+            G_TraceCapsule(&tr,out->enemyPosition,attackMins,actorMaxs,predicted,enemy->s.number,0x2800011);
+            CODOL_ActorsPassable(dog,0);
+            if(!tr.startsolid && !tr.allsolid){
+                for(i=0;i<3;++i)out->enemyPosition[i]+=0.25f*velocity[i]*tr.fraction;
+            }
             buffer+=15;
         }
         if(enemyInSyncedMelee)out->enemyPosition[2]+=64;
     }
     height=dog->r.currentOrigin[2]-out->enemyPosition[2];
-    out->inAttackRange=height*height<=80*80 && distance2(dog->r.currentOrigin,out->enemyPosition)<=buffer*buffer;
+    actualDist2=distance2(dog->r.currentOrigin,enemy->r.currentOrigin);
+    out->inAttackRange=height*height<=80*80 &&
+        (distance2(dog->r.currentOrigin,out->enemyPosition)<=buffer*buffer || actualDist2<=buffer*buffer);
     out->goalSet=attack_spot(dog,enemy,out->enemyPosition,attackDistance,out->goal);
     if(out->goalSet && out->inAttackRange){
         direction(out->goal,out->enemyPosition,a);direction(dog->r.currentOrigin,out->enemyPosition,b);
-        out->inAttackRange=a[0]*b[0]+a[1]*b[1]>0.707f;
+        if(a[0]*b[0]+a[1]*b[1]>0.707f){
+            out->inAttackRange=1;
+        }else if(actualDist2<=56.0f*56.0f){
+            /* Close-range bite fallback when the nearest cardinal slot was
+             * blocked by cover/another dog: verify direct LOS instead of
+             * rejecting range while standing right next to the target. */
+            needLosTrace=1;
+        }else{
+            out->inAttackRange=0;
+        }
     }else if(out->inAttackRange){
-        G_TraceCapsule(&tr,dog->r.currentOrigin,attackMins,actorMaxs,out->enemyPosition,enemy->s.number,0x2820011);
+        needLosTrace=1;
+    }
+    if(needLosTrace){
+        /* Mask 0x2820011 includes CONTENTS_BODY (0x02000000); without
+         * CODOL_ActorsPassable the trace starts inside the dog's own body
+         * hull (startsolid=1) and permanently rejects the bite. */
+        CODOL_ActorsPassable(dog,1);
+        G_TraceCapsule(&tr,dog->r.currentOrigin,attackMins,actorMaxs,enemy->r.currentOrigin,enemy->s.number,0x2820011);
+        CODOL_ActorsPassable(dog,0);
         out->inAttackRange=(tr.hitType==TRACE_HITTYPE_ENTITY && tr.hitId==enemy->s.number) ||
             (tr.fraction>=1 && !tr.startsolid && !tr.allsolid);
     }

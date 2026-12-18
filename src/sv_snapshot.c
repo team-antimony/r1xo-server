@@ -81,6 +81,8 @@ extern char codol_entity_seed_failure[160];
 #include "cscr_stringlist.h"
 #include "xassets/xanims.h"
 extern struct XAnimTree_s *CODOL_ActorOwnedTree(gentity_t *entity);
+extern const void *CODOL_ActorAnimsForSelector(unsigned treeSelector);
+extern int CODOL_ServerMaterialToWire(unsigned index);
 #include "codol_actor_delivery.h"
 #include "codol_clientstate_ext.h"
 #include "codol_engine_state.h"
@@ -512,8 +514,9 @@ static uint32_t sv_319_actor_word(const codol_actor_state_t *a,
  * A command whose animation 3.19 does not hold is dropped (counted in *dropped;
  * the first few names are traced), the rest keep the journal's order. */
 static size_t SV_319AnimCommands(const codol_animcmd_t *in, unsigned n,
-                                 codol_319_animcmd_t *out, unsigned capacity,
-                                 unsigned *dropped) {
+                                 const codol_319_entity_t *ents, size_t nents,
+                                 int archived, codol_319_animcmd_t *out,
+                                 unsigned capacity, unsigned *dropped) {
   size_t count = 0;
   unsigned i;
   static char seen[24][48];
@@ -521,17 +524,36 @@ static size_t SV_319AnimCommands(const codol_animcmd_t *in, unsigned n,
   for (i = 0; i < n && count < capacity; ++i) {
     const codol_animcmd_t *c = &in[i];
     codol_319_animcmd_t *o = &out[count];
-    gentity_t *ent =
-        c->entity < MAX_GENTITIES ? SV_GentityNum(c->entity) : NULL;
-    struct XAnimTree_s *tree =
-        ent && ent->r.inuse ? CODOL_ActorOwnedTree(ent) : NULL;
+    const void *anims = NULL;
     const char *name = NULL, *root = NULL;
     unsigned id = 0, id2 = 0;
-    if (tree && tree->anims) {
+    if (!archived) {
+      gentity_t *ent =
+          c->entity < MAX_GENTITIES ? SV_GentityNum(c->entity) : NULL;
+      struct XAnimTree_s *tree =
+          ent && ent->r.inuse ? CODOL_ActorOwnedTree(ent) : NULL;
+      if (tree)
+        anims = tree->anims;
+    }
+    if (!anims && ents) {
+      /* Archived killcam frames may reference an actor that already died or
+       * was recycled in live gameplay: resolve its server anim set from the
+       * archived entity's treeSelector (+88 high byte) instead of reading
+       * live g_entities (which dropped every non-root command as '?'). */
+      size_t ei;
+      for (ei = 0; ei < nents; ++ei) {
+        if (ents[ei].etype == 19 && ents[ei].number == c->entity) {
+          unsigned sel = (sv_319_get(&ents[ei], 88) >> 8) & 0xFFu;
+          anims = CODOL_ActorAnimsForSelector(sel);
+          break;
+        }
+      }
+    }
+    if (anims) {
       if (c->ref)
-        name = CODOL_ServerAnimNameByAnims(tree->anims, c->ref);
+        name = CODOL_ServerAnimNameByAnims(anims, c->ref);
       if (c->type == 5 && c->sub)
-        root = CODOL_ServerAnimNameByAnims(tree->anims, c->sub);
+        root = CODOL_ServerAnimNameByAnims(anims, c->sub);
     }
     if (c->ref)
       id = (unsigned)CODOL_319AnimId(name);
@@ -586,6 +608,15 @@ static int SV_319BuildActor(const codol_actor_state_t *a,
          sizeof(out->field)); /* what the client starts a new actor from */
   out->field[8] = model;
   out->field[20] = entity;
+  /* 3.19 sub_5192E0 / sub_54B3F0 / sub_51C380 read team from actorInfo+0x14
+   * (field[21], default 2 = TEAM_ALLIES) and ownerClient from actorInfo+0x10
+   * (field[22], default 0xFFFFFFFF = -1). Populate both so FFA/Axis actors
+   * classify friend vs foe accurately on the client compass and UAV sweeps. */
+  out->field[21] = a->actorTeam < 2048u ? a->actorTeam : 0u;
+  out->field[22] =
+      (a->ownerClient >= 0 && a->ownerClient < 2048)
+          ? (uint32_t)a->ownerClient
+          : 0xFFFFFFFFu;
   out->field[12] = 0; /* part flags: set per kept part below */
   for (p = 0; p < 4; ++p)
     out->field[part_model_row[p]] = out->field[part_tag_row[p]] =
@@ -3524,8 +3555,26 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
               memcpy(&slot->field[0], &o->origin[0], sizeof(uint32_t));
               memcpy(&slot->field[1], &o->origin[1], sizeof(uint32_t));
               memcpy(&slot->field[2], &o->origin[2], sizeof(uint32_t));
-              slot->field[3] = o->icon > 0 ? (uint32_t)o->icon : 0u;
-              slot->field[4] = (o->entNum >= 0 && o->entNum < 2048) ? (uint32_t)o->entNum : 0u;
+              {
+                /* o->icon is a native IW3 CS_MATERIALS index (G_MaterialIndex);
+                 * CODOL_QATranslateHud reads CODOL_CS_MATERIALS + field[3], so
+                 * translate through the C1 material bank first (same as
+                 * codol_sv_gameframe.c:503). Unmapped 0 falls back to 3.19's
+                 * yellow concentric "objective" shader. */
+                int wire_icon =
+                    o->icon > 0 ? CODOL_ServerMaterialToWire((unsigned)o->icon)
+                                : 0;
+                slot->field[3] =
+                    (wire_icon > 0 && wire_icon < CODOL_HUD_MATERIAL_SLOTS)
+                        ? (uint32_t)wire_icon
+                        : 0u;
+              }
+              /* 3.19 sub_4434C0 uses objective->origin only when entNum == 2047
+               * (0x7ff); any other value tracks cg_entities[entNum]. */
+              slot->field[4] =
+                  (o->entNum >= 0 && o->entNum < ENTITYNUM_WORLD)
+                      ? (uint32_t)o->entNum
+                      : CODOL_OBJECTIVE_NO_ENTITY;
               slot->field[5] = (o->teamNum >= 0 && o->teamNum < 16) ? (uint32_t)o->teamNum : 0u;
             }
             ok = CODOL_QATranslateHud(&qa_hud, &missing);
@@ -3859,7 +3908,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
                         &written)) {
                   anim_prepared = 1;
                   dbg_anim_in = written;
-                  nanim319 = SV_319AnimCommands(cmds, written, anims319,
+                  nanim319 = SV_319AnimCommands(cmds, written, ents319, n319,
+                                                archived, anims319,
                                                 CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT,
                                                 &dbg_anim_drop);
                 } else if (dbg_copied && nact) {
