@@ -742,17 +742,17 @@ init_dog()
 	self thread selfDefenseChallenge();
 }
 
-get_spawn_node( team )
+get_spawn_node( team, owner )
 {
 	nodes = dog_spawn_nodes_for_team( team );
 
 	if ( !level.teambased )
 	{
-		node = dog_pick_node_away_from_enemy( nodes, team );
+		node = dog_pick_node_away_from_enemy( nodes, team, owner );
 	}
 	else
 	{
-		node = dog_pick_node_near_team( nodes, team );
+		node = dog_pick_node_near_team( nodes, team, owner );
 	}
 
 	return node;
@@ -828,9 +828,9 @@ dog_watch_for_owner_team_change(owner)
 
 	while(1)
 	{
-		owner waittill("joined_team");
+		owner waittill_any( "joined_team", "joined_spectators" );
 
-		if ( level.teamBased && owner.team != self.aiteam )
+		if ( owner.team == "spectator" || ( level.teamBased && owner.team != self.aiteam ) )
 		{
 			self clearentityowner();
 			self notify("clear_owner");
@@ -852,7 +852,7 @@ dog_set_owner( owner, team, requiredDeathCount )
 
 	// if the owner switches teams while dogs are still spawning
 	// do not set the owner
-	if ( level.teambased && isplayer(owner) && owner.team != team )
+	if ( owner.team == "spectator" || ( level.teambased && isplayer(owner) && owner.team != team ) )
 		return;
 
 	self setentityowner(owner);
@@ -862,6 +862,7 @@ dog_set_owner( owner, team, requiredDeathCount )
 	self thread dog_watch_for_owner_team_change(owner);
 
 	self endon("death");
+	self endon("clear_owner");
 	owner waittill("disconnect");
 
 	self clearentityowner();
@@ -987,14 +988,14 @@ dog_manager_spawn_dogs( team, enemyTeam, deathCount )
 
 	for ( i = 0; i < level.dog_count_max_at_once; i++ )
 	{
-		node = self get_spawn_node( team );
+		node = get_spawn_node( team, self );
 
 		level.dogs[i] = dog_manager_spawn_dog( self, team, node, i, requiredDeathCount );
 
-		wait ( randomfloat( level.spawnTimeWaitMin, level.spawnTimeWaitMax ) );
+		wait ( randomFloatRange( level.spawnTimeWaitMin, level.spawnTimeWaitMax ) );
 	}
 
-	level thread dog_manager_spawn_more_dogs_on_death( self, level.dog_count - level.dog_count_max_at_once, team );
+	level thread dog_manager_spawn_more_dogs_on_death( self, level.dog_count - level.dog_count_max_at_once, team, requiredDeathCount );
 }
 
 // CoDOL: T5 dogs need the map's path nodes to spawn, patrol and leave.  On a
@@ -1119,20 +1120,44 @@ dog_acquire_spawner()
 	return true;
 }
 
-dog_manager_spawn_more_dogs_on_death( owner, count, team )
+dog_count_alive()
+{
+	if ( !isdefined( level.dogs ) )
+		return 0;
+
+	alive_count = 0;
+	for ( i = 0; i < level.dogs.size; i++ )
+	{
+		if ( !isdefined( level.dogs[i] ) )
+			continue;
+		if ( !isalive( level.dogs[i] ) )
+			continue;
+		alive_count++;
+	}
+	return alive_count;
+}
+
+dog_manager_spawn_more_dogs_on_death( owner, count, team, requiredDeathCount )
 {
 	level endon("dogs done");
 	level endon("dogs leaving");
 
 	while( count > 0 )
 	{
-		level waittill("dog died");
+		// Replenish based on live pack size so deaths during the initial
+		// spawn loop or simultaneous kills (e.g. explosive multi-kills)
+		// never drop notifies or shrink the active pack.
+		if ( dog_count_alive() >= level.dog_count_max_at_once )
+		{
+			level waittill("dog died");
+			continue;
+		}
 
 		// wait a bit before sending in the next dog
-		wait ( randomfloat( level.spawnTimeWaitMin, level.spawnTimeWaitMax ) );
+		wait ( randomFloatRange( level.spawnTimeWaitMin, level.spawnTimeWaitMax ) );
 
-		node = get_spawn_node( team );
-		level.dogs[level.dogs.size] = dog_manager_spawn_dog( owner, team, node, level.dogs.size );
+		node = get_spawn_node( team, owner );
+		level.dogs[level.dogs.size] = dog_manager_spawn_dog( owner, team, node, level.dogs.size, requiredDeathCount );
 		count -= 1;
 	}
 
@@ -1218,6 +1243,8 @@ dog_manager_delete_dogs()
 
 dog_manager_game_ended()
 {
+	level endon("dogs done");
+	level endon("dogs leaving");
 	level waittill("game_ended");
 	make_all_dogs_leave();
 }
@@ -1364,6 +1391,15 @@ Callback_ActorDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sW
 			}
 		}
 	}
+	else
+	{
+		if ( iDamage < 1 )
+			iDamage = 1;
+
+		self.lastDamageWasFromEnemy = ( isDefined( eAttacker ) && (eAttacker != self) );
+
+		self finishActorDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, psOffsetTime );
+	}
 
 	// T5 logs every actor hit as an "AD;" line.
 	lpselfnum = self getEntityNumber();
@@ -1443,6 +1479,13 @@ dog_figure_out_attacker( eAttacker )
 	return eAttacker;
 }
 
+dog_delete_trigger_later( trigger )
+{
+	wait( 0.05 );
+	if ( isDefined( trigger ) )
+		trigger delete();
+}
+
 // T5 maps\mp\gametypes\_weapons::monitor_dog_special_grenades.  A flash or
 // concussion grenade reaches a dog as a tiny amount of splash damage; T5 turns
 // any hit under 5 into a flash of every dog within 128 units (smoke and tabun
@@ -1461,8 +1504,7 @@ monitor_dog_special_grenades() // self == dog
 		{
 			damage_area = Spawn( "trigger_radius", self.origin, 0, 128, 128 );
 			attacker thread maps\mp\_dogs::flash_dogs( damage_area );
-			wait(0.05);
-			damage_area delete();
+			level thread dog_delete_trigger_later( damage_area );
 		}
 	}
 }
@@ -1475,6 +1517,7 @@ dog_thread_behavior_function()
 
 dog_leave()
 {
+	self endon("death");
 	self notify("leaving");
 
 	self thread dog_leave_failsafe();
@@ -1483,7 +1526,13 @@ dog_leave()
 	self clearentitytarget();
 	self.ignoreall = true;
 	self.goalradius = 30;
-	self dog_set_goal_node( self dog_get_exit_node() );
+	exitNode = self dog_get_exit_node();
+	if ( !isdefined( exitNode ) )
+	{
+		self delete();
+		return;
+	}
+	self dog_set_goal_node( exitNode );
 
 	self waittill("goal");
 	self delete();
@@ -1519,15 +1568,27 @@ dog_patrol_when_no_enemy()
 	self endon("death");
 	self endon("leaving");
 
+	patrolling = false;
 	while(1)
 	{
-		if ( !isdefined(self.enemy) )
+		if ( !isdefined( self.enemy ) )
 		{
-			self dog_debug_print( "no enemy starting patrol" );
-			self thread dog_patrol();
+			if ( !patrolling )
+			{
+				self dog_debug_print( "no enemy starting patrol" );
+				self thread dog_patrol();
+				patrolling = true;
+			}
+			self waittill( "enemy" );
+			patrolling = false;
 		}
-
-		self waittill("enemy");
+		else
+		{
+			// Native CODOL_ActorEnemy clears enemyNum silently without
+			// notifying "enemy"; poll lightly while chasing so patrol
+			// resumes as soon as the target dies or drops out of sight.
+			wait 0.25;
+		}
 	}
 }
 
@@ -1560,11 +1621,15 @@ dog_patrol_path_waiter()
 
 dog_patrol()
 {
+	self notify("on patrol");
+	self endon("on patrol");
 	self endon("death");
 	self endon("enemy");
 	self endon("leaving");
 	self endon("attacking");
-	self notify("on patrol");
+
+	if ( !isdefined( level.patrolnodes ) || level.patrolnodes.size == 0 )
+		return;
 
 	self dog_patrol_debug();
 
@@ -1600,6 +1665,10 @@ dog_patrol()
 #/
 			self dog_set_goal_node( node );
 			self dog_patrol_path_waiter();
+		}
+		else
+		{
+			wait 0.05;
 		}
 	}
 }
@@ -1670,6 +1739,9 @@ dog_usage_monitor()
 
 	for ( index = 0; index < level.dog_count; index++ )
 	{
+		if ( !isdefined( level.dog_usage[index] ) )
+			continue;
+
 		total_count++;
 
 		if ( level.dog_usage[index].spawn_time == 0 )
@@ -1705,6 +1777,9 @@ dog_usage_monitor()
 
 dog_usage(index)
 {
+	if ( !isdefined( level.dog_usage[index] ) )
+		level.dog_usage[index] = spawnStruct();
+
 	level.dog_usage[index].spawn_time = GetTime();
 	level.dog_usage[index].death_time = 0;
 	level.dog_usage[index].kills = 0;
@@ -1721,11 +1796,12 @@ dog_usage_kills(index)
 	while(1)
 	{
 		self waittill("killed", player);
-		level.dog_usage[index].kills++;
+		if ( isdefined( level.dog_usage[index] ) )
+			level.dog_usage[index].kills++;
 	}
 }
 
-dog_owner_kills(index)
+dog_owner_kills()
 {
 	if ( !isdefined( self.script_owner ) )
 		return;
@@ -1750,6 +1826,8 @@ dog_usage_time_alive(index)
 	self endon("leaving");
 
 	self waittill("death");
+	if ( !isdefined( level.dog_usage[index] ) )
+		return;
 	level.dog_usage[index].death_time = GetTime();
 	level.dog_usage[index].died = true;
 
@@ -1916,7 +1994,7 @@ dog_debug_print( message )
 
 // ================================================
 
-getAllOtherPlayers()
+getAllOtherPlayers( owner )
 {
 	aliveplayers = [];
 
@@ -1927,7 +2005,7 @@ getAllOtherPlayers()
 			continue;
 		player = level.players[i];
 
-		if ( player.sessionstate != "playing" || player == self )
+		if ( player.sessionstate != "playing" || ( isdefined( owner ) && player == owner ) )
 			continue;
 
 		aliveplayers[aliveplayers.size] = player;
@@ -1935,14 +2013,14 @@ getAllOtherPlayers()
 	return aliveplayers;
 }
 
-dog_pick_node_near_team( nodes, team )
+dog_pick_node_near_team( nodes, team, owner )
 {
 	// There are no valid nodes in the map
 	if(!isdefined(nodes))
 		return undefined;
 
 	if ( !level.teambased )
-		return dog_pick_node_away_from_enemy(level.dogspawnnodes, team);
+		return dog_pick_node_away_from_enemy(level.dogspawnnodes, team, owner);
 
 	//prof_begin("basic_spawnlogic");
 
@@ -1983,7 +2061,7 @@ dog_pick_node_near_team( nodes, team )
 			dogDistSum = node.distSum[ "dogs" ];
 
 			// high ally distance is bad
-			node.weight -= (dogDistSum*dogDistSum) / node.numDogsAtLastUpdate;
+			node.weight -= (dogDistanceWeight * dogDistSum) / node.numDogsAtLastUpdate;
 		}
 	}
 	//prof_end(" sumdists");
@@ -1997,13 +2075,13 @@ dog_pick_node_near_team( nodes, team )
 
 	//prof_end("complex_spawnlogic");
 
-	result = dog_pick_node_final(nodes, team, obj.enemies);
+	result = dog_pick_node_final(nodes, team, obj.enemies, true, owner);
 
 	return result;
 }
 
 
-dog_pick_node_away_from_enemy(nodes, team)
+dog_pick_node_away_from_enemy(nodes, team, owner)
 {
 	// There are no valid nodes in the map
 	if(!isdefined(nodes))
@@ -2012,7 +2090,7 @@ dog_pick_node_away_from_enemy(nodes, team)
 	initWeights(nodes);
 	update_all_nodes( nodes, team );
 
-	aliveplayers = getAllOtherPlayers();
+	aliveplayers = getAllOtherPlayers( owner );
 
 	// new logic: we want most players near idealDist units away.
 	// players closer than badDist units will be considered negatively
@@ -2050,10 +2128,10 @@ dog_pick_node_away_from_enemy(nodes, team)
 	avoidSpawnReuse(nodes);
 	avoidEnemies(nodes, team, true);
 
-	return dog_pick_node_final(nodes, team, aliveplayers);
+	return dog_pick_node_final(nodes, team, aliveplayers, true, owner);
 }
 
-dog_pick_node_random( nodes, team )
+dog_pick_node_random( nodes, team, owner )
 {
 	// There are no valid nodes in the map
 	if(!isdefined(nodes))
@@ -2068,13 +2146,13 @@ dog_pick_node_random( nodes, team )
 		nodes[j] = node;
 	}
 
-	return dog_pick_node_final(nodes, team, undefined, false);
+	return dog_pick_node_final(nodes, team, undefined, false, owner);
 }
 
 // selects a node, preferring ones with heigher weights (or toward the beginning of the array if no weights).
-// also does final things like setting self.lastnode to the one chosen.
+// also does final things like stamping node reuse timestamps without clobbering player.lastSpawnTime.
 // this takes care of avoiding telefragging, so it doesn't have to be considered by any other function.
-dog_pick_node_final( nodes, team, enemies, useweights )
+dog_pick_node_final( nodes, team, enemies, useweights, owner )
 {
 	//prof_begin( "dog_pick_node_final" );
 
@@ -2090,7 +2168,7 @@ dog_pick_node_final( nodes, team, enemies, useweights )
 	{
 		// choose node with best weight
 		// (if a tie, choose randomly from the best)
-		bestnode = getBestWeightedNode( nodes, team, enemies );
+		bestnode = getBestWeightedNode( nodes, team, enemies, owner );
 	}
 	else
 	{
@@ -2120,14 +2198,14 @@ dog_pick_node_final( nodes, team, enemies, useweights )
 		}
 	}
 
-	self finalizeNodeChoice( bestnode );
+	finalizeNodeChoice( bestnode, owner );
 
 	//prof_end( "dog_pick_node_final" );
 
 	return bestnode;
 }
 
-getBestWeightedNode( nodes, team, enemies )
+getBestWeightedNode( nodes, team, enemies, owner )
 {
 	maxSightTracedNodes = 3;
 	for ( try = 0; try <= maxSightTracedNodes; try++ )
@@ -2166,7 +2244,7 @@ getBestWeightedNode( nodes, team, enemies )
 		if ( isdefined( bestnode.lastSightTraceTime ) && bestnode.lastSightTraceTime == gettime() )
 			return bestnode;
 
-		if ( !lastMinuteSightTraces( bestnode, team, enemies ) )
+		if ( !lastMinuteSightTraces( bestnode, team, enemies, owner ) )
 			return bestnode;
 
 		penalty = getLosPenalty();
@@ -2176,13 +2254,11 @@ getBestWeightedNode( nodes, team, enemies )
 	}
 }
 
-finalizeNodeChoice( node )
+finalizeNodeChoice( node, owner )
 {
 	time = getTime();
 
-	self.lastnode = node;
-	self.lastspawntime = time;
-	node.lastspawneddog = self;
+	node.lastspawneddog = owner;
 	node.lastspawntime = time;
 }
 
@@ -2191,7 +2267,7 @@ getLosPenalty()
 	return 100000;
 }
 
-lastMinuteSightTraces( node, dog_team, enemies )
+lastMinuteSightTraces( node, dog_team, enemies, owner )
 {
 	//prof_begin("lastMinuteSightTraces");
 
@@ -2201,21 +2277,24 @@ lastMinuteSightTraces( node, dog_team, enemies )
 
 	if ( !isdefined( enemies ) )
 		return false;
+	if ( !isdefined( node.nearbyPlayers ) || !isdefined( node.nearbyPlayers[team] ) )
+		return false;
 
 	closest = undefined;
 	closestDistsq = undefined;
 	secondClosest = undefined;
 	secondClosestDistsq = undefined;
 
-	for ( i = 0; i < enemies.size; i++ )
+	nearby = node.nearbyPlayers[team];
+	for ( i = 0; i < nearby.size; i++ )
 	{
-		player = node.nearbyPlayers[team][i];
+		player = nearby[i];
 
 		if ( !isdefined( player ) )
 			continue;
 		if ( player.sessionstate != "playing" )
 			continue;
-		if ( player == self )
+		if ( isdefined( owner ) && player == owner )
 			continue;
 
 		distsq = distanceSquared( node.origin, player.origin );
@@ -2449,13 +2528,16 @@ flash_dogs( area )
 {
 	self endon("disconnect");
 
+	if ( !isdefined( area ) )
+		return;
+
 	if ( isdefined(level.dogs) )
 	{
 		for (i = 0; i < level.dogs.size; i++)
 		{
 			dog = level.dogs[i];
 
-			if ( !isalive(dog) )
+			if ( !isdefined( dog ) || !isalive(dog) )
 					continue;
 			if ( dog istouching(area) )
 			{
