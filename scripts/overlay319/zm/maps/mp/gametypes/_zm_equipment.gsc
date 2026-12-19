@@ -93,40 +93,6 @@ eel_shock_think( owner )
 	}
 }
 
-deploy_auto_turret( owner, origin )
-{
-	if ( !isDefined( owner ) )
-	{
-		return;
-	}
-	pos = zm_safe_ground( origin );
-	owner iprintln( "Auto-turret active (15s)." );
-	endTime = getTime() + 15000;
-	while ( getTime() < endTime )
-	{
-		target = find_nearest_unhit_zombie( pos, [], 360000 );
-		if ( isDefined( target ) )
-		{
-			target doDamage( 45, pos, owner, owner, "MOD_RIFLE_BULLET", "auto_turret_zm" );
-		}
-		wait 0.35;
-	}
-}
-
-detonate_rc_bomb( owner, origin )
-{
-	if ( !isDefined( owner ) )
-	{
-		return;
-	}
-	pos = zm_safe_ground( origin );
-	if ( !codol_rcBoundsWouldTelefrag( pos ) )
-	{
-		maps\mp\gametypes\_zm_audio::zm_play_fx( "brute_death", pos );
-		codol_radiusdamage( pos, 260, 600, 150, owner, "MOD_EXPLOSIVE", "rcbomb_zm" );
-	}
-}
-
 attractor_think( owner, duration, radius, pullKill )
 {
 	self endon( "death" );

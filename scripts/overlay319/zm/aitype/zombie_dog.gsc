@@ -19,22 +19,14 @@ main()
 	{
 		self.aiweapon = "m9_mp";
 	}
-	if ( codol_isModelMounted( "zombie_wolf" ) )
-	{
-		self setModel( "zombie_wolf" );
-	}
-	else
-	{
-		self character\character_zm_zombie::main();
-	}
+	// NOTE: C species_table has no quadruped "dog" row for category "zm"
+	// (codol_actor_scripts.cpp); binding zombie_wolf onto generic_human
+	// distorts the rig. Use humanoid fallback until a zm dog species row exists.
+	self character\character_zm_zombie::main();
 }
 
 precache()
 {
-	if ( codol_isModelMounted( "zombie_wolf" ) )
-	{
-		precacheModel( "zombie_wolf" );
-	}
 	character\character_zm_zombie::precache();
 }
 

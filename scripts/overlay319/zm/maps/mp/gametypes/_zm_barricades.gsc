@@ -55,7 +55,13 @@ barricade_repair_think()
 			{
 				continue;
 			}
-			self.intact = self.intact + 1;
+			idx = self.intact;
+			self.intact = idx + 1;
+			if ( isDefined( self.chunks[ idx ] ) )
+			{
+				self.chunks[ idx ] show();
+				self.chunks[ idx ] solid();
+			}
 			if ( !isDefined( p.zm_rebuilt_this_round ) )
 			{
 				p.zm_rebuilt_this_round = 0;
@@ -70,6 +76,35 @@ barricade_repair_think()
 			break;
 		}
 	}
+}
+
+try_tear_nearby_barricade( actorOrigin )
+{
+	if ( !isDefined( level.zm_barricades ) || level.zm_barricades.size == 0 )
+	{
+		return false;
+	}
+	for ( i = 0; i < level.zm_barricades.size; i++ )
+	{
+		bar = level.zm_barricades[ i ];
+		if ( !isDefined( bar ) || bar.intact <= 0 )
+		{
+			continue;
+		}
+		if ( distanceSquared( actorOrigin, bar.origin ) > 10000 )
+		{
+			continue;
+		}
+		idx = bar.intact - 1;
+		bar.intact = idx;
+		if ( isDefined( bar.chunks[ idx ] ) )
+		{
+			bar.chunks[ idx ] hide();
+			bar.chunks[ idx ] notSolid();
+		}
+		return true;
+	}
+	return false;
 }
 
 reset_round_repair_caps()

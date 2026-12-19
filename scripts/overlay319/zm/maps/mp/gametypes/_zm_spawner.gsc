@@ -268,6 +268,11 @@ zombie_think()
 			continue;
 		}
 		self setGoalPos( target.origin );
+		if ( maps\mp\gametypes\_zm_barricades::try_tear_nearby_barricade( self.origin ) )
+		{
+			wait 1.0;
+			continue;
+		}
 		if ( distanceSquared( self.origin, target.origin ) <= 4900 )
 		{
 			self try_melee_target();
