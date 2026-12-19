@@ -41,6 +41,89 @@ player_grenade_watch()
 		{
 			grenade thread attractor_think( self, 7.0, 520, true );
 		}
+		else if ( weaponName == "zombie_teleporter_zm" || weaponName == "zm_teleporter_grenade" )
+		{
+			grenade thread teleporter_grenade_think( self );
+		}
+		else if ( weaponName == "zombie_eel_zm" || weaponName == "zm_eel_bomb" )
+		{
+			grenade thread eel_shock_think( self );
+		}
+	}
+}
+
+teleporter_grenade_think( owner )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	wait 1.2;
+	if ( !isDefined( self ) || !isDefined( owner ) || !isAlive( owner ) )
+	{
+		return;
+	}
+	dest = zm_safe_ground( self.origin ) + ( 0, 0, 12 );
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_wave", dest );
+	owner setOrigin( dest );
+	owner iprintln( "Teleported!" );
+}
+
+eel_shock_think( owner )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	wait 1.0;
+	if ( !isDefined( self ) )
+	{
+		return;
+	}
+	origin = self.origin;
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "tesla_impact", origin );
+	endTime = getTime() + 5000;
+	while ( getTime() < endTime )
+	{
+		for ( i = 0; i < level.zm_active_zombies.size; i++ )
+		{
+			z = level.zm_active_zombies[ i ];
+			if ( isDefined( z ) && isAlive( z ) && distanceSquared( z.origin, origin ) <= 40000 )
+			{
+				z doDamage( 60, origin, owner, owner, "MOD_PROJECTILE_SPLASH", "zombie_eel_zm" );
+			}
+		}
+		wait 0.5;
+	}
+}
+
+deploy_auto_turret( owner, origin )
+{
+	if ( !isDefined( owner ) )
+	{
+		return;
+	}
+	pos = zm_safe_ground( origin );
+	owner iprintln( "Auto-turret active (15s)." );
+	endTime = getTime() + 15000;
+	while ( getTime() < endTime )
+	{
+		target = find_nearest_unhit_zombie( pos, [], 360000 );
+		if ( isDefined( target ) )
+		{
+			target doDamage( 45, pos, owner, owner, "MOD_RIFLE_BULLET", "auto_turret_zm" );
+		}
+		wait 0.35;
+	}
+}
+
+detonate_rc_bomb( owner, origin )
+{
+	if ( !isDefined( owner ) )
+	{
+		return;
+	}
+	pos = zm_safe_ground( origin );
+	if ( !codol_rcBoundsWouldTelefrag( pos ) )
+	{
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "brute_death", pos );
+		codol_radiusdamage( pos, 260, 600, 150, owner, "MOD_EXPLOSIVE", "rcbomb_zm" );
 	}
 }
 

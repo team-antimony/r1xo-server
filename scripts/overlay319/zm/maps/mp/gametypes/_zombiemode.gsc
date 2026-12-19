@@ -10,6 +10,7 @@
 #include maps\mp\gametypes\_zm_equipment;
 #include maps\mp\gametypes\_zm_special;
 #include maps\mp\gametypes\_zm_audio;
+#include maps\mp\gametypes\_zm_barricades;
 
 init()
 {
@@ -93,6 +94,7 @@ main_start()
 	init_hud();
 	init_zones( level.zm_initial_zone );
 	init_audio_fx();
+	init_barricades();
 	init_spawner();
 	init_world();
 	init_equipment();
@@ -199,6 +201,7 @@ round_loop()
 	for ( ;; )
 	{
 		level.zm_powerup_drops_this_round = 0;
+		reset_round_repair_caps();
 		level thread pulse_round_banner( level.zm_round );
 		players = zm_get_players();
 		for ( i = 0; i < players.size; i++ )
