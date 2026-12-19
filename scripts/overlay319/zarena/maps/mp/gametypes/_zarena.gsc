@@ -1126,7 +1126,8 @@ zarena_coin_open_checkout( selected, coin )
 	if ( !self zarena_coin_offer_current( coin ) || !self zarena_coin_selection_allowed() )
 		return;
 	self.zarena_coin_checkout = selected;
-	if ( !self reviveTokenUi( 2 + int( selected == 2 ) ) )
+	ui = self reviveTokenUi( 2 + int( selected == 2 ) );
+	if ( !isDefined( ui ) || !ui )
 	{
 		self.zarena_coin_checkout = undefined;
 		self iPrintLnBold( "Revive coin shop is unavailable. Please try again." );
