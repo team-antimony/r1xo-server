@@ -323,6 +323,10 @@ run( state )
 
 touching_event_zone( zones )
 {
+	/* getEntArray returns undefined for a map that authors none of these volumes; a
+	 * foreach over undefined throws every tick. */
+	if ( !isDefined( zones ) )
+		return false;
 	foreach ( zone in zones )
 		if ( isDefined( zone ) && self isTouching( zone ) )
 			return true;

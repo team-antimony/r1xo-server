@@ -139,9 +139,19 @@ const codol_actor_species_t *CODOL_ActorSpecies(unsigned index)
 }
 /* Two rows may share a name across categories (the mp and coop "dog"): the
  * row of the mounted asset category wins, else the first row of that name. */
+/* Zombie Arena ships its own zombie aitype and zombie_* animscripts in the zarena
+ * script root, bound to the same generic_human composition tree as the zm
+ * zombie, so the zarena category serves the zm zombie row. Its dog and soldier
+ * rows stay out: those scripts are not in the zarena root. */
+static bool CategoryServes(const char *category, const char *rowCategory)
+{
+    if (!category || !rowCategory) return false;
+    if (!strcmp(category, rowCategory)) return true;
+    return !strcmp(category, "zarena") && !strcmp(rowCategory, "zm");
+}
 static bool SpeciesServes(const codol_actor_species_t *row, const char *category)
 {
-    return row && category && !strcmp(category, row->category);
+    return row && CategoryServes(category, row->category);
 }
 const codol_actor_species_t *CODOL_ActorSpeciesByName(const char *name)
 {
@@ -171,7 +181,7 @@ unsigned CODOL_ActorSpeciesAnimListMask(const char *category)
 {
     unsigned mask = 0;
     for (unsigned i = 0; i < SPECIES_COUNT; ++i)
-        if (!category || !strcmp(category, species_table[i].category))
+        if (!category || CategoryServes(category, species_table[i].category))
             mask |= species_table[i].animlistMask;
     return mask;
 }
@@ -435,7 +445,7 @@ static void ActorScriptsLoadMapTypes(void)
     if (!zone) return;
     for (unsigned i = 0; i < SPECIES_COUNT; ++i) {
         const codol_actor_species_t *row = &species_table[i];
-        if (strcmp(zone, row->category)) {
+        if (!CategoryServes(zone, row->category)) {
             Com_DPrintf(CON_CHANNEL_SERVER,
                 "CoDOL actor: '%s' category, skipping the '%s' species preload (category '%s')\n",
                 zone, row->name, row->category);

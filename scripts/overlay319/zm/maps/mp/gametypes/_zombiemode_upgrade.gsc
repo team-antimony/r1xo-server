@@ -144,7 +144,12 @@ refresh_hint()
         {
             foreach ( player in level.players )
             {
-                if ( is_player_valid( player ) && player codol_getUseTarget() == self )
+                if ( !is_player_valid( player ) )
+                    continue;
+                /* codol_getUseTarget() is undefined when the player looks at nothing, and
+                 * comparing undefined with an entity throws on every poll. */
+                target = player codol_getUseTarget();
+                if ( isDefined( target ) && target == self )
                 {
                     self update_hint( player );
                     break;
