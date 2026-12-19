@@ -76,3 +76,20 @@ play_boss_death_fx( origin )
 		playFx( level.za_fx_boss_death, origin );
 	}
 }
+
+present_wave_summary( clearedWave )
+{
+	players = za_get_players();
+	bonus = 250 * clearedWave;
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( !isDefined( p.za_points ) )
+		{
+			p.za_points = 0;
+		}
+		p.za_points = p.za_points + bonus;
+		p.pers["score"] = p.za_points;
+		p iprintlnbold( "Wave " + clearedWave + " Complete! (+" + bonus + " pts)" );
+	}
+}

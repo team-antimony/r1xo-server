@@ -165,6 +165,7 @@ wave_loop()
 		wait_for_wave_clear( w, level.za_total_waves );
 
 		codol_clearActorCorpses();
+		present_wave_summary( w );
 		award_wave_skills( w );
 		za_set_hud_dvars( getTime() + 5000, w, level.za_total_waves, 1, 0 );
 		wait 5.0;

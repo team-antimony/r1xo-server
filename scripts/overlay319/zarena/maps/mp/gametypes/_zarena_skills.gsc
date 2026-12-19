@@ -59,5 +59,49 @@ award_wave_skills( clearedWave )
 			p grant_skill( 3, 104, "Combat Mobility" );
 			p setPerk( "specialty_marathon" );
 		}
+		else if ( clearedWave == 5 )
+		{
+			p grant_skill( 4, 105, "Team Field Medic" );
+			p thread team_heal_aura();
+		}
+		else if ( clearedWave == 6 )
+		{
+			p grant_skill( 5, 106, "Squad Overdrive" );
+			p grant_skill( 6, 107, "Apex Survivor" );
+		}
+	}
+}
+
+team_heal_aura()
+{
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		wait 4.0;
+		if ( !isAlive( self ) || ( isDefined( self.za_downed ) && self.za_downed ) )
+		{
+			continue;
+		}
+		self heal_nearby_allies();
+	}
+}
+
+heal_nearby_allies()
+{
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		t = players[ i ];
+		if ( distanceSquared( self.origin, t.origin ) > 90000 || t.health >= t.maxhealth )
+		{
+			continue;
+		}
+		newHp = t.health + 10;
+		if ( newHp > t.maxhealth )
+		{
+			newHp = t.maxhealth;
+		}
+		t.health = newHp;
 	}
 }
