@@ -60,6 +60,7 @@ FATAL_MARKS = (
 COLOR = re.compile(r"\^[0-9]")
 FILE_LINE = re.compile(r"\(file '([^']+)', line (\d+)\)")
 INHERITED = re.compile(r"CoDOL inherited configstrings installed:\s*(\d+)\s*\(([^)]*)\)")
+INHERITED_SYNTH = re.compile(r"CoDOL inherited configstrings synthesized from 3\.19 NCS \(([^)]*)\)")
 MOUNTED = re.compile(r"CoDOL native map archives mounted:\s*(\d+)\s*\(([^)]*)\)")
 STARTUP_MOUNTED = re.compile(r"CoDOL native startup archives mounted:\s*(\d+)")
 IIPS_ZONES = re.compile(r"3\.19 IIPS cache: loaded index \((\d+) zones across (\d+) ff_\*\.ifs archives\)")
@@ -121,6 +122,8 @@ def discover_maps(index_path, cache_dir):
 
 def prepare(server_root, exe, mode, port, map_name, gametype):
     """Ask start-server.ps1 for the exact exe and argument tokens."""
+    if mode not in ("mp", "private"):
+        mode = "mp"
     command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
                "-File", str(server_root / "start-server.ps1"),
                "-Exe", str(exe), "-PrepareOnly",
@@ -226,6 +229,7 @@ def collect_com_error_reasons(text):
 
 def analyse(text):
     inherited = INHERITED.findall(text)
+    inherited_synth = INHERITED_SYNTH.findall(text)
     mounted = MOUNTED.findall(text)
     startup = STARTUP_MOUNTED.findall(text)
     iips = IIPS_ZONES.findall(text)
@@ -255,8 +259,8 @@ def analyse(text):
         "runtime_details": runtime_errors[:6],
         "com_errors": com_errors,
         "com_error_reasons": reasons[:3],
-        "inherited_bank_rows": int(inherited[-1][0]) if inherited else None,
-        "inherited_bank_category": inherited[-1][1] if inherited else None,
+        "inherited_bank_rows": int(inherited[-1][0]) if inherited else (0 if inherited_synth else None),
+        "inherited_bank_category": inherited[-1][1] if inherited else (inherited_synth[-1] if inherited_synth else None),
         "mounted_zones": int(mounted[-1][0]) if mounted else None,
         "mounted_zone_detail": mounted[-1][1] if mounted else None,
         "startup_zones": int(startup[-1]) if startup else None,
@@ -316,9 +320,10 @@ def first_failure(metrics, reached, exited_early, exit_code, timeout, hung=False
     return ""
 
 
-def run_map(server_root, exe, category, map_name, out_dir, settle, timeout, dry_run):
+def run_map(server_root, exe, category, map_name, out_dir, settle, timeout, dry_run,
+            native_overlay=None):
     if category == "zm":
-        mode, gametype = "zm", "zm"
+        mode, gametype = "mp", "zm"
     else:
         mode, gametype = "mp", "survival"
 
@@ -344,6 +349,8 @@ def run_map(server_root, exe, category, map_name, out_dir, settle, timeout, dry_
              "+set", "developer", "0",
              "+set", "developer_script", "0",
              "+set", "codol_scriptErrorsFatal", "0"]
+    if native_overlay:
+        extra += ["+set", "codol_scriptNativeOverlay", str(native_overlay)]
     tokens = insert_before_map(tokens, extra)
     command = f'"{exe_path}" ' + " ".join(tokens)
     password = arg_value(tokens, "rcon_password", "r1modlocal")
@@ -522,9 +529,13 @@ def main():
                         help="run only this base map name (repeatable)")
     parser.add_argument("--allow-running", action="store_true",
                         help="boot even while a client or another server is running")
+    parser.add_argument("--native-overlay", type=Path, default=None,
+                        help="optional codol_scriptNativeOverlay override path")
     parser.add_argument("--dry-run", action="store_true",
                         help="prepare and print the command lines without booting")
     args = parser.parse_args()
+    if args.native_overlay is not None:
+        args.native_overlay = args.native_overlay.resolve()
 
     args.server_root = args.server_root.resolve()
     args.exe = args.exe.resolve()
@@ -548,7 +559,7 @@ def main():
     for index, (category, map_name) in enumerate(discovered, 1):
         print(f"[{index}/{len(discovered)}] {category}: {map_name}", flush=True)
         row = run_map(args.server_root, args.exe, category, map_name, out_dir,
-                      args.settle, args.timeout, args.dry_run)
+                      args.settle, args.timeout, args.dry_run, args.native_overlay)
         if (not args.dry_run and args.retries > 0 and row["status"] == "FAIL"
                 and (row.get("failure") or "").startswith("no Game Initialization")
                 and not (row.get("metrics") or {}).get("compile_errors")
@@ -556,7 +567,7 @@ def main():
                 and not (row.get("metrics") or {}).get("com_errors")):
             print(f"    retrying {map_name}: {row['failure']}", flush=True)
             retry = run_map(args.server_root, args.exe, category, map_name, out_dir,
-                            args.settle, args.timeout, args.dry_run)
+                            args.settle, args.timeout, args.dry_run, args.native_overlay)
             retry["retried_after"] = row.get("log")
             row = retry
         rows.append(row)
