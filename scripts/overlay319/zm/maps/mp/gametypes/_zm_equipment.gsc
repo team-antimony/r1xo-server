@@ -137,7 +137,9 @@ maybe_chain_tesla( startEnt, attacker, weaponName )
 		}
 		hit[ hit.size ] = next;
 		cur = next.origin;
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "tesla_impact", cur );
 		next doDamage( next.health + 200, cur, attacker, attacker, "MOD_PROJECTILE_SPLASH", weaponName );
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "tesla_death", cur );
 		attacker add_points( 40 );
 	}
 }

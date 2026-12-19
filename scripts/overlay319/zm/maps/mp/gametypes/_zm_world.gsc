@@ -570,6 +570,7 @@ maybe_drop_powerup( origin )
 	{
 		ent setModel( level.zm_powerup_model );
 	}
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_on", dropOrigin );
 	ent thread powerup_think( kind );
 }
 
@@ -585,6 +586,7 @@ powerup_think( kind )
 		{
 			if ( distanceSquared( players[ i ].origin, self.origin ) <= 3600 )
 			{
+				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_grab", self.origin );
 				apply_powerup( kind, players[ i ] );
 				self delete();
 				return;

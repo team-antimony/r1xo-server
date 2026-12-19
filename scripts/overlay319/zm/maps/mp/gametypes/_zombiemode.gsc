@@ -9,6 +9,7 @@
 #include maps\mp\gametypes\_zm_world;
 #include maps\mp\gametypes\_zm_equipment;
 #include maps\mp\gametypes\_zm_special;
+#include maps\mp\gametypes\_zm_audio;
 
 init()
 {
@@ -91,6 +92,7 @@ main_start()
 {
 	init_hud();
 	init_zones( level.zm_initial_zone );
+	init_audio_fx();
 	init_spawner();
 	init_world();
 	init_equipment();
