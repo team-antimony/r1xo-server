@@ -281,8 +281,6 @@ za_class_index( className )
    per-player give path then never precaches. */
 precache_all_loadouts()
 {
-	if ( codol_weaponRecipeVersion() != 2 )
-		return;
 	for ( character = 0; character < 12; character++ )
 	{
 		for ( bag = 0; bag < 5; bag++ )
@@ -405,7 +403,9 @@ zarena_bag_pistol()
 give_default_pistol()
 {
 	name = codol_getDefaultWeapon( "usp_mp" );
-	if ( isDefined( name ) && name != "none" && name != "usp_mp" )
+	if ( !isDefined( name ) || name == "none" || name == "usp_mp" )
+		name = "m9_mp";
+	if ( isDefined( name ) && name != "none" && codol_isWeaponMounted( name ) )
 	{
 		self takeAllWeapons();
 		self giveWeapon( name );
@@ -424,8 +424,12 @@ Callback_StartGameType()
 {
 	setDvar( "codol_zarenaSplash", 0 );
 	maps\mp\gametypes\_zarena_chest::precache();
+	precacheMenu( "changeclass_marines" );
+	precacheMenu( "changeclass" );
 	precacheMenu( "zombiearena_levelup" );
 	precacheMenu( "respawnpopupmenurevive" );
+	if ( codol_isWeaponMounted( "m9_mp" ) )
+		precacheItem( "m9_mp" );
 	maps\mp\gametypes\_zarena_skill_fx::init();
 	maps\mp\gametypes\_zarena_team_skills::init();
 	maps\mp\gametypes\_zarena_gambler::init();
@@ -1609,10 +1613,7 @@ respawn_at_surface( region, landing )
 	weapon = undefined;
 	for ( attempt = 0; attempt < 30; attempt++ )
 	{
-		if ( codol_weaponRecipeVersion() == 2 )
-			weapon = self give_loadout();
-		else
-			weapon = self give_default_pistol();
+		weapon = self give_loadout();
 		if ( isDefined( weapon ) )
 			break;
 		wait( 0.5 );
@@ -1792,10 +1793,7 @@ spawn_zarena_player()
 	weapon = undefined;
 	for ( attempt = 0; attempt < 30; attempt++ )
 	{
-		if ( codol_weaponRecipeVersion() == 2 )
-			weapon = self give_loadout();
-		else
-			weapon = self give_default_pistol();
+		weapon = self give_loadout();
 		if ( isDefined( weapon ) )
 			break;
 		wait( 0.5 );
