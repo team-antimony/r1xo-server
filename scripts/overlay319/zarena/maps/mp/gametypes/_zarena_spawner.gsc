@@ -1,0 +1,799 @@
+// Clean-room Zarena actor spawner, 17-wave spawning, specials, and boss support.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#include maps\mp\gametypes\_zarena_util;
+
+resolve_melee_weapon()
+{
+	candidates = [];
+	candidates[ 0 ] = "dog_bite";
+	candidates[ 1 ] = "zombie_melee";
+	for ( i = 0; i < candidates.size; i++ )
+	{
+		precacheItem( candidates[ i ] );
+		if ( getWeaponIndexFromName( candidates[ i ] ) > 0 )
+		{
+			level.zarena_melee_weapon = candidates[ i ];
+			za_log( "zombie melee weapon " + candidates[ i ] );
+			return candidates[ i ];
+		}
+	}
+	za_log( "no zombie melee weapon in mounted zones" );
+	return undefined;
+}
+
+precache_pve_assets()
+{
+	precacheItem( "m9_mp" );
+	precacheItem( "usp_mp" );
+	resolve_melee_weapon();
+
+	models = [];
+	models[ 0 ] = "za_island_goliath_heavy_tourist";
+	models[ 1 ] = "za_island_goliath_cannon_pirate";
+	models[ 2 ] = "za_island_powderkeg_pirate_fullbody";
+	models[ 3 ] = "za_island_zombieboss_kaiju";
+	for ( i = 0; i < models.size; i++ )
+	{
+		if ( codol_isModelMounted( models[ i ] ) )
+		{
+			precacheModel( models[ i ] );
+		}
+	}
+}
+
+init_spawner()
+{
+	level.zarena_enemies = [];
+	level.zarena_alive = 0;
+	level.zarena_killed = 0;
+	level.zarena_spawned = 0;
+	level.zarena_target_total = 0;
+	level.zarena_wave_active = false;
+	level.zarena_region = "beach";
+	level.zarena_spawner_ent = spawnactorspawner( "actor_enemy_zombie_zm", ( 0, 0, 0 ) );
+	if ( isDefined( level.zarena_spawner_ent ) )
+	{
+		level.zarena_spawner_ent setSpawnerTeam( "axis" );
+		za_log( "zombie spawner ready" );
+	}
+	else
+	{
+		za_log( "WARNING spawnactorspawner returned undefined" );
+	}
+}
+
+publish_region( wave )
+{
+	region = maps\mp\gametypes\_zarena_waves::region_for_wave( wave );
+	if ( isDefined( level.zarena_region ) && level.zarena_region == region )
+	{
+		return;
+	}
+	level.zarena_region = region;
+	maps\mp\gametypes\_zarena_waves::set_dvar( "ui_zarena_region", region );
+	za_log( "region " + region + " at wave " + wave );
+}
+
+fixed_lane_points()
+{
+	points = [];
+	points[ 0 ] = ( -11032, -456, -92 );
+	points[ 1 ] = ( -11068, -1264, 16 );
+	points[ 2 ] = ( -10465, -1973, 44 );
+	points[ 3 ] = ( -9104, -1540, 108 );
+	points[ 4 ] = ( -8464, -1740, 108 );
+	points[ 5 ] = ( -8544, 976, 108 );
+	points[ 6 ] = ( -7848, 1064, 340 );
+	points[ 7 ] = ( -6488, 48, 424 );
+	points[ 8 ] = ( -6112, -472, 444 );
+	points[ 9 ] = ( -6480, 48, 664 );
+	points[ 10 ] = ( -6112, -472, 664 );
+	points[ 11 ] = ( -6256, 560, 504 );
+	points[ 12 ] = ( -5856, -1636, 504 );
+	points[ 13 ] = ( -6040, 1180, 504 );
+	points[ 14 ] = ( -4420, 1072, 680 );
+	points[ 15 ] = ( -3580, 1008, 688 );
+	points[ 16 ] = ( -2620, -736, 688 );
+	points[ 17 ] = ( -4644, -784, 688 );
+	points[ 18 ] = ( -3772, -1868, 580 );
+	points[ 19 ] = ( -1596, -852, 620 );
+	points[ 20 ] = ( -1556, 196, 716 );
+	points[ 21 ] = ( -1000, -556, 716 );
+	points[ 22 ] = ( -1000, -1108, 716 );
+	points[ 23 ] = ( -1636, -1784, 716 );
+	points[ 24 ] = ( -2332, -664, 672 );
+	return points;
+}
+
+wave_spawn_points( wave )
+{
+	lane = fixed_lane_points();
+	region = maps\mp\gametypes\_zarena_waves::region_for_wave( wave );
+	points = [];
+	for ( i = 0; i < lane.size; i++ )
+	{
+		x = lane[ i ][ 0 ];
+		add = false;
+		if ( region == "beach" || region == "final_beach" )
+		{
+			add = x < -7500;
+		}
+		else if ( region == "jungle" )
+		{
+			add = x >= -7500 && x < -4800;
+		}
+		else if ( region == "cavern" )
+		{
+			add = x >= -4800 && x < -2400;
+		}
+		else if ( region == "fortress" )
+		{
+			add = x >= -2400;
+		}
+		if ( add )
+		{
+			points[ points.size ] = lane[ i ];
+		}
+	}
+	if ( points.size < 3 )
+	{
+		return lane;
+	}
+	return points;
+}
+
+pick_region_spawn_origin( wave )
+{
+	points = wave_spawn_points( wave );
+	for ( attempt = 0; attempt < 16; attempt++ )
+	{
+		base = points[ randomInt( points.size ) ];
+		top = base + ( 0, 0, 160 );
+		bottom = base - ( 0, 0, 320 );
+		trace = bulletTrace( top, bottom, false, undefined );
+		if ( !isDefined( trace ) || trace[ "fraction" ] >= 1 || trace[ "normal" ][ 2 ] < 0.5 )
+		{
+			continue;
+		}
+		origin = trace[ "position" ] + ( 0, 0, 8 );
+		return origin;
+	}
+	za_log( "no usable floor among " + points.size + " spawn points for wave " + wave );
+	return undefined;
+}
+
+za_apply_speed( actor, speed )
+{
+	actor.zombie_move_speed = speed;
+	base = 1.0;
+	if ( isDefined( actor.animplaybackrate ) )
+	{
+		base = actor.animplaybackrate;
+	}
+	scale = 0.845;
+	if ( speed == "run" )
+	{
+		scale = 0.63;
+	}
+	else if ( speed == "sprint" )
+	{
+		scale = 0.7;
+	}
+	actor.moveplaybackrate = base * ( scale / 0.9 ) * 1.5;
+	actor.zombie_cached_speed = undefined;
+	actor.zombie_cached_clip = undefined;
+}
+
+token_to_species( token )
+{
+	if ( !isDefined( token ) )
+	{
+		return "zombie";
+	}
+	if ( isSubStr( token, "Crab" ) )
+	{
+		return "crab";
+	}
+	if ( isSubStr( token, "Bugger" ) )
+	{
+		return "bugger";
+	}
+	if ( isSubStr( token, "Dog" ) )
+	{
+		return "dog";
+	}
+	if ( isSubStr( token, "Heavy" ) )
+	{
+		return "heavy";
+	}
+	if ( isSubStr( token, "Keggernaut" ) )
+	{
+		return "suicide";
+	}
+	if ( isSubStr( token, "Cannoneer" ) )
+	{
+		return "cannon";
+	}
+	return "zombie";
+}
+
+species_speed( species )
+{
+	if ( species == "crab" || species == "dog" || species == "bugger" || species == "suicide" )
+	{
+		return "run";
+	}
+	return "walk";
+}
+
+species_health_mult( species )
+{
+	if ( species == "heavy" || species == "cannon" )
+	{
+		return 3;
+	}
+	if ( species == "crab" || species == "dog" || species == "bugger" || species == "suicide" )
+	{
+		return 2;
+	}
+	return 1;
+}
+
+wave_grunt_token( wave, ordinal )
+{
+	if ( wave >= 5 && wave <= 16 )
+	{
+		if ( ordinal % 2 == 0 )
+		{
+			return "tourist";
+		}
+		return "pirate";
+	}
+	return "zombie";
+}
+
+wave_grunt_speed( wave, ordinal )
+{
+	if ( wave >= 14 && wave <= 16 )
+	{
+		return "sprint";
+	}
+	if ( wave >= 5 && wave <= 13 )
+	{
+		if ( ordinal % 4 < 2 )
+		{
+			return "walk";
+		}
+		return "run";
+	}
+	if ( wave >= 10 )
+	{
+		return "run";
+	}
+	return "walk";
+}
+
+za_special_model( species )
+{
+	model = "";
+	if ( species == "heavy" || species == "cannon" )
+	{
+		if ( getDvarInt( "zarena_goliath_model", 1 ) != 1 )
+		{
+			return "";
+		}
+		if ( species == "cannon" )
+		{
+			model = "za_island_goliath_cannon_pirate";
+		}
+		else
+		{
+			model = "za_island_goliath_heavy_tourist";
+		}
+	}
+	else if ( species == "suicide" )
+	{
+		model = "za_island_powderkeg_pirate_fullbody";
+	}
+	if ( model != "" && codol_isModelMounted( model ) )
+	{
+		return model;
+	}
+	return "";
+}
+
+spawn_enemy( origin, health, species, speed )
+{
+	if ( !isDefined( level.zarena_spawner_ent ) )
+	{
+		return undefined;
+	}
+	ai = level.zarena_spawner_ent spawnActor();
+	if ( !isDefined( ai ) )
+	{
+		return undefined;
+	}
+	ai hide();
+	ai forceTeleport( origin, ( 0, randomInt( 360 ), 0 ) );
+	configure_zarena_enemy( ai, health, species, speed );
+	level.zarena_enemies[ level.zarena_enemies.size ] = ai;
+	level.zarena_alive = level.zarena_alive + 1;
+	ai thread za_actor_watch( origin );
+	return ai;
+}
+
+configure_zarena_enemy( ai, health, species, speed )
+{
+	ai.targetname = "zarena_enemy";
+	ai.is_zombie = true;
+	ai.maxhealth = health;
+	ai.health = health;
+	ai.ignoreSuppression = true;
+	ai.suppressionThreshold = 1;
+	ai.noDodgeMove = true;
+	ai.disableArrivals = true;
+	ai.disableExits = true;
+	ai.grenadeawareness = 0;
+	ai.badplaceawareness = 0;
+	ai.dropweapon = false;
+	ai.allowdeath = true;
+	ai.ignoreall = false;
+	ai.ignoreme = false;
+	ai.meleeattackdist = 64;
+	ai.pathEnemyFightDist = 64;
+	ai.goalradius = 32;
+	ai.goalheight = 96;
+	ai.stopanimdistsq = 3600;
+	ai.safetochangescript = true;
+	ai.zarena_species = species;
+	if ( isDefined( level.zarena_melee_weapon ) )
+	{
+		ai.aiweapon = level.zarena_melee_weapon;
+	}
+	if ( !isDefined( ai.animname ) )
+	{
+		ai.animname = "zombie";
+	}
+	if ( !isDefined( ai.has_legs ) )
+	{
+		ai.has_legs = true;
+	}
+	apply_zarena_special_model( ai, species );
+	za_apply_speed( ai, speed );
+	ai show();
+}
+
+apply_zarena_special_model( ai, species )
+{
+	model = za_special_model( species );
+	if ( model != "" )
+	{
+		ai detachAll();
+		ai setModel( model );
+		if ( species == "heavy" || species == "cannon" )
+		{
+			ai setModelScale( 1.25 );
+		}
+	}
+	if ( species == "suicide" )
+	{
+		ai.zarena_keggernaut = true;
+	}
+	if ( species != "zombie" && species != "tourist" && species != "pirate" )
+	{
+		ai.zarena_elite = true;
+	}
+}
+
+za_actor_watch( spawnOrigin )
+{
+	self endon( "death" );
+	level endon( "zarena_end_game" );
+	lastPos = self.origin;
+	lastMove = getTime();
+	lastRescue = getTime();
+	for ( ;; )
+	{
+		wait( 1.0 );
+		if ( !isDefined( self ) || !isAlive( self ) )
+		{
+			return;
+		}
+		if ( za_actor_out_of_world() )
+		{
+			self forceTeleport( spawnOrigin, ( 0, randomInt( 360 ), 0 ) );
+			lastPos = self.origin;
+			lastMove = getTime();
+			continue;
+		}
+		if ( distanceSquared( self.origin, lastPos ) >= 64 )
+		{
+			lastPos = self.origin;
+			lastMove = getTime();
+			continue;
+		}
+		if ( getTime() - lastMove > 10000 && getTime() - lastRescue > 12000 )
+		{
+			if ( za_actor_try_rescue() )
+			{
+				lastRescue = getTime();
+				lastPos = self.origin;
+				lastMove = getTime();
+			}
+		}
+	}
+}
+
+za_actor_out_of_world()
+{
+	return self.origin[ 2 ] < -2048 || abs( self.origin[ 0 ] ) > 60000;
+}
+
+za_actor_try_rescue()
+{
+	player = za_get_closest_player( self.origin );
+	if ( !isDefined( player ) || distanceSquared( self.origin, player.origin ) <= 62500 )
+	{
+		return false;
+	}
+	ang = randomInt( 360 );
+	off = ( cos( ang ) * 160, sin( ang ) * 160, 0 );
+	dest = za_safe_ground( player.origin + off );
+	self forceTeleport( dest, ( 0, randomInt( 360 ), 0 ) );
+	return true;
+}
+
+run_wave( wave, target_total )
+{
+	level endon( "zarena_end_game" );
+	if ( level.game_ended )
+	{
+		return;
+	}
+	publish_region( wave );
+	level.zarena_target_total = target_total;
+	level.zarena_killed = 0;
+	level.zarena_spawned = 0;
+	level.zarena_alive = 0;
+	level.zarena_enemies = [];
+	level.zarena_wave_active = true;
+	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", target_total );
+	za_log( "wave " + wave + " begin target " + target_total + " region " + level.zarena_region );
+	level.zarena_wave_specials = maps\mp\gametypes\_zarena_waves::wave_specials( wave );
+	level.zarena_special_index = 0;
+	level.zarena_grunt_index = 0;
+	baseHealth = maps\mp\gametypes\_zarena_waves::wave_health_total( level.zarena_difficulty, wave );
+	spawnGap = 0.7;
+	concurrency = 5;
+	if ( wave >= 14 && wave <= 16 )
+	{
+		spawnGap = 0.25;
+		concurrency = 8;
+	}
+	za_wave_spawn_loop( wave, baseHealth, spawnGap, concurrency );
+	za_wave_cap_and_publish( wave );
+	za_wave_wait_clear( wave );
+	level.zarena_wave_active = false;
+	sweep_corpses();
+	level.zarena_target_total = 0;
+	level.zarena_killed = 0;
+	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
+}
+
+za_wave_spawn_loop( wave, baseHealth, spawnGap, concurrency )
+{
+	specials = level.zarena_wave_specials;
+	failSince = -1;
+	while ( level.zarena_spawned < level.zarena_target_total && !level.game_ended )
+	{
+		while ( level.zarena_alive >= concurrency && !level.game_ended && level.zarena_wave_active )
+		{
+			wait( 0.2 );
+		}
+		if ( level.game_ended )
+		{
+			break;
+		}
+		actor = za_next_wave_actor( wave, baseHealth, specials );
+		origin = pick_region_spawn_origin( wave );
+		if ( !isDefined( origin ) )
+		{
+			if ( failSince < 0 )
+			{
+				failSince = getTime();
+			}
+			if ( getTime() - failSince > 15000 )
+			{
+				za_log( "wave " + wave + " no valid spawn origin after " + level.zarena_spawned );
+				break;
+			}
+			wait( 0.25 );
+			continue;
+		}
+		ai = spawn_enemy( origin, actor[ 1 ], actor[ 0 ], actor[ 2 ] );
+		if ( isDefined( ai ) )
+		{
+			level.zarena_spawned = level.zarena_spawned + 1;
+			failSince = -1;
+		}
+		else
+		{
+			if ( failSince < 0 )
+			{
+				failSince = getTime();
+			}
+			if ( getTime() - failSince > 15000 )
+			{
+				break;
+			}
+		}
+		wait( spawnGap );
+	}
+}
+
+za_next_wave_actor( wave, baseHealth, specials )
+{
+	species = "zombie";
+	actorHealth = baseHealth;
+	speed = "walk";
+	if ( level.zarena_special_index < specials.size )
+	{
+		species = token_to_species( specials[ level.zarena_special_index ] );
+		level.zarena_special_index = level.zarena_special_index + 1;
+		actorHealth = baseHealth * species_health_mult( species );
+		speed = species_speed( species );
+	}
+	else
+	{
+		species = wave_grunt_token( wave, level.zarena_grunt_index );
+		level.zarena_grunt_index = level.zarena_grunt_index + 1;
+		speed = wave_grunt_speed( wave, level.zarena_grunt_index );
+	}
+	actor = [];
+	actor[ 0 ] = species;
+	actor[ 1 ] = actorHealth;
+	actor[ 2 ] = speed;
+	return actor;
+}
+
+za_wave_cap_and_publish( wave )
+{
+	if ( level.zarena_spawned < level.zarena_target_total )
+	{
+		za_log( "wave " + wave + " spawn capped at " + level.zarena_spawned + " of " + level.zarena_target_total );
+		level.zarena_target_total = level.zarena_spawned;
+	}
+	remaining = level.zarena_target_total - level.zarena_killed;
+	if ( remaining < 0 )
+	{
+		remaining = 0;
+	}
+	level.zarena_wave_remaining = remaining;
+	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", remaining );
+}
+
+za_wave_wait_clear( wave )
+{
+	deadline = getTime() + 180000;
+	while ( level.zarena_alive > 0 && getTime() < deadline && !level.game_ended )
+	{
+		wait( 0.25 );
+	}
+	if ( level.zarena_alive > 0 )
+	{
+		za_log( "wave " + wave + " failsafe culling " + level.zarena_alive );
+		cull_enemies();
+	}
+}
+
+cull_enemies()
+{
+	for ( i = 0; i < level.zarena_enemies.size; i++ )
+	{
+		ai = level.zarena_enemies[ i ];
+		if ( isDefined( ai ) && isAlive( ai ) )
+		{
+			ai.za_bookkeeping_death = true;
+			ai doDamage( ai.health + 1000, ai.origin );
+		}
+	}
+	level.zarena_alive = 0;
+	level.zarena_enemies = [];
+}
+
+sweep_corpses()
+{
+	codol_clearActorCorpses();
+}
+
+boss_hud_watch( boss, maxhp )
+{
+	level endon( "zarena_end_game" );
+	for ( ;; )
+	{
+		if ( !isDefined( boss ) || !isAlive( boss ) )
+		{
+			maps\mp\gametypes\_zarena_hud::update_boss_hud( 0, maxhp );
+			return;
+		}
+		maps\mp\gametypes\_zarena_hud::update_boss_hud( boss.health, maxhp );
+		wait( 0.25 );
+	}
+}
+
+run_boss_wave( wave, kind )
+{
+	level endon( "zarena_end_game" );
+	if ( level.game_ended )
+	{
+		return;
+	}
+	publish_region( wave );
+	level.zarena_target_total = 1;
+	level.zarena_killed = 0;
+	level.zarena_spawned = 0;
+	level.zarena_alive = 0;
+	level.zarena_enemies = [];
+	level.zarena_wave_active = true;
+	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 1 );
+
+	origin = pick_region_spawn_origin( wave );
+	if ( !isDefined( origin ) )
+	{
+		origin = ( -11032, -456, 0 );
+	}
+	hp = getDvarInt( "zarena_kraken_hp", 12000 );
+	boss = spawn_enemy( origin, hp, "kraken", "walk" );
+	if ( !isDefined( boss ) )
+	{
+		za_log( "boss spawn failed" );
+		level.zarena_wave_active = false;
+		maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
+		return;
+	}
+	boss.targetname = "zarena_boss";
+	boss.zarena_boss_kind = kind;
+	level.zarena_boss = boss;
+	level.zarena_boss_maxhp = hp;
+	level.zarena_boss_alive = true;
+	level.zarena_boss_actor = boss;
+	boss thread boss_hud_watch( boss, hp );
+	za_log( "boss wave " + wave + " spawned hp " + hp );
+
+	deadline = getTime() + 300000;
+	while ( level.zarena_boss_alive && getTime() < deadline && !level.game_ended )
+	{
+		wait( 0.25 );
+	}
+	if ( level.zarena_boss_alive && isDefined( boss ) && isAlive( boss ) )
+	{
+		boss.za_bookkeeping_death = true;
+		boss doDamage( boss.health + 1000, boss.origin );
+	}
+	level.zarena_boss_alive = false;
+	level.zarena_wave_active = false;
+	level.zarena_alive = 0;
+	level.zarena_enemies = [];
+	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
+	maps\mp\gametypes\_zarena_hud::update_boss_hud( 0, hp );
+	sweep_corpses();
+}
+
+actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset )
+{
+	if ( !isDefined( self ) || !isAlive( self ) || iDamage <= 0 )
+	{
+		return;
+	}
+	attacker = eAttacker;
+	if ( isDefined( attacker ) && !isPlayer( attacker ) && isDefined( attacker.owner ) && isPlayer( attacker.owner ) )
+	{
+		attacker = attacker.owner;
+	}
+	dmg = iDamage;
+	mod = sMeansOfDeath;
+	if ( mod == "MOD_RIFLE_BULLET" || mod == "MOD_PISTOL_BULLET" || mod == "MOD_HEAD_SHOT" )
+	{
+		if ( sHitLoc == "head" || sHitLoc == "helmet" )
+		{
+			dmg = int( dmg * 1.2 );
+			mod = "MOD_HEAD_SHOT";
+		}
+	}
+	if ( isPlayer( attacker ) && !( isDefined( self.za_bookkeeping_death ) && self.za_bookkeeping_death ) )
+	{
+		maps\mp\gametypes\_zarena::add_points( attacker, 10 );
+		attacker show_hitmarker( false );
+	}
+	if ( isDefined( self.za_boss_kind ) || self == level.zarena_boss_actor )
+	{
+		maps\mp\gametypes\_zarena_hud::update_boss_hud( self.health, level.zarena_boss_maxhp );
+	}
+	self finishActorDamage( eInflictor, eAttacker, dmg, iDFlags, mod, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
+	if ( self == level.zarena_boss_actor )
+	{
+		maps\mp\gametypes\_zarena_hud::update_boss_hud( self.health, level.zarena_boss_maxhp );
+	}
+}
+
+actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset )
+{
+	bookkeeping = isDefined( self.za_bookkeeping_death ) && self.za_bookkeeping_death;
+	level.zarena_enemies = za_remove_item( level.zarena_enemies, self );
+	level.zarena_killed = level.zarena_killed + 1;
+	if ( level.zarena_alive > 0 )
+	{
+		level.zarena_alive = level.zarena_alive - 1;
+	}
+	attacker = eAttacker;
+	if ( isDefined( attacker ) && !isPlayer( attacker ) && isDefined( attacker.owner ) && isPlayer( attacker.owner ) )
+	{
+		attacker = attacker.owner;
+	}
+	if ( isPlayer( attacker ) && !bookkeeping )
+	{
+		za_award_kill( attacker, sMeansOfDeath, sHitLoc );
+	}
+	if ( isDefined( self.zarena_keggernaut ) && self.zarena_keggernaut )
+	{
+		za_keggernaut_explode( self );
+	}
+	if ( isDefined( level.zarena_boss_actor ) && level.zarena_boss_actor == self )
+	{
+		level.zarena_boss_alive = false;
+		level.zarena_boss = undefined;
+		level.zarena_boss_actor = undefined;
+		maps\mp\gametypes\_zarena_hud::update_boss_hud( 0, level.zarena_boss_maxhp );
+		maps\mp\gametypes\_zarena_hud::play_boss_death_fx( self.origin );
+		return;
+	}
+	if ( !bookkeeping && level.zarena_target_total > 0 )
+	{
+		remaining = level.zarena_target_total - level.zarena_killed;
+		if ( remaining < 0 )
+		{
+			remaining = 0;
+		}
+		level.zarena_wave_remaining = remaining;
+		maps\mp\gametypes\_zarena_waves::set_dvar( "3444", remaining );
+	}
+}
+
+za_award_kill( attacker, sMeansOfDeath, sHitLoc )
+{
+	pts = 50;
+	if ( sMeansOfDeath == "MOD_MELEE" )
+	{
+		pts = pts + 80;
+	}
+	else if ( sHitLoc == "head" || sHitLoc == "helmet" )
+	{
+		pts = pts + 50;
+	}
+	maps\mp\gametypes\_zarena::add_points( attacker, pts );
+	attacker show_hitmarker( true );
+	if ( !isDefined( attacker.kills ) )
+	{
+		attacker.kills = 0;
+	}
+	attacker.kills = attacker.kills + 1;
+	if ( isDefined( attacker.pers ) )
+	{
+		attacker.pers[ "kills" ] = attacker.kills;
+		attacker.pers[ "score" ] = attacker.score;
+	}
+}
+
+za_keggernaut_explode( actor )
+{
+	origin = actor.origin + ( 0, 0, 32 );
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		if ( distanceSquared( players[ i ].origin, origin ) < 22500 )
+		{
+			players[ i ] doDamage( 60, origin, actor, actor, "MOD_GRENADE_SPLASH", "none" );
+		}
+	}
+}

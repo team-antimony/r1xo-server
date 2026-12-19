@@ -1,48 +1,43 @@
-// Build164 zarena 胖子 (Heavy/Goliath) — native species row "zombie_juggernaut"
-// (animtree generic_human selector 3, animlist 0x08; animscripts
-// maps/mp/animscripts/zm_juggernaut_*). Use the full-body island tourist
-// giant; the old c_zom_goliath_melee binding resolved to the void model.
+// Clean-room Zarena juggernaut variant aitype for za_island.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-body_model()
-{
-	if ( codol_isModelMounted( "za_island_goliath_heavy_tourist" ) )
-		return "za_island_goliath_heavy_tourist";
-	if ( codol_isModelMounted( "c_zom_goliath_melee" ) )
-		return "c_zom_goliath_melee";
-	if ( codol_isModelMounted( "zombie_EXO_fullbody" ) )
-		return "zombie_EXO_fullbody";
-	return undefined;
-}
 
 main()
 {
-	self.animTree = "generic_human.atr";
+	self.type = "zombie";
 	self.team = "axis";
-	self.type = "zombie_juggernaut";
-	self.zarena_no_emp_roar = true;
-	self.health = 600;
-	self.weapon = "";
-	self.secondaryweapon = "";
-	self.sidearm = "";
-	self.grenadeWeapon = "";
-	self.grenadeAmmo = 0;
-	self.csvInclude = "";
-	model = body_model();
-	if ( isDefined( model ) )
-		self setModel( model );
-	self setModelScale( 1.15 );
-	self setEngagementMinDist( 0, 0 );
-	self setEngagementMaxDist( 64, 128 );
-}
-
-spawner()
-{
-	self setspawnerteam( "axis" );
+	self.aiteam = "axis";
+	self.health = 650;
+	self.maxhealth = 650;
+	self.goalradius = 56;
+	self.goalheight = 112;
+	self.meleeattackdist = 72;
+	self.stopanimdistsq = 4096;
+	self.safetochangescript = true;
+	self.animplaybackrate = 0.9;
+	if ( codol_isWeaponMounted( "m9_mp" ) )
+	{
+		self.aiweapon = "m9_mp";
+	}
+	if ( codol_isModelMounted( "c_zom_goliath_melee" ) )
+	{
+		self setModel( "c_zom_goliath_melee" );
+	}
+	else
+	{
+		self character\character_zm_zombie::main();
+	}
 }
 
 precache()
 {
-	model = body_model();
-	if ( isDefined( model ) )
-		precacheModel( model );
+	if ( codol_isModelMounted( "c_zom_goliath_melee" ) )
+	{
+		precacheModel( "c_zom_goliath_melee" );
+	}
+	character\character_zm_zombie::precache();
+}
+
+spawner()
+{
+	self setSpawnerTeam( "axis" );
 }
