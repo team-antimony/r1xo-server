@@ -34,7 +34,7 @@ profile_for( mapname, difficulty, expected )
 	profile = spawnStruct();
 	profile.version = "field_scopes_20261027";
 	profile.rounds = historical_round_limit( difficulty );
-	profile.rounds_source = "reference_round_total_16";
+	profile.rounds_source = "video_8_normal_16_hero";
 	profile.holdout_seconds = 0;
 	profile.holdout_source = "compat_pending_final_trigger";
 	profile.charge_seconds = 180;
@@ -114,9 +114,9 @@ battery_energy_capacity()
 historical_round_limit( difficulty )
 {
 	if ( difficulty == 0 )
-		return 16;
+		return 8;
 	if ( difficulty == 1 )
-		return 16;
+		return 12;
 	if ( difficulty == 2 )
 		return 16;
 	return 0;
