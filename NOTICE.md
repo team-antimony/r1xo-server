@@ -81,6 +81,11 @@ freely, subject to the following restrictions:
   `_field_gear.gsc`, `_winners_circle.gsc`, and `equipmentFamily` in `_weapons.gsc`). Remaining unheadered files adapt
   the 1.1.1.13 / classic multiplayer script baseline for `3.19.26.22`; `r1xo` asserts no copyright over unheadered
   baseline script logic.
+- **`scripts/overlay319/zm/` and `scripts/overlay319/zarena/`:** clean-room `AGPL-3.0-or-later` rewrites authored for
+  `r1xo` from retail `3.19.26.22` zone data, C-side host/snapshot contracts, and public design notes. They no longer
+  derive from Ember Forge's `native-scripts` archive. The server's `codol_script_ef_compat` builtins remain for older
+  overlays and mod scripts that still call them; the clean-room `zm/` and `zarena/` trees use only real host/engine
+  queries.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
   git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.
