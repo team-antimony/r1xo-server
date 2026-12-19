@@ -88,7 +88,9 @@ freely, subject to the following restrictions:
   `LicenseRef-CODOL-Ember-NonCommercial-1.0`). The restored legacy tree is **100% pending license review**; no
   AGPL-compatibility or independent-origin claim is made for it, and its unheadered/adapted files are not claimed as
   original `r1xo` work. Code implemented here based on that non-commercial work is intended to be
-  `AGPL-3.0-or-later`, subject to completing that license review. Clean-room branches are retained separately.
+  `AGPL-3.0-or-later`, subject to completing that license review. **Compatibility caveat:** `AGPL-3.0-or-later`
+  does not permit adding a non-commercial restriction (`§7`/`§10`), so the pending review must resolve the
+  non-commercial provenance before any distribution. Clean-room branches are retained separately.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
   git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.
