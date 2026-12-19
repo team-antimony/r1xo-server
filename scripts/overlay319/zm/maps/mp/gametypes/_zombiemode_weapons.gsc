@@ -704,9 +704,15 @@ init_ammo_boxes()
 	// Build164's mounted GBK prefix has two two-byte characters (press/hold).
 	// Keep only "press" for the requested prompt; the timed hold is unchanged.
 	// Resolve &&1 as the use binding and retain ##1 as the one-battery icon.
-	hint = zm_localized( "ZOMBIE_CRATE_AMMO_REFILL", "Hold &&1 to refill ammo [Cost: ##1]" );
-	hint = getSubStr( hint, 0, 2 ) + getSubStr( hint, 4 );
-	hint = strRepl( hint, " ", "" );
+	hint = codol_localizedText( "ZOMBIE_CRATE_AMMO_REFILL" );
+	if ( isDefined( hint ) && hint != "" && hint != "ZOMBIE_CRATE_AMMO_REFILL" )
+	{
+		// the retail string: drop its two leading two-byte characters and the spaces around them
+		hint = getSubStr( hint, 0, 2 ) + getSubStr( hint, 4 );
+		hint = strRepl( hint, " ", "" );
+	}
+	else
+		hint = "Hold &&1 to refill ammo [Cost: ##1]";  // plain English keeps its spaces
 	level.zm_ammo_box_hint = strRepl( hint, "&&1", "[{+activate}]" );
 	level.zm_ammo_boxes = [];
 	triggers = getEntArray( "trigger_use", "classname" );
