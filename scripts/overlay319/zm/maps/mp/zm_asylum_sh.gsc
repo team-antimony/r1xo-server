@@ -1,39 +1,19 @@
-// zm_asylum_sh level script.
-//
-// GScr_LoadScripts asks for exactly one module, maps/mp/<mapname>, for every
-// asset category (src/scr_vm_main.c), and the per-category source root is what
-// makes that file zm's rather than multiplayer's.  Without this file the server
-// prints "no level script for zm_asylum_sh" and the map runs with no per-map setup at
-// all -- and because the shared tree has no maps/mp/zm_asylum_sh.gsc either, there was
-// nothing for it to fall back to.
-//
-// mp/basemaps.arena gives zm_asylum_sh gametype "zm", the same as zm_zombie_training,
-// so the zm rules script plus this file is the whole per-map contract.
-//
-// MEASURED: zm_asylum_sh.ff ships sun/zm_asylum_sh.sun and vision/zm_asylum_sh.vision, where
-// zm_zombie_training.ff ships neither.  That is why the vision name is passed
-// here and omitted there.
-//
-// DELIBERATELY NOT HERE, and why:
-//
-//  * maps/mp/_load::main() -- the multiplayer level loader; naming it compiles
-//    the whole multiplayer chain (100 scripts) into a zm match.
-//  * maps/mp/zm_asylum_sh_fx::main() and maps/createfx/zm_asylum_sh_fx.gsc -- the map's
-//    ambient effects (fog banks, fires, light glows, sparks, loop and interval
-//    sounds) are drawn by C1 itself: on every map load the client reads both
-//    rawfiles out of the map zone with its own parser and plays them locally
-//    (C1.exe 0x42df70; see zm_zombie_training.gsc and
-//    docs/CODOL_CLIENT_AMBIENT_EMITTERS_20260915.md).  The zone's _fx.gsc runs
-//    the createfx module only inside a /# #/ developer block, so the vanilla
-//    server never placed them; running it here would draw everything twice.
-//  * maps/mp/_compass::setupMiniMap -- _compass is a multiplayer module, and the
-//    arena entry for every zm map carries mapimage "blank".
+// Clean-room zm_asylum_sh map entry point.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#include maps\mp\gametypes\_zm_zones;
 
 main()
 {
-	maps\mp\gametypes\_zombiemode::levelMain( "zm_asylum_sh" );
-	// Light, cool distance haze. Keep nearby combat clear.
-	// Sun fog (14 parameters): the map's own sun colour and direction from its worldspawn (suncolor, sundirection),
-	// EF's trailing 1 / 0 / 90 kept as scale / begin angle / end angle.
-	setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 0, 0.937, 1, 1, anglesToForward( ( -25, -100, 0 ) ), 0, 90, 1 );
+	level.zm_initial_zone = "west_downstairs_zone";
+	level.zm_map_csv = "mp/zombiemode_asylum.csv";
+	maps\mp\gametypes\zm::main();
+	register_adjacent( "west_downstairs_zone", "north_downstairs_zone", "north_door1" );
+	register_adjacent( "west_downstairs_zone", "west2_downstairs_zone", "south_access_1" );
+	register_adjacent( "north_downstairs_zone", "north_upstairs_zone", "north_upstairs_blocker" );
+	register_adjacent( "west2_downstairs_zone", "south_upstairs_zone", "south_upstairs_blocker" );
+	register_adjacent( "north_upstairs_zone", "north2_upstairs_zone", "upstairs_north_door1" );
+	register_adjacent( "north2_upstairs_zone", "power_upstairs_zone", "upstairs_north_door2" );
+	register_adjacent( "south_upstairs_zone", "south2_upstairs_zone", "magic_box_south" );
+	register_adjacent( "north_upstairs_zone", "kitchen_upstairs_zone", "magic_box_north" );
 }
