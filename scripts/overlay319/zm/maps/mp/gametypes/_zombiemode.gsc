@@ -1144,22 +1144,37 @@ giveStartingLoadout()
 	}
 	else
 	{
-		start_weapon = self maps\mp\gametypes\_zombiemode_equipment::character_pistol();
-		if ( !isDefined( start_weapon ) )
-			start_weapon = level.zombie_start_weapon;
-		if ( !isDefined( start_weapon ) )
+		// Legacy recipe path still uses the player's profile loadout for the
+		// primary and secondary; only fall back to the character pistol/m9 when
+		// no usable profile loadout is available (bots/test clients).
+		self.zm_backpack_bag = 0;
+		if ( isDefined( self.pers[ "class" ] ) )
 		{
-			codolprintln( "CoDOL zm: player spawn blocked: no starting weapon" );
-			return false;
+			bag = getClassIndex( self.pers[ "class" ] );
+			if ( bag >= 0 && bag < 5 )
+				self.zm_backpack_bag = bag;
 		}
 		self takeAllWeapons();
-		self.zombie_start_weapon = start_weapon;
-		self giveWeapon( start_weapon );
-		self giveMaxAmmo( start_weapon );
-		self setSpawnWeapon( start_weapon );
-		self switchToWeapon( start_weapon );
-		self maps\mp\gametypes\_zombiemode_melee::give( "none" );
-		self maps\mp\gametypes\_zombiemode_equipment::give_character_loadout();
+		start_weapon = self maps\mp\gametypes\_zombiemode_backpack::give();
+		if ( !isDefined( start_weapon ) )
+		{
+			start_weapon = self maps\mp\gametypes\_zombiemode_equipment::character_pistol();
+			if ( !isDefined( start_weapon ) )
+				start_weapon = level.zombie_start_weapon;
+			if ( !isDefined( start_weapon ) )
+			{
+				codolprintln( "CoDOL zm: player spawn blocked: no starting weapon" );
+				return false;
+			}
+			self takeAllWeapons();
+			self.zombie_start_weapon = start_weapon;
+			self giveWeapon( start_weapon );
+			self giveMaxAmmo( start_weapon );
+			self setSpawnWeapon( start_weapon );
+			self switchToWeapon( start_weapon );
+			self maps\mp\gametypes\_zombiemode_melee::give( "none" );
+			self maps\mp\gametypes\_zombiemode_equipment::give_character_loadout();
+		}
 	}
 
 	// Perk-pop charges, HUD previews and action slots after the native spawn

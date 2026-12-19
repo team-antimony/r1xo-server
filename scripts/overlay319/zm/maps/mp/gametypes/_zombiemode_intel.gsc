@@ -30,6 +30,9 @@ init()
         // Rows are not globally unique map entities: Factory deliberately
         // reuses the original Proto 0..11 rows. Do not invent replacement text.
         item.zm_intel_icon = tableLookupByRow( "mp/coCollectibles.csv", item.zm_intel_row, 2 );
+        if ( isDefined( item.zm_intel_icon ) && item.zm_intel_icon != "" )
+            precacheShader( item.zm_intel_icon );
+        foreach ( model in item.zm_intel_models ) model show();
         item setCursorHint( "HINT_NOICON" );
         item setHintString( &"SCRIPT_INTELLIGENCE_PICKUP" );
         level.zm_intel_items[ level.zm_intel_items.size ] = item;
@@ -48,7 +51,15 @@ init()
         codolPrintLn( "CoDOL zm intel: expected four authored entries, got " + level.zm_intel_items.size );
         return;
     }
-    foreach ( item in level.zm_intel_items ) item thread use_think();
+    for ( i = 0; i < level.zm_intel_items.size; i++ )
+    {
+        item = level.zm_intel_items[ i ];
+        item.zm_intel_slot = i;
+        objective_add( i, "invisible", item.origin );
+        if ( isDefined( item.zm_intel_icon ) && item.zm_intel_icon != "" )
+            objective_icon( i, item.zm_intel_icon );
+        item thread use_think();
+    }
     level thread on_connect();
     level thread on_end();
 }
@@ -81,7 +92,12 @@ init_player()
             self setPlayerData( "collectibles", item.zm_intel_row, 1 );
             found = true;
         }
-        if ( found ) self.zm_intel_count++;
+        if ( found )
+        {
+            self.zm_intel_count++;
+            if ( isDefined( item.zm_intel_slot ) )
+                objective_state( item.zm_intel_slot, "active" );
+        }
         item set_hidden( self, found );
     }
 }
@@ -114,6 +130,8 @@ try_collect( player )
     // Original squad rule (confirmed by the user): one pickup unlocks the
     // item for the whole team. Claim before any wait or threaded feedback.
     self.zm_intel_collected = true;
+    if ( isDefined( self.zm_intel_slot ) )
+        objective_state( self.zm_intel_slot, "active" );
     players = getPlayers();
     foreach ( member in players )
     {
