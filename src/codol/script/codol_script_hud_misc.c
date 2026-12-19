@@ -348,7 +348,7 @@ void CODOL_Scr_SetZmDeaths(scr_entref_t ref)
     if (Scr_GetNumParam() != 1) { Scr_Error("Usage: <player> codol_setzmdeaths( <count> )"); return; }
     value = Scr_GetInt(0);
     if (value < 0) value = 0;
-    if (slot < MAX_CLIENTS) svs.clients[slot].sess.deaths = value;
+    if (slot < MAX_CLIENTS && level.clients) level.clients[slot].sess.deaths = value;
 }
 void CODOL_Scr_SetZmScoreStat(scr_entref_t ref)
 {
