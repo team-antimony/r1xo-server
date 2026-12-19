@@ -1587,7 +1587,7 @@ chase_player()
 					origin = pick_spawn_origin( spawn_candidates() );
 					if ( isDefined( origin ) )
 					{
-						self setOrigin( origin );
+						self forceTeleport( origin, ( 0, randomInt( 360 ), 0 ) );
 						codolprintln( "CoDOL zarena PvE: relocated embedded actor " + self getEntityNumber() + " to " + origin );
 					}
 					stuck = 0;
