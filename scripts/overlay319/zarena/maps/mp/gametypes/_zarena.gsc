@@ -5,6 +5,7 @@
 #include maps\mp\gametypes\_zarena_skills;
 #include maps\mp\gametypes\_zarena_spawner;
 #include maps\mp\gametypes\_zarena_events;
+#include maps\mp\gametypes\_zarena_hud;
 
 init()
 {
@@ -38,6 +39,7 @@ init()
 
 main_start()
 {
+	init_announcer();
 	init_spawner();
 	init_events();
 	level thread wave_loop();
@@ -152,8 +154,13 @@ wave_loop()
 		level.za_wave = w;
 		nextMs = getTime() + 4000;
 		za_set_hud_dvars( nextMs, w - 1, level.za_total_waves, 0, 0 );
+		announce_countdown( 3 );
 		wait 4.0;
 
+		if ( w == level.za_total_waves )
+		{
+			announce( "za_m1_boss_intro1" );
+		}
 		run_wave_spawning( w, level.za_total_waves );
 		wait_for_wave_clear( w, level.za_total_waves );
 
@@ -162,6 +169,7 @@ wave_loop()
 		za_set_hud_dvars( getTime() + 5000, w, level.za_total_waves, 1, 0 );
 		wait 5.0;
 	}
+	announce( "za_m1_victory_recruit1" );
 	za_log( "All waves cleared! Victory." );
 	end_game();
 }

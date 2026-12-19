@@ -38,6 +38,7 @@ gambler_think()
 			continue;
 		}
 		player.za_points = player.za_points - cost;
+		maps\mp\gametypes\_zarena_hud::announce( "za_m1_gambler_chosen" );
 		roll = randomInt( 3 );
 		if ( roll == 0 )
 		{
@@ -147,6 +148,7 @@ cannon_flag_think()
 		progress = progress + 1;
 		if ( progress >= 10 )
 		{
+			maps\mp\gametypes\_zarena_hud::announce( "za_m1_fort_capture" );
 			za_log( "Cannon objective captured: " + side );
 			for ( i = 0; i < players.size; i++ )
 			{

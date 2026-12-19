@@ -25,6 +25,7 @@ grant_skill( slot, skillId, label )
 	}
 	self.za_skills[ slot ] = skillId;
 	self setZarenaSkill( skillId, slot, 0 );
+	maps\mp\gametypes\_zarena_hud::play_skill_fx( self.origin );
 	if ( isDefined( label ) && label != "" )
 	{
 		self iprintlnbold( "Skill Unlocked: " + label );

@@ -161,10 +161,51 @@ spawn_one_actor( hp, waveNum )
 	actor.meleeattackdist = 64;
 	actor.stopanimdistsq = 3600;
 	actor setTalkToSpecies( "zombie" );
+	apply_wave_special_skin( actor, waveNum, level.za_wave_spawned );
 	level.za_active_actors[ level.za_active_actors.size ] = actor;
 	actor thread actor_think();
 	actor thread actor_rescue_watch();
 	return actor;
+}
+
+apply_wave_special_skin( actor, waveNum, spawnIdx )
+{
+	nSpec = codol_host_special_count( waveNum );
+	if ( nSpec <= 0 || spawnIdx != 0 )
+	{
+		return;
+	}
+	species = codol_host_special_species( waveNum, 0 );
+	model = "";
+	if ( species == "dog" )
+	{
+		model = "zombie_dog_dlc";
+	}
+	else if ( species == "goliath" )
+	{
+		model = "c_zom_goliath_melee";
+	}
+	else if ( species == "keggernaut" )
+	{
+		model = "za_island_powderkeg_pirate_fullbody";
+	}
+	else if ( species == "cannoneer" )
+	{
+		model = "za_island_goliath_cannon_pirate";
+	}
+	else if ( species == "wraith" )
+	{
+		model = "za_island_pirateboss";
+	}
+	if ( model != "" && codol_isModelMounted( model ) )
+	{
+		actor setModel( model );
+		actor.maxhealth = int( actor.maxhealth * 2.0 );
+		actor.health = actor.maxhealth;
+		actor.za_special = species;
+		za_log( "Wave " + waveNum + " special spawned: " + species + " (" + model + ")" );
+		maps\mp\gametypes\_zarena_hud::update_boss_hud( actor.health );
+	}
 }
 
 actor_think()
@@ -253,6 +294,11 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 {
 	level.za_wave_killed = level.za_wave_killed + 1;
 	level.za_active_actors = za_remove_item( level.za_active_actors, self );
+	if ( isDefined( self.za_special ) )
+	{
+		maps\mp\gametypes\_zarena_hud::play_boss_death_fx( self.origin );
+		maps\mp\gametypes\_zarena_hud::update_boss_hud( 0 );
+	}
 	if ( isDefined( eAttacker ) && isPlayer( eAttacker ) )
 	{
 		if ( !isDefined( eAttacker.za_points ) )
