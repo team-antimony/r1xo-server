@@ -78,9 +78,13 @@ freely, subject to the following restrictions:
   `SPDX-License-Identifier: AGPL-3.0-or-later` headers (including `_events.gsc`, `_battlechatter_mp.gsc`,
   `_music_and_dialog.gsc`, `_missions.gsc`, `_hostmigration.gsc`, `cha.gsc`, `_cha_protection.gsc`, `_molotov.gsc`,
   `_armor_locker.gsc`, `_sparrow.gsc`, `_umbrella.gsc`, `_portable_radar.gsc`, `_decoy.gsc`, `_tactical_traps.gsc`,
-  `_field_gear.gsc`, `_winners_circle.gsc`, and `equipmentFamily` in `_weapons.gsc`). Remaining unheadered files adapt
-  the 1.1.1.13 / classic multiplayer script baseline for `3.19.26.22`; `r1xo` asserts no copyright over unheadered
-  baseline script logic.
+  `_field_gear.gsc`, `_winners_circle.gsc`, `equipmentFamily` in `_weapons.gsc`, and the rewritten `zm/` and `zarena/`
+  trees). Remaining unheadered files adapt the 1.1.1.13 / classic multiplayer script baseline for `3.19.26.22`; `r1xo`
+  asserts no copyright over unheadered baseline script logic.
+- **Note on remaining C-side compatibility items:** `codol_equipment_family` in
+  `src/codol/script/codol_script_profile_loadout.c:884` retains attribution to Ember Forge's binary table, and
+  `codol_script_ef_compat` shims in `src/codol/script/codol_script_hud_misc.c:270` are flagged for follow-up retirement
+  once both clean-room `zm/` and `zarena/` branches merge.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
   git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.
