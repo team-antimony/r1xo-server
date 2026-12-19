@@ -1719,6 +1719,12 @@ qb_zombie_add_to_total_validation( position )
 	if ( level.zombie_total )
 		return false;
 
+	// The spawner thread is gone once it has marked the round finished.
+	// Adding budget after that leaves zombie_total > 0 with nothing left
+	// to spawn it, so the round can never complete.
+	if ( is_true( level.zm_round_spawner_finished ) )
+		return false;
+
 	zombies = qb_get_cached_closest_zombies( position );
 	return ( zombies.size < level.zombie_ai_limit );
 }
