@@ -99,6 +99,10 @@ int CODOL_WriteQASnapshotMessageEx(msg_t *msg, uint32_t reliable_ack,
 typedef struct {
     uint8_t slot;   /* client number 0..31 */
     uint8_t team;   /* 3-bit team value */
+    /* 3.19 client entry field 1 (table 0xDA8078: entry +0x40, 32 bits). cgame 0x54BD53 copies it to
+     * clientinfo +0xA4; the Zombie Siege HUD (sub_466450) divides it by battery_multiplier*1000 for
+     * the battery bar, completed battery icons and pickup animation. 0 = empty. */
+    uint32_t battery_energy;
     /* Character appearance (QA CG 0x51BC80 -> clientinfo +908/+924, read by the viewmodel
      * update 0x5593E0 for the first-person arms). When `appearance` is set the entry also
      * carries client fields 16/18/19 (+292 type, 4 bits, must be > 0; +300 gender, 1;

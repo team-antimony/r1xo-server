@@ -579,3 +579,29 @@ int CODOL_HostGetZarenaSkills(int entnum, short out[CODOL_HOST_SKILL_SLOTS]) {
   }
   return any;
 }
+
+/* <player> setbatteryenergy( <units> ): the script's zombieenergy (1% of one battery = unit/100,
+ * unit = int(battery_multiplier * 1000)). Published as 3.19 client entry field 1, which the
+ * client copies to clientinfo+0xA4 for the Zombie Siege energy HUD. */
+static uint32_t host_battery_energy[MAX_GENTITIES];
+void CODOL_Scr_HostSetBatteryEnergy(scr_entref_t ref) {
+  int value;
+  if (Scr_GetNumParam() != 1) {
+    Scr_Error("Usage: <player> setbatteryenergy( <units> )");
+    return;
+  }
+  if (ref.entnum < 0 || ref.entnum >= MAX_GENTITIES) {
+    Scr_Error("setbatteryenergy: entity out of range");
+    return;
+  }
+  value = Scr_GetInt(0);
+  if (value < 0)
+    value = 0;
+  host_battery_energy[ref.entnum] = (uint32_t)value;
+}
+
+uint32_t CODOL_HostGetBatteryEnergy(int entnum) {
+  if (entnum < 0 || entnum >= MAX_GENTITIES)
+    return 0;
+  return host_battery_energy[entnum];
+}
