@@ -20,7 +20,7 @@ static char inherited_map_zone_type[8];
 static unsigned server_animlist_flags;
 
 int CODOL_SetServerAnimListFlags(unsigned flags) {
-  if (flags & ~15u)
+  if (flags & ~31u)
     return 0;
   server_animlist_flags = flags;
   return 1;

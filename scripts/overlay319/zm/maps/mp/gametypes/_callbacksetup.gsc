@@ -161,6 +161,10 @@ CodeCallback_ActorDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath
 	if ( isDefined( vPoint ) && vPoint == ( 0, 0, 0 ) ) self.codol_weapon_killfx_hit_point = undefined;
 	self finishActorDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
 	self.codol_weapon_killfx_hit_point = undefined;
+	// Native per-actor callback (codol_setDamageCallback): run after health loss
+	// so lethal popups, hit feedback and enrage see the post-hit state.
+	self maps\mp\gametypes\_zombiemode_spawner::zombie_hit_feedback(
+		iDamage, set_attacker, vDir, vPoint, sMeansOfDeath, "", "", sHitLoc, iDFlags, sWeapon );
 	if ( eel_hit )
 		level thread maps\mp\gametypes\_zombiemode_weap_eel::try_chain(
 			eAttacker, sWeapon, eel_damage, eel_origin, eel_source_number );

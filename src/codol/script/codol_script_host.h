@@ -53,4 +53,6 @@ void CODOL_Scr_HostSetZarenaSkill(scr_entref_t ref);
 int CODOL_HostGetZarenaSkills(int entnum, short out[7]);
 void CODOL_Scr_HostSetBatteryEnergy(scr_entref_t ref);
 uint32_t CODOL_HostGetBatteryEnergy(int entnum);
+void CODOL_Scr_SetZmDeaths(scr_entref_t ref);
+void CODOL_Scr_SetZmScoreStat(scr_entref_t ref);
 #endif
