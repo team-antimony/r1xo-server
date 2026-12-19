@@ -281,6 +281,8 @@ za_class_index( className )
    per-player give path then never precaches. */
 precache_all_loadouts()
 {
+	if ( codol_weaponRecipeVersion() != 2 )
+		return;
 	for ( character = 0; character < 12; character++ )
 	{
 		for ( bag = 0; bag < 5; bag++ )
@@ -420,8 +422,70 @@ give_default_pistol()
 	return undefined;
 }
 
+/* The 3.19 snapshot writer encodes every origin around the map centre
+ * (configstring 16); without setMapCenter no entity reaches the client.
+ * Mirror the zm helper, with the island's region starts as a fallback for
+ * maps that carry no multiplayer spawn classnames. */
+zarena_set_map_center()
+{
+	names = [];
+	names[ 0 ] = "mp_tdm_spawn_allies_start";
+	names[ 1 ] = "mp_tdm_spawn_axis_start";
+	names[ 2 ] = "mp_dm_spawn";
+	names[ 3 ] = "mp_tdm_spawn";
+	names[ 4 ] = "mp_global_intermission";
+	names[ 5 ] = "info_player_start";
+	mins = undefined;
+	maxs = undefined;
+	for ( i = 0; i < names.size; i++ )
+	{
+		points = getEntArray( names[ i ], "classname" );
+		for ( j = 0; j < points.size; j++ )
+		{
+			o = points[ j ].origin;
+			if ( !isDefined( mins ) )
+			{
+				mins = o;
+				maxs = o;
+			}
+			mins = ( min( mins[ 0 ], o[ 0 ] ), min( mins[ 1 ], o[ 1 ] ), min( mins[ 2 ], o[ 2 ] ) );
+			maxs = ( max( maxs[ 0 ], o[ 0 ] ), max( maxs[ 1 ], o[ 1 ] ), max( maxs[ 2 ], o[ 2 ] ) );
+		}
+	}
+	if ( !isDefined( mins ) && getDvar( "mapname" ) == "za_island" )
+	{
+		regions = [];
+		regions[ 0 ] = "beach";
+		regions[ 1 ] = "jungle";
+		regions[ 2 ] = "cavern";
+		regions[ 3 ] = "fortress";
+		for ( i = 0; i < regions.size; i++ )
+		{
+			points = maps\mp\gametypes\_zarena_host::region_starts( regions[ i ] );
+			for ( j = 0; j < points.size; j++ )
+			{
+				o = points[ j ];
+				if ( !isDefined( mins ) )
+				{
+					mins = o;
+					maxs = o;
+				}
+				mins = ( min( mins[ 0 ], o[ 0 ] ), min( mins[ 1 ], o[ 1 ] ), min( mins[ 2 ], o[ 2 ] ) );
+				maxs = ( max( maxs[ 0 ], o[ 0 ] ), max( maxs[ 1 ], o[ 1 ] ), max( maxs[ 2 ], o[ 2 ] ) );
+			}
+		}
+	}
+	if ( !isDefined( mins ) )
+		level.mapCenter = ( 0, 0, 0 );
+	else
+		level.mapCenter = ( ( mins[ 0 ] + maxs[ 0 ] ) / 2, ( mins[ 1 ] + maxs[ 1 ] ) / 2, ( mins[ 2 ] + maxs[ 2 ] ) / 2 );
+	setMapCenter( level.mapCenter );
+	codolprintln( "CoDOL zarena: map centre " + level.mapCenter );
+}
+
 Callback_StartGameType()
 {
+	zarena_set_map_center();
 	setDvar( "codol_zarenaSplash", 0 );
 	maps\mp\gametypes\_zarena_chest::precache();
 	precacheMenu( "changeclass_marines" );
