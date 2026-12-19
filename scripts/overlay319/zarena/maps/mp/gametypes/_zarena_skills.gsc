@@ -1,16 +1,21 @@
-// Clean-room Zarena 7-slot skill wire integration (HudZombieArena sub_717960).
+// Clean-room Zarena 7-slot skill wire integration and wave milestone upgrades.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zarena_util;
 
 init_player_skills()
 {
+	if ( isDefined( self.za_skills ) )
+	{
+		return;
+	}
 	self.za_skills = [];
 	for ( slot = 0; slot < 7; slot++ )
 	{
 		self.za_skills[ slot ] = 0;
 		self setZarenaSkill( 0, slot, 0 );
 	}
+	self.za_skill_level = 0;
 }
 
 grant_skill( slot, skillId, label )
@@ -22,6 +27,10 @@ grant_skill( slot, skillId, label )
 	if ( !isDefined( self.za_skills ) )
 	{
 		self.za_skills = [];
+		for ( i = 0; i < 7; i++ )
+		{
+			self.za_skills[ i ] = 0;
+		}
 	}
 	self.za_skills[ slot ] = skillId;
 	self setZarenaSkill( skillId, slot, 0 );
@@ -38,52 +47,64 @@ award_wave_skills( clearedWave )
 	for ( i = 0; i < players.size; i++ )
 	{
 		p = players[ i ];
-		// NOTE: skill IDs 101..107 are placeholder non-zero wire IDs pending
-		// extraction of retail 3.19 HudZombieArena skill icon mapping.
-		if ( clearedWave == 1 )
-		{
-			p grant_skill( 0, 101, "Vitality Boost" );
-			p.maxhealth = 150;
-			p.health = 150;
-		}
-		else if ( clearedWave == 2 )
-		{
-			p grant_skill( 1, 102, "Rapid Reload" );
-			p setPerk( "specialty_fastreload" );
-		}
-		else if ( clearedWave == 3 )
-		{
-			p grant_skill( 2, 103, "Heavy Rounds" );
-			p setPerk( "specialty_bulletdamage" );
-		}
-		else if ( clearedWave == 4 )
-		{
-			p grant_skill( 3, 104, "Combat Mobility" );
-			p setPerk( "specialty_marathon" );
-		}
-		else if ( clearedWave == 5 )
-		{
-			p grant_skill( 4, 105, "Team Field Medic" );
-			p thread team_heal_aura();
-		}
-		else if ( clearedWave == 6 )
-		{
-			p grant_skill( 5, 106, "Squad Overdrive" );
-			p setPerk( "specialty_rof" );
-			p grant_skill( 6, 107, "Apex Survivor" );
-			p.maxhealth = 200;
-			p.health = 200;
-		}
+		p init_skill_award( clearedWave );
+	}
+}
+
+init_skill_award( clearedWave )
+{
+	if ( !isDefined( self.za_skill_level ) )
+	{
+		self.za_skill_level = 0;
+	}
+	if ( clearedWave <= self.za_skill_level )
+	{
+		return;
+	}
+	self.za_skill_level = clearedWave;
+	if ( clearedWave == 1 )
+	{
+		self grant_skill( 0, 101, "Vitality Boost" );
+		self.maxhealth = 150;
+		self.health = self.maxhealth;
+	}
+	else if ( clearedWave == 2 )
+	{
+		self grant_skill( 1, 102, "Rapid Reload" );
+		self setAbilityModifier( "modReloadSpeedScale" );
+		self setAbilityModifierValue( "modReloadSpeedScale", 2 );
+	}
+	else if ( clearedWave == 3 )
+	{
+		self grant_skill( 2, 103, "Heavy Rounds" );
+	}
+	else if ( clearedWave == 4 )
+	{
+		self grant_skill( 3, 104, "Combat Mobility" );
+	}
+	else if ( clearedWave == 5 )
+	{
+		self grant_skill( 4, 105, "Team Field Medic" );
+		self thread team_heal_aura();
+	}
+	else if ( clearedWave == 6 )
+	{
+		self grant_skill( 5, 106, "Squad Overdrive" );
+		self setAbilityModifier( "modRateOfFire" );
+		self setAbilityModifierValue( "modRateOfFire", 1.33 );
+		self grant_skill( 6, 107, "Apex Survivor" );
+		self.maxhealth = 200;
+		self.health = self.maxhealth;
 	}
 }
 
 team_heal_aura()
 {
 	self endon( "disconnect" );
-	level endon( "game_ended" );
+	level endon( "zarena_end_game" );
 	for ( ;; )
 	{
-		wait 4.0;
+		wait( 4.0 );
 		if ( !isAlive( self ) || ( isDefined( self.za_downed ) && self.za_downed ) )
 		{
 			continue;

@@ -1,23 +1,33 @@
-// Clean-room Zarena zombie animscripts init for za_island (r1xo-server 3.19).
+// Clean-room zombie init animation script.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#using_animtree( "generic_human" );
+#include maps\mp\animscripts\zombie_shared;
+#using_animtree ("generic_human");
 
 main()
 {
-	if ( !isDefined( level.za_anim_init ) )
+	zombie_note_init();
+	maps\mp\gametypes\_zombie_anims::zombie_anims_init();
+
+	if ( !isDefined( self.a ) )
 	{
-		level.za_anim_init = true;
-		level.za_anims = [];
-		level.za_anims[ "idle" ] = %ai_zombie_idle_v1;
-		level.za_anims[ "walk" ] = %ai_zombie_walk_v1;
-		level.za_anims[ "run" ] = %ai_zombie_run_v1;
-		level.za_anims[ "attack" ] = %ai_zombie_attack_v1;
-		level.za_anims[ "death" ] = %ai_zombie_death_v1;
-		level.za_anims[ "flashed" ] = %ai_zombie_flash_react_01;
-		level.za_anims[ "taunt" ] = %ai_zombie_taunts_4;
-		level.za_anims[ "jump" ] = %ai_zombie_traverse_ground_climbout_fast;
+		self.a = spawnStruct();
 	}
+	self.a.pose = "stand";
+	self.a.movement = "walk";
+	self.a.meleeState = "right";
+
+	self.animname = "zombie";
+	self.has_legs = true;
+	self.allowpain = true;
+	self.zombie_pose = "stand";
+	self.zombie_movement = "walk";
+
+	self.animplaybackrate = 0.9 + randomFloat( 0.2 );
+	self.moveplaybackrate = self.animplaybackrate;
+	self.meleeattackdist = 48;
+	self.stopanimdistsq = 1024;
 	self.safetochangescript = true;
-	self.animplaybackrate = 1.0;
+
+	self setTalkToSpecies( "zombie" );
 }
