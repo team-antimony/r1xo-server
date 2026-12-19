@@ -129,9 +129,9 @@ phase( state )
 		return;
 	if ( state == "portal_charge" && isDefined( level.zm_rule_profile ) )
 	{
-		level.zm_final_charge_started = getTime();
-		level.zm_final_heavy_due = level.zm_final_charge_started +
-			level.zm_rule_profile.final_heavy_first_seconds * 1000;
+		level.zm_portal_charge_time = getTime();
+		level.zm_next_heavy_time = level.zm_portal_charge_time +
+			int( level.zm_rule_profile.boss_first_delay_sec * 1000 );
 	}
 	// The ordinary icon's texture is already blue. Its original _flash
 	// variant has the same silhouette in neutral white; tint cannot whiten
@@ -415,15 +415,13 @@ spawn_final( state )
 		if ( level.enemy_spawns.size > 0 )
 		{
 			point = level.enemy_spawns[ randomInt( level.enemy_spawns.size ) ];
-			// The holdout spawns ordinary enemies. Charge and open share their
-			// hound sequence and the heavy clock started at countdown entry.
 			kind = "zombie";
 			if ( state != "final_holdout" )
 			{
 				kind = maps\mp\gametypes\_zombiemode_special::final_kind( level.zm_final_special_spawned );
-				if ( isDefined( level.zm_final_heavy_due ) )
+				if ( isDefined( level.zm_next_heavy_time ) )
 				{
-					if ( getTime() >= level.zm_final_heavy_due )
+					if ( getTime() >= level.zm_next_heavy_time )
 						kind = "heavy";
 					else if ( kind == "heavy" )
 						kind = "zombie";
@@ -437,15 +435,14 @@ spawn_final( state )
 			{
 				if ( state != "final_holdout" )
 					level.zm_final_special_spawned++;
-				if ( kind == "heavy" && isDefined( level.zm_final_heavy_due ) )
+				if ( kind == "heavy" && isDefined( level.zm_next_heavy_time ) )
 				{
+					spacing = int( level.zm_rule_profile.boss_interval_sec * 1000 );
 					now = getTime();
-					codolprintln( "CoDOL zm extraction: timed heavy at " +
-						( now - level.zm_final_charge_started ) + " ms in " + state );
-					interval = level.zm_rule_profile.final_heavy_interval_seconds * 1000;
-					level.zm_final_heavy_due += interval;
-					if ( level.zm_final_heavy_due <= now )
-						level.zm_final_heavy_due = now + interval;
+					while ( level.zm_next_heavy_time <= now )
+						level.zm_next_heavy_time += spacing;
+					codolPrintLn( "CoDOL zm extraction: heavy boss spawned after " +
+						( now - level.zm_portal_charge_time ) + " ms" );
 				}
 				zombie thread maps\mp\gametypes\_zombiemode_spawner::round_spawn_failsafe();
 				started_failure = -1;
