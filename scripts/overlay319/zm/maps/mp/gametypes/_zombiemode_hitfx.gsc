@@ -108,14 +108,16 @@ damage( amount, mod, weapon, location, direction )
 	limb = undefined;
 	switch ( location )
 	{
-	case "left_arm_upper": case "left_arm_lower": case "left_hand":
+	case "left_arm": case "left_arm_upper": case "left_arm_lower": case "left_hand":
 		limb = "left_arm"; break;
-	case "right_arm_upper": case "right_arm_lower": case "right_hand":
+	case "right_arm": case "right_arm_upper": case "right_arm_lower": case "right_hand":
 		limb = "right_arm"; break;
-	case "left_leg_upper": case "left_leg_lower": case "left_foot":
+	case "left_leg": case "left_leg_upper": case "left_leg_lower": case "left_foot":
 		limb = "left_leg"; break;
-	case "right_leg_upper": case "right_leg_lower": case "right_foot":
+	case "right_leg": case "right_leg_upper": case "right_leg_lower": case "right_foot":
 		limb = "right_leg"; break;
+	case "legs":
+		limb = "legs"; break;
 	}
 	if ( !isDefined( limb ) )
 		return;
@@ -163,10 +165,9 @@ sever( limb, direction, lethal )
 	position = self getTagOrigin( tag );
 	angles = self.angles;
 	self compose();
-	// Decapitation's tagged spray starts in zombie_death after the headless
-	// model and death animation have reached a frame together.
-	if ( limb != "head" )
-		playFx( level.zm_sever_fx, position );
+	// Every sever emits the blue liquid spray at the cut, including headshots;
+	// the decapitation carrier stream in zombie_death remains as the follow-up.
+	playFx( level.zm_sever_fx, position );
 	// Fragments belong to level: actor script fields are released on corpse
 	// conversion. Their bounded lifetime also caps debris in a long match.
 	level thread debris( model, position, angles, direction );
