@@ -676,6 +676,12 @@ laststand_die()
 	// ... gate missing server DObj", live 2026-11-19).  The player then stood up again with a full bleed-out behind
 	// them and the game never ended.  Mark the bleed-out ourselves so checkForAllDead counts them as dead.
 	self.zm_bled_out = true;
+	// Resolve the team-wipe check before suicide: in solo this ends the match
+	// immediately (the old order left the player at health 1 after a rejected
+	// player_die and the round loop continued with the revive panel open).
+	self checkForAllDead();
+	if ( level.gameEnded )
+		return;
 	self suicide();
 	if ( isAlive( self ) && self.sessionstate != "spectator" )
 	{
