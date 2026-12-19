@@ -1618,8 +1618,11 @@ zombie_death_event( zombie )
 		// the base kill award before headshot/Double Points cash bonuses.
 		if ( isDefined( kill_weapon ) &&
 		     maps\mp\gametypes\_zombiemode_score::combat_award_eligible( attacker ) )
+		{
 			attacker codol_creditWeaponXP( kill_weapon,
 				maps\mp\gametypes\_zombiemode_score::get_zombie_death_player_points() );
+			maps\mp\gametypes\_zombiemode_score::add_kill_energy( attacker, kill_weapon, mod );
+		}
 
 		if ( !isDefined( attacker.kills ) )
 			attacker.kills = 0;

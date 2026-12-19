@@ -76,12 +76,29 @@ add_damage_energy( attacker, amount, weapon, mod )
 		return;
 	if ( maps\mp\gametypes\_zombiemode_weap_tesla::is_tesla_damage( weapon, mod ) )
 		return;
-	if ( amount > self.health )
-		amount = self.health;
 	if ( !isDefined( attacker.zombieenergy ) )
 		attacker.zombieenergy = 0;
 	capacity = maps\mp\gametypes\_zombiemode_rules::battery_energy_capacity();
-	energy = attacker.zombieenergy + int( amount );
+	unit = maps\mp\gametypes\_zombiemode_rules::battery_energy_unit();
+	energy = attacker.zombieenergy + int( unit / 100 );
+	if ( energy > capacity )
+		energy = capacity;
+	attacker.zombieenergy = energy;
+}
+
+add_kill_energy( attacker, weapon, mod )
+{
+	if ( is_true( level.intermission ) || is_true( level.gameEnded ) )
+		return;
+	if ( !combat_award_eligible( attacker ) )
+		return;
+	if ( maps\mp\gametypes\_zombiemode_weap_tesla::is_tesla_damage( weapon, mod ) )
+		return;
+	if ( !isDefined( attacker.zombieenergy ) )
+		attacker.zombieenergy = 0;
+	capacity = maps\mp\gametypes\_zombiemode_rules::battery_energy_capacity();
+	unit = maps\mp\gametypes\_zombiemode_rules::battery_energy_unit();
+	energy = attacker.zombieenergy + int( unit * 2 / 100 );
 	if ( energy > capacity )
 		energy = capacity;
 	attacker.zombieenergy = energy;

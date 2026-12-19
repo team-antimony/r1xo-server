@@ -34,7 +34,7 @@ profile_for( mapname, difficulty, expected )
 	profile = spawnStruct();
 	profile.version = "field_scopes_20261027";
 	profile.rounds = historical_round_limit( difficulty );
-	profile.rounds_source = "video_8_normal_16_hero";
+	profile.rounds_source = "user_reference_16_rounds";
 	profile.holdout_seconds = 0;
 	profile.holdout_source = "compat_pending_final_trigger";
 	profile.charge_seconds = 180;
@@ -43,6 +43,8 @@ profile_for( mapname, difficulty, expected )
 	// every map, including ordinary Asylum/Sumpf/Factory added on 2026-10-27.
 	profile.portal_seconds = 60;
 	profile.portal_source = "video_four_maps_normal_hero_approx60";
+	profile.final_heavy_first_seconds = 15;
+	profile.final_heavy_interval_seconds = 60;
 	profile.starting_batteries = 0;
 	profile.starting_source = "compat_pending_first_spawn";
 	profile.downed_combat_awards = false;
@@ -112,9 +114,9 @@ battery_energy_capacity()
 historical_round_limit( difficulty )
 {
 	if ( difficulty == 0 )
-		return 8;
+		return 16;
 	if ( difficulty == 1 )
-		return 12;
+		return 16;
 	if ( difficulty == 2 )
 		return 16;
 	return 0;
