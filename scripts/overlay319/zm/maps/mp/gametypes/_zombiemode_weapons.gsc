@@ -704,7 +704,7 @@ init_ammo_boxes()
 	// Build164's mounted GBK prefix has two two-byte characters (press/hold).
 	// Keep only "press" for the requested prompt; the timed hold is unchanged.
 	// Resolve &&1 as the use binding and retain ##1 as the one-battery icon.
-	hint = codol_localizedText( "ZOMBIE_CRATE_AMMO_REFILL" );
+	hint = zm_localized( "ZOMBIE_CRATE_AMMO_REFILL", "Hold &&1 to refill ammo [Cost: ##1]" );
 	hint = getSubStr( hint, 0, 2 ) + getSubStr( hint, 4 );
 	hint = strRepl( hint, " ", "" );
 	level.zm_ammo_box_hint = strRepl( hint, "&&1", "[{+activate}]" );
@@ -1043,14 +1043,24 @@ weapon_show()
 // MYSTERY BOX -- T5 :793, :945, :1057, :1742-:1784, :1951, :2365.
 // ==========================================================================
 
+// The server-side localized lookup hands back the bare key when it cannot find the
+// entry (seen live as ZOMBIE_RANDOM_WEAPON_950 on the box), so fall back to the English text.
+zm_localized( key, fallback )
+{
+	text = codol_localizedText( key );
+	if ( !isDefined( text ) || text == "" || text == key )
+		return fallback;
+	return text;
+}
+
 // T5 :793.
 treasure_chest_init()
 {
 	flag_init( "chest_has_been_used" );
 	level._effect[ "treasure_box" ] = loadfx( "zombie/treasure_box2" );
 	// Keep the original one-battery icon markup and resolve the use-key bind.
-	level.chest_buy_hint = strRepl( codol_localizedText( "ZOMBIE_RANDOM_WEAPON_950" ), "&&1", "[{+activate}]" );
-	level.chest_grab_hint = strRepl( codol_localizedText( "ZOMBIE_TRADE_WEAPON" ), "&&1", "" );
+	level.chest_buy_hint = strRepl( zm_localized( "ZOMBIE_RANDOM_WEAPON_950", "Press &&1 to buy a random weapon [Cost: 950]" ), "&&1", "[{+activate}]" );
+	level.chest_grab_hint = strRepl( zm_localized( "ZOMBIE_TRADE_WEAPON", "Press [{+activate}] to pick up &&1" ), "&&1", "" );
 
 	level.chests = getEntArray( "treasure_chest_use", "targetname" );
 
