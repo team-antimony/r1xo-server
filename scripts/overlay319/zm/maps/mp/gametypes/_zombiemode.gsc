@@ -1,269 +1,649 @@
-// Clean-room ZM core gamemode controller for r1xo-server 3.19.
+// Clean-room ZM gametype core: initialization, player flow, rounds, and end game.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zm_util;
-#include maps\mp\gametypes\_zm_zones;
 #include maps\mp\gametypes\_zm_score;
-#include maps\mp\gametypes\_zm_laststand;
+#include maps\mp\gametypes\_zm_zones;
+#include maps\mp\gametypes\_zm_barricades;
 #include maps\mp\gametypes\_zm_spawner;
 #include maps\mp\gametypes\_zm_world;
-#include maps\mp\gametypes\_zm_equipment;
+#include maps\mp\gametypes\_zm_weapons;
+#include maps\mp\gametypes\_zm_laststand;
 #include maps\mp\gametypes\_zm_special;
-#include maps\mp\gametypes\_zm_audio;
-#include maps\mp\gametypes\_zm_barricades;
 
 init()
 {
-	if ( isDefined( level.zm_initialized ) )
+	if ( isDefined( level.zm_initialized ) && level.zm_initialized )
 	{
 		return;
 	}
 	level.zm_initialized = true;
-	level.zm_mode = true;
-	level.teamBased = false;
-	level.zm_round = 1;
-	level.zm_game_ended = false;
-	level.zm_zones_list = [];
-
-	init_weapon_pools();
-
-	level.zm_powerup_model = "com_plasticcase_ammorefill_open";
-	zm_precache_safe_model( level.zm_powerup_model );
-
-	precacheMenu( "changeclass" );
-	precacheMenu( "changeclass_marines" );
-
-	level.zm_hitmarker_shader = "damage_feedback";
-	zm_precache_safe_shader( level.zm_hitmarker_shader );
-
 	init_vars();
-	init_laststand();
+	init_flags();
+	maps\mp\gametypes\_zm_weapons::init_weapons();
+	maps\mp\gametypes\_zm_world::precache_world_assets();
+	maps\mp\gametypes\_zm_spawner::resolve_melee_weapon();
+	maps\mp\gametypes\_zm_score::init_hud();
 
-	level.zm_spawn_points = getEntArray( "info_player_start", "classname" );
-	if ( level.zm_spawn_points.size == 0 )
+	level.players = [];
+	level.round_number = 0;
+	level.zm_rounds_completed = 0;
+	level.game_ended = false;
+	level.no_zombies = false;
+	level.zm_expected_players = 1;
+	level.zm_round_limit = 16;
+	difficulty = getDvarInt( "g_difficulty", 0 );
+	if ( difficulty == 0 )
 	{
-		sp = common_scripts\utility::getstructarray( "initial_spawn_points", "targetname" );
-		if ( isDefined( sp ) )
-		{
-			level.zm_spawn_points = sp;
-		}
+		level.zm_round_limit = 8;
 	}
+	else if ( difficulty == 1 )
+	{
+		level.zm_round_limit = 12;
+	}
+	else if ( difficulty == 2 )
+	{
+		level.zm_round_limit = 16;
+	}
+	level.zm_difficulty = difficulty;
 
-	// Required for 3.19 snapshot entity/actor replication (CS 16).
-	level.mapCenter = zm_compute_map_center();
-	setMapCenter( level.mapCenter );
+	resolve_start_weapon();
+	resolve_lethal_grenade();
+	zm_apply_map_center();
 }
 
-init_weapon_pools()
+levelMain( visionName )
 {
-	level.zm_starter_pistols = [];
-	level.zm_starter_pistols[ 0 ] = "m9_mp";
-	level.zm_starter_pistols[ 1 ] = "usp_mp";
-	level.zm_starter_pistols[ 2 ] = "m1911_mp";
+	level.isSP = false;
+	if ( isDefined( visionName ) && visionName != "" )
+	{
+		level.zm_vision = visionName;
+		VisionSetNaked( visionName, 0 );
+		VisionSetPain( visionName );
+	}
+}
 
+zm_table_name()
+{
+	return "mp/zombiemode.csv";
+}
+
+resolve_start_weapon()
+{
 	candidates = [];
-	candidates[ candidates.size ] = "m9_mp";
-	candidates[ candidates.size ] = "ak47_mp";
-	candidates[ candidates.size ] = "m4_mp";
-	candidates[ candidates.size ] = "mp5_mp";
-	candidates[ candidates.size ] = "aa12zombie_mp";
-	candidates[ candidates.size ] = "m4a1techzombie_mp";
-	candidates[ candidates.size ] = "scarsaprtesla_mp";
-	candidates[ candidates.size ] = "fragzombie_grenade_mp";
-	candidates[ candidates.size ] = "flashzombie_grenade_mp";
-	candidates[ candidates.size ] = "zombie_cymbal_monkey";
-	candidates[ candidates.size ] = "monkeybomb_mp";
-
-	level.zm_box_weapons = [];
+	candidates[ 0 ] = "usp_mp";
+	candidates[ 1 ] = "m9_mp";
 	for ( i = 0; i < candidates.size; i++ )
 	{
-		if ( !zm_precache_safe_weapon( candidates[ i ] ) )
+		precacheItem( candidates[ i ] );
+		if ( codol_isWeaponMounted( candidates[ i ] ) )
 		{
-			continue;
-		}
-		if ( candidates[ i ] != "fragzombie_grenade_mp" && candidates[ i ] != "flashzombie_grenade_mp" )
-		{
-			level.zm_box_weapons[ level.zm_box_weapons.size ] = candidates[ i ];
+			level.zombie_start_weapon = candidates[ i ];
+			zm_log( "starting weapon " + candidates[ i ] );
+			return candidates[ i ];
 		}
 	}
-	zm_precache_safe_weapon( "m9_mp" );
+	zm_log( "no starting weapon in mounted zones" );
+	return undefined;
 }
 
-main_start()
+resolve_lethal_grenade()
 {
-	init_hud();
-	init_zones( level.zm_initial_zone );
-	init_audio_fx();
+	candidates = [];
+	candidates[ 0 ] = "frag_grenade_mp";
+	candidates[ 1 ] = "semtex_mp";
+	for ( i = 0; i < candidates.size; i++ )
+	{
+		if ( codol_isWeaponMounted( candidates[ i ] ) )
+		{
+			precacheItem( candidates[ i ] );
+			level.zm_lethal_weapon = candidates[ i ];
+			return candidates[ i ];
+		}
+	}
+	return undefined;
+}
+
+start_game()
+{
+	if ( level.game_ended )
+	{
+		return;
+	}
+	if ( isDefined( level.zm_initial_zone ) )
+	{
+		init_zones( level.zm_initial_zone );
+	}
+	else
+	{
+		init_zones( undefined );
+	}
 	init_barricades();
-	init_spawner();
 	init_world();
-	init_equipment();
+	init_spawner();
 	init_special();
+	init_laststand();
+	level.level_started = true;
 	level thread round_loop();
-	level thread watch_all_players_down();
+	level thread cleanup_on_end();
 }
 
 player_connect()
 {
 	self endon( "disconnect" );
-	self.pers["team"] = "allies";
-	self.sessionteam = "allies";
-	self.sessionstate = "playing";
-	self.zm_downed = false;
-	self.zm_bleedout_dead = false;
+	self.statusicon = "";
+	self waittill( "begin" );
+	if ( level.game_ended )
+	{
+		return;
+	}
+	self setClientDvar( "battery_multiplier", "" + zm_get_var( "battery_multiplier", 1 ) );
+	self setClientDvar( "ui_opensummary", 0 );
+	self setClientDvar( "ui_eog_show", 0 );
+	self setClientDvar( "ui_match_complete", 0 );
+	self setClientDvar( "ammoCounterHide", 0 );
+	self setClientDvar( "miniscoreboardhide", 0 );
+	self setClientDvar( "ui_hud_round", "" + level.round_number );
+	self setClientDvar( "ui_hud_round_goal", "" + level.zm_round_limit );
+
+	self.connected = true;
+	if ( !isDefined( level.players ) )
+	{
+		level.players = [];
+	}
+	level.players[ level.players.size ] = self;
+	maps\mp\gametypes\_zm_score::init_player_score();
+	maps\mp\gametypes\_zm_score::set_round_hud_for_player();
+
+	self.zm_spawn_ready = false;
+	self.zm_bled_out = false;
+	self.zm_escaped = false;
+	self.zm_pending_join = false;
+	self.laststand = false;
+	self.is_drinking = false;
+	self.ignoreme = false;
+	self.ignoreAttacker = undefined;
+	self.downs = 0;
+	self.deaths = 0;
+	self.kills = 0;
+	self.revives = 0;
+	self.num_perks = 0;
 	self.zm_perks = [];
-	self.zm_solo_revives_used = 0;
-
-	spawn_player();
-}
-
-spawn_player()
-{
-	org = ( 0, 0, 32 );
-	ang = ( 0, 0, 0 );
-	if ( isDefined( level.zm_spawn_points ) && level.zm_spawn_points.size > 0 )
+	if ( !isDefined( self.pers ) )
 	{
-		idx = self getEntityNumber() % level.zm_spawn_points.size;
-		pt = level.zm_spawn_points[ idx ];
-		org = pt.origin;
-		if ( isDefined( pt.angles ) )
-		{
-			ang = pt.angles;
-		}
+		self.pers = [];
 	}
-	self spawn( org, ang );
-	self.sessionteam = "allies";
-	self.sessionstate = "playing";
-	self.maxhealth = 100;
-	self.health = 100;
-	self.zm_downed = false;
-	self.zm_bleedout_dead = false;
+	self.pers[ "team" ] = "allies";
+	self.pers[ "lives" ] = 0;
+	self.pers[ "kills" ] = 0;
+	self.pers[ "deaths" ] = 0;
+	self.pers[ "score" ] = self.score;
 
-	self takeAllWeapons();
-	primary = self codol_getLoadoutWeapon( 0, 0 );
-	if ( !zm_safe_weapon( primary ) )
-	{
-		primary = zm_pick_mounted_weapon( level.zm_starter_pistols, "m9_mp" );
-	}
-	else
-	{
-		precacheItem( primary );
-	}
-	self giveWeapon( primary );
-	self giveMaxAmmo( primary );
-	self setSpawnWeapon( primary );
-	self switchToWeapon( primary );
-
-	// Apply profile character when available; fail soft otherwise.
-	self codol_applyProfileCharacter( "zm", primary );
-
-	self init_player_score();
-	self notify( "spawned_player" );
+	self.connected = true;
+	level notify( "connected", self );
+	self thread spawnPlayer();
 }
 
 player_disconnect()
 {
-	self destroy_player_hud();
+	self notify( "disconnect" );
+	self.connected = false;
+	self.zm_spawn_ready = false;
+	if ( isDefined( level.players ) )
+	{
+		remaining = [];
+		for ( i = 0; i < level.players.size; i++ )
+		{
+			if ( level.players[ i ] != self )
+			{
+				remaining[ remaining.size ] = level.players[ i ];
+			}
+		}
+		level.players = remaining;
+	}
+	if ( !level.game_ended )
+	{
+		level thread check_all_dead();
+	}
+}
+
+getSpawnPoint()
+{
+	points = common_scripts\utility::getstructarray( "initial_spawn_points", "targetname" );
+	if ( isDefined( points ) && points.size > 0 )
+	{
+		return points[ randomInt( points.size ) ];
+	}
+	points = getEntArray( "info_player_start", "classname" );
+	if ( isDefined( points ) && points.size > 0 )
+	{
+		return points[ randomInt( points.size ) ];
+	}
+	points = common_scripts\utility::getstructarray( "player_start", "targetname" );
+	if ( isDefined( points ) && points.size > 0 )
+	{
+		return points[ randomInt( points.size ) ];
+	}
+	return undefined;
+}
+
+spawnPlayer()
+{
+	self endon( "disconnect" );
+	level endon( "end_game" );
+	if ( level.game_ended || ( isDefined( self.zm_escaped ) && self.zm_escaped ) )
+	{
+		return;
+	}
+
+	spawnpoint = getSpawnPoint();
+	if ( !isDefined( spawnpoint ) )
+	{
+		zm_log( "no usable spawn point on " + getDvar( "mapname" ) );
+		return;
+	}
+
+	self closeMenu();
+	self closeInGameMenu();
+	self.sessionteam = "allies";
+	self.sessionstate = "playing";
+	self.statusicon = "";
+	self.laststand = false;
+	self.is_drinking = false;
+	self.zm_bled_out = false;
+	self.ignoreAttacker = undefined;
+	self.ignoreme = false;
+	self.maxhealth = int( zm_get_var( "player_starting_health", 100 ) );
+	self.health = self.maxhealth;
+	self.num_perks = 0;
+	self.zm_perks = [];
+	self.zm_barrier_reward = 0;
+
+	origin = zm_safe_ground( spawnpoint.origin + ( 0, 0, 16 ) );
+	angles = ( 0, 0, 0 );
+	if ( isDefined( spawnpoint.angles ) )
+	{
+		angles = spawnpoint.angles;
+	}
+	self spawn( origin, angles );
+	self notify( "zm_spawned" );
+	self clearAbilityModifiers();
+	self allowJump( true );
+	self allowAds( true );
+	self enableOffhandWeapons();
+
+	self giveStartingLoadout();
+	self.zmLastDamageTime = getTime();
+	self notify( "zm_regen_restart" );
+	self thread zm_player_health_regen();
+	self set_round_hud_for_player();
+	self.zm_spawn_ready = true;
+	level notify( "player_spawned", self );
+	self maps\mp\gametypes\_zm_laststand::clear_laststand_perks();
+}
+
+giveStartingLoadout()
+{
+	primary = undefined;
+	if ( !isDefined( self.isbot ) || !self.isbot )
+	{
+		primary = self codol_getLoadoutWeapon( 0, 0 );
+	}
+	if ( !isDefined( primary ) || primary == "" || primary == "none" || !codol_isWeaponMounted( primary ) )
+	{
+		primary = level.zombie_start_weapon;
+	}
+	if ( !isDefined( primary ) )
+	{
+		zm_log( "player spawn blocked: no starting weapon" );
+		return false;
+	}
+	self takeAllWeapons();
+	self.zombie_start_weapon = primary;
+	self giveWeapon( primary );
+	self giveMaxAmmo( primary );
+	self setSpawnWeapon( primary );
+	self switchToWeapon( primary );
+	if ( isDefined( level.zm_lethal_weapon ) && codol_isWeaponMounted( level.zm_lethal_weapon ) )
+	{
+		self giveWeapon( level.zm_lethal_weapon );
+		self giveMaxAmmo( level.zm_lethal_weapon );
+	}
+	if ( !isDefined( self.isbot ) || !self.isbot )
+	{
+		self codol_applyProfileCharacter( "zm", primary );
+	}
+	return true;
+}
+
+zm_player_health_regen()
+{
+	level endon( "end_game" );
+	self endon( "death" );
+	self endon( "disconnect" );
+	self endon( "player_downed" );
+	self endon( "zm_regen_restart" );
+	delay = int( zm_get_var( "player_health_regen_delay", 5000 ) );
+	for ( ;; )
+	{
+		wait( 0.1 );
+		if ( self.health <= 0 || ( isDefined( self.laststand ) && self.laststand ) || self.health >= self.maxhealth )
+		{
+			continue;
+		}
+		if ( getTime() - self.zmLastDamageTime < delay )
+		{
+			continue;
+		}
+		self.health = self.health + 10;
+		if ( self.health > self.maxhealth )
+		{
+			self.health = self.maxhealth;
+		}
+	}
 }
 
 player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset )
 {
-	if ( isDefined( eAttacker ) && isPlayer( eAttacker ) && eAttacker != self )
-	{
-		// No friendly fire in ZM.
-		return;
-	}
-	if ( isDefined( self.zm_downed ) && self.zm_downed )
+	if ( level.game_ended || ( isDefined( self.zm_escaped ) && self.zm_escaped ) )
 	{
 		return;
 	}
-	if ( iDamage >= self.health )
+	if ( player_damage_blocked( eAttacker, sMeansOfDeath ) )
 	{
-		self player_laststand( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset, 0 );
 		return;
 	}
+	if ( is_placeable_mine( sWeapon ) )
+	{
+		return;
+	}
+	if ( self maps\mp\gametypes\_zm_laststand::player_is_in_laststand() )
+	{
+		return;
+	}
+	if ( isDefined( eAttacker ) && isDefined( eAttacker.is_zombie ) && eAttacker.is_zombie )
+	{
+		if ( isDefined( self.ignoreAttacker ) && self.ignoreAttacker == eAttacker )
+		{
+			return;
+		}
+		self.ignoreAttacker = eAttacker;
+		self thread remove_ignore_attacker();
+	}
+	if ( iDamage <= 0 )
+	{
+		return;
+	}
+	self.zmLastDamageTime = getTime();
 	self finishPlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
+}
+
+remove_ignore_attacker()
+{
+	self notify( "new_ignore_attacker" );
+	self endon( "new_ignore_attacker" );
+	self endon( "disconnect" );
+	wait( 0.4 );
+	self.ignoreAttacker = undefined;
+}
+
+player_damage_blocked( eAttacker, sMeansOfDeath )
+{
+	if ( !isDefined( eAttacker ) )
+	{
+		return false;
+	}
+	attacker = eAttacker;
+	if ( !isPlayer( attacker ) && isDefined( attacker.owner ) && isPlayer( attacker.owner ) )
+	{
+		attacker = attacker.owner;
+	}
+	if ( !isPlayer( attacker ) )
+	{
+		return false;
+	}
+	if ( attacker != self )
+	{
+		return true;
+	}
+	switch ( sMeansOfDeath )
+	{
+	case "MOD_GRENADE_SPLASH":
+	case "MOD_GRENADE":
+	case "MOD_EXPLOSIVE":
+	case "MOD_PROJECTILE":
+	case "MOD_PROJECTILE_SPLASH":
+	case "MOD_BURNED":
+	case "MOD_SUICIDE":
+		return false;
+	}
+	return true;
+}
+
+is_placeable_mine( sWeapon )
+{
+	if ( !isDefined( sWeapon ) )
+	{
+		return false;
+	}
+	return sWeapon == "bouncingbetty_mp" || sWeapon == "claymore_mp" || sWeapon == "bouncingbetty_zm" || sWeapon == "claymore_zm";
+}
+
+callback_player_laststand( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset, deathAnimDuration )
+{
+	self maps\mp\gametypes\_zm_laststand::player_laststand();
 }
 
 player_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset, deathAnimDuration )
 {
-	self destroy_player_hud();
+	self.sessionstate = "dead";
+	self.zm_spawn_ready = false;
+	self.laststand = false;
+	self.zm_bled_out = true;
+	if ( !isDefined( self.deaths ) )
+	{
+		self.deaths = 0;
+	}
+	self.deaths = self.deaths + 1;
+	level thread check_all_dead();
+	if ( level.game_ended )
+	{
+		return;
+	}
+	self thread respawnPlayer();
+}
+
+respawnPlayer()
+{
+	self endon( "disconnect" );
+	level endon( "end_game" );
+	self closeMenu();
+	self closeInGameMenu();
+	self allowSpectateTeam( "allies", true );
+	self allowSpectateTeam( "axis", false );
+	self allowSpectateTeam( "none", false );
+	self allowSpectateTeam( "freelook", false );
 	self.sessionstate = "spectator";
-	self.zm_downed = false;
-	self.zm_bleedout_dead = true;
+	self.health_fix = 0;
+	self.health = 0;
+	level waittill( "between_round_over" );
+	if ( level.game_ended )
+	{
+		return;
+	}
+	self thread spawnPlayer();
+}
+
+check_all_dead()
+{
+	if ( level.game_ended )
+	{
+		return;
+	}
+	players = zm_get_players();
+	if ( players.size < 1 )
+	{
+		return;
+	}
+	alive = 0;
+	downed = 0;
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( !isDefined( p ) || !isPlayer( p ) )
+		{
+			continue;
+		}
+		if ( isDefined( p.laststand ) && p.laststand )
+		{
+			downed = downed + 1;
+			continue;
+		}
+		if ( isAlive( p ) && !( isDefined( p.zm_bled_out ) && p.zm_bled_out ) )
+		{
+			alive = alive + 1;
+		}
+	}
+	if ( alive <= 0 && downed <= 0 )
+	{
+		end_game( "all_players_dead" );
+	}
+}
+
+end_game( reason )
+{
+	if ( level.game_ended )
+	{
+		return;
+	}
+	level.game_ended = true;
+	level.no_zombies = true;
+	level.zm_end_reason = reason;
+	setDvar( "scr_gameended", 1 );
+	level notify( "end_of_round" );
+	level notify( "end_game" );
+	level notify( "game_ended" );
+	players = zm_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] iprintlnbold( "Game Over" );
+	}
+	zm_log( "game over: " + reason );
+	wait( 2.0 );
+	exitLevel( false );
+}
+
+code_end_game()
+{
+	if ( !level.game_ended )
+	{
+		level.game_ended = true;
+		level notify( "end_game" );
+		level notify( "game_ended" );
+	}
+}
+
+cleanup_on_end()
+{
+	level waittill( "end_game" );
+	players = zm_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] maps\mp\gametypes\_zm_score::destroy_player_hud();
+	}
 }
 
 round_loop()
 {
-	level endon( "game_ended" );
-	wait 2.0;
-
-	for ( ;; )
+	level endon( "end_game" );
+	while ( !level.game_ended )
 	{
-		level.zm_powerup_drops_this_round = 0;
-		reset_round_repair_caps();
-		level thread pulse_round_banner( level.zm_round );
-		players = zm_get_players();
-		for ( i = 0; i < players.size; i++ )
+		zm_wait_for_round_players( 0.2 );
+		if ( level.game_ended )
 		{
-			players[ i ] iprintlnbold( "Round " + level.zm_round );
-			// Respawn spectators at round start.
-			if ( isDefined( players[ i ].zm_bleedout_dead ) && players[ i ].zm_bleedout_dead )
+			return;
+		}
+		zm_begin_round();
+		while ( !level.zm_round_spawner_finished || maps\mp\gametypes\_zm_spawner::get_alive_zombie_count() > 0 )
+		{
+			if ( level.game_ended )
 			{
-				players[ i ] spawn_player();
+				return;
 			}
+			wait( 0.25 );
 		}
-
-		run_round_spawning( level.zm_round );
-		wait_for_round_clear( level.zm_round );
-
-		level notify( "end_of_round" );
-		level.zm_round = level.zm_round + 1;
-		intermission = zm_get_var( "zombie_intermission_time", 10.0 );
-		zm_log( "Intermission " + intermission + "s before round " + level.zm_round );
-		wait intermission;
-	}
-}
-
-watch_all_players_down()
-{
-	level endon( "game_ended" );
-	seenPlayer = false;
-	for ( ;; )
-	{
-		wait 1.0;
-		players = zm_get_players();
-		if ( players.size > 0 )
+		if ( level.game_ended )
 		{
-			seenPlayer = true;
+			return;
 		}
-		if ( !seenPlayer )
+		zm_wait_for_round_players( 0.25 );
+		if ( level.game_ended )
 		{
-			continue;
+			return;
 		}
-		alive = zm_get_alive_players();
-		if ( players.size > 0 && alive.size == 0 )
+		if ( !zm_complete_round() )
 		{
-			zm_log( "All players downed/eliminated on round " + level.zm_round + "." );
-			end_game();
 			return;
 		}
 	}
 }
 
-end_game()
+zm_wait_for_round_players( interval )
 {
-	if ( isDefined( level.zm_game_ended ) && level.zm_game_ended )
+	while ( zm_get_valid_players().size < 1 && !level.game_ended )
 	{
-		return;
+		wait( interval );
 	}
-	level.zm_game_ended = true;
-	level notify( "game_ended" );
+}
+
+zm_begin_round()
+{
+	level.round_number = level.round_number + 1;
+	level.zm_powerup_drops_round = 0;
+	level.zm_score_since_drop = 0;
 	players = zm_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
-		players[ i ] iprintlnbold( "GAME OVER — Survived to Round " + level.zm_round );
+		players[ i ].zm_barrier_reward = 0;
 	}
-	wait 5.0;
-	exitLevel( false );
+	level.zombie_move_speed = level.round_number * int( zm_get_var( "zombie_move_speed_multiplier", 8 ) );
+	maps\mp\gametypes\_zm_score::update_round_hud();
+	level notify( "round_start", level.round_number );
+	zm_log( "round " + level.round_number + " begin" );
+	level thread maps\mp\gametypes\_zm_spawner::run_round_spawning( level.round_number );
+}
+
+zm_complete_round()
+{
+	level.zm_rounds_completed = level.round_number;
+	level notify( "end_of_round" );
+	zm_log( "round " + level.round_number + " cleared" );
+	if ( level.zm_round_limit > 0 && level.round_number >= level.zm_round_limit )
+	{
+		end_game( "round_limit" );
+		return false;
+	}
+	between = int( zm_get_var( "zombie_between_round_time", 10 ) );
+	if ( between > 5 )
+	{
+		between = 5;
+	}
+	if ( between < 1 )
+	{
+		between = 1;
+	}
+	level notify( "between_round_start" );
+	wait( between );
+	if ( level.game_ended )
+	{
+		return false;
+	}
+	level notify( "between_round_over" );
+	delay = zm_get_var( "zombie_spawn_delay", 2.0 ) * 0.95;
+	if ( delay < 0.08 )
+	{
+		delay = 0.08;
+	}
+	zm_set_var( "zombie_spawn_delay", delay );
+	return true;
 }

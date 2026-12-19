@@ -1,50 +1,269 @@
-// Clean-room ZM zone activation & spawner unlock tracking for r1xo-server 3.19.
+// Clean-room ZM map-authored spawn zones and spawner list.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zm_util;
 
+zm_zone_by_name( name )
+{
+	if ( !isDefined( level.zm_spawn_zones ) )
+	{
+		return undefined;
+	}
+	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
+	{
+		if ( level.zm_spawn_zones[ i ].name == name )
+		{
+			return level.zm_spawn_zones[ i ];
+		}
+	}
+	return undefined;
+}
+
+zm_zone_unlocked_by_flags( name )
+{
+	mapname = getDvar( "mapname" );
+	if ( mapname == "zm_prototype_sh" )
+	{
+		return zm_unlock_prototype( name );
+	}
+	if ( mapname == "zm_asylum_sh" )
+	{
+		return zm_unlock_asylum( name );
+	}
+	if ( mapname == "zm_sumpf_sh" )
+	{
+		return zm_unlock_sumpf( name );
+	}
+	if ( mapname == "zm_factory_sh" )
+	{
+		return zm_unlock_factory( name );
+	}
+	return true;
+}
+
+zm_unlock_prototype( name )
+{
+	if ( name == "start_zone" )
+	{
+		return true;
+	}
+	if ( name == "upstairs_zone" )
+	{
+		return zm_flag( "start_2_upstairs" ) || zm_flag( "box_2_upstairs" );
+	}
+	if ( name == "box_zone" )
+	{
+		return zm_flag( "start_2_box" ) || zm_flag( "box_2_upstairs" );
+	}
+	return false;
+}
+
+zm_unlock_asylum( name )
+{
+	if ( name == "west_downstairs_zone" || name == "west2_downstairs_zone" )
+	{
+		return true;
+	}
+	if ( name == "north_downstairs_zone" )
+	{
+		return zm_flag( "north_door1" ) || zm_flag( "north_upstairs_blocker" );
+	}
+	if ( name == "north_upstairs_zone" )
+	{
+		return zm_flag( "north_upstairs_blocker" ) || zm_flag( "upstairs_north_door1" );
+	}
+	if ( name == "north2_upstairs_zone" )
+	{
+		return zm_flag( "upstairs_north_door1" ) || zm_flag( "upstairs_north_door2" );
+	}
+	if ( name == "kitchen_upstairs_zone" )
+	{
+		return zm_flag( "upstairs_north_door2" ) || zm_flag( "magic_box_north" );
+	}
+	if ( name == "power_upstairs_zone" )
+	{
+		return zm_flag( "magic_box_north" ) || zm_flag( "magic_box_south" );
+	}
+	if ( name == "south2_upstairs_zone" )
+	{
+		return zm_flag( "south_access_1" ) || zm_flag( "magic_box_south" );
+	}
+	if ( name == "south_upstairs_zone" )
+	{
+		return zm_flag( "south_upstairs_blocker" ) || zm_flag( "south_access_1" );
+	}
+	return false;
+}
+
+zm_unlock_sumpf( name )
+{
+	if ( name == "center_building_upstairs" )
+	{
+		return true;
+	}
+	if ( name == "center_building_upstairs_buy" )
+	{
+		return zm_flag( "unlock_hospital_upstairs" );
+	}
+	if ( name == "center_building_combined" )
+	{
+		return zm_flag( "unlock_hospital_downstairs" ) || zm_flag( "unlock_hospital_upstairs" );
+	}
+	if ( name == "southwest_outside" )
+	{
+		return zm_flag( "sw_magic_box" );
+	}
+	if ( name == "northwest_outside" )
+	{
+		return zm_flag( "nw_magic_box" );
+	}
+	if ( name == "northeast_outside" )
+	{
+		return zm_flag( "ne_magic_box" );
+	}
+	if ( name == "southeast_outside" )
+	{
+		return zm_flag( "se_magic_box" );
+	}
+	if ( name == "southwest_building" )
+	{
+		return zm_flag( "southwest_building_unlocked" );
+	}
+	if ( name == "northwest_building" )
+	{
+		return zm_flag( "northwest_building_unlocked" );
+	}
+	if ( name == "northeast_building" )
+	{
+		return zm_flag( "northeast_building_unlocked" );
+	}
+	if ( name == "southeast_building" )
+	{
+		return zm_flag( "southeast_building_unlocked" );
+	}
+	return false;
+}
+
+zm_unlock_factory( name )
+{
+	if ( name == "receiver_zone" || name == "outside_south_zone" )
+	{
+		return true;
+	}
+	if ( name == "outside_west_zone" )
+	{
+		return zm_flag( "enter_outside_west" ) || !isDefined( getEnt( "outside_south_west_door", "target" ) );
+	}
+	if ( name == "outside_east_zone" )
+	{
+		return zm_flag( "enter_outside_east" ) || !isDefined( getEnt( "outside_south_east_door", "target" ) );
+	}
+	if ( name == "warehouse_bottom_zone" )
+	{
+		return zm_flag( "enter_warehouse_building" ) || zm_flag( "enter_warehouse_second_floor" );
+	}
+	if ( name == "wnuen_zone" )
+	{
+		return zm_flag( "enter_wnuen_building" ) || zm_flag( "enter_wnuen_loading_dock" );
+	}
+	if ( name == "warehouse_top_zone" || name == "bridge_zone" || name == "wnuen_bridge_zone" )
+	{
+		return zm_flag( "enter_warehouse_second_floor" ) || zm_flag( "enter_wnuen_loading_dock" );
+	}
+	if ( name == "tp_west_zone" )
+	{
+		return zm_flag( "enter_tp_west" );
+	}
+	if ( name == "tp_east_zone" )
+	{
+		return zm_flag( "enter_tp_east" );
+	}
+	if ( name == "tp_south_zone" )
+	{
+		return zm_flag( "enter_tp_south" );
+	}
+	return false;
+}
+
 init_zones( initialZoneName )
 {
-	level.zm_zones = [];
+	level.zm_spawn_zones = [];
+	level.zm_enemy_spawns = [];
 	level.zm_active_zones = [];
-	level.zm_spawners_by_zone = [];
+	level.zm_zone_mode = getDvar( "mapname" );
+	init_zone_volumes();
+	bind_zone_spawners();
+	zm_log( "zones=" + level.zm_spawn_zones.size + " spawners=" + level.zm_all_spawner_points.size );
+	enable_initial_zones( initialZoneName );
+	refresh_zones();
+	level thread zone_monitor();
+}
 
+init_zone_volumes()
+{
 	volumes = getEntArray( "player_volume", "script_noteworthy" );
 	for ( i = 0; i < volumes.size; i++ )
 	{
 		vol = volumes[ i ];
-		name = vol.targetname;
-		if ( !isDefined( name ) || name == "" )
+		if ( !isDefined( vol.targetname ) || vol.targetname == "" )
 		{
 			continue;
 		}
-		if ( !isDefined( level.zm_zones[ name ] ) )
+		zone = zm_zone_by_name( vol.targetname );
+		if ( !isDefined( zone ) )
 		{
 			zone = spawnStruct();
-			zone.name = name;
-			zone.enabled = false;
-			zone.occupied = false;
+			zone.name = vol.targetname;
+			zone.spawner_target = "";
 			zone.volumes = [];
-			zone.adjacent = [];
 			zone.spawners = [];
-			level.zm_zones[ name ] = zone;
-			level.zm_zones_list[ level.zm_zones_list.size ] = name;
+			zone.enabled = false;
+			level.zm_spawn_zones[ level.zm_spawn_zones.size ] = zone;
 		}
-		z = level.zm_zones[ name ];
-		z.volumes[ z.volumes.size ] = vol;
+		zone.volumes[ zone.volumes.size ] = vol;
 	}
+	if ( level.zm_spawn_zones.size < 1 )
+	{
+		zone = spawnStruct();
+		zone.name = "all";
+		zone.spawner_target = "";
+		zone.volumes = [];
+		zone.spawners = [];
+		zone.enabled = true;
+		level.zm_spawn_zones[ 0 ] = zone;
+	}
+}
 
-	bind_zone_spawners();
-	if ( isDefined( initialZoneName ) && isDefined( level.zm_zones[ initialZoneName ] ) )
+enable_initial_zones( initialZoneName )
+{
+	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
 	{
-		enable_zone( initialZoneName );
+		zone = level.zm_spawn_zones[ i ];
+		if ( zm_zone_unlocked_by_flags( zone.name ) )
+		{
+			zone.enabled = true;
+		}
 	}
-	else if ( level.zm_zones_list.size > 0 )
+	if ( isDefined( initialZoneName ) )
 	{
-		enable_zone( level.zm_zones_list[ 0 ] );
+		zone = zm_zone_by_name( initialZoneName );
+		if ( isDefined( zone ) )
+		{
+			zone.enabled = true;
+		}
 	}
-	flush_pending_adjacent();
-	level thread zone_monitor();
+	if ( level.zm_spawn_zones.size > 0 && !isDefined( initialZoneName ) )
+	{
+		level.zm_spawn_zones[ 0 ].enabled = true;
+	}
+	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
+	{
+		zone = level.zm_spawn_zones[ i ];
+		if ( zone.enabled )
+		{
+			zm_log( "zone " + zone.name + " enabled spawners=" + zone.spawners.size );
+		}
+	}
 }
 
 bind_zone_spawners()
@@ -64,15 +283,14 @@ bind_zone_spawners()
 		allSpawners[ allSpawners.size ] = entSpawners[ s ];
 	}
 	level.zm_all_spawner_points = allSpawners;
-	for ( i = 0; i < level.zm_zones_list.size; i++ )
+	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
 	{
-		zName = level.zm_zones_list[ i ];
-		zone = level.zm_zones[ zName ];
-		expected = zName + "_spawners";
+		zone = level.zm_spawn_zones[ i ];
+		expected = zone.name + "_spawners";
 		for ( j = 0; j < allSpawners.size; j++ )
 		{
 			sp = allSpawners[ j ];
-			if ( isDefined( sp.targetname ) && ( sp.targetname == expected || strStartsWith( sp.targetname, zName ) ) )
+			if ( isDefined( sp.targetname ) && ( sp.targetname == expected || strStartsWith( sp.targetname, zone.name ) ) )
 			{
 				zone.spawners[ zone.spawners.size ] = sp;
 			}
@@ -80,83 +298,68 @@ bind_zone_spawners()
 	}
 }
 
-flush_pending_adjacent()
+zm_zone_occupied( zone, players )
 {
-	if ( !isDefined( level.zm_pending_adjacent ) )
+	for ( p = 0; p < players.size; p++ )
 	{
-		return;
-	}
-	for ( i = 0; i < level.zm_pending_adjacent.size; i++ )
-	{
-		spec = level.zm_pending_adjacent[ i ];
-		bind_adjacent( spec.a, spec.b, spec.flag );
-	}
-	level.zm_pending_adjacent = [];
-}
-
-register_adjacent( zoneA, zoneB, flagName )
-{
-	if ( !isDefined( level.zm_zones ) )
-	{
-		if ( !isDefined( level.zm_pending_adjacent ) )
+		for ( v = 0; v < zone.volumes.size; v++ )
 		{
-			level.zm_pending_adjacent = [];
+			if ( players[ p ] isTouching( zone.volumes[ v ] ) )
+			{
+				return true;
+			}
 		}
-		spec = spawnStruct();
-		spec.a = zoneA;
-		spec.b = zoneB;
-		spec.flag = flagName;
-		level.zm_pending_adjacent[ level.zm_pending_adjacent.size ] = spec;
-		return;
 	}
-	bind_adjacent( zoneA, zoneB, flagName );
+	return false;
 }
 
-bind_adjacent( zoneA, zoneB, flagName )
+refresh_zones()
 {
-	if ( !isDefined( level.zm_zones[ zoneA ] ) || !isDefined( level.zm_zones[ zoneB ] ) )
+	players = zm_get_valid_players();
+	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
 	{
-		return;
+		zone = level.zm_spawn_zones[ i ];
+		occupied = zm_zone_occupied( zone, players );
+		zone.occupied = occupied;
+		if ( occupied && zm_zone_unlocked_by_flags( zone.name ) )
+		{
+			zone.enabled = true;
+		}
 	}
-	link = spawnStruct();
-	link.to = zoneB;
-	link.flag = flagName;
-	zA = level.zm_zones[ zoneA ];
-	zA.adjacent[ zA.adjacent.size ] = link;
-
-	linkBack = spawnStruct();
-	linkBack.to = zoneA;
-	linkBack.flag = flagName;
-	zB = level.zm_zones[ zoneB ];
-	zB.adjacent[ zB.adjacent.size ] = linkBack;
-
-	if ( isDefined( flagName ) && flagName != "" )
+	new_spawns = [];
+	active = [];
+	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
 	{
-		zm_flag_init( flagName );
-		level thread watch_zone_flag( flagName, zoneA, zoneB );
+		zone = level.zm_spawn_zones[ i ];
+		if ( zone.enabled && zone.occupied )
+		{
+			active[ active.size ] = zone.name;
+			new_spawns = append_zone_spawners( new_spawns, zone );
+		}
 	}
+	if ( new_spawns.size < 1 )
+	{
+		for ( i = 0; i < level.zm_spawn_zones.size; i++ )
+		{
+			zone = level.zm_spawn_zones[ i ];
+			if ( zone.enabled )
+			{
+				active[ active.size ] = zone.name;
+				new_spawns = append_zone_spawners( new_spawns, zone );
+			}
+		}
+	}
+	level.zm_enemy_spawns = new_spawns;
+	level.zm_active_zones = active;
 }
 
-watch_zone_flag( flagName, zoneA, zoneB )
+append_zone_spawners( out, zone )
 {
-	level endon( "game_ended" );
-	zm_flag_wait( flagName );
-	enable_zone( zoneA );
-	enable_zone( zoneB );
-}
-
-enable_zone( name )
-{
-	if ( !isDefined( level.zm_zones ) || !isDefined( level.zm_zones[ name ] ) )
+	for ( j = 0; j < zone.spawners.size; j++ )
 	{
-		return;
+		out[ out.size ] = zone.spawners[ j ];
 	}
-	z = level.zm_zones[ name ];
-	if ( !z.enabled )
-	{
-		z.enabled = true;
-		zm_log( "Zone enabled: " + name + " (" + z.spawners.size + " spawner points)" );
-	}
+	return out;
 }
 
 zone_monitor()
@@ -164,127 +367,16 @@ zone_monitor()
 	level endon( "game_ended" );
 	for ( ;; )
 	{
-		wait 0.5;
-		if ( !isDefined( level.zm_zones_list ) )
-		{
-			continue;
-		}
-		players = zm_get_alive_players();
-		active = collect_active_zones( players );
-		if ( active.size == 0 )
-		{
-			active = collect_enabled_zones();
-		}
-		level.zm_active_zones = active;
+		wait( 0.5 );
+		refresh_zones();
 	}
-}
-
-collect_active_zones( players )
-{
-	active = [];
-	for ( i = 0; i < level.zm_zones_list.size; i++ )
-	{
-		zName = level.zm_zones_list[ i ];
-		z = level.zm_zones[ zName ];
-		if ( !z.enabled )
-		{
-			z.occupied = false;
-			continue;
-		}
-		z.occupied = any_player_in_zone( players, z );
-		if ( !z.occupied )
-		{
-			continue;
-		}
-		active[ active.size ] = zName;
-		active = append_unlocked_adjacent( active, z );
-	}
-	return active;
-}
-
-any_player_in_zone( players, zone )
-{
-	for ( p = 0; p < players.size; p++ )
-	{
-		if ( player_in_zone( players[ p ], zone ) )
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
-append_unlocked_adjacent( active, zone )
-{
-	for ( a = 0; a < zone.adjacent.size; a++ )
-	{
-		adj = zone.adjacent[ a ];
-		if ( isDefined( adj.flag ) && adj.flag != "" && !zm_flag( adj.flag ) )
-		{
-			continue;
-		}
-		enable_zone( adj.to );
-		if ( !zm_array_contains( active, adj.to ) )
-		{
-			active[ active.size ] = adj.to;
-		}
-	}
-	return active;
-}
-
-collect_enabled_zones()
-{
-	active = [];
-	for ( i = 0; i < level.zm_zones_list.size; i++ )
-	{
-		zName = level.zm_zones_list[ i ];
-		if ( level.zm_zones[ zName ].enabled )
-		{
-			active[ active.size ] = zName;
-		}
-	}
-	return active;
-}
-
-player_in_zone( player, zone )
-{
-	for ( i = 0; i < zone.volumes.size; i++ )
-	{
-		if ( player isTouching( zone.volumes[ i ] ) )
-		{
-			return true;
-		}
-	}
-	return false;
 }
 
 get_active_spawner_points()
 {
-	out = [];
-	if ( isDefined( level.zm_active_zones ) )
+	if ( !isDefined( level.zm_enemy_spawns ) )
 	{
-		for ( i = 0; i < level.zm_active_zones.size; i++ )
-		{
-			out = append_zone_spawners( out, level.zm_active_zones[ i ] );
-		}
+		return [];
 	}
-	if ( out.size == 0 && isDefined( level.zm_all_spawner_points ) )
-	{
-		return level.zm_all_spawner_points;
-	}
-	return out;
-}
-
-append_zone_spawners( out, zName )
-{
-	if ( !isDefined( level.zm_zones[ zName ] ) )
-	{
-		return out;
-	}
-	z = level.zm_zones[ zName ];
-	for ( j = 0; j < z.spawners.size; j++ )
-	{
-		out[ out.size ] = z.spawners[ j ];
-	}
-	return out;
+	return level.zm_enemy_spawns;
 }

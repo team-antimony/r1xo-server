@@ -1,39 +1,84 @@
-// Clean-room ZM zombie character model setup for r1xo-server 3.19.
+// Clean-room ZM zombie character model setup (retail c_zom body/head pairs).
 // SPDX-License-Identifier: AGPL-3.0-or-later
+
+zombie_bodies()
+{
+	bodies = [];
+	bodies[ 0 ] = "c_zom_ger_body1";
+	bodies[ 1 ] = "c_zom_garbageman_body";
+	bodies[ 2 ] = "c_zom_worker_body";
+	bodies[ 3 ] = "c_zom_secunityguard_body";
+	return bodies;
+}
+
+zombie_heads()
+{
+	heads = [];
+	heads[ 0 ] = "c_zom_ger_head";
+	heads[ 1 ] = "c_zom_garbageman_head";
+	heads[ 2 ] = "c_zom_worker_head";
+	heads[ 3 ] = "c_zom_secunityguard_head";
+	return heads;
+}
 
 main()
 {
-	model = "c_zom_ger_body1";
-	if ( isDefined( self.zm_body_model ) && codol_isModelMounted( self.zm_body_model ) )
+	bodies = zombie_bodies();
+	heads = zombie_heads();
+	index = randomInt( bodies.size );
+	if ( isDefined( level.zm_zombie_pairs ) && level.zm_zombie_pairs.size > 0 )
 	{
-		model = self.zm_body_model;
+		index = randomInt( level.zm_zombie_pairs.size );
+		pair = level.zm_zombie_pairs[ index ];
+		self setModel( pair[ 0 ] );
+		if ( pair[ 1 ] != "" )
+		{
+			self attach( pair[ 1 ], "", true );
+			self.headModel = pair[ 1 ];
+		}
 	}
-	else if ( isDefined( level.zm_zombie_models ) && level.zm_zombie_models.size > 0 )
+	else
 	{
-		model = level.zm_zombie_models[ randomInt( level.zm_zombie_models.size ) ];
+		body = bodies[ index ];
+		if ( codol_isModelMounted( body ) )
+		{
+			self setModel( body );
+			head = heads[ index ];
+			if ( head != "" && codol_isModelMounted( head ) )
+			{
+				self attach( head, "", true );
+				self.headModel = head;
+			}
+		}
 	}
-	if ( codol_isModelMounted( model ) )
-	{
-		self setModel( model );
-	}
+	self.voice = "zombie";
+	self.skeleton = "base";
 }
 
 precache()
 {
-	candidates = [];
-	candidates[ 0 ] = "c_zom_ger_body1";
-	candidates[ 1 ] = "c_zom_ger_body_BLUE";
-	candidates[ 2 ] = "c_zom_ger_body_ORANGE";
-	candidates[ 3 ] = "c_zom_ger_body_RED";
-	candidates[ 4 ] = "c_zom_ger_body_YEL";
-
-	level.zm_zombie_models = [];
-	for ( i = 0; i < candidates.size; i++ )
+	bodies = zombie_bodies();
+	heads = zombie_heads();
+	level.zm_zombie_pairs = [];
+	for ( i = 0; i < bodies.size; i++ )
 	{
-		if ( codol_isModelMounted( candidates[ i ] ) )
+		if ( !codol_isModelMounted( bodies[ i ] ) )
 		{
-			precacheModel( candidates[ i ] );
-			level.zm_zombie_models[ level.zm_zombie_models.size ] = candidates[ i ];
+			continue;
 		}
+		precacheModel( bodies[ i ] );
+		head = heads[ i ];
+		if ( head != "" && codol_isModelMounted( head ) )
+		{
+			precacheModel( head );
+		}
+		else
+		{
+			head = "";
+		}
+		pair = [];
+		pair[ 0 ] = bodies[ i ];
+		pair[ 1 ] = head;
+		level.zm_zombie_pairs[ level.zm_zombie_pairs.size ] = pair;
 	}
 }

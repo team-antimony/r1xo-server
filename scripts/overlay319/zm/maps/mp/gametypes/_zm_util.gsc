@@ -1,5 +1,10 @@
-// Clean-room ZM shared utilities & CSV tuning loader for r1xo-server 3.19.
+// Clean-room ZM shared utilities, flags, tuning, and player helpers.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+
+zm_log( msg )
+{
+	printConsole( "CoDOL zm: " + msg + "\n" );
+}
 
 init_flags()
 {
@@ -34,83 +39,24 @@ zm_flag_clear( name )
 zm_flag( name )
 {
 	init_flags();
-	return isDefined( level.zm_flags[ name ] ) && level.zm_flags[ name ];
+	if ( !isDefined( level.zm_flags[ name ] ) )
+	{
+		return false;
+	}
+	return level.zm_flags[ name ];
 }
 
 zm_flag_wait( name )
 {
 	level endon( "game_ended" );
 	zm_flag_init( name );
-	while ( !level.zm_flags[ name ] )
+	for ( ;; )
 	{
-		level waittill( name );
-	}
-}
-
-init_vars()
-{
-	level.zm_vars = [];
-	zm_set_var( "zombie_health_start", 100 );
-	zm_set_var( "zombie_health_increase", 15 );
-	zm_set_var( "zombie_health_increase_multiplier", 0.05 );
-	zm_set_var( "zombie_spawn_delay", 1.4 );
-	zm_set_var( "zombie_new_runner_interval", 10 );
-	zm_set_var( "zombie_move_speed_multiplier", 3 );
-	zm_set_var( "zombie_max_spawned", 6 );
-	zm_set_var( "zombie_max_ai", 24 );
-	zm_set_var( "zombie_ai_per_player", 6 );
-	zm_set_var( "zombie_score_start", 500 );
-	zm_set_var( "zombie_score_kill", 60 );
-	zm_set_var( "zombie_score_hit", 10 );
-	zm_set_var( "zombie_score_bonus_head", 40 );
-	zm_set_var( "zombie_score_bonus_melee", 70 );
-	zm_set_var( "zombie_intermission_time", 10.0 );
-	zm_set_var( "zombie_powerup_drop_increment", 2000 );
-	zm_set_var( "zombie_powerup_drop_max_per_round", 4 );
-	zm_set_var( "zombie_powerup_insta_kill_time", 30.0 );
-	zm_set_var( "zombie_powerup_point_doubler_time", 30.0 );
-	zm_set_var( "zombie_perk_juggernaut_health", 250 );
-	zm_set_var( "rebuild_barrier_cap_per_round", 6 );
-
-	// Overlay values from mounted retail mp/zombiemode.csv when present (column 2 = MEDIUM).
-	load_csv_vars( "mp/zombiemode.csv", 2 );
-	if ( isDefined( level.zm_map_csv ) && level.zm_map_csv != "" )
-	{
-		load_csv_vars( level.zm_map_csv, 2 );
-	}
-}
-
-load_csv_vars( tablePath, col )
-{
-	keys = [];
-	keys[ keys.size ] = "zombie_health_start";
-	keys[ keys.size ] = "zombie_health_increase";
-	keys[ keys.size ] = "zombie_health_increase_multiplier";
-	keys[ keys.size ] = "zombie_spawn_delay";
-	keys[ keys.size ] = "zombie_new_runner_interval";
-	keys[ keys.size ] = "zombie_move_speed_multiplier";
-	keys[ keys.size ] = "zombie_max_spawned";
-	keys[ keys.size ] = "zombie_max_ai";
-	keys[ keys.size ] = "zombie_ai_per_player";
-	keys[ keys.size ] = "zombie_intermission_time";
-	keys[ keys.size ] = "zombie_powerup_drop_increment";
-	keys[ keys.size ] = "zombie_powerup_drop_max_per_round";
-	keys[ keys.size ] = "zombie_powerup_insta_kill_time";
-	keys[ keys.size ] = "zombie_powerup_point_doubler_time";
-	keys[ keys.size ] = "zombie_perk_juggernaut_health";
-	keys[ keys.size ] = "rebuild_barrier_cap_per_round";
-
-	for ( i = 0; i < keys.size; i++ )
-	{
-		raw = tableLookup( tablePath, 0, keys[ i ], col );
-		if ( isDefined( raw ) && raw != "" )
+		if ( level.zm_flags[ name ] )
 		{
-			num = castFloat( raw );
-			if ( num > 0 )
-			{
-				level.zm_vars[ keys[ i ] ] = num;
-			}
+			return;
 		}
+		level waittill( name );
 	}
 }
 
@@ -136,65 +82,211 @@ zm_get_var( key, fallback )
 	return 0;
 }
 
-zm_get_players()
+zm_table_int( table, key, fallback )
 {
-	result = [];
-	players = getEntArray( "player", "classname" );
-	for ( i = 0; i < players.size; i++ )
+	if ( !isDefined( fallback ) )
 	{
-		if ( isDefined( players[ i ] ) && isPlayer( players[ i ] ) )
-		{
-			result[ result.size ] = players[ i ];
-		}
+		fallback = key;
+		key = table;
+		table = "mp/zombiemode.csv";
 	}
-	return result;
+	raw = tableLookup( table, 0, key, 1 );
+	if ( isDefined( raw ) && raw != "" )
+	{
+		return int( raw );
+	}
+	return fallback;
 }
 
-zm_get_alive_players()
+zm_table_float( table, key, fallback )
 {
-	result = [];
-	players = zm_get_players();
-	for ( i = 0; i < players.size; i++ )
+	if ( !isDefined( fallback ) )
 	{
-		p = players[ i ];
-		if ( isAlive( p ) && p.sessionstate == "playing" && !( isDefined( p.zm_downed ) && p.zm_downed ) )
+		fallback = key;
+		key = table;
+		table = "mp/zombiemode.csv";
+	}
+	raw = tableLookup( table, 0, key, 1 );
+	if ( isDefined( raw ) && raw != "" )
+	{
+		return castFloat( raw );
+	}
+	return fallback;
+}
+
+zm_health_table()
+{
+	mapname = getDvar( "mapname" );
+	if ( mapname == "zm_asylum_sh" )
+	{
+		return "mp/zombiemode_asylum.csv";
+	}
+	if ( mapname == "zm_sumpf_sh" )
+	{
+		return "mp/zombiemode_sumpf.csv";
+	}
+	if ( mapname == "zm_factory_sh" )
+	{
+		return "mp/zombiemode_factory.csv";
+	}
+	return "mp/zombiemode.csv";
+}
+
+zm_table_health_int( key, fallback )
+{
+	raw = tableLookup( zm_health_table(), 0, key, 1 );
+	if ( isDefined( raw ) && raw != "" )
+	{
+		return int( raw );
+	}
+	return zm_table_int( "mp/zombiemode.csv", key, fallback );
+}
+
+zm_table_health_float( key, fallback )
+{
+	raw = tableLookup( zm_health_table(), 0, key, 1 );
+	if ( isDefined( raw ) && raw != "" )
+	{
+		return castFloat( raw );
+	}
+	return zm_table_float( "mp/zombiemode.csv", key, fallback );
+}
+
+init_vars()
+{
+	level.zm_vars = [];
+
+	zm_set_var( "zombie_health_start", zm_table_health_int( "zombie_health_start", 150 ) );
+	zm_set_var( "zombie_health_increase", zm_table_health_int( "zombie_health_increase", 100 ) );
+	zm_set_var( "zombie_health_increase_multiplier", zm_table_health_float( "zombie_health_increase_multiplier", 0.1 ) );
+	zm_set_var( "zombie_spawn_delay", zm_table_float( "zombie_spawn_delay", 2.0 ) );
+	zm_set_var( "zombie_max_ai", zm_table_int( "zombie_max_ai", 24 ) );
+	zm_set_var( "zombie_ai_per_player", zm_table_int( "zombie_ai_per_player", 6 ) );
+	zm_set_var( "zombie_move_speed_multiplier", zm_table_int( "zombie_move_speed_multiplier", 8 ) );
+	zm_set_var( "zombie_between_round_time", zm_table_int( "zombie_between_round_time", 10 ) );
+	zm_set_var( "zombie_intermission_time", zm_table_int( "zombie_intermission_time", 1 ) );
+	zm_set_var( "rebuild_barrier_cap_per_round", 500 );
+	zm_set_var( "zombie_powerup_drop_increment", 2000 );
+	zm_set_var( "zombie_powerup_drop_max_per_round", 4 );
+	zm_set_var( "zombie_powerup_insta_kill_time", 30.0 );
+	zm_set_var( "zombie_powerup_point_doubler_time", 30.0 );
+	zm_set_var( "zombie_perk_juggernaut_health", zm_table_int( "zombie_perk_juggernaut_health", 160 ) );
+	zm_set_var( "player_starting_health", zm_table_int( "player_starting_health", 100 ) );
+	zm_set_var( "player_health_regen_delay", zm_table_int( "player_health_regen_delay", 5000 ) );
+	zm_set_var( "zombie_point_scalar", 1 );
+	zm_set_var( "zombie_score_start_1p", zm_table_int( "zombie_score_start_1p", 500 ) );
+	zm_set_var( "zombie_score_kill_1player", zm_table_int( "zombie_score_kill_1player", 50 ) );
+	zm_set_var( "zombie_score_kill_2player", zm_table_int( "zombie_score_kill_2player", 50 ) );
+	zm_set_var( "zombie_score_kill_3player", zm_table_int( "zombie_score_kill_3player", 50 ) );
+	zm_set_var( "zombie_score_kill_4player", zm_table_int( "zombie_score_kill_4player", 50 ) );
+	zm_set_var( "zombie_score_damage_normal", zm_table_int( "zombie_score_damage_normal", 10 ) );
+	zm_set_var( "zombie_score_bonus_head", zm_table_int( "zombie_score_bonus_head", 50 ) );
+	zm_set_var( "zombie_score_bonus_neck", 20 );
+	zm_set_var( "zombie_score_bonus_torso", 10 );
+	zm_set_var( "zombie_score_bonus_burn", 10 );
+	zm_set_var( "zombie_score_bonus_melee", zm_table_int( "zombie_score_bonus_melee", 80 ) );
+	zm_set_var( "battery_multiplier", zm_table_health_float( "battery_multiplier", 1.0 ) );
+	if ( zm_get_var( "battery_multiplier", 1 ) < 0.001 )
+	{
+		zm_set_var( "battery_multiplier", 1.0 );
+	}
+	zm_set_var( "zombie_bleedout_time", 45 );
+	zm_set_var( "zombie_revive_time", 3 );
+	zm_set_var( "zombie_revive_trigger_radius", 75 );
+	zm_set_var( "zombie_token_limit", 99 );
+	zm_set_var( "starting_lives", 1 );
+	zm_set_var( "below_world_check", -1000 );
+	zm_set_var( "game_start_delay", 0 );
+}
+
+zm_battery_unit()
+{
+	unit = int( 1000 * zm_get_var( "battery_multiplier", 1 ) );
+	if ( unit < 1 )
+	{
+		unit = 1000;
+	}
+	return unit;
+}
+
+zm_battery_capacity()
+{
+	return 5 * zm_battery_unit();
+}
+
+zm_get_players()
+{
+	all = getPlayers();
+	out = [];
+	if ( !isDefined( all ) )
+	{
+		return out;
+	}
+	for ( i = 0; i < all.size; i++ )
+	{
+		if ( isDefined( all[ i ] ) && isPlayer( all[ i ] ) )
 		{
-			result[ result.size ] = p;
+			out[ out.size ] = all[ i ];
 		}
 	}
-	return result;
+	return out;
+}
+
+zm_player_valid( player )
+{
+	if ( !isDefined( player ) || !isPlayer( player ) )
+	{
+		return false;
+	}
+	if ( !isAlive( player ) )
+	{
+		return false;
+	}
+	if ( isDefined( player.laststand ) && player.laststand )
+	{
+		return false;
+	}
+	if ( isDefined( player.zm_escaped ) && player.zm_escaped )
+	{
+		return false;
+	}
+	if ( isDefined( player.zm_pending_join ) && player.zm_pending_join )
+	{
+		return false;
+	}
+	return true;
 }
 
 zm_get_valid_players()
 {
-	result = [];
+	out = [];
 	players = zm_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
-		p = players[ i ];
-		if ( isAlive( p ) && p.sessionstate == "playing" )
+		if ( zm_player_valid( players[ i ] ) )
 		{
-			result[ result.size ] = p;
+			out[ out.size ] = players[ i ];
 		}
 	}
-	return result;
+	return out;
+}
+
+zm_get_alive_players()
+{
+	return zm_get_valid_players();
 }
 
 zm_get_closest_player( origin )
 {
-	players = zm_get_alive_players();
-	if ( players.size == 0 )
-	{
-		players = zm_get_valid_players();
-	}
+	players = zm_get_valid_players();
 	best = undefined;
-	bestDistSq = 999999999;
+	bestDist = 999999999;
 	for ( i = 0; i < players.size; i++ )
 	{
 		d = distanceSquared( origin, players[ i ].origin );
-		if ( d < bestDistSq )
+		if ( d < bestDist )
 		{
-			bestDistSq = d;
+			bestDist = d;
 			best = players[ i ];
 		}
 	}
@@ -204,7 +296,7 @@ zm_get_closest_player( origin )
 zm_get_closest_struct( origin, list )
 {
 	best = undefined;
-	bestDistSq = 999999999;
+	bestDist = 999999999;
 	for ( i = 0; i < list.size; i++ )
 	{
 		if ( !isDefined( list[ i ] ) )
@@ -212,13 +304,32 @@ zm_get_closest_struct( origin, list )
 			continue;
 		}
 		d = distanceSquared( origin, list[ i ].origin );
-		if ( d < bestDistSq )
+		if ( d < bestDist )
 		{
-			bestDistSq = d;
+			bestDist = d;
 			best = list[ i ];
 		}
 	}
 	return best;
+}
+
+zm_safe_ground( pos )
+{
+	trace = bulletTrace( pos + ( 0, 0, 32 ), pos - ( 0, 0, 256 ), false, undefined );
+	if ( trace[ "fraction" ] < 1 )
+	{
+		return trace[ "position" ];
+	}
+	return pos;
+}
+
+zm_set_hint( trig, text )
+{
+	if ( isDefined( trig ) && isDefined( text ) )
+	{
+		trig setHintString( text );
+		trig setCursorHint( "HINT_NOICON" );
+	}
 }
 
 zm_safe_weapon( weaponName )
@@ -228,22 +339,6 @@ zm_safe_weapon( weaponName )
 		return false;
 	}
 	return codol_isWeaponMounted( weaponName ) && codol_isWeaponPublished( weaponName );
-}
-
-zm_pick_mounted_weapon( candidates, fallback )
-{
-	for ( i = 0; i < candidates.size; i++ )
-	{
-		if ( zm_safe_weapon( candidates[ i ] ) )
-		{
-			return candidates[ i ];
-		}
-	}
-	if ( isDefined( fallback ) && zm_safe_weapon( fallback ) )
-	{
-		return fallback;
-	}
-	return "m9_mp";
 }
 
 zm_precache_safe_model( modelName )
@@ -264,108 +359,6 @@ zm_precache_safe_weapon( weaponName )
 		return true;
 	}
 	return false;
-}
-
-zm_precache_safe_shader( shaderName )
-{
-	if ( isDefined( shaderName ) && shaderName != "" )
-	{
-		precacheShader( shaderName );
-	}
-}
-
-zm_log( msg )
-{
-	printConsole( "[ZM] " + msg + "\n" );
-}
-
-zm_safe_ground( pos )
-{
-	trace = bulletTrace( pos + ( 0, 0, 32 ), pos + ( 0, 0, -128 ), false, undefined );
-	if ( trace["fraction"] < 1.0 )
-	{
-		return trace["position"];
-	}
-	return pos;
-}
-
-zm_set_hint( trig, text )
-{
-	if ( isDefined( trig ) && isDefined( text ) )
-	{
-		trig setHintString( text );
-		trig setCursorHint( "HINT_NOICON" );
-	}
-}
-
-zm_play_sound_at( origin, alias )
-{
-	if ( !isDefined( alias ) || alias == "" )
-	{
-		return;
-	}
-	snd = spawn( "script_origin", origin );
-	if ( isDefined( snd ) )
-	{
-		snd playSound( alias );
-		snd thread delete_after( 4.0 );
-	}
-}
-
-delete_after( seconds )
-{
-	wait seconds;
-	if ( isDefined( self ) )
-	{
-		self delete();
-	}
-}
-
-zm_player_can_afford( cost )
-{
-	if ( !isDefined( self.score ) )
-	{
-		return false;
-	}
-	return self.score >= cost;
-}
-
-zm_compute_map_center()
-{
-	pts = getEntArray( "player_volume", "script_noteworthy" );
-	if ( pts.size == 0 )
-	{
-		pts = common_scripts\utility::getstructarray( "exterior_goal", "targetname" );
-		if ( !isDefined( pts ) )
-		{
-			pts = [];
-		}
-	}
-	if ( pts.size == 0 )
-	{
-		pts = getEntArray( "info_player_start", "classname" );
-	}
-	if ( pts.size == 0 )
-	{
-		return ( 0, 0, 0 );
-	}
-	minX = pts[ 0 ].origin[ 0 ];
-	maxX = minX;
-	minY = pts[ 0 ].origin[ 1 ];
-	maxY = minY;
-	minZ = pts[ 0 ].origin[ 2 ];
-	maxZ = minZ;
-	for ( i = 1; i < pts.size; i++ )
-	{
-		o = pts[ i ].origin;
-		if ( o[ 0 ] < minX ) minX = o[ 0 ];
-		if ( o[ 0 ] > maxX ) maxX = o[ 0 ];
-		if ( o[ 1 ] < minY ) minY = o[ 1 ];
-		if ( o[ 1 ] > maxY ) maxY = o[ 1 ];
-		if ( o[ 2 ] < minZ ) minZ = o[ 2 ];
-		if ( o[ 2 ] > maxZ ) maxZ = o[ 2 ];
-	}
-	return ( ( minX + maxX ) * 0.5, ( minY + maxY ) * 0.5, ( minZ + maxZ ) * 0.5 );
 }
 
 zm_load_array_remove( list, item )
@@ -391,4 +384,45 @@ zm_array_contains( list, item )
 		}
 	}
 	return false;
+}
+
+zm_compute_map_center()
+{
+	names = [];
+	names[ 0 ] = "mp_tdm_spawn_allies_start";
+	names[ 1 ] = "mp_tdm_spawn_axis_start";
+	names[ 2 ] = "mp_dm_spawn";
+	names[ 3 ] = "mp_tdm_spawn";
+	names[ 4 ] = "mp_global_intermission";
+	names[ 5 ] = "info_player_start";
+
+	mins = undefined;
+	maxs = undefined;
+	for ( i = 0; i < names.size; i++ )
+	{
+		points = getEntArray( names[ i ], "classname" );
+		for ( j = 0; j < points.size; j++ )
+		{
+			o = points[ j ].origin;
+			if ( !isDefined( mins ) )
+			{
+				mins = o;
+				maxs = o;
+			}
+			mins = ( min( mins[ 0 ], o[ 0 ] ), min( mins[ 1 ], o[ 1 ] ), min( mins[ 2 ], o[ 2 ] ) );
+			maxs = ( max( maxs[ 0 ], o[ 0 ] ), max( maxs[ 1 ], o[ 1 ] ), max( maxs[ 2 ], o[ 2 ] ) );
+		}
+	}
+	if ( !isDefined( mins ) )
+	{
+		return ( 0, 0, 0 );
+	}
+	return ( ( mins[ 0 ] + maxs[ 0 ] ) / 2, ( mins[ 1 ] + maxs[ 1 ] ) / 2, ( mins[ 2 ] + maxs[ 2 ] ) / 2 );
+}
+
+zm_apply_map_center()
+{
+	level.mapCenter = zm_compute_map_center();
+	setMapCenter( level.mapCenter );
+	zm_log( "map centre " + level.mapCenter );
 }

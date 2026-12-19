@@ -1,17 +1,60 @@
-// Clean-room ZM zombie jump/traverse animscript.
+// Clean-room zombie traversal/jump animation script.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#using_animtree( "generic_human" );
+#include maps\mp\animscripts\zombie_shared;
+#using_animtree ("generic_human");
 
-main()
+main( begin_origin, begin_angles, end_origin, animscript )
 {
 	self endon( "killanimscript" );
 	self endon( "death" );
-	self.safetochangescript = false;
-	if ( isDefined( level.zm_anims ) && isDefined( level.zm_anims[ "jump" ] ) )
+
+	if ( !isDefined( begin_origin ) )
 	{
-		self setFlaggedAnimKnobAllRestart( "zm_jump", level.zm_anims[ "jump" ], %body, 1.0, 0.1, 1.0 );
+		return;
 	}
-	wait 0.6;
-	self.safetochangescript = true;
+	if ( isDefined( begin_angles ) )
+	{
+		self orientmode( "face angle", begin_angles[ 1 ], 1 );
+	}
+
+	speed = "walk";
+	if ( isDefined( self.zombie_move_speed ) )
+	{
+		speed = self.zombie_move_speed;
+	}
+	group = "traverse_walk";
+	if ( speed == "run" )
+	{
+		group = "traverse_run";
+	}
+	else if ( speed == "sprint" )
+	{
+		group = "traverse_sprint";
+	}
+	clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( group );
+	if ( !isDefined( clip ) )
+	{
+		clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "traverse_walk" );
+	}
+	if ( !isDefined( clip ) )
+	{
+		return;
+	}
+
+	rate = 1.0;
+	if ( isDefined( self.animplaybackrate ) )
+	{
+		rate = self.animplaybackrate;
+	}
+	self animmode( "nogravity" );
+	self animmode( "noclip" );
+	self setFlaggedAnimKnobAllRestart( "traverseanim", clip, %body, 1, 0.2, rate );
+	len = getAnimLength( clip );
+	if ( len <= 0 )
+	{
+		len = 1.0;
+	}
+	self zombie_note_pump_for_time( len, "traverseanim", undefined );
+	self animmode( "gravity" );
 }

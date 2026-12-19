@@ -1,4 +1,4 @@
-// Clean-room ZM laststand, bleedout, revive, and solo quick-revive for r1xo-server 3.19.
+// Clean-room ZM downs, bleedout, revives, and solo quick-revive.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zm_util;
@@ -6,147 +6,327 @@
 
 init_laststand()
 {
-	level.zm_bleedout_time = 45.0;
-	level.zm_revive_time = 3.0;
-	level.zm_revive_radius_sq = 6400; // 80 units
+	level.zm_laststand_ready = true;
 }
 
-player_laststand( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset, deathAnimDuration )
+player_is_in_laststand()
 {
-	self endon( "disconnect" );
-	if ( isDefined( self.zm_downed ) && self.zm_downed )
+	return isDefined( self.laststand ) && self.laststand;
+}
+
+player_laststand()
+{
+	if ( self player_is_in_laststand() )
 	{
 		return;
 	}
-	self.zm_downed = true;
+	if ( isDefined( level.game_ended ) && level.game_ended )
+	{
+		return;
+	}
+	if ( !isDefined( self.downs ) )
+	{
+		self.downs = 0;
+	}
 	self.downs = self.downs + 1;
-	self.health = 100;
-	self.zm_pre_laststand_weapon = self getCurrentWeapon();
-	self allowSprint( false );
-	self allowJump( false );
-
-	pistol = zm_pick_mounted_weapon( level.zm_starter_pistols, "m9_mp" );
-	self giveWeapon( pistol );
-	self switchToWeapon( pistol );
-
-	self iprintlnbold( "DOWNED! Hold out for a revive." );
-	level notify( "zm_player_downed", self );
-
-	// Solo quick-revive check.
-	players = zm_get_players();
-	if ( players.size <= 1 && isDefined( self.zm_perks ) && isDefined( self.zm_perks[ "specialty_quickrevive" ] ) && self.zm_perks[ "specialty_quickrevive" ] )
-	{
-		if ( !isDefined( self.zm_solo_revives_used ) )
-		{
-			self.zm_solo_revives_used = 0;
-		}
-		if ( self.zm_solo_revives_used < 3 )
-		{
-			self.zm_solo_revives_used = self.zm_solo_revives_used + 1;
-			self.zm_perks[ "specialty_quickrevive" ] = false;
-			self thread solo_self_revive();
-			return;
-		}
-	}
-
-	self thread bleedout_think();
+	zm_apply_down_penalty();
+	self.laststand = true;
+	self.zm_bled_out = false;
+	self.health = 1;
+	self.ignoreme = false;
+	self setDontTarget( true );
+	self disableOffhandWeapons();
+	self allowAds( false );
+	self setStance( "prone" );
+	zm_laststand_store_weapons();
+	self notify( "player_downed" );
+	zm_laststand_start_mode();
 }
 
-solo_self_revive()
+zm_apply_down_penalty()
 {
-	self endon( "disconnect" );
-	self endon( "zm_revived" );
-	level endon( "game_ended" );
-	self iprintln( "Quick Revive: reviving..." );
-	wait 4.0;
-	if ( isDefined( self.zm_downed ) && self.zm_downed )
+	if ( !isDefined( self.score ) )
 	{
-		self revive_player( self );
+		self.score = 0;
 	}
+	lost = int( self.score * 0.05 );
+	if ( lost > 0 )
+	{
+		lost = int( ( lost + 9 ) / 10 ) * 10;
+		if ( lost > self.score )
+		{
+			lost = self.score;
+		}
+		self.score = self.score - lost;
+		if ( isDefined( self.pers ) )
+		{
+			self.pers[ "score" ] = self.score;
+		}
+	}
+	self.score_lost_when_downed = lost;
 }
 
-bleedout_think()
+zm_laststand_store_weapons()
 {
-	self endon( "disconnect" );
-	self endon( "zm_revived" );
-	level endon( "game_ended" );
-
-	startTime = getTime();
-	endTime = startTime + int( level.zm_bleedout_time * 1000 );
-	reviveProgress = 0.0;
-	reviver = undefined;
-
-	while ( getTime() < endTime )
+	self.zm_laststand_weapons = [];
+	weapons = self getWeaponsListAll();
+	if ( isDefined( weapons ) )
 	{
-		wait 0.05;
-		if ( !isDefined( self.zm_downed ) || !self.zm_downed )
+		for ( i = 0; i < weapons.size; i++ )
 		{
-			return;
-		}
-		// Check for any living teammate holding Use nearby.
-		candidate = find_reviver( self );
-		if ( isDefined( candidate ) )
-		{
-			reviver = candidate;
-			reviveProgress = reviveProgress + 0.05;
-			if ( reviveProgress >= level.zm_revive_time )
+			w = weapons[ i ];
+			if ( isDefined( w ) && w != "" && w != "none" )
 			{
-				self revive_player( reviver );
-				return;
+				self.zm_laststand_weapons[ self.zm_laststand_weapons.size ] = w;
 			}
 		}
-		else
-		{
-			reviver = undefined;
-			reviveProgress = 0.0;
-		}
 	}
-
-	// Bled out.
-	self.zm_downed = false;
-	self.zm_bleedout_dead = true;
-	self suicide();
+	self takeAllWeapons();
+	pistol = self.zm_start_weapon;
+	if ( !isDefined( pistol ) || !codol_isWeaponMounted( pistol ) )
+	{
+		pistol = "m9_mp";
+	}
+	if ( codol_isWeaponMounted( pistol ) )
+	{
+		self giveWeapon( pistol );
+		self giveMaxAmmo( pistol );
+		self switchToWeapon( pistol );
+	}
 }
 
-find_reviver( downedPlayer )
+zm_laststand_start_mode()
 {
-	players = zm_get_alive_players();
+	players = zm_get_players();
+	if ( players.size <= 1 )
+	{
+		hasRevive = isDefined( self.zm_perks ) && isDefined( self.zm_perks[ "specialty_quickrevive" ] ) && self.zm_perks[ "specialty_quickrevive" ];
+		if ( hasRevive )
+		{
+			self iprintlnbold( "Solo Quick Revive is pulling you up..." );
+			self thread solo_quick_revive();
+			return;
+		}
+		self iprintlnbold( "You are down! Bleedout imminent." );
+		self thread bleedout_think( 20.0 );
+		return;
+	}
+	self iprintlnbold( "You are down! A teammate can revive you." );
+	self thread bleedout_think( 45.0 );
+	self thread teammate_revive_think();
+}
+
+solo_quick_revive()
+{
+	self endon( "player_revived" );
+	self endon( "laststand_over" );
+	self endon( "death" );
+	self endon( "disconnect" );
+	wait( 4.0 );
+	if ( self player_is_in_laststand() && isAlive( self ) )
+	{
+		if ( isDefined( self.zm_perks ) )
+		{
+			self.zm_perks[ "specialty_quickrevive" ] = undefined;
+		}
+		if ( isDefined( self.num_perks ) && self.num_perks > 0 )
+		{
+			self.num_perks = self.num_perks - 1;
+		}
+		self notify( "player_revived", self );
+		self revive_success( self );
+	}
+}
+
+bleedout_think( delay )
+{
+	self endon( "player_revived" );
+	self endon( "laststand_over" );
+	self endon( "death" );
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	wait( delay );
+	if ( !self player_is_in_laststand() )
+	{
+		return;
+	}
+	self notify( "bled_out" );
+	self laststand_die();
+}
+
+laststand_die()
+{
+	if ( !self player_is_in_laststand() )
+	{
+		return;
+	}
+	self.laststand = false;
+	self laststandrevive();
+
+	// Penalize the remaining team for losing a player.
+	players = zm_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
 		p = players[ i ];
-		if ( p == downedPlayer )
+		if ( p == self || !zm_player_valid( p ) )
 		{
 			continue;
 		}
-		if ( p useButtonPressed() && distanceSquared( p.origin, downedPlayer.origin ) <= level.zm_revive_radius_sq )
+		lost = int( p.score * 0.10 );
+		if ( lost > 0 )
 		{
-			return p;
+			lost = int( ( lost + 9 ) / 10 ) * 10;
+			if ( lost > p.score )
+			{
+				lost = p.score;
+			}
+			p.score = p.score - lost;
+			if ( isDefined( p.pers ) )
+			{
+				p.pers[ "score" ] = p.score;
+			}
 		}
 	}
-	return undefined;
+
+	self.ignoreme = false;
+	self setDontTarget( false );
+	self.zm_bled_out = true;
+	if ( !isDefined( self.deaths ) )
+	{
+		self.deaths = 0;
+	}
+	self.deaths = self.deaths + 1;
+	self clear_laststand_perks();
+	self suicide();
+	level notify( "player_bled_out", self );
+	level thread maps\mp\gametypes\_zombiemode::check_all_dead();
 }
 
-revive_player( reviver )
+teammate_revive_think()
 {
-	self.zm_downed = false;
-	self notify( "zm_revived" );
-	self allowSprint( true );
-	self allowJump( true );
-	maxHp = 100;
-	if ( isDefined( self.zm_perks ) && isDefined( self.zm_perks[ "specialty_armorvest" ] ) && self.zm_perks[ "specialty_armorvest" ] )
+	self endon( "player_revived" );
+	self endon( "laststand_over" );
+	self endon( "death" );
+	self endon( "disconnect" );
+	progress = 0;
+	for ( ;; )
 	{
-		maxHp = int( zm_get_var( "zombie_perk_juggernaut_health", 250 ) );
+		wait( 0.1 );
+		if ( !self player_is_in_laststand() )
+		{
+			return;
+		}
+		players = zm_get_valid_players();
+		reviver = undefined;
+		for ( i = 0; i < players.size; i++ )
+		{
+			p = players[ i ];
+			if ( p == self )
+			{
+				continue;
+			}
+			if ( distanceSquared( p.origin, self.origin ) > 8100 )
+			{
+				continue;
+			}
+			if ( !p useButtonPressed() )
+			{
+				continue;
+			}
+			reviver = p;
+			break;
+		}
+		if ( !isDefined( reviver ) )
+		{
+			progress = 0;
+			continue;
+		}
+		progress = progress + 0.1;
+		needed = 3.0;
+		if ( isDefined( reviver.zm_perks ) && isDefined( reviver.zm_perks[ "specialty_quickrevive" ] ) && reviver.zm_perks[ "specialty_quickrevive" ] )
+		{
+			needed = 1.5;
+		}
+		if ( progress >= needed )
+		{
+			self revive_success( reviver );
+			return;
+		}
 	}
-	self.maxhealth = maxHp;
-	self.health = maxHp;
-	if ( isDefined( self.zm_pre_laststand_weapon ) && self hasWeapon( self.zm_pre_laststand_weapon ) )
+}
+
+revive_success( reviver )
+{
+	if ( !self player_is_in_laststand() )
 	{
-		self switchToWeapon( self.zm_pre_laststand_weapon );
+		return;
 	}
+	self.laststand = false;
+	self.zm_bled_out = false;
+	self.ignoreme = false;
+	self setDontTarget( false );
+	self laststandrevive();
+	self.health = self.maxhealth;
+	if ( isDefined( self.zm_laststand_weapons ) )
+	{
+		for ( i = 0; i < self.zm_laststand_weapons.size; i++ )
+		{
+			w = self.zm_laststand_weapons[ i ];
+			if ( isDefined( w ) && codol_isWeaponMounted( w ) )
+			{
+				self giveWeapon( w );
+				self giveMaxAmmo( w );
+			}
+		}
+		self.zm_laststand_weapons = undefined;
+	}
+	self enableOffhandWeapons();
+	self allowAds( true );
+	self setStance( "stand" );
+
 	if ( isDefined( reviver ) && reviver != self )
 	{
+		pts = 0;
+		if ( isDefined( self.score_lost_when_downed ) )
+		{
+			pts = self.score_lost_when_downed;
+		}
+		reviver maps\mp\gametypes\_zm_score::add_points( pts * 2 );
+		if ( !isDefined( reviver.revives ) )
+		{
+			reviver.revives = 0;
+		}
 		reviver.revives = reviver.revives + 1;
-		reviver add_points( 100 );
-		reviver iprintln( "Revived teammate (+100)" );
+		self.score_lost_when_downed = 0;
+		reviver iprintlnbold( "Revived " + self.name );
 	}
+	else
+	{
+		self iprintlnbold( "You are back up!" );
+	}
+	self notify( "player_revived", reviver );
+	self notify( "laststand_over" );
+}
+
+clear_laststand_perks()
+{
+	if ( isDefined( self.zm_perks ) )
+	{
+		if ( isDefined( self.zm_perks[ "specialty_armorvest" ] ) && self.zm_perks[ "specialty_armorvest" ] )
+		{
+			self.maxhealth = 100;
+			self.health = 100;
+		}
+		if ( isDefined( self.zm_perks[ "specialty_fastreload" ] ) && self.zm_perks[ "specialty_fastreload" ] )
+		{
+			self setAbilityModifierValue( "modReloadSpeedScale", 1 );
+		}
+		if ( isDefined( self.zm_perks[ "specialty_rof" ] ) && self.zm_perks[ "specialty_rof" ] )
+		{
+			self setAbilityModifierValue( "modRateOfFire", 1 );
+		}
+	}
+	self.zm_perks = [];
+	self.num_perks = 0;
+	self.zm_barrier_reward = 0;
 }

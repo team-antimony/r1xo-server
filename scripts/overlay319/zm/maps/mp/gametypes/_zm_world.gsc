@@ -1,675 +1,1279 @@
-// Clean-room ZM world interactions (doors, debris, perks, PaP, box, ammo, power,
-// traps, teleporters, intel, powerups) for r1xo-server 3.19.
+// Clean-room ZM world interactions: doors, debris, power, perks, Pack-a-Punch,
+// mystery box, wall buys, ammo boxes, traps, factory pads, intel, and powerups.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zm_util;
 #include maps\mp\gametypes\_zm_score;
+#include maps\mp\gametypes\_zm_weapons;
+#include maps\mp\gametypes\_zm_barricades;
+
+precache_world_assets()
+{
+	precacheShader( "damage_feedback" );
+	precacheShader( "kill_feedback" );
+	precacheShader( "zombie_powerswitch_icon" );
+	level.zm_hitmarker_shader = "damage_feedback";
+	level.zm_killmarker_shader = "kill_feedback";
+}
 
 init_world()
 {
-	level.zm_power_on = false;
-	level.zm_powerup_drops_this_round = 0;
+	init_flags();
+	level.zm_score_since_drop = 0;
+	level.zm_drop_increment = 2000;
+	level.zm_next_drop_threshold = level.zm_drop_increment;
 	level.zm_double_points_active = false;
 	level.zm_insta_kill_active = false;
-	level.zm_double_points_end = 0;
-	level.zm_insta_kill_end = 0;
-	level.zm_intel_found = 0;
-	level.zm_active_chest = undefined;
-	level.zm_tp_linked = [];
-	level.zm_tp_linked[ 0 ] = false;
-	level.zm_tp_linked[ 1 ] = false;
-	level.zm_tp_linked[ 2 ] = false;
+	level.zm_factory_all_linked = false;
+	level.zm_intel_collected = 0;
 
-	init_doors( "zombie_door" );
-	init_doors( "zombie_debris" );
-	init_power_switches();
+	init_power();
+	init_doors();
+	init_debris();
+	init_flag_blockers();
 	init_perks();
-	init_upgrade_station();
-	init_magic_boxes();
-	init_ammo_crates();
+	init_upgrade();
+	init_chests();
+	init_wallbuys();
+	init_ammo_boxes();
 	init_traps();
-	init_factory_teleporters();
+	init_factory_teleporter();
 	init_intel();
 }
 
-init_doors( targetname )
+player_activated_trigger( player )
 {
-	trigs = getEntArray( targetname, "targetname" );
-	for ( i = 0; i < trigs.size; i++ )
+	if ( !isDefined( player ) || !isPlayer( player ) )
 	{
-		trig = trigs[ i ];
-		cost = 1000;
-		if ( isDefined( trig.zombie_cost ) )
-		{
-			parsed = int( trig.zombie_cost );
-			if ( parsed > 0 )
-			{
-				cost = parsed;
-			}
-		}
-		trig.zm_cost = cost;
-		trig.zm_opened = false;
-		trig.zm_is_electric = isDefined( trig.script_noteworthy ) && trig.script_noteworthy == "factory_electric_door";
-		if ( trig.zm_is_electric )
-		{
-			zm_set_hint( trig, "Requires Power" );
-		}
-		else
-		{
-			zm_set_hint( trig, "Hold Use to open (Cost: " + cost + ")" );
-		}
-		trig thread door_think( targetname == "zombie_debris" );
+		return false;
 	}
+	if ( isDefined( self.classname ) && self.classname == "trigger_use_touch" )
+	{
+		return true;
+	}
+	return player useButtonPressed();
 }
 
-door_think( isDebris )
-{
-	level endon( "game_ended" );
-	if ( self.zm_is_electric )
-	{
-		zm_flag_wait( "power_on" );
-		zm_set_hint( self, "Hold Use to open (Cost: " + self.zm_cost + ")" );
-	}
+// ------------------------------------------------------------------ POWER
 
-	for ( ;; )
-	{
-		self waittill( "trigger", player );
-		if ( self.zm_opened )
-		{
-			return;
-		}
-		if ( !isDefined( player ) || !isPlayer( player ) || ( isDefined( player.zm_downed ) && player.zm_downed ) )
-		{
-			continue;
-		}
-		if ( !player spend_points( self.zm_cost ) )
-		{
-			player iprintln( "Need " + self.zm_cost + " points." );
-			wait 0.25;
-			continue;
-		}
-		self.zm_opened = true;
-		if ( isDefined( self.script_flag ) && self.script_flag != "" )
-		{
-			zm_flag_set( self.script_flag );
-		}
-		open_door_targets( self.target, isDebris );
-		self delete();
-		return;
-	}
-}
-
-open_door_targets( targetName, isDebris )
+init_power()
 {
-	if ( !isDefined( targetName ) || targetName == "" )
-	{
-		return;
-	}
-	parts = getEntArray( targetName, "targetname" );
-	for ( i = 0; i < parts.size; i++ )
-	{
-		part = parts[ i ];
-		if ( !isDefined( part ) )
-		{
-			continue;
-		}
-		if ( part.classname == "script_brushmodel" || part.classname == "script_model" )
-		{
-			part connectPaths();
-			if ( isDebris )
-			{
-				part moveZ( -128, 0.4 );
-				part notSolid();
-				part thread delete_after( 0.6 );
-			}
-			else
-			{
-				part moveZ( 112, 0.5 );
-				part notSolid();
-			}
-		}
-	}
-}
-
-init_power_switches()
-{
-	switches = getEntArray( "use_elec_switch", "targetname" );
-	if ( switches.size == 0 )
-	{
-		// Maps without a power switch (e.g., zm_prototype_sh) start powered.
-		level.zm_power_on = true;
-		zm_flag_set( "power_on" );
-		return;
-	}
-	for ( i = 0; i < switches.size; i++ )
-	{
-		switches[ i ] thread power_switch_think();
-	}
+	zm_flag_init( "power_on" );
+	level thread power_switch_think();
+	level thread power_on_apply();
 }
 
 power_switch_think()
 {
-	level endon( "game_ended" );
-	zm_set_hint( self, "Hold Use to turn on Power" );
+	trigs = getEntArray( "use_elec_switch", "targetname" );
+	if ( trigs.size < 1 )
+	{
+		zm_flag_set( "power_on" );
+		return;
+	}
+	for ( i = 0; i < trigs.size; i++ )
+	{
+		trigs[ i ] setCursorHint( "HINT_NOICON" );
+		trigs[ i ] setHintString( "Turn on Power" );
+		trigs[ i ] useTriggerRequireLookAt();
+	}
+	trig = trigs[ 0 ];
+	for ( ;; )
+	{
+		trig waittill( "trigger", player );
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
+		{
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			continue;
+		}
+		break;
+	}
+	for ( i = 0; i < trigs.size; i++ )
+	{
+		trigs[ i ] setHintString( "" );
+		trigs[ i ] delete();
+	}
+	if ( isDefined( trig.script_flag ) )
+	{
+		tokens = strTok( trig.script_flag, "," );
+		for ( i = 0; i < tokens.size; i++ )
+		{
+			zm_flag_init( tokens[ i ] );
+			zm_flag_set( tokens[ i ] );
+		}
+	}
+	zm_flag_set( "power_on" );
+}
+
+power_on_apply()
+{
+	zm_flag_wait( "power_on" );
+	names = [];
+	names[ 0 ] = "specialty_quickrevive_power_on";
+	names[ 1 ] = "specialty_armorvest_power_on";
+	names[ 2 ] = "specialty_fastreload_power_on";
+	names[ 3 ] = "specialty_rof_power_on";
+	names[ 4 ] = "specialty_longersprint_power_on";
+	names[ 5 ] = "specialty_deadshot_power_on";
+	names[ 6 ] = "Pack_A_Punch_on";
+	for ( i = 0; i < names.size; i++ )
+	{
+		level notify( names[ i ] );
+	}
+	zm_log( "power on" );
+}
+
+// ------------------------------------------------------------------ DOORS / DEBRIS
+
+init_doors()
+{
+	doors = getEntArray( "zombie_door", "targetname" );
+	for ( i = 0; i < doors.size; i++ )
+	{
+		d = doors[ i ];
+		if ( !isDefined( d.target ) )
+		{
+			continue;
+		}
+		if ( isDefined( d.script_flag ) )
+		{
+			tokens = strTok( d.script_flag, "," );
+			for ( j = 0; j < tokens.size; j++ )
+			{
+				zm_flag_init( tokens[ j ] );
+			}
+		}
+		d setCursorHint( "HINT_NOICON" );
+		d setHintString( "Open Door (Cost: 1 battery)" );
+		d thread door_think();
+	}
+}
+
+door_think()
+{
+	electric = isDefined( self.script_noteworthy ) && ( self.script_noteworthy == "electric_door" || self.script_noteworthy == "electric_buyable_door" );
+	if ( electric )
+	{
+		self setHintString( "Requires Power" );
+		zm_flag_wait( "power_on" );
+	}
+	if ( isDefined( self.script_noteworthy ) && self.script_noteworthy == "electric_door" )
+	{
+		door_activate();
+		return;
+	}
+	self setHintString( "Open Door (Cost: 1 battery)" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
-		if ( level.zm_power_on )
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
 		{
-			self delete();
-			return;
+			continue;
 		}
-		level.zm_power_on = true;
-		zm_flag_set( "power_on" );
-		zm_log( "Power activated." );
-		players = zm_get_players();
-		for ( i = 0; i < players.size; i++ )
+		if ( !player useButtonPressed() )
 		{
-			players[ i ] iprintlnbold( "POWER ONLINE" );
+			continue;
 		}
-		self delete();
+		cost = zm_battery_unit();
+		if ( !player maps\mp\gametypes\_zm_score::spend_energy( cost ) )
+		{
+			player iprintlnbold( "Not enough battery energy" );
+			wait( 0.4 );
+			continue;
+		}
+		door_activate();
 		return;
 	}
 }
 
-perk_cost( perkName )
+delete_door_triggers( targetName )
 {
-	if ( perkName == "specialty_armorvest" ) return 2500;
-	if ( perkName == "specialty_fastreload" ) return 3000;
-	if ( perkName == "specialty_quickrevive" ) return 1500;
-	if ( perkName == "specialty_rof" ) return 2000;
-	return 2000;
+	all = getEntArray( "zombie_door", "targetname" );
+	for ( i = 0; i < all.size; i++ )
+	{
+		if ( isDefined( all[ i ].target ) && all[ i ].target == targetName )
+		{
+			all[ i ] setHintString( "" );
+			all[ i ] delete();
+		}
+	}
 }
 
-perk_label( perkName )
+door_activate()
 {
-	if ( perkName == "specialty_armorvest" ) return "Juggernog";
-	if ( perkName == "specialty_fastreload" ) return "Speed Cola";
-	if ( perkName == "specialty_quickrevive" ) return "Quick Revive";
-	if ( perkName == "specialty_rof" ) return "Double Tap";
-	return perkName;
+	targetName = self.target;
+	if ( isDefined( self.script_flag ) )
+	{
+		tokens = strTok( self.script_flag, "," );
+		for ( i = 0; i < tokens.size; i++ )
+		{
+			zm_flag_init( tokens[ i ] );
+			zm_flag_set( tokens[ i ] );
+		}
+	}
+	time = 1.0;
+	if ( isDefined( self.script_transition_time ) )
+	{
+		time = self.script_transition_time;
+	}
+	targets = getEntArray( targetName, "targetname" );
+	for ( i = 0; i < targets.size; i++ )
+	{
+		t = targets[ i ];
+		if ( t.classname == "script_brushmodel" )
+		{
+			t connectpaths();
+		}
+		if ( isDefined( t.script_noteworthy ) && t.script_noteworthy == "clip" )
+		{
+			t delete();
+			continue;
+		}
+		if ( isDefined( t.script_angles ) )
+		{
+			t rotateTo( t.script_angles, time, 0.2, 0.2 );
+			t notSolid();
+			continue;
+		}
+		if ( isDefined( t.script_vector ) )
+		{
+			t moveTo( t.origin + t.script_vector, time, time * 0.25, time * 0.25 );
+			t notSolid();
+			continue;
+		}
+		if ( isDefined( t.script_string ) && t.script_string == "anim" )
+		{
+			t delete();
+			continue;
+		}
+		t notSolid();
+		t delete();
+	}
+	delete_door_triggers( targetName );
+}
+
+init_debris()
+{
+	debris = getEntArray( "zombie_debris", "targetname" );
+	for ( i = 0; i < debris.size; i++ )
+	{
+		d = debris[ i ];
+		if ( isDefined( d.script_flag ) )
+		{
+			zm_flag_init( d.script_flag );
+		}
+		d setCursorHint( "HINT_NOICON" );
+		d setHintString( "Clear Debris (Cost: 1 battery)" );
+		d thread debris_think();
+	}
+}
+
+debris_think()
+{
+	for ( ;; )
+	{
+		self waittill( "trigger", player );
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
+		{
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			continue;
+		}
+		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
+		{
+			player iprintlnbold( "Not enough battery energy" );
+			wait( 0.4 );
+			continue;
+		}
+		if ( isDefined( self.script_flag ) )
+		{
+			tokens = strTok( self.script_flag, "," );
+			for ( i = 0; i < tokens.size; i++ )
+			{
+				zm_flag_init( tokens[ i ] );
+				zm_flag_set( tokens[ i ] );
+			}
+		}
+		debris_clear_targets( self.target );
+		player iprintlnbold( "Debris cleared" );
+		return;
+	}
+}
+
+debris_clear_targets( targetName )
+{
+	all = getEntArray( "zombie_debris", "targetname" );
+	for ( i = 0; i < all.size; i++ )
+	{
+		if ( isDefined( all[ i ].target ) && all[ i ].target == targetName )
+		{
+			all[ i ] delete();
+		}
+	}
+	targets = getEntArray( targetName, "targetname" );
+	for ( i = 0; i < targets.size; i++ )
+	{
+		debris_clear_one( targets[ i ] );
+	}
+}
+
+debris_clear_one( t )
+{
+	if ( t.classname == "script_brushmodel" )
+	{
+		t connectpaths();
+	}
+	if ( isDefined( t.script_noteworthy ) && t.script_noteworthy == "clip" )
+	{
+		t delete();
+		return;
+	}
+	if ( isDefined( t.script_linkTo ) && t.script_linkTo != "" )
+	{
+		ends = getEntArray( t.script_linkTo, "targetname" );
+		if ( ends.size > 0 )
+		{
+			t moveTo( ends[ 0 ].origin, 1.0, 0.25, 0.25 );
+			wait( 1.1 );
+		}
+	}
+	t delete();
+}
+
+init_flag_blockers()
+{
+	blockers = getEntArray( "flag_blocker", "targetname" );
+	for ( i = 0; i < blockers.size; i++ )
+	{
+		if ( isDefined( blockers[ i ].script_flag ) )
+		{
+			zm_flag_init( blockers[ i ].script_flag );
+			blockers[ i ] thread flag_blocker_think();
+		}
+	}
+}
+
+flag_blocker_think()
+{
+	zm_flag_wait( self.script_flag );
+	self delete();
+}
+
+// ------------------------------------------------------------------ PERKS
+
+perk_label( perk )
+{
+	if ( perk == "specialty_quickrevive" )
+	{
+		return "Quick Revive";
+	}
+	if ( perk == "specialty_armorvest" )
+	{
+		return "Juggernog";
+	}
+	if ( perk == "specialty_fastreload" )
+	{
+		return "Speed Cola";
+	}
+	if ( perk == "specialty_rof" )
+	{
+		return "Double Tap";
+	}
+	if ( perk == "specialty_longersprint" )
+	{
+		return "Stamin-Up";
+	}
+	if ( perk == "specialty_deadshot" )
+	{
+		return "Deadshot Daiquiri";
+	}
+	return perk;
+}
+
+player_has_perk( player, perk )
+{
+	if ( !isDefined( player ) || !isDefined( player.zm_perks ) )
+	{
+		return false;
+	}
+	return isDefined( player.zm_perks[ perk ] ) && player.zm_perks[ perk ];
+}
+
+perk_cost_batteries( player )
+{
+	count = 0;
+	if ( isDefined( player.num_perks ) )
+	{
+		count = player.num_perks;
+	}
+	if ( count < 0 )
+	{
+		count = 0;
+	}
+	if ( count > 3 )
+	{
+		count = 3;
+	}
+	return 2 + count;
+}
+
+give_perk_to_player( player, perk )
+{
+	if ( !isDefined( player ) || !isPlayer( player ) || !isDefined( perk ) || perk == "" )
+	{
+		return;
+	}
+	if ( !isDefined( player.zm_perks ) )
+	{
+		player.zm_perks = [];
+	}
+	if ( player_has_perk( player, perk ) )
+	{
+		return;
+	}
+	if ( perk == "specialty_fastreload" )
+	{
+		player setAbilityModifier( "modReloadSpeedScale" );
+		player setAbilityModifierValue( "modReloadSpeedScale", 2 );
+	}
+	else if ( perk == "specialty_rof" )
+	{
+		player setAbilityModifier( "modRateOfFire" );
+		player setAbilityModifierValue( "modRateOfFire", 1.33 );
+	}
+	else if ( perk != "specialty_armorvest" && perk != "specialty_quickrevive" )
+	{
+		player setPerk( perk );
+	}
+	player.zm_perks[ perk ] = true;
+	if ( !isDefined( player.num_perks ) )
+	{
+		player.num_perks = 0;
+	}
+	player.num_perks = player.num_perks + 1;
+	if ( perk == "specialty_armorvest" )
+	{
+		player.premaxhealth = player.maxhealth;
+		player.maxhealth = int( zm_get_var( "zombie_perk_juggernaut_health", 160 ) );
+		player.health = player.maxhealth;
+	}
+	player notify( "perk_bought", perk );
 }
 
 init_perks()
 {
-	machines = getEntArray( "zombie_vending", "targetname" );
-	for ( i = 0; i < machines.size; i++ )
+	level.zombie_perk_machines = [];
+	vending = getEntArray( "zombie_vending", "targetname" );
+	for ( i = 0; i < vending.size; i++ )
 	{
-		m = machines[ i ];
-		if ( !isDefined( m.script_noteworthy ) || m.script_noteworthy == "" )
+		if ( isDefined( vending[ i ].script_noteworthy ) )
 		{
-			continue;
+			level.zombie_perk_machines[ level.zombie_perk_machines.size ] = vending[ i ].script_noteworthy;
 		}
-		m thread perk_machine_think( m.script_noteworthy );
+		vending[ i ] thread vending_think();
 	}
+	zm_log( vending.size + " perk machines" );
 }
 
-perk_machine_think( perkName )
+vending_think()
 {
-	level endon( "game_ended" );
-	cost = perk_cost( perkName );
-	label = perk_label( perkName );
-	zm_set_hint( self, "Requires Power" );
-	if ( perkName != "specialty_quickrevive" )
-	{
-		zm_flag_wait( "power_on" );
-	}
-	zm_set_hint( self, "Hold Use for " + label + " (Cost: " + cost + ")" );
-
-	for ( ;; )
-	{
-		self waittill( "trigger", player );
-		if ( !isDefined( player ) || !isPlayer( player ) || ( isDefined( player.zm_downed ) && player.zm_downed ) )
-		{
-			continue;
-		}
-		if ( !isDefined( player.zm_perks ) )
-		{
-			player.zm_perks = [];
-		}
-		if ( isDefined( player.zm_perks[ perkName ] ) && player.zm_perks[ perkName ] )
-		{
-			player iprintln( "Already have " + label + "." );
-			wait 0.25;
-			continue;
-		}
-		if ( !player spend_points( cost ) )
-		{
-			player iprintln( "Need " + cost + " points for " + label + "." );
-			wait 0.25;
-			continue;
-		}
-		player.zm_perks[ perkName ] = true;
-		player setPerk( perkName );
-		if ( perkName == "specialty_armorvest" )
-		{
-			hp = int( zm_get_var( "zombie_perk_juggernaut_health", 250 ) );
-			player.maxhealth = hp;
-			player.health = hp;
-		}
-		player iprintlnbold( label + " acquired!" );
-		wait 0.5;
-	}
-}
-
-init_upgrade_station()
-{
-	stations = getEntArray( "zombie_vending_upgrade", "targetname" );
-	for ( i = 0; i < stations.size; i++ )
-	{
-		stations[ i ] thread upgrade_station_think();
-	}
-}
-
-upgrade_station_think()
-{
-	level endon( "game_ended" );
-	cost = 5000;
-	zm_set_hint( self, "Requires Power" );
-	zm_flag_wait( "power_on" );
-	zm_set_hint( self, "Hold Use to Upgrade Weapon (Cost: " + cost + ")" );
-
-	for ( ;; )
-	{
-		self waittill( "trigger", player );
-		if ( !isDefined( player ) || !isPlayer( player ) || ( isDefined( player.zm_downed ) && player.zm_downed ) )
-		{
-			continue;
-		}
-		cur = player getCurrentWeapon();
-		if ( !isDefined( cur ) || cur == "" || cur == "none" )
-		{
-			continue;
-		}
-		wClass = codol_getWeaponClass( cur );
-		upgraded = "";
-		if ( isDefined( wClass ) && wClass != "" )
-		{
-			upgraded = tableLookup( "mp/zmweaponupgrade.csv", 0, wClass, 1 );
-		}
-		if ( !isDefined( upgraded ) || upgraded == "" || !zm_safe_weapon( upgraded ) )
-		{
-			player iprintln( "This weapon cannot be upgraded." );
-			wait 0.25;
-			continue;
-		}
-		if ( !player spend_points( cost ) )
-		{
-			player iprintln( "Need " + cost + " points to upgrade." );
-			wait 0.25;
-			continue;
-		}
-		player takeWeapon( cur );
-		player giveWeapon( upgraded );
-		player giveMaxAmmo( upgraded );
-		player switchToWeapon( upgraded );
-		player iprintlnbold( "Weapon upgraded!" );
-		wait 0.5;
-	}
-}
-
-init_magic_boxes()
-{
-	chests = getEntArray( "treasure_chest_use", "targetname" );
-	if ( chests.size == 0 )
+	perk = self.script_noteworthy;
+	if ( !isDefined( perk ) || perk == "" )
 	{
 		return;
 	}
-	level.zm_chests = chests;
-	startIdx = 0;
+	self setCursorHint( "HINT_NOICON" );
+	self setHintString( "Requires Power" );
+	self useTriggerRequireLookAt();
+	level waittill( perk + "_power_on" );
+	label = perk_label( perk );
+	self setHintString( "Buy " + label + " (Cost: 2+ batteries)" );
+	for ( ;; )
+	{
+		self waittill( "trigger", player );
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
+		{
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			continue;
+		}
+		if ( player_has_perk( player, perk ) )
+		{
+			continue;
+		}
+		cost = perk_cost_batteries( player );
+		energy = cost * zm_battery_unit();
+		if ( !player maps\mp\gametypes\_zm_score::spend_energy( energy ) )
+		{
+			player iprintlnbold( "Not enough battery energy (" + cost + " batteries)" );
+			wait( 0.4 );
+			continue;
+		}
+		give_perk_to_player( player, perk );
+		player iprintlnbold( label + " acquired" );
+		wait( 0.5 );
+	}
+}
+
+// ------------------------------------------------------------------ PACK-A-PUNCH
+
+init_upgrade()
+{
+	upgraders = getEntArray( "zombie_vending_upgrade", "targetname" );
+	for ( i = 0; i < upgraders.size; i++ )
+	{
+		upgraders[ i ] setCursorHint( "HINT_NOICON" );
+		upgraders[ i ] setHintString( "Requires Power" );
+		upgraders[ i ] useTriggerRequireLookAt();
+		upgraders[ i ] thread upgrade_think();
+	}
+	zm_log( upgraders.size + " pack-a-punch" );
+}
+
+upgrade_think()
+{
+	self waittill( "Pack_A_Punch_on" );
+	machine = "Pack-a-Punch";
+	self setHintString( "Pack-a-Punch: Upgrade held weapon (Cost: 2 batteries)" );
+	for ( ;; )
+	{
+		self waittill( "trigger", player );
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
+		{
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			continue;
+		}
+		if ( getDvar( "mapname" ) == "zm_factory_sh" && !level.zm_factory_all_linked )
+		{
+			player iprintlnbold( "Link all three teleporter pads first" );
+			wait( 0.4 );
+			continue;
+		}
+		current = player getCurrentWeapon();
+		if ( !isDefined( current ) || maps\mp\gametypes\_zm_weapons::is_upgraded_weapon( current ) )
+		{
+			player iprintlnbold( "This weapon cannot be upgraded" );
+			wait( 0.4 );
+			continue;
+		}
+		upgrade = maps\mp\gametypes\_zm_weapons::get_upgrade_name( current );
+		if ( !isDefined( upgrade ) )
+		{
+			player iprintlnbold( "This weapon cannot be upgraded" );
+			wait( 0.4 );
+			continue;
+		}
+		cost = 2 * zm_battery_unit();
+		if ( !player maps\mp\gametypes\_zm_score::spend_energy( cost ) )
+		{
+			player iprintlnbold( "Not enough battery energy (need 2 batteries)" );
+			wait( 0.4 );
+			continue;
+		}
+		player takeWeapon( current );
+		player giveWeapon( upgrade );
+		player giveMaxAmmo( upgrade );
+		player switchToWeapon( upgrade );
+		player iprintlnbold( "Upgraded to " + upgrade );
+		wait( 0.5 );
+	}
+}
+
+// ------------------------------------------------------------------ MYSTERY BOX
+
+init_chests()
+{
+	level.zm_chests = [];
+	chests = getEntArray( "treasure_chest_use", "targetname" );
+	if ( chests.size < 1 )
+	{
+		zm_log( "no mystery box triggers" );
+		return;
+	}
+	active = undefined;
 	for ( i = 0; i < chests.size; i++ )
 	{
 		if ( isDefined( chests[ i ].script_noteworthy ) && chests[ i ].script_noteworthy == "start_chest" )
 		{
-			startIdx = i;
+			active = chests[ i ];
 			break;
 		}
 	}
-	level.zm_active_chest = chests[ startIdx ];
+	if ( !isDefined( active ) )
+	{
+		active = chests[ 0 ];
+	}
+	level.zm_active_chest = active;
 	for ( i = 0; i < chests.size; i++ )
 	{
-		chests[ i ] thread magic_box_think();
+		chests[ i ] setCursorHint( "HINT_NOICON" );
+		if ( chests[ i ] == active )
+		{
+			chests[ i ] setHintString( "Mystery Box: Random Weapon (Cost: 1 battery)" );
+		}
+		else
+		{
+			chests[ i ] setHintString( "" );
+		}
+		chests[ i ] thread chest_think();
 	}
+	activeName = "unknown";
+	if ( isDefined( active.script_noteworthy ) )
+	{
+		activeName = active.script_noteworthy;
+	}
+	zm_log( "mystery boxes: " + chests.size + " (active " + activeName + ")" );
 }
 
-magic_box_think()
+chest_think()
 {
-	level endon( "game_ended" );
-	cost = 950;
-	if ( isDefined( self.zombie_cost ) && int( self.zombie_cost ) > 0 )
+	if ( self != level.zm_active_chest )
 	{
-		cost = int( self.zombie_cost );
+		return;
 	}
-	zm_set_hint( self, "Hold Use for Random Weapon (Cost: " + cost + ")" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
-		if ( !isDefined( player ) || !isPlayer( player ) || ( isDefined( player.zm_downed ) && player.zm_downed ) )
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
 		{
 			continue;
 		}
-		if ( isDefined( level.zm_active_chest ) && self != level.zm_active_chest )
+		if ( !self player_activated_trigger( player ) )
 		{
-			player iprintln( "Mystery Box is elsewhere." );
-			wait 0.25;
 			continue;
 		}
-		if ( !player spend_points( cost ) )
+		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
 		{
-			player iprintln( "Need " + cost + " points for Mystery Box." );
-			wait 0.25;
+			player iprintlnbold( "Not enough battery energy (need 1 battery)" );
+			wait( 0.4 );
 			continue;
 		}
-		wep = pick_box_weapon();
-		if ( zm_safe_weapon( wep ) )
-		{
-			player giveWeapon( wep );
-			player giveMaxAmmo( wep );
-			player switchToWeapon( wep );
-			player iprintln( "Received " + wep );
-		}
-		wait 1.0;
+		reward = maps\mp\gametypes\_zm_weapons::box_random_reward();
+		maps\mp\gametypes\_zm_weapons::give_box_reward( player, reward );
+		wait( 0.5 );
 	}
 }
 
-pick_box_weapon()
+// ------------------------------------------------------------------ WALL BUYS
+
+init_wallbuys()
 {
-	pool = level.zm_box_weapons;
-	if ( !isDefined( pool ) || pool.size == 0 )
+	wall = getEntArray( "weapon_upgrade", "targetname" );
+	count = 0;
+	for ( i = 0; i < wall.size; i++ )
 	{
-		return "m9_mp";
+		trig = wall[ i ];
+		if ( !isDefined( trig.zombie_weapon_upgrade ) )
+		{
+			continue;
+		}
+		name = maps\mp\gametypes\_zm_weapons::zm319_weapon( trig.zombie_weapon_upgrade );
+		if ( !maps\mp\gametypes\_zm_weapons::is_weapon_included( name ) )
+		{
+			zm_log( "wall buy names unknown weapon " + name );
+			continue;
+		}
+		trig.zombie_weapon_upgrade = name;
+		trig setCursorHint( "HINT_NOICON" );
+		trig setHintString( maps\mp\gametypes\_zm_weapons::weapon_record( name ).hint + " - " + maps\mp\gametypes\_zm_weapons::get_weapon_cost( name ) );
+		trig thread wallbuy_think();
+		count = count + 1;
 	}
-	return pool[ randomInt( pool.size ) ];
+	zm_log( count + " wall buys" );
 }
 
-init_ammo_crates()
+wallbuy_think()
 {
-	crates = getEntArray( "ammobox_trigger", "script_noteworthy" );
-	for ( i = 0; i < crates.size; i++ )
-	{
-		crates[ i ] thread ammo_crate_think();
-	}
-}
-
-ammo_crate_think()
-{
-	level endon( "game_ended" );
-	cost = 250;
-	zm_set_hint( self, "Hold Use to refill ammo (Cost: " + cost + ")" );
+	name = self.zombie_weapon_upgrade;
+	cost = maps\mp\gametypes\_zm_weapons::get_weapon_cost( name );
+	ammoCost = maps\mp\gametypes\_zm_weapons::get_ammo_cost( name );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
-		if ( !isDefined( player ) || !isPlayer( player ) || ( isDefined( player.zm_downed ) && player.zm_downed ) )
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
 		{
 			continue;
 		}
-		if ( !player spend_points( cost ) )
+		if ( !player useButtonPressed() )
 		{
-			player iprintln( "Need " + cost + " points for ammo." );
-			wait 0.25;
 			continue;
 		}
-		weps = player getWeaponsListPrimaries();
-		for ( i = 0; i < weps.size; i++ )
+		if ( !player hasWeapon( name ) )
 		{
-			player giveMaxAmmo( weps[ i ] );
+			if ( !player maps\mp\gametypes\_zm_score::spend_points( cost ) )
+			{
+				player iprintlnbold( "Not enough points" );
+				wait( 0.4 );
+				continue;
+			}
+			player giveWeapon( name );
+			player giveMaxAmmo( name );
+			player iprintlnbold( "Bought " + name );
+			wait( 0.4 );
+			continue;
 		}
-		player iprintln( "Ammo refilled." );
-		wait 0.4;
+		// Refill ammo for an owned wall weapon.
+		fraction = player getFractionMaxAmmo( name );
+		if ( fraction >= 1.0 )
+		{
+			player iprintlnbold( "Ammo full" );
+			wait( 0.4 );
+			continue;
+		}
+		if ( !player maps\mp\gametypes\_zm_score::spend_points( ammoCost ) )
+		{
+			player iprintlnbold( "Not enough points" );
+			wait( 0.4 );
+			continue;
+		}
+		player giveMaxAmmo( name );
+		player iprintlnbold( "Ammo refilled" );
+		wait( 0.4 );
 	}
 }
+
+// ------------------------------------------------------------------ AMMO BOXES
+
+init_ammo_boxes()
+{
+	level.zm_ammo_boxes = [];
+	trigs = getEntArray( "trigger_use", "classname" );
+	for ( i = 0; i < trigs.size; i++ )
+	{
+		if ( isDefined( trigs[ i ].script_noteworthy ) && trigs[ i ].script_noteworthy == "ammobox_trigger" )
+		{
+			level.zm_ammo_boxes[ level.zm_ammo_boxes.size ] = trigs[ i ];
+		}
+	}
+	for ( i = 0; i < level.zm_ammo_boxes.size; i++ )
+	{
+		box = level.zm_ammo_boxes[ i ];
+		box setCursorHint( "HINT_NOICON" );
+		box setHintString( "Hold Use to refill ammo (Cost: 1 battery)" );
+		box thread ammo_box_think();
+	}
+	zm_log( "ammo boxes ready " + level.zm_ammo_boxes.size );
+}
+
+ammo_box_think()
+{
+	for ( ;; )
+	{
+		self waittill( "trigger", player );
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
+		{
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			continue;
+		}
+		if ( !zm_player_needs_ammo( player ) )
+		{
+			player iprintlnbold( "Ammo full" );
+			wait( 0.4 );
+			continue;
+		}
+		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
+		{
+			player iprintlnbold( "Not enough battery energy (need 1 battery)" );
+			wait( 0.4 );
+			continue;
+		}
+		maps\mp\gametypes\_zm_weapons::refill_player_ammo( player );
+		player iprintlnbold( "Ammo refilled" );
+		wait( 0.5 );
+	}
+}
+
+zm_player_needs_ammo( player )
+{
+	weapons = player getWeaponsListAll();
+	if ( !isDefined( weapons ) )
+	{
+		return false;
+	}
+	for ( i = 0; i < weapons.size; i++ )
+	{
+		w = weapons[ i ];
+		if ( isDefined( w ) && w != "none" && player getFractionMaxAmmo( w ) < 1.0 )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// ------------------------------------------------------------------ MAP TRAPS
 
 init_traps()
 {
 	traps = getEntArray( "zombie_trap", "targetname" );
+	count = 0;
 	for ( i = 0; i < traps.size; i++ )
 	{
-		traps[ i ] thread trap_think();
-	}
-}
-
-trap_think()
-{
-	level endon( "game_ended" );
-	cost = 1000;
-	zm_set_hint( self, "Hold Use to activate trap (Cost: " + cost + ")" );
-	active = false;
-	for ( ;; )
-	{
-		wait 0.1;
-		if ( !level.zm_power_on || active )
+		trap = traps[ i ];
+		if ( !isDefined( trap.script_noteworthy ) || trap.script_noteworthy != "electric" )
 		{
 			continue;
 		}
-		players = zm_get_alive_players();
-		for ( i = 0; i < players.size; i++ )
+		if ( !isDefined( trap.target ) || trap.target == "" )
 		{
-			p = players[ i ];
-			if ( p isTouching( self ) && p useButtonPressed() && p spend_points( cost ) )
+			continue;
+		}
+		switches = getEntArray( trap.target, "targetname" );
+		for ( j = 0; j < switches.size; j++ )
+		{
+			if ( isDefined( switches[ j ].classname ) && switches[ j ].classname == "trigger_use" )
 			{
-				active = true;
-				p iprintlnbold( "Trap activated!" );
-				self run_trap_cycle( 20.0 );
-				active = false;
-				break;
+				switches[ j ] setCursorHint( "HINT_NOICON" );
+				switches[ j ] setHintString( "Activate Trap (Cost: 1 battery)" );
+				switches[ j ] useTriggerRequireLookAt();
+				switches[ j ] thread map_trap_think( trap );
+				count = count + 1;
 			}
 		}
 	}
+	level.zm_traps = count;
+	zm_log( count + " map traps" );
 }
 
-run_trap_cycle( duration )
+map_trap_think( trap )
 {
-	endTime = getTime() + int( duration * 1000 );
-	while ( getTime() < endTime )
-	{
-		for ( i = 0; i < level.zm_active_zombies.size; i++ )
-		{
-			z = level.zm_active_zombies[ i ];
-			if ( isDefined( z ) && isAlive( z ) && z isTouching( self ) )
-			{
-				z doDamage( z.health + 100, z.origin, self, self, "MOD_EXPLOSIVE", "none" );
-			}
-		}
-		wait 0.25;
-	}
-	wait 15.0; // cooldown
-}
-
-init_factory_teleporters()
-{
-	core = getEntArray( "trigger_teleport_core", "targetname" );
-	if ( core.size == 0 )
-	{
-		return;
-	}
-	for ( pad = 0; pad < 3; pad++ )
-	{
-		pads = getEntArray( "trigger_teleport_pad_" + pad, "targetname" );
-		for ( i = 0; i < pads.size; i++ )
-		{
-			pads[ i ] thread tp_pad_think( pad, core[ 0 ] );
-		}
-	}
-}
-
-tp_pad_think( padIdx, coreEnt )
-{
-	level endon( "game_ended" );
-	zm_set_hint( self, "Hold Use to link Teleporter Pad " + ( padIdx + 1 ) );
-	zm_flag_wait( "power_on" );
+	cooldown = 0;
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
-		if ( !isDefined( player ) || !isPlayer( player ) )
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
 		{
 			continue;
 		}
-		if ( !level.zm_tp_linked[ padIdx ] )
+		if ( !player useButtonPressed() )
 		{
-			level.zm_tp_linked[ padIdx ] = true;
-			player iprintlnbold( "Teleporter pad " + ( padIdx + 1 ) + " ready — link at mainframe." );
-			zm_set_hint( self, "Hold Use to Teleport" );
+			continue;
 		}
-		else if ( isDefined( coreEnt ) )
+		if ( cooldown > 0 && getTime() < cooldown )
 		{
-			player setOrigin( coreEnt.origin + ( 0, 0, 16 ) );
-			player iprintln( "Teleported to mainframe." );
+			player iprintlnbold( "Trap cooling down" );
+			wait( 0.4 );
+			continue;
 		}
-		wait 1.5;
+		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
+		{
+			player iprintlnbold( "Not enough battery energy (need 1 battery)" );
+			wait( 0.4 );
+			continue;
+		}
+		player iprintlnbold( "Trap activated!" );
+		map_trap_run_cycle( trap );
+		cooldown = getTime() + 30000;
 	}
 }
 
+map_trap_run_cycle( trap )
+{
+	cycleEnd = getTime() + 20000;
+	while ( getTime() < cycleEnd )
+	{
+		map_trap_damage_zombies( trap );
+		wait( 0.25 );
+	}
+}
+
+map_trap_damage_zombies( trap )
+{
+	zombies = level.zm_zombies;
+	if ( !isDefined( zombies ) )
+	{
+		return;
+	}
+	for ( i = 0; i < zombies.size; i++ )
+	{
+		z = zombies[ i ];
+		if ( isDefined( z ) && isAlive( z ) && z isTouching( trap ) )
+		{
+			z.zm_trap_kill = true;
+			z doDamage( 4000, z.origin );
+		}
+	}
+}
+
+// ------------------------------------------------------------------ FACTORY PADS
+
+init_factory_teleporter()
+{
+	if ( getDvar( "mapname" ) != "zm_factory_sh" )
+	{
+		return;
+	}
+	level.zm_factory_pads = [];
+	for ( i = 0; i < 3; i++ )
+	{
+		pad = getEnt( "trigger_teleport_pad_" + i, "targetname" );
+		if ( isDefined( pad ) )
+		{
+			pad.zm_linked = false;
+			pad setCursorHint( "HINT_NOICON" );
+			pad setHintString( "Link Teleporter Pad" );
+			pad useTriggerRequireLookAt();
+			pad thread factory_pad_think( i );
+			level.zm_factory_pads[ level.zm_factory_pads.size ] = pad;
+		}
+	}
+	core = getEnt( "trigger_teleport_core", "targetname" );
+	if ( isDefined( core ) )
+	{
+		core setCursorHint( "HINT_NOICON" );
+		core setHintString( "Teleporter requires all pads linked" );
+		core useTriggerRequireLookAt();
+		core thread factory_core_think();
+	}
+}
+
+factory_pad_think( index )
+{
+	for ( ;; )
+	{
+		self waittill( "trigger", player );
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
+		{
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			continue;
+		}
+		if ( self.zm_linked )
+		{
+			continue;
+		}
+		self.zm_linked = true;
+		self setHintString( "Pad linked" );
+		player iprintlnbold( "Teleporter pad " + ( index + 1 ) + " linked" );
+		linked = 0;
+		for ( i = 0; i < level.zm_factory_pads.size; i++ )
+		{
+			if ( level.zm_factory_pads[ i ].zm_linked )
+			{
+				linked = linked + 1;
+			}
+		}
+		if ( linked >= 3 )
+		{
+			level.zm_factory_all_linked = true;
+			level notify( "factory_all_linked" );
+			players = zm_get_players();
+			for ( i = 0; i < players.size; i++ )
+			{
+				players[ i ] iprintlnbold( "All teleporter pads linked - Pack-a-Punch unlocked!" );
+			}
+			zm_log( "factory all linked" );
+		}
+	}
+}
+
+factory_core_think()
+{
+	for ( ;; )
+	{
+		self waittill( "trigger", player );
+		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
+		{
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			continue;
+		}
+		if ( !level.zm_factory_all_linked )
+		{
+			player iprintlnbold( "Link all three pads first" );
+			wait( 0.4 );
+			continue;
+		}
+		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
+		{
+			player iprintlnbold( "Not enough battery energy (need 1 battery)" );
+			wait( 0.4 );
+			continue;
+		}
+		chosen = pick_factory_teleport_dest( player );
+		if ( !isDefined( chosen ) )
+		{
+			player iprintlnbold( "No teleport destination available" );
+			wait( 0.4 );
+			continue;
+		}
+		dest = zm_safe_ground( chosen.origin + ( 0, 0, 24 ) );
+		player forceTeleport( dest, ( 0, randomInt( 360 ), 0 ) );
+		player iprintlnbold( "Teleported!" );
+		wait( 1.0 );
+	}
+}
+
+pick_factory_teleport_dest( player )
+{
+	locs = common_scripts\utility::getstructarray( "teleport_location", "targetname" );
+	if ( !isDefined( locs ) || locs.size < 1 )
+	{
+		return undefined;
+	}
+	for ( tries = 0; tries < 8; tries++ )
+	{
+		cand = locs[ randomInt( locs.size ) ];
+		if ( isDefined( cand ) && distanceSquared( cand.origin, player.origin ) > 40000 )
+		{
+			return cand;
+		}
+	}
+	return locs[ randomInt( locs.size ) ];
+}
+
+// ------------------------------------------------------------------ INTEL
+
 init_intel()
 {
-	intels = getEntArray( "intel_collectible", "targetname" );
-	for ( i = 0; i < intels.size; i++ )
+	items = getEntArray( "intel_collectible", "targetname" );
+	level.zm_intel_items = items;
+	for ( i = 0; i < items.size; i++ )
 	{
-		intels[ i ] thread intel_think();
+		items[ i ] setCursorHint( "HINT_NOICON" );
+		items[ i ] setHintString( "Collect Intel" );
+		items[ i ] useTriggerRequireLookAt();
+		items[ i ] thread intel_think();
 	}
+	zm_log( items.size + " intel items" );
 }
 
 intel_think()
 {
-	level endon( "game_ended" );
-	zm_set_hint( self, "Hold Use to collect Intel" );
-	self waittill( "trigger", player );
-	level.zm_intel_found = level.zm_intel_found + 1;
-	if ( isDefined( player ) && isPlayer( player ) )
+	self.zm_collected = false;
+	for ( ;; )
 	{
-		player add_points( 250 );
-		player iprintln( "Intel collected (" + level.zm_intel_found + ")" );
+		self waittill( "trigger", player );
+		if ( self.zm_collected || !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
+		{
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			continue;
+		}
+		self.zm_collected = true;
+		level.zm_intel_collected = level.zm_intel_collected + 1;
+		self setHintString( "" );
+		self delete();
+		if ( isDefined( self.target ) && self.target != "" )
+		{
+			targets = getEntArray( self.target, "targetname" );
+			for ( i = 0; i < targets.size; i++ )
+			{
+				targets[ i ] hide();
+			}
+		}
+		player maps\mp\gametypes\_zm_score::add_points( 100 );
+		player maps\mp\gametypes\_zm_score::add_energy( 250 );
+		player iprintlnbold( "Intel collected (" + level.zm_intel_collected + ")" );
+		return;
 	}
-	self delete();
 }
+
+// ------------------------------------------------------------------ POWERUPS
 
 maybe_drop_powerup( origin )
 {
-	maxPerRound = int( zm_get_var( "zombie_powerup_drop_max_per_round", 4 ) );
-	if ( level.zm_powerup_drops_this_round >= maxPerRound )
+	if ( isDefined( level.game_ended ) && level.game_ended )
 	{
 		return;
 	}
-	if ( randomInt( 100 ) >= 8 )
+	if ( !isDefined( level.zm_powerup_drops_round ) )
+	{
+		level.zm_powerup_drops_round = 0;
+	}
+	if ( level.zm_powerup_drops_round >= 2 && level.zm_score_since_drop < level.zm_next_drop_threshold )
 	{
 		return;
 	}
-	level.zm_powerup_drops_this_round = level.zm_powerup_drops_this_round + 1;
-	roll = randomInt( 4 );
-	kind = "max_ammo";
-	if ( roll == 1 ) kind = "insta_kill";
-	else if ( roll == 2 ) kind = "double_points";
-	else if ( roll == 3 ) kind = "nuke";
+	chance = randomInt( 100 );
+	if ( chance >= 3 && level.zm_score_since_drop < level.zm_next_drop_threshold )
+	{
+		return;
+	}
+	if ( level.zm_score_since_drop >= level.zm_next_drop_threshold )
+	{
+		level.zm_score_since_drop = 0;
+	}
+	level.zm_powerup_drops_round = level.zm_powerup_drops_round + 1;
 
-	dropOrigin = zm_safe_ground( origin ) + ( 0, 0, 28 );
-	ent = spawn( "script_model", dropOrigin );
-	if ( !isDefined( ent ) )
+	kinds = [];
+	kinds[ 0 ] = "full_ammo";
+	kinds[ 1 ] = "insta_kill";
+	kinds[ 2 ] = "double_points";
+	kinds[ 3 ] = "nuke";
+	kinds[ 4 ] = "carpenter";
+	kind = kinds[ randomInt( kinds.size ) ];
+
+	org = zm_safe_ground( origin + ( 0, 0, 12 ) ) + ( 0, 0, 32 );
+	powerup = spawn( "script_model", org );
+	model = "com_plasticcase_ammorefill_open";
+	if ( !codol_isModelMounted( model ) )
 	{
-		return;
+		model = "zombie_ammocan";
 	}
-	if ( isDefined( level.zm_powerup_model ) && codol_isModelMounted( level.zm_powerup_model ) )
+	if ( codol_isModelMounted( model ) )
 	{
-		ent setModel( level.zm_powerup_model );
+		powerup setModel( model );
 	}
-	maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_on", dropOrigin );
-	ent thread powerup_think( kind );
+	powerup.angles = ( 0, randomInt( 360 ), 0 );
+	powerup.zm_powerup_kind = kind;
+	powerup.zm_powerup_expire = getTime() + 25000;
+	powerup thread powerup_think();
 }
 
-powerup_think( kind )
+powerup_think()
 {
 	level endon( "game_ended" );
-	endTime = getTime() + 30000;
-	while ( getTime() < endTime )
+	for ( ;; )
 	{
-		self rotateYaw( 36, 0.25 );
-		players = zm_get_alive_players();
+		if ( getTime() > self.zm_powerup_expire )
+		{
+			self delete();
+			return;
+		}
+		players = zm_get_valid_players();
 		for ( i = 0; i < players.size; i++ )
 		{
-			if ( distanceSquared( players[ i ].origin, self.origin ) <= 3600 )
+			p = players[ i ];
+			if ( distanceSquared( p.origin, self.origin ) < 6400 )
 			{
-				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_grab", self.origin );
-				apply_powerup( kind, players[ i ] );
+				kind = self.zm_powerup_kind;
 				self delete();
+				level thread maps\mp\gametypes\_zm_world::apply_powerup( p, kind );
 				return;
 			}
 		}
-		wait 0.25;
-	}
-	if ( isDefined( self ) )
-	{
-		self delete();
+		wait( 0.15 );
 	}
 }
 
-apply_powerup( kind, picker )
+apply_powerup( player, kind )
 {
-	players = zm_get_players();
-	if ( kind == "max_ammo" )
+	if ( !isDefined( player ) || !isPlayer( player ) )
 	{
-		for ( i = 0; i < players.size; i++ )
-		{
-			weps = players[ i ] getWeaponsListPrimaries();
-			for ( w = 0; w < weps.size; w++ )
-			{
-				players[ i ] giveMaxAmmo( weps[ w ] );
-			}
-			players[ i ] iprintlnbold( "MAX AMMO!" );
-		}
+		return;
 	}
-	else if ( kind == "insta_kill" )
+	players = zm_get_valid_players();
+	if ( players.size < 1 )
 	{
-		level.zm_insta_kill_active = true;
-		level.zm_insta_kill_end = getTime() + int( zm_get_var( "zombie_powerup_insta_kill_time", 30.0 ) * 1000 );
-		for ( i = 0; i < players.size; i++ )
-		{
-			players[ i ] iprintlnbold( "INSTA-KILL!" );
-		}
-		level thread clear_insta_kill();
+		return;
 	}
-	else if ( kind == "double_points" )
+	if ( kind == "full_ammo" )
 	{
-		level.zm_double_points_active = true;
-		level.zm_double_points_end = getTime() + int( zm_get_var( "zombie_powerup_point_doubler_time", 30.0 ) * 1000 );
-		for ( i = 0; i < players.size; i++ )
-		{
-			players[ i ] iprintlnbold( "DOUBLE POINTS!" );
-		}
-		level thread clear_double_points();
+		powerup_full_ammo( players );
+		return;
 	}
-	else if ( kind == "nuke" )
+	if ( kind == "insta_kill" )
 	{
-		for ( i = 0; i < players.size; i++ )
-		{
-			players[ i ] add_points( 400 );
-			players[ i ] iprintlnbold( "KABOOM! (+400)" );
-		}
-		for ( i = 0; i < level.zm_active_zombies.size; i++ )
-		{
-			z = level.zm_active_zombies[ i ];
-			if ( isDefined( z ) && isAlive( z ) )
-			{
-				z.zm_bookkeeping_death = true;
-				z doDamage( z.health + 1000, z.origin, picker, picker, "MOD_EXPLOSIVE", "none" );
-			}
-		}
+		powerup_insta_kill( players );
+		return;
+	}
+	if ( kind == "double_points" )
+	{
+		powerup_double_points( players );
+		return;
+	}
+	if ( kind == "nuke" )
+	{
+		powerup_nuke( players );
+		return;
+	}
+	if ( kind == "carpenter" )
+	{
+		powerup_carpenter( players );
 	}
 }
 
-clear_insta_kill()
+powerup_full_ammo( players )
 {
-	level endon( "game_ended" );
-	while ( getTime() < level.zm_insta_kill_end )
+	for ( i = 0; i < players.size; i++ )
 	{
-		wait 0.5;
+		maps\mp\gametypes\_zm_weapons::refill_player_ammo( players[ i ] );
+		players[ i ] iprintlnbold( "Max Ammo!" );
 	}
+}
+
+powerup_insta_kill( players )
+{
+	level.zm_insta_kill_active = true;
+	players[ 0 ] iprintlnbold( "Insta-Kill!" );
+	wait( 30.0 );
 	level.zm_insta_kill_active = false;
 }
 
-clear_double_points()
+powerup_double_points( players )
 {
-	level endon( "game_ended" );
-	while ( getTime() < level.zm_double_points_end )
-	{
-		wait 0.5;
-	}
+	level.zm_double_points_active = true;
+	players[ 0 ] iprintlnbold( "Double Points!" );
+	wait( 30.0 );
 	level.zm_double_points_active = false;
+}
+
+powerup_nuke( players )
+{
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] maps\mp\gametypes\_zm_score::add_points( 400 );
+		players[ i ] iprintlnbold( "Kaboom!" );
+	}
+	zombies = level.zm_zombies;
+	if ( !isDefined( zombies ) )
+	{
+		return;
+	}
+	for ( i = 0; i < zombies.size; i++ )
+	{
+		z = zombies[ i ];
+		if ( isDefined( z ) && isAlive( z ) )
+		{
+			z.zm_bookkeeping_death = true;
+			z doDamage( z.health + 1000, z.origin );
+		}
+	}
+}
+
+powerup_carpenter( players )
+{
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] maps\mp\gametypes\_zm_score::add_points( 200 );
+		players[ i ] iprintlnbold( "Carpenter!" );
+	}
+	barriers = level.zm_barriers;
+	if ( !isDefined( barriers ) )
+	{
+		return;
+	}
+	for ( i = 0; i < barriers.size; i++ )
+	{
+		b = barriers[ i ];
+		while ( b.intact < b.chunks.size )
+		{
+			idx = b.intact;
+			chunk = b.chunks[ idx ];
+			b.intact = idx + 1;
+			chunk show();
+			chunk solid();
+			chunk.zm_destroyed = false;
+		}
+	}
 }

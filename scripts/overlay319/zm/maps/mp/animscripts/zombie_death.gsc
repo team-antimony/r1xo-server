@@ -1,20 +1,39 @@
-// Clean-room ZM zombie death animscript.
+// Clean-room zombie death animation script.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-#using_animtree( "generic_human" );
+#include maps\mp\animscripts\zombie_shared;
+#using_animtree ("generic_human");
 
 main()
 {
 	self endon( "killanimscript" );
-	self.safetochangescript = false;
-	self animMode( "gravity" );
-	if ( isDefined( level.zm_anims ) && isDefined( level.zm_anims[ "death" ] ) )
+	self stopsounds();
+	self animmode( "gravity" );
+
+	clip = undefined;
+	if ( isDefined( self.deathanim ) )
 	{
-		self setFlaggedAnimKnobAllRestart( "zm_death", level.zm_anims[ "death" ], %body, 1.0, 0.1, 1.0 );
-		wait 1.2;
+		clip = self.deathanim;
 	}
-	else
+	if ( !isDefined( clip ) )
 	{
-		wait 0.5;
+		clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "death" );
 	}
+	if ( !isDefined( clip ) )
+	{
+		clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "death_crawl" );
+	}
+	if ( !isDefined( clip ) )
+	{
+		wait( 0.5 );
+		return;
+	}
+
+	self setFlaggedAnimKnobAllRestart( "deathanim", clip, %body, 1, 0.05, 1 );
+	len = getAnimLength( clip );
+	if ( len <= 0 )
+	{
+		len = 1.5;
+	}
+	self zombie_note_pump_for_time( len + 0.1, "deathanim", undefined );
 }
