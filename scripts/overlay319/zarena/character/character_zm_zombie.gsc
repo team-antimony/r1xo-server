@@ -1,4 +1,8 @@
-// Clean-room Zarena zombie character model setup (island body/head pairs).
+// zarena enemy zombie body.
+//
+// Resolves mounted zombie body (+ optional head) models for whichever zarena
+// map is loaded: za_island's 8 tourist/pirate body+head pairs, or za_coliseum's
+// mounted zombie_*_fullbody / c_zom_* bodies.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 island_bodies()
@@ -40,147 +44,79 @@ coliseum_bodies()
 	return bodies;
 }
 
-apply_variant( body, head )
+zombie_bodies()
 {
-	self detachAll();
-	self setModel( body );
-	if ( isDefined( head ) && head != "" )
+	island = island_bodies();
+	if ( codol_isModelMounted( island[ 0 ] ) )
+		return island;
+
+	mounted = [];
+	candidates = coliseum_bodies();
+	for ( i = 0; i < candidates.size; i++ )
 	{
-		self attach( head, "", true );
-		self.headModel = head;
+		if ( codol_isModelMounted( candidates[ i ] ) )
+			mounted[ mounted.size ] = candidates[ i ];
+	}
+	return mounted;
+}
+
+zombie_heads()
+{
+	island = island_bodies();
+	if ( codol_isModelMounted( island[ 0 ] ) )
+		return island_heads();
+	return [];
+}
+
+main()
+{
+	bodies = zombie_bodies();
+	if ( bodies.size < 1 )
+		return;
+	heads = zombie_heads();
+	index = randomInt( bodies.size );
+	self apply_variant( bodies, heads, index );
+}
+
+set_family( pirate )
+{
+	bodies = zombie_bodies();
+	if ( bodies.size < 1 )
+		return;
+	heads = zombie_heads();
+	if ( bodies.size >= 8 )
+	{
+		index = randomInt( 4 );
+		if ( pirate )
+			index += 4;
+	}
+	else
+		index = randomInt( bodies.size );
+	self detachAll();
+	self apply_variant( bodies, heads, index );
+}
+
+apply_variant( bodies, heads, index )
+{
+	self setModel( bodies[ index ] );
+	if ( isDefined( heads ) && index < heads.size && heads[ index ] != "" )
+	{
+		/* attach() is what puts the head's bones into the entity's DObj; the
+		   third argument marks the attachment as a head (tag_eye lives there). */
+		self attach( heads[ index ], "", true );
+		self.headModel = heads[ index ];
 	}
 	self.voice = "zombie";
 	self.skeleton = "base";
 }
 
-main()
-{
-	if ( isDefined( level.za_zombie_pairs ) && level.za_zombie_pairs.size > 0 )
-	{
-		pair = level.za_zombie_pairs[ randomInt( level.za_zombie_pairs.size ) ];
-		self apply_variant( pair[ 0 ], pair[ 1 ] );
-		return;
-	}
-	self set_family( false );
-}
-
-set_family( pirate )
-{
-	pair = pick_family_pair( pirate );
-	if ( isDefined( pair ) )
-	{
-		self apply_variant( pair[ 0 ], pair[ 1 ] );
-		return;
-	}
-	apply_unprecached_family( pirate );
-}
-
-pick_family_pair( pirate )
-{
-	if ( !isDefined( level.za_zombie_pairs ) || level.za_zombie_pairs.size < 1 )
-	{
-		return undefined;
-	}
-	candidates = [];
-	for ( i = 0; i < level.za_zombie_pairs.size; i++ )
-	{
-		pair = level.za_zombie_pairs[ i ];
-		family = 0;
-		if ( pair.size > 2 )
-		{
-			family = pair[ 2 ];
-		}
-		if ( ( !pirate && family == 0 ) || ( pirate && family == 1 ) )
-		{
-			candidates[ candidates.size ] = pair;
-		}
-	}
-	if ( candidates.size < 1 )
-	{
-		candidates = level.za_zombie_pairs;
-	}
-	return candidates[ randomInt( candidates.size ) ];
-}
-
-apply_unprecached_family( pirate )
-{
-	bodies = island_bodies();
-	heads = island_heads();
-	order = [];
-	start = 0;
-	stop = 4;
-	if ( pirate )
-	{
-		start = 4;
-		stop = bodies.size;
-	}
-	for ( i = start; i < stop && i < bodies.size; i++ )
-	{
-		order[ order.size ] = i;
-	}
-	for ( i = 0; i < order.size; i++ )
-	{
-		index = order[ i ];
-		if ( codol_isModelMounted( bodies[ index ] ) )
-		{
-			head = "";
-			if ( heads[ index ] != "" && codol_isModelMounted( heads[ index ] ) )
-			{
-				head = heads[ index ];
-			}
-			self apply_variant( bodies[ index ], head );
-			return;
-		}
-	}
-}
-
 precache()
 {
-	bodies = island_bodies();
-	heads = island_heads();
-	level.za_zombie_pairs = [];
+	bodies = zombie_bodies();
 	for ( i = 0; i < bodies.size; i++ )
-	{
-		if ( !codol_isModelMounted( bodies[ i ] ) )
-		{
-			continue;
-		}
 		precacheModel( bodies[ i ] );
-		head = heads[ i ];
-		if ( head != "" && codol_isModelMounted( head ) )
-		{
-			precacheModel( head );
-		}
-		else
-		{
-			head = "";
-		}
-		pair = [];
-		pair[ 0 ] = bodies[ i ];
-		pair[ 1 ] = head;
-		family = 0;
-		if ( i >= 4 )
-		{
-			family = 1;
-		}
-		pair[ 2 ] = family;
-		level.za_zombie_pairs[ level.za_zombie_pairs.size ] = pair;
-	}
-	if ( level.za_zombie_pairs.size > 0 )
-	{
-		return;
-	}
-	candidates = coliseum_bodies();
-	for ( i = 0; i < candidates.size; i++ )
-	{
-		if ( !codol_isModelMounted( candidates[ i ] ) )
-		{
-			continue;
-		}
-		precacheModel( candidates[ i ] );
-		pair = [];
-		pair[ 0 ] = candidates[ i ];
-		pair[ 1 ] = "";
-		level.za_zombie_pairs[ level.za_zombie_pairs.size ] = pair;
-	}
+
+	heads = zombie_heads();
+	for ( i = 0; i < heads.size; i++ )
+		precacheModel( heads[ i ] );
 }
