@@ -1753,6 +1753,7 @@ int CODOL_ActorRunFrame(gentity_s *entity)
     if (!a || !a->initialized) return 0;
     unsigned generation = a->generation;
     if (entity->health <= 0) {
+        if (entity->r.contents != CONTENTS_CORPSE) entity->r.contents=CONTENTS_CORPSE;
         if(a->animFunction==a->scripts.death && a->animThread &&
            Scr_GetObjectType((unsigned short)a->animThread)==VAR_DEAD_THREAD) {
             ActorBecomeCorpse(entity);return 1;
@@ -3073,6 +3074,10 @@ extern "C" void CODOL_ActorDie(gentity_s *entity,gentity_s *inflictor,gentity_s 
     codol_actor_lifetime_t *a=CODOL_ActorForEntity(entity);if(!a || a->deathTime>=0)return;
     a->deathTime=level.time;a->painPending=0;a->safeToChangeScript=1;
     entity->takedamage=0;
+    /* Dead actors must stop blocking player movement immediately: the death
+     * clip/ragdoll can run for seconds before ActorBecomeCorpse transfers the
+     * tree. CONTENTS_BODY is in MASK_PLAYERSOLID; CONTENTS_CORPSE is not. */
+    if (entity->r.contents != CONTENTS_CORPSE) entity->r.contents=CONTENTS_CORPSE;
     CODOL_DogCombatRelease(entity);
     // Generic G_Damage already sent death. Do not send a duplicate reward event.
     ActorKilledCallback(entity,inflictor,attacker,damage,meansOfDeath,weapon,direction,(int)location,timeOffset);

@@ -629,6 +629,7 @@ Callback_PlayerConnect()
 	self thread za_watch_ultimate_input();
 	self thread maps\mp\gametypes\_zarena_present::ultimate_hud();
 	self thread maps\mp\gametypes\_zarena_chest::watch_use();
+	self thread zarena_stats_sync();
 
 	/* This category intentionally does not compile the shared _playerlogic
 	 * chain, so its spawned_player notify is not a synchronization primitive.
@@ -637,6 +638,43 @@ Callback_PlayerConnect()
 	 * engine's later spectator/default spawn. Let the client finish its native
 	 * admission window, then let zarena own the first spawn exactly once. */
 	self thread delayed_initial_spawn();
+}
+
+/* Publish the zarena scoreboard counters into the C scoreboard rows the same
+ * way the zm mode does: the legacy scripts own deaths/downs/revives as GSC
+ * fields, while the client HUD reads the C session/stat tables. */
+zarena_stats_sync()
+{
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+	for ( ;; )
+	{
+		deaths = 0;
+		if ( isDefined( self.deaths ) )
+			deaths = int( self.deaths );
+		downs = 0;
+		if ( isDefined( self.downs ) )
+			downs = int( self.downs );
+		revives = 0;
+		if ( isDefined( self.revives ) )
+			revives = int( self.revives );
+		if ( !isDefined( self.zarena_deaths_sent ) || self.zarena_deaths_sent != deaths )
+		{
+			self.zarena_deaths_sent = deaths;
+			self codol_setzmdeaths( deaths );
+		}
+		if ( !isDefined( self.zarena_downs_sent ) || self.zarena_downs_sent != downs )
+		{
+			self.zarena_downs_sent = downs;
+			self codol_setzmscorestat( 0, downs );
+		}
+		if ( !isDefined( self.zarena_revives_sent ) || self.zarena_revives_sent != revives )
+		{
+			self.zarena_revives_sent = revives;
+			self codol_setzmscorestat( 1, revives );
+		}
+		wait( 0.1 );
+	}
 }
 
 /* Records the engine's admission notify. Runs beside the waiter below so a
@@ -861,6 +899,17 @@ CodeCallback_ActorDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath
 	if ( player_hit && isDefined( self ) && isDefined( self.health ) && self.health < before )
 	{
 		lost = before - max( 0, self.health );
+		hit_loc = 0;
+		if ( sHitLoc == "helmet" )
+			hit_loc = 1;
+		else if ( sHitLoc == "head" )
+			hit_loc = 2;
+		else if ( sHitLoc == "neck" )
+			hit_loc = 3;
+		headshot = ( sMeansOfDeath == "MOD_HEAD_SHOT" || sHitLoc == "head" || sHitLoc == "helmet" );
+		eAttacker thread maps\mp\gametypes\_zarena_host::on_actor_hit( self, hit_loc, self.health <= 0 );
+		eAttacker thread maps\mp\gametypes\_zarena_host::on_actor_damage_committed(
+			lost, self.origin + ( 0, 0, 48 ), headshot );
 		eAttacker maps\mp\gametypes\_zarena_skill_fx::bullet_hit( self, sMeansOfDeath, sHitLoc );
 		if ( sMeansOfDeath == "MOD_MELEE" && eAttacker maps\mp\gametypes\_zarena_skills::has( 2 ) )
 			eAttacker maps\mp\gametypes\_zarena_skill_fx::proc( 2, self.origin );
