@@ -82,14 +82,13 @@ freely, subject to the following restrictions:
   the 1.1.1.13 / classic multiplayer script baseline for `3.19.26.22`; `r1xo` asserts no copyright over unheadered
   baseline script logic.
 - **`scripts/overlay319/zm/` and `scripts/overlay319/zarena/`:** gameplay baseline restored from the pre-clean-room
-  legacy trees after user playtest review. The restored legacy `zm/` tree came from Ember Forge's earlier
-  `native-scripts.zip` archive, whose files carried `SPDX-License-Identifier: AGPL-3.0-or-later` per file (see the
-  attribution in `src/codol/script/codol_script_hud_misc.c:270-275`); its unheadered/adapted files are not claimed as
-  original `r1xo` work. The separately downloaded 2026-12-18 `native-scripts.zip` adds `PROJECT-LICENSE.txt`
-  (`LicenseRef-CODOL-Ember-NonCommercial-1.0`); it is used only for non-commercial behavioral comparison, and the
-  license delta between the earlier AGPL-marked archive and the new NonCommercial archive is flagged for user
-  resolution. The follow-up 16-round/boss/battery tuning blocks and the `setbatteryenergy` bridge were written
-  independently from behavioral observations; clean-room branches are retained separately.
+  legacy trees after user playtest review. The restored legacy trees are derived from/adapted from Ember Forge's
+  `native-scripts` archives. None of the `native-scripts.zip` archives used here were licensed
+  `AGPL-3.0-or-later`; they carry non-commercial terms (the newest has `PROJECT-LICENSE.txt`,
+  `LicenseRef-CODOL-Ember-NonCommercial-1.0`). The restored legacy tree is **100% pending license review**; no
+  AGPL-compatibility or independent-origin claim is made for it, and its unheadered/adapted files are not claimed as
+  original `r1xo` work. Code implemented here based on that non-commercial work is intended to be
+  `AGPL-3.0-or-later`, subject to completing that license review. Clean-room branches are retained separately.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
   git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.
