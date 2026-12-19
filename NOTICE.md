@@ -78,7 +78,8 @@ freely, subject to the following restrictions:
   `SPDX-License-Identifier: AGPL-3.0-or-later` headers (including `_events.gsc`, `_battlechatter_mp.gsc`,
   `_music_and_dialog.gsc`, `_missions.gsc`, `_hostmigration.gsc`, `cha.gsc`, `_cha_protection.gsc`, `_molotov.gsc`,
   `_armor_locker.gsc`, `_sparrow.gsc`, `_umbrella.gsc`, `_portable_radar.gsc`, `_decoy.gsc`, `_tactical_traps.gsc`,
-  `_field_gear.gsc`, `_winners_circle.gsc`, `equipmentFamily` in `_weapons.gsc`, and the rewritten `zm/` tree).
+  `_field_gear.gsc`, `_winners_circle.gsc`, `equipmentFamily` in `_weapons.gsc`, and the rewritten `zm/` and `zarena/`
+  trees).
   Remaining unheadered files adapt the 1.1.1.13 / classic multiplayer script baseline for `3.19.26.22`; `r1xo` asserts
   no copyright over unheadered baseline script logic.
 - **Note on remaining C-side compatibility items:** `codol_equipment_family` in
