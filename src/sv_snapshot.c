@@ -3650,8 +3650,11 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             memset(&clients[nclients], 0, sizeof(clients[nclients]));
             clients[nclients].slot = (uint8_t)slot;
             clients[nclients].team = (uint8_t)((unsigned)cs->team & 7u);
-            clients[nclients].battery_energy =
-                CODOL_HostGetBatteryEnergy(other->gentity ? other->gentity->s.number : slot);
+            {
+              extern uint32_t CODOL_HostGetBatteryEnergy(int entnum);
+              clients[nclients].battery_energy =
+                  CODOL_HostGetBatteryEnergy(other->gentity ? other->gentity->s.number : slot);
+            }
             /* The viewed player's abilities (perks), which QA copies into the
              * playerState it predicts with. Without them the client ran the
              * gun's reload, raise/drop, fire and sprint-out clocks at 1x while
