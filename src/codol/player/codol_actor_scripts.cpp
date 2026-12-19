@@ -73,6 +73,50 @@ static const codol_actor_species_t species_table[] = {
     NULL, NULL, NULL
 },
 {
+    /* CoDOL ZM mechanical hound / dog special (actor_zombie_dog). The aitype
+     * sets self.type = "zombie_dog" and composes the Build164 zombie_dog tree;
+     * the legacy zm_dog_* scripts drive its GSC animation. Selector 4 is the
+     * C1 "zombie_dog" composition tree (serverinfo-2482 bit 0x10). */
+    /* name        */ "zombie_dog",
+    /* animtree    */ "zombie_dog",
+    /* treeSelector*/ 4,
+    /* animlistMask*/ 0x10u,
+    /* talkBit     */ 0x01u,
+    /* category    */ "zm",
+    /* classname   */ "actor_zombie_dog",
+    /* animscript  */ "maps/mp/animscripts/zm_dog",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
+},
+{
+    /* CoDOL ZM roarer / heavy melee (actor_zombie_juggernaut_melee). The
+     * aitype sets self.type = "zombie_juggernaut_melee"; the legacy
+     * zm_juggernaut_* scripts use the generic_human tree at selector 3. */
+    /* name        */ "zombie_juggernaut_melee",
+    /* animtree    */ "generic_human",
+    /* treeSelector*/ 3,
+    /* animlistMask*/ 0x08u,
+    /* talkBit     */ 0x02u,
+    /* category    */ "zm",
+    /* classname   */ "actor_zombie_juggernaut_melee",
+    /* animscript  */ "maps/mp/animscripts/zm_juggernaut",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
+},
+{
+    /* CoDOL ZM legacy armed juggernaut spawner (actor_zombie_juggernaut). */
+    /* name        */ "zombie_juggernaut",
+    /* animtree    */ "generic_human",
+    /* treeSelector*/ 3,
+    /* animlistMask*/ 0x08u,
+    /* talkBit     */ 0x02u,
+    /* category    */ "zm",
+    /* classname   */ "actor_zombie_juggernaut",
+    /* animscript  */ "maps/mp/animscripts/zm_juggernaut",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
+},
+{
     /* The coop (Spec Ops) human soldier.
      *
      * MEASURED 2026-10-07 (docs/CAMPAIGN_MODE.md, carried into this port):

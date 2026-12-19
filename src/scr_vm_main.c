@@ -174,6 +174,8 @@ void Scr_AddStockFunctions() {
   Scr_AddMethod("codol_zarenaVisualReady", CODOL_Scr_HostVisualReady, 0);
   Scr_AddMethod("codol_zarenadogfireball", CODOL_Scr_HostDogFireball, 0);
   Scr_AddMethod("setzarenaskill", CODOL_Scr_HostSetZarenaSkill, 0);
+  Scr_AddMethod("codol_setzmdeaths", CODOL_Scr_SetZmDeaths, 0);
+  Scr_AddMethod("codol_setzmscorestat", CODOL_Scr_SetZmScoreStat, 0);
   Scr_AddMethod("setbatteryenergy", CODOL_Scr_HostSetBatteryEnergy, 0);
 #endif
   /* codol_script_replacefunc.c: replaceFunc( old, new ), restoreFunc( f ),

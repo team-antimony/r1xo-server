@@ -30,6 +30,7 @@
 #include <errno.h>
 #include "codol_vehicle_assets.h"
 #include "xassets/sounds.h"
+#include "../stats/codol_scoreboard_stats.h"
 
 /* ==================== codol_script_hud_timer.c ==================== */
 /* IW4 5e1780/5e1890 -> 5e1440. A static timer stores a duration in
@@ -328,6 +329,38 @@ void CODOL_Scr_SetWorldWeapon(scr_entref_t ref) { (void)ref; }
 void CODOL_Scr_PlayJumpAnimation(scr_entref_t ref) { (void)ref; Scr_AddInt(0); }
 void CODOL_Scr_HideFromPlayer(scr_entref_t ref) { (void)ref; }
 void CODOL_Scr_SetDamageCallback(scr_entref_t ref) { (void)ref; }
+/* ZM scoreboard integration: the legacy scripts track deaths/downs/revives on
+ * player script fields; publish them into the C scoreboard row table. */
+static int codol_zm_player_slot(scr_entref_t ref)
+{
+    if (ref.classnum || ref.entnum >= MAX_CLIENTS || !g_entities[ref.entnum].client) {
+        Scr_ObjectError("codol_setzm* requires a player entity");
+        return -1;
+    }
+    return ref.entnum;
+}
+void CODOL_Scr_SetZmDeaths(scr_entref_t ref)
+{
+    int slot = codol_zm_player_slot(ref);
+    int value;
+    if (slot < 0) return;
+    if (Scr_GetNumParam() != 1) { Scr_Error("Usage: <player> codol_setzmdeaths( <count> )"); return; }
+    value = Scr_GetInt(0);
+    if (value < 0) value = 0;
+    if (slot < MAX_CLIENTS) svs.clients[slot].sess.deaths = value;
+}
+void CODOL_Scr_SetZmScoreStat(scr_entref_t ref)
+{
+    int slot = codol_zm_player_slot(ref);
+    int stat, value;
+    if (slot < 0) return;
+    if (Scr_GetNumParam() != 2) { Scr_Error("Usage: <player> codol_setzmscorestat( <stat>, <value> )"); return; }
+    stat = Scr_GetInt(0);
+    value = Scr_GetInt(1);
+    if (stat < 0 || stat >= CODOL_SCORE_STAT_COUNT) { Scr_Error("codol_setzmscorestat: invalid stat"); return; }
+    if (value < 0) value = 0;
+    CODOL_SetScoreStat((unsigned)slot, (unsigned)stat, value);
+}
 void CODOL_Scr_ZmBackpackMenuReady(scr_entref_t ref) { (void)ref; Scr_AddInt(0); }
 void CODOL_Scr_ZmReviveToken(scr_entref_t ref) { (void)ref; Scr_AddInt(0); }
 void CODOL_Scr_ReviveTokenUi(scr_entref_t ref) { (void)ref; }                 /* the revive-token panel: no tokens here */

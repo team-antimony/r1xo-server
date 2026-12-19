@@ -3662,8 +3662,8 @@ void SV_InitCvarsOnce(void){
         "Rank XP multiplier; zero disables XP persistence");
     codol_zoneType = Cvar_RegisterString("codol_zoneType", "mp", CVAR_LATCH,
         "CoDOL asset category: mp, coop, zm or zarena; distinct from g_gametype");
-    codol_animlistMask = Cvar_RegisterInt("codol_animlistMask", 0, 0, 15, 0,
-        "Animation classes at next full map load: human=1 dog=2 civilian=4 zombie=8; requires matching client assets");
+    codol_animlistMask = Cvar_RegisterInt("codol_animlistMask", 0, 0, 31, 0,
+        "Animation classes at next full map load: human=1 dog=2 civilian=4 zombie=8 zombie_dog=16; requires matching client assets");
     /* Not CVAR_LATCH: it is read once per spawn, from the value the lobby set
      * over rcon just before `map`, and an unset value means "none". */
     codol_sessionMap = Cvar_RegisterString("codol_sessionMap", "", 0,

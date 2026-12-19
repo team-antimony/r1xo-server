@@ -605,6 +605,30 @@ battery_energy_sync()
 			self.zm_battery_sent = energy;
 			self setBatteryEnergy( energy );
 		}
+		deaths = 0;
+		if ( isDefined( self.deaths ) )
+			deaths = int( self.deaths );
+		downs = 0;
+		if ( isDefined( self.downs ) )
+			downs = int( self.downs );
+		revives = 0;
+		if ( isDefined( self.revives ) )
+			revives = int( self.revives );
+		if ( !isDefined( self.zm_deaths_sent ) || self.zm_deaths_sent != deaths )
+		{
+			self.zm_deaths_sent = deaths;
+			self codol_setzmdeaths( deaths );
+		}
+		if ( !isDefined( self.zm_downs_sent ) || self.zm_downs_sent != downs )
+		{
+			self.zm_downs_sent = downs;
+			self codol_setzmscorestat( 0, downs );
+		}
+		if ( !isDefined( self.zm_revives_sent ) || self.zm_revives_sent != revives )
+		{
+			self.zm_revives_sent = revives;
+			self codol_setzmscorestat( 1, revives );
+		}
 		wait( 0.1 );
 	}
 }
