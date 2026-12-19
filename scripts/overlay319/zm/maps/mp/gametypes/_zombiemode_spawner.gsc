@@ -1682,8 +1682,6 @@ round_spawn_failsafe()
 		{
 			self.no_powerup_drop = true;
 			self.zm_bookkeeping_death = true;
-			level.zombie_total++;
-			level.zm_round_spawned--;
 			self doDamage( self.health + 100, ( 0, 0, 0 ) );
 			return;
 		}
@@ -1704,8 +1702,6 @@ round_spawn_failsafe()
 				continue;
 			self.no_powerup_drop = true;
 			self.zm_bookkeeping_death = true;
-			level.zombie_total++;
-			level.zm_round_spawned--;
 			self doDamage( self.health + 100, ( 0, 0, 0 ) );
 			return;
 		}
