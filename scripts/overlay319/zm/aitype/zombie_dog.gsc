@@ -1,36 +1,27 @@
-// Clean-room ZM zombie_dog aitype matching retail .mapents classname.
-// SPDX-License-Identifier: AGPL-3.0-or-later
-
+// Build164 actor_zombie_dog / zombie_wolf / zombie_dog.atr.
 main()
 {
-	self.type = "zombie";
+	self.animTree = "zombie_dog.atr";
 	self.team = "axis";
-	self.aiteam = "axis";
-	self.accuracy = 0.2;
-	self.health = 80;
-	self.maxhealth = 80;
-	self.goalradius = 40;
-	self.goalheight = 64;
-	self.meleeattackdist = 56;
-	self.stopanimdistsq = 2500;
-	self.safetochangescript = true;
-	self.animplaybackrate = 1.1;
-	if ( codol_isWeaponMounted( "m9_mp" ) )
-	{
-		self.aiweapon = "m9_mp";
-	}
-	// NOTE: C species_table has no quadruped "dog" row for category "zm"
-	// (codol_actor_scripts.cpp); binding zombie_wolf onto generic_human
-	// distorts the rig. Use humanoid fallback until a zm dog species row exists.
-	self character\character_zm_zombie::main();
-}
-
-precache()
-{
-	character\character_zm_zombie::precache();
+	self.type = "zombie_dog";
+	self.health = 150;
+	self.weapon = "";
+	self.secondaryweapon = "";
+	self.sidearm = "";
+	self.grenadeWeapon = "";
+	self.grenadeAmmo = 0;
+	self.csvInclude = "";
+	self setModel( "zombie_wolf" );
+	self setEngagementMinDist( 0, 0 );
+	self setEngagementMaxDist( 64, 128 );
 }
 
 spawner()
 {
-	self setSpawnerTeam( "axis" );
+	self setspawnerteam( "axis" );
+}
+
+precache()
+{
+	precacheModel( "zombie_wolf" );
 }
