@@ -98,18 +98,17 @@ void CODOL_Scr_ClosePopupMenu(scr_entref_t ref)
  * is reported instead of silently closing everything. */
 void CODOL_Scr_CloseMenu(scr_entref_t ref)
 {
-    char command[32]; int slot;
     if(!menu_player(ref)) return;
-    if(!Scr_GetNumParam()) {
-        SV_GameSendServerCommand(ref.entnum,1,"r");
-        SV_GameSendServerCommand(ref.entnum,1,"r");
-        return;
+    /* C1 ignores the slot for closeMenu; send the bare two-pass teardown
+     * even when a menu name was supplied.  A slot-qualified "r <n>" is not
+     * accepted by the QA/3.19 reliable rewrite and was dropped, leaving the
+     * revive-token panel open after bleedout. */
+    if(Scr_GetNumParam()) {
+        int slot=find_menu(Scr_GetString(0));
+        if(slot<0) { Scr_Error("Menu was not precached"); return; }
     }
-    slot=find_menu(Scr_GetString(0));
-    if(slot<0) { Scr_Error("Menu was not precached"); return; }
-    snprintf(command,sizeof(command),"r %i",slot);
-    SV_GameSendServerCommand(ref.entnum,1,command);
-    SV_GameSendServerCommand(ref.entnum,1,command);
+    SV_GameSendServerCommand(ref.entnum,1,"r");
+    SV_GameSendServerCommand(ref.entnum,1,"r");
 }
 void CODOL_Scr_CloseInGameMenu(scr_entref_t ref)
 {

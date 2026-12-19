@@ -196,7 +196,12 @@ land_melee_hit()
 		}
 		return;
 	}
-
+	// One swing / one hit per zombie: the attack note loop can revisit fire
+	// within half a second, which let a single zombie down a player with one
+	// apparent swipe.
+	if ( isDefined( self.zm_last_melee_land ) && getTime() - self.zm_last_melee_land < 1000 )
+		return;
+	self.zm_last_melee_land = getTime();
 	self melee();
 }
 
