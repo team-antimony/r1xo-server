@@ -331,7 +331,7 @@ static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, u
 
 /* Bit widths for the 87-field 3.19 client state table (0 = 32-bit float; 0xFF = unused by server). */
 static const uint8_t client_field_bits[CODOL_319_CLIENT_FIELDS] = {
-    /* 0..7   */ 11, 0xFF, 32, 32, 32, 32, 32, 32,
+    /* 0..7   */ 11, 32, 32, 32, 32, 32, 32, 32,
     /* 8..16  */ 0, 0, 0, 0, 0, 0, 0, 0, 0,
     /* 17..20 */ 4, 1, 1, 16,
     /* 21..32 */ 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32,
@@ -361,6 +361,9 @@ static void build_client_wire(const codol_qa_client_t *e,
         }
     }
     out->val[CODOL_319_CF_TEAM] = e->team & 0x7FFu;
+    /* 3.19 client entry field 1 (table 0xDA8078: offset +0x40, 32 bits); cgame 0x54BD53 copies
+     * entry+0x40 to clientinfo+0xA4, which sub_466450 reads as the Zombie Siege battery charge. */
+    out->val[1] = e->battery_energy;
     /* Character: 3.19 builds a player's body only from these (cgame sub_541800 -> sub_80E600): +336 type (> 0, else
      * the legacy attach-model path, whose null body model crashed cgame at 0x783440 looking up a tag), +340 gender,
      * +344 skin, +124 the character's marketplace item id (16 bits), and +76..+120 a 384-bit mask of the

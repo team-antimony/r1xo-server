@@ -579,6 +579,7 @@ Callback_PlayerConnect()
 		self.pers[ "lives" ] = 0;
 
 	self maps\mp\gametypes\_zombiemode_damagefeedback::init_player();
+	self thread battery_energy_sync();
 	if ( codol_weaponRecipeVersion() == 2 && !self.isbot )
 		self maps\mp\gametypes\_zombiemode_backpack::init_player();
 	level notify( "connected", self );
@@ -588,6 +589,24 @@ Callback_PlayerConnect()
 		self thread maps\mp\gametypes\_zombiemode_join::wait_to_spawn();
 	else
 		self thread spawnPlayer();
+}
+
+battery_energy_sync()
+{
+	self endon( "disconnect" );
+	level endon( "end_game" );
+	for ( ;; )
+	{
+		energy = 0;
+		if ( isDefined( self.zombieenergy ) )
+			energy = int( self.zombieenergy );
+		if ( !isDefined( self.zm_battery_sent ) || self.zm_battery_sent != energy )
+		{
+			self.zm_battery_sent = energy;
+			self setBatteryEnergy( energy );
+		}
+		wait( 0.1 );
+	}
 }
 
 Callback_PlayerDisconnect()
