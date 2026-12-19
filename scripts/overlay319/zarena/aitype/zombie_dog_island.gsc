@@ -18,22 +18,13 @@ main()
 	{
 		self.aiweapon = "m9_mp";
 	}
-	if ( codol_isModelMounted( "zombie_dog_dlc" ) )
-	{
-		self setModel( "zombie_dog_dlc" );
-	}
-	else
-	{
-		self character\character_zm_zombie::main();
-	}
+	// NOTE: C species_table has no quadruped "dog" row for category "zarena";
+	// use humanoid fallback until a zarena dog species row exists.
+	self character\character_zm_zombie::main();
 }
 
 precache()
 {
-	if ( codol_isModelMounted( "zombie_dog_dlc" ) )
-	{
-		precacheModel( "zombie_dog_dlc" );
-	}
 	character\character_zm_zombie::precache();
 }
 

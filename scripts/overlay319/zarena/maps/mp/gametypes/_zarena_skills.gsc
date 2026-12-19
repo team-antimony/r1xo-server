@@ -38,6 +38,8 @@ award_wave_skills( clearedWave )
 	for ( i = 0; i < players.size; i++ )
 	{
 		p = players[ i ];
+		// NOTE: skill IDs 101..107 are placeholder non-zero wire IDs pending
+		// extraction of retail 3.19 HudZombieArena skill icon mapping.
 		if ( clearedWave == 1 )
 		{
 			p grant_skill( 0, 101, "Vitality Boost" );
@@ -67,7 +69,10 @@ award_wave_skills( clearedWave )
 		else if ( clearedWave == 6 )
 		{
 			p grant_skill( 5, 106, "Squad Overdrive" );
+			p setPerk( "specialty_rof" );
 			p grant_skill( 6, 107, "Apex Survivor" );
+			p.maxhealth = 200;
+			p.health = 200;
 		}
 	}
 }

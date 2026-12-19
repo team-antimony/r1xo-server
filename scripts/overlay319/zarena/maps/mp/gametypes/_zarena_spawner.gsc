@@ -177,11 +177,9 @@ apply_wave_special_skin( actor, waveNum, spawnIdx )
 	}
 	species = codol_host_special_species( waveNum, 0 );
 	model = "";
-	if ( species == "dog" )
-	{
-		model = "zombie_dog_dlc";
-	}
-	else if ( species == "goliath" )
+	// Skip binding quadruped zombie_dog_dlc onto generic_human rig until C
+	// species_table adds a zarena dog species row.
+	if ( species == "goliath" )
 	{
 		model = "c_zom_goliath_melee";
 	}

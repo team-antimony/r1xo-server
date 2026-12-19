@@ -18,22 +18,13 @@ main()
 	{
 		self.aiweapon = "m9_mp";
 	}
-	if ( codol_isModelMounted( "za_island_crab_crawler" ) )
-	{
-		self setModel( "za_island_crab_crawler" );
-	}
-	else
-	{
-		self character\character_zm_zombie::main();
-	}
+	// NOTE: C species_table has no crab/crawler rig row for category "zarena";
+	// use humanoid fallback until a dedicated species row exists.
+	self character\character_zm_zombie::main();
 }
 
 precache()
 {
-	if ( codol_isModelMounted( "za_island_crab_crawler" ) )
-	{
-		precacheModel( "za_island_crab_crawler" );
-	}
 	character\character_zm_zombie::precache();
 }
 
