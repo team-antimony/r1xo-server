@@ -80,10 +80,7 @@ add_damage_energy( attacker, amount, weapon, mod )
 		attacker.zombieenergy = 0;
 	capacity = maps\mp\gametypes\_zombiemode_rules::battery_energy_capacity();
 	unit = maps\mp\gametypes\_zombiemode_rules::battery_energy_unit();
-	energy = attacker.zombieenergy + int( unit / 100 );
-	if ( energy > capacity )
-		energy = capacity;
-	attacker.zombieenergy = energy;
+	attacker.zombieenergy = min( capacity, attacker.zombieenergy + int( unit / 100 ) );
 }
 
 add_kill_energy( attacker, weapon, mod )
@@ -98,10 +95,7 @@ add_kill_energy( attacker, weapon, mod )
 		attacker.zombieenergy = 0;
 	capacity = maps\mp\gametypes\_zombiemode_rules::battery_energy_capacity();
 	unit = maps\mp\gametypes\_zombiemode_rules::battery_energy_unit();
-	energy = attacker.zombieenergy + int( unit * 2 / 100 );
-	if ( energy > capacity )
-		energy = capacity;
-	attacker.zombieenergy = energy;
+	attacker.zombieenergy = min( capacity, attacker.zombieenergy + int( unit / 50 ) );
 }
 
 player_add_points( event, mod, hit_location )
