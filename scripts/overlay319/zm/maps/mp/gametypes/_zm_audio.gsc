@@ -52,19 +52,19 @@ intro_alias_for_map( mapname )
 {
 	if ( mapname == "zm_asylum_sh" )
 	{
-		return "crtx_zm_asylum_intro_0" + ( 1 + randomInt( 3 ) );
+		return "crtx_zm_asylum_sh_intro_0" + ( 1 + randomInt( 3 ) );
 	}
 	if ( mapname == "zm_factory_sh" )
 	{
-		return "crtx_zm_factory_intro_0" + ( 1 + randomInt( 2 ) );
+		return "crtx_zm_factory_sh_intro_0" + ( 1 + randomInt( 2 ) );
 	}
 	if ( mapname == "zm_prototype_sh" )
 	{
-		return "crtx_zm_prototype_intro_0" + ( 1 + randomInt( 3 ) );
+		return "crtx_zm_prototype_sh_intro_0" + ( 1 + randomInt( 3 ) );
 	}
 	if ( mapname == "zm_sumpf_sh" )
 	{
-		return "crtx_zm_sumpf_intro_0" + ( 1 + randomInt( 3 ) );
+		return "crtx_zm_sumpf_sh_intro_0" + ( 1 + randomInt( 3 ) );
 	}
 	return undefined;
 }

@@ -272,12 +272,14 @@ final_extraction_driver()
 		return;
 	}
 	final_begin_charge();
+	maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_portal_timer_start" );
 	wait( timing[ 1 ] * 1.0 );
 	if ( level.game_ended )
 	{
 		return;
 	}
 	level.zm_final_phase = "portal_open";
+	maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_portal_opening_01" );
 	final_wait_for_escape( timing[ 2 ] );
 	if ( !level.game_ended )
 	{
