@@ -278,10 +278,12 @@ const char *CODOL_ServerAnimTreeName(unsigned server_tree)
 const char *CODOL_ServerAnimNameByAnims(const void *anims_in, unsigned index)
 {
     XAnim_s *anims = (XAnim_s *)anims_in;
+    const char *tree_name = NULL;
     unsigned t, i;
     if(!anims) return NULL;
     for(t = 1; t <= CODOL_ServerAnimTreeCount(); ++t) {
         if(Scr_GetAnims(t) != anims) continue;
+        tree_name = CODOL_ServerAnimTreeName(t);
         for(i = 0; i < s_animlist_entries; ++i) {
             uint32_t resolved = s_animlist_refs[i].resolved;
             if(resolved && (resolved >> 16) == t && (resolved & 0xffffu) == index && s_animlist_refs[i].anim[0])
@@ -299,6 +301,17 @@ const char *CODOL_ServerAnimNameByAnims(const void *anims_in, unsigned index)
         if(!anims->entries[index].numAnims && anims->entries[index].u.parts &&
            anims->entries[index].u.parts->name && anims->entries[index].u.parts->name[0])
             return anims->entries[index].u.parts->name;
+        /* 3.19 ATR actor trees carry no debugAnimNames in production builds.
+         * Entry 1 is their top-level %body blend node: the root every
+         * animscript passes to setFlaggedAnimKnobAll/animscripted and the
+         * pose bootstrap targets. Recover that script name from the 3.19 NCS
+         * table so the snapshot encoder does not discard those commands as
+         * "no 3.19 animation" when developer names are absent. Dog trees use
+         * their own native animation state and do not expose this node. */
+        if(index == 1 && anims->entries[index].numAnims &&
+           (!tree_name || (strcmp(tree_name, "dog") && strcmp(tree_name, "zombie_dog"))) &&
+           CODOL_319AnimId("body") > 0)
+            return "body";
     }
     return NULL;
 }

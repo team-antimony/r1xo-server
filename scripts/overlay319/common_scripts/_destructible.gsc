@@ -21,17 +21,17 @@ init()
 	thread find_destructibles();
 }
 
-find_destructibles()
-{
-	// getEntArray() spawns the MapEnts script_model rows as live entities
-	vehicles = GetEntArray( "destructible_vehicle", "targetname" );
-	foreach ( vehicle in vehicles )
-		vehicle setup_destructibles();
+	find_destructibles()
+	{
+		// getEntArray() spawns the MapEnts script_model rows as live entities
+		vehicles = GetEntArray( "destructible_vehicle", "targetname" );
+		foreach ( vehicle in vehicles )
+			vehicle setup_destructibles();
 
-	toys = GetEntArray( "destructible_toy", "targetname" );
-	foreach ( toy in toys )
-		toy setup_destructibles();
-}
+		toys = GetEntArray( "destructible_toy", "targetname" );
+		foreach ( toy in toys )
+			toy setup_destructibles();
+	}
 
 is_chicken_destructible()
 {
@@ -87,18 +87,23 @@ health_for( type, isVehicle, isChicken )
 
 destructible_think()
 {
-	self endon( "death" );
-
 	while ( 1 )
 	{
-		self waittill( "damage", amount, attacker );
+		self waittill( "damage", amount, attacker, direction_vec, point, type );
 
 		if ( !isDefined( amount ) )
 			amount = 100;
 		if ( self.exploded )
 			continue;
 
-		self.health = self.health - amount;
+		// G_Damage has already removed `amount` from the native health.
+		// Do not subtract it a second time (that made the 350-health
+		// vehicles survive a frag and made every bullet deal double).
+		// Explosive splash gets the vehicle/toy damage bias that the
+		// one-shot-rate destructible tables apply in retail.
+		if ( getDamageType( type ) == "splash" )
+			self.health = self.health - amount * 3;
+
 		if ( self.health <= 0 )
 		{
 			self destructible_explode( attacker );
