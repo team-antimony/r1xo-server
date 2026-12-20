@@ -1,5 +1,6 @@
 /* CoDOL publication of retained engine asset names. */
 #include "codol_script_player_builtins.h"
+#include "codol_script_objectives.h"
 #include "server.h"
 #include "g_shared.h"
 #include "scr_vm.h"
@@ -821,6 +822,7 @@ void CODOL_RefreshWeaponHud(void)
             primed[i] = 1;
             last_weapon[i] = ps->weapon;
             last_offhand[i] = ps->offHandIndex;
+            CODOL_SyncObjectiveInfo(i);
             continue;
         }
         if (ps->weapon != last_weapon[i]) {

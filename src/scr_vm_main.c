@@ -430,6 +430,7 @@ void Scr_AddStockFunctions() {
 #ifdef CODOL_SERVER
   Scr_AddFunction("objective_team", CODOL_Scr_Objective_Team,
                   0); /* 32 slots, C1 */
+  Scr_AddFunction("codol_setobjectiveinfo", CODOL_Scr_Objective_Info, 0);
 #else
   Scr_AddFunction("objective_team", GScr_Objective_Team, 0);
 #endif

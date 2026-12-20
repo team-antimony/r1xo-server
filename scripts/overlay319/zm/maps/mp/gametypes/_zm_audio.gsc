@@ -47,3 +47,114 @@ zm_play_global_sound( alias )
 		}
 	}
 }
+
+start_player_voice()
+{
+	if ( isDefined( self.zm_voice_started ) || ( isDefined( self.isbot ) && self.isbot ) )
+	{
+		return;
+	}
+	self.zm_voice_started = true;
+	self.zm_voice_busy_until = 0;
+	self endon( "disconnect" );
+	level endon( "end_game" );
+
+	mapname = getDvar( "mapname" );
+	if ( mapname == "zm_asylum_sh" || mapname == "zm_factory_sh" ||
+	     mapname == "zm_prototype_sh" || mapname == "zm_sumpf_sh" )
+	{
+		wait( 1.0 );
+		idx = 1 + randomInt( 3 );
+		self play_voice( "crtx_" + mapname + "_intro_0" + idx );
+	}
+	for ( ;; )
+	{
+		wait( 45 + randomInt( 31 ) );
+		if ( isAlive( self ) && ( !isDefined( self.laststand ) || !self.laststand ) )
+		{
+			alias = "crtx_backstory";
+			if ( randomInt( 2 ) == 1 )
+			{
+				alias = "crtx_taunt";
+			}
+			self play_voice( alias );
+		}
+	}
+}
+
+play_voice_all( alias )
+{
+	players = getEntArray( "player", "classname" );
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( isDefined( p ) && isPlayer( p ) && ( !isDefined( p.isbot ) || !p.isbot ) )
+		{
+			p thread priority_voice( alias );
+		}
+	}
+}
+
+priority_voice( alias )
+{
+	if ( !isDefined( alias ) || alias == "" )
+	{
+		return;
+	}
+	self notify( "zm_voice_cut" );
+	if ( isDefined( self.zm_voice_current ) )
+	{
+		self stopLocalSound( self.zm_voice_current );
+	}
+	self.zm_voice_current = undefined;
+	self.zm_voice_busy_until = 0;
+	self play_voice( alias );
+}
+
+play_voice( alias )
+{
+	self endon( "disconnect" );
+	self endon( "zm_voice_cut" );
+	level endon( "end_game" );
+	if ( !isDefined( alias ) || alias == "" )
+	{
+		return;
+	}
+	now = getTime();
+	if ( isDefined( self.zm_voice_busy_until ) && now < self.zm_voice_busy_until )
+	{
+		return;
+	}
+	msec = int( tableLookup( "sound/soundlength.csv", 0, alias, 1 ) );
+	if ( msec <= 0 )
+	{
+		msec = 2500;
+	}
+	self.zm_voice_current = alias;
+	self.zm_voice_busy_until = now + msec + 100;
+	self playLocalSound( alias );
+	wait( msec / 1000.0 + 0.1 );
+	self.zm_voice_current = undefined;
+}
+
+announce_special( kind, roundNum )
+{
+	if ( kind == "dog" )
+	{
+		if ( isDefined( level.zm_dog_voice_round ) && level.zm_dog_voice_round == roundNum )
+		{
+			return;
+		}
+		level.zm_dog_voice_round = roundNum;
+		play_voice_all( "fx_zm_gen_dog_spawn" );
+	}
+	else if ( kind == "heavy" || kind == "heavy_armed" )
+	{
+		if ( isDefined( level.zm_heavy_voice_round ) && level.zm_heavy_voice_round == roundNum )
+		{
+			return;
+		}
+		level.zm_heavy_voice_round = roundNum;
+		play_voice_all( "fx_zm_gen_jugg_spawn" );
+	}
+}

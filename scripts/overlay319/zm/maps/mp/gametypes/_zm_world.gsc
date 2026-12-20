@@ -11,7 +11,39 @@ precache_world_assets()
 {
 	precacheShader( "damage_feedback" );
 	precacheShader( "kill_feedback" );
+	precacheShader( "damage_feedback_headshot" );
+	precacheShader( "kill_feedback_headshot" );
 	precacheShader( "zombie_powerswitch_icon" );
+	precacheString( &"MP_PLUS" );
+	precacheString( &"ZOMBIE_RANDOM_WEAPON_950" );
+	precacheString( &"ZOMBIE_ELECTRIC_SWITCH" );
+	precacheString( &"ZOMBIE_NEED_POWER" );
+	precacheString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000" );
+	precacheString( &"ZOMBIE_DOOR_SHORT" );
+	precacheString( &"ZOMBIE_BUTTON_BUY_CLEAR_DEBRIS_1000" );
+	precacheString( &"ZOMBIE_DEBRIS_SHORT" );
+	precacheString( &"ZOMBIE_PERK_JUGGERNAUT" );
+	precacheString( &"ZOMBIE_PERK_JUGGERNAUT_EXP" );
+	precacheString( &"ZOMBIE_PERK_FASTRELOAD" );
+	precacheString( &"ZOMBIE_PERK_FASTRELOAD_EXP" );
+	precacheString( &"ZOMBIE_PERK_DOUBLETAP" );
+	precacheString( &"ZOMBIE_PERK_DOUBLETAP_EXP" );
+	precacheString( &"ZOMBIE_PERK_QUICKREVIVE" );
+	precacheString( &"ZOMBIE_PERK_QUICKREVIVE_EXP" );
+	precacheString( &"ZOMBIE_PERK_PACKAPUNCH" );
+	precacheString( &"ZOMBIE_PERK_PACKAPUNCH_EXP" );
+	precacheString( &"ZOMBIE_UPGRADE_MAX" );
+	precacheString( &"ZOMBIE_CRATE_AMMO_REFILL" );
+	precacheString( &"ZOMBIE_CRATE_AMMO_FULL" );
+	precacheString( &"ZOMBIE_CRATE_AMMO_SHORT" );
+	precacheString( &"ZOMBIE_BUTTON_BUY_TRAP" );
+	precacheString( &"ZOMBIE_TRAP_ACTIVE" );
+	precacheString( &"ZOMBIE_TRAP_COOLDOWN" );
+	precacheString( &"ZOMBIE_TRAP_SHORT" );
+	precacheString( &"ZOMBIE_POWER_UP_TPAD" );
+	precacheString( &"ZOMBIE_TELEPORT_TO_CORE" );
+	precacheString( &"ZOMBIE_TELEPORT_COOLDOWN" );
+	precacheString( &"ZOMBIE_POWERUP_MAX_AMMO" );
 	level.zm_hitmarker_shader = "damage_feedback";
 	level.zm_killmarker_shader = "kill_feedback";
 }
@@ -74,7 +106,7 @@ power_switch_think()
 	for ( i = 0; i < trigs.size; i++ )
 	{
 		trigs[ i ] setCursorHint( "HINT_NOICON" );
-		trigs[ i ] setHintString( "Turn on Power" );
+		trigs[ i ] setHintString( &"ZOMBIE_ELECTRIC_SWITCH" );
 		trigs[ i ] useTriggerRequireLookAt();
 	}
 	trig = trigs[ 0 ];
@@ -123,6 +155,7 @@ power_on_apply()
 	{
 		level notify( names[ i ] );
 	}
+	maps\mp\gametypes\_zm_audio::play_voice_all( "crtx_reaction_power_on" );
 	zm_log( "power on" );
 }
 
@@ -147,7 +180,7 @@ init_doors()
 			}
 		}
 		d setCursorHint( "HINT_NOICON" );
-		d setHintString( "Open Door (Cost: 1 battery)" );
+		d setHintString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000" );
 		d thread door_think();
 	}
 }
@@ -157,7 +190,7 @@ door_think()
 	electric = isDefined( self.script_noteworthy ) && ( self.script_noteworthy == "electric_door" || self.script_noteworthy == "electric_buyable_door" );
 	if ( electric )
 	{
-		self setHintString( "Requires Power" );
+		self setHintString( &"ZOMBIE_NEED_POWER" );
 		zm_flag_wait( "power_on" );
 	}
 	if ( isDefined( self.script_noteworthy ) && self.script_noteworthy == "electric_door" )
@@ -165,7 +198,7 @@ door_think()
 		door_activate();
 		return;
 	}
-	self setHintString( "Open Door (Cost: 1 battery)" );
+	self setHintString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
@@ -180,7 +213,7 @@ door_think()
 		cost = zm_battery_unit();
 		if ( !player maps\mp\gametypes\_zm_score::spend_energy( cost ) )
 		{
-			player iprintlnbold( "Not enough battery energy" );
+			player iprintlnbold( &"ZOMBIE_DOOR_SHORT" );
 			wait( 0.4 );
 			continue;
 		}
@@ -266,7 +299,7 @@ init_debris()
 			zm_flag_init( d.script_flag );
 		}
 		d setCursorHint( "HINT_NOICON" );
-		d setHintString( "Clear Debris (Cost: 1 battery)" );
+		d setHintString( &"ZOMBIE_BUTTON_BUY_CLEAR_DEBRIS_1000" );
 		d thread debris_think();
 	}
 }
@@ -286,7 +319,7 @@ debris_think()
 		}
 		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
 		{
-			player iprintlnbold( "Not enough battery energy" );
+			player iprintlnbold( &"ZOMBIE_DEBRIS_SHORT" );
 			wait( 0.4 );
 			continue;
 		}
@@ -300,7 +333,6 @@ debris_think()
 			}
 		}
 		debris_clear_targets( self.target );
-		player iprintlnbold( "Debris cleared" );
 		return;
 	}
 }
@@ -480,6 +512,30 @@ init_perks()
 	zm_log( vending.size + " perk machines" );
 }
 
+set_perk_hint( perk )
+{
+	if ( perk == "specialty_armorvest" )
+	{
+		self setHintString( &"ZOMBIE_PERK_JUGGERNAUT", 2, &"ZOMBIE_PERK_JUGGERNAUT_EXP" );
+	}
+	else if ( perk == "specialty_fastreload" )
+	{
+		self setHintString( &"ZOMBIE_PERK_FASTRELOAD", 2, &"ZOMBIE_PERK_FASTRELOAD_EXP" );
+	}
+	else if ( perk == "specialty_rof" )
+	{
+		self setHintString( &"ZOMBIE_PERK_DOUBLETAP", 2, &"ZOMBIE_PERK_DOUBLETAP_EXP" );
+	}
+	else if ( perk == "specialty_quickrevive" )
+	{
+		self setHintString( &"ZOMBIE_PERK_QUICKREVIVE", 2, &"ZOMBIE_PERK_QUICKREVIVE_EXP" );
+	}
+	else
+	{
+		self setHintString( &"ZOMBIE_PERK_JUGGERNAUT", 2, &"ZOMBIE_PERK_JUGGERNAUT_EXP" );
+	}
+}
+
 vending_think()
 {
 	perk = self.script_noteworthy;
@@ -488,11 +544,11 @@ vending_think()
 		return;
 	}
 	self setCursorHint( "HINT_NOICON" );
-	self setHintString( "Requires Power" );
+	self setHintString( &"ZOMBIE_NEED_POWER" );
 	self useTriggerRequireLookAt();
 	level waittill( perk + "_power_on" );
 	label = perk_label( perk );
-	self setHintString( "Buy " + label + " (Cost: 2+ batteries)" );
+	self set_perk_hint( perk );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
@@ -517,7 +573,6 @@ vending_think()
 			continue;
 		}
 		give_perk_to_player( player, perk );
-		player iprintlnbold( label + " acquired" );
 		wait( 0.5 );
 	}
 }
@@ -530,7 +585,7 @@ init_upgrade()
 	for ( i = 0; i < upgraders.size; i++ )
 	{
 		upgraders[ i ] setCursorHint( "HINT_NOICON" );
-		upgraders[ i ] setHintString( "Requires Power" );
+		upgraders[ i ] setHintString( &"ZOMBIE_NEED_POWER" );
 		upgraders[ i ] useTriggerRequireLookAt();
 		upgraders[ i ] thread upgrade_think();
 	}
@@ -541,7 +596,7 @@ upgrade_think()
 {
 	self waittill( "Pack_A_Punch_on" );
 	machine = "Pack-a-Punch";
-	self setHintString( "Pack-a-Punch: Upgrade held weapon (Cost: 2 batteries)" );
+	self setHintString( &"ZOMBIE_PERK_PACKAPUNCH", 2, &"ZOMBIE_PERK_PACKAPUNCH_EXP" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
@@ -562,7 +617,7 @@ upgrade_think()
 		current = player getCurrentWeapon();
 		if ( !isDefined( current ) || maps\mp\gametypes\_zm_weapons::is_upgraded_weapon( current ) )
 		{
-			player iprintlnbold( "This weapon cannot be upgraded" );
+			player iprintlnbold( &"ZOMBIE_UPGRADE_MAX" );
 			wait( 0.4 );
 			continue;
 		}
@@ -584,7 +639,6 @@ upgrade_think()
 		player giveWeapon( upgrade );
 		player giveMaxAmmo( upgrade );
 		player switchToWeapon( upgrade );
-		player iprintlnbold( "Upgraded to " + upgrade );
 		wait( 0.5 );
 	}
 }
@@ -619,7 +673,7 @@ init_chests()
 		chests[ i ] setCursorHint( "HINT_NOICON" );
 		if ( chests[ i ] == active )
 		{
-			chests[ i ] setHintString( "Mystery Box: Random Weapon (Cost: 1 battery)" );
+			chests[ i ] setHintString( &"ZOMBIE_RANDOM_WEAPON_950" );
 		}
 		else
 		{
@@ -726,7 +780,7 @@ wallbuy_think()
 		fraction = player getFractionMaxAmmo( name );
 		if ( fraction >= 1.0 )
 		{
-			player iprintlnbold( "Ammo full" );
+			player iprintlnbold( &"ZOMBIE_CRATE_AMMO_FULL" );
 			wait( 0.4 );
 			continue;
 		}
@@ -759,7 +813,7 @@ init_ammo_boxes()
 	{
 		box = level.zm_ammo_boxes[ i ];
 		box setCursorHint( "HINT_NOICON" );
-		box setHintString( "Hold Use to refill ammo (Cost: 1 battery)" );
+		box setHintString( &"ZOMBIE_CRATE_AMMO_REFILL" );
 		box thread ammo_box_think();
 	}
 	zm_log( "ammo boxes ready " + level.zm_ammo_boxes.size );
@@ -780,18 +834,17 @@ ammo_box_think()
 		}
 		if ( !zm_player_needs_ammo( player ) )
 		{
-			player iprintlnbold( "Ammo full" );
+			player iprintlnbold( &"ZOMBIE_CRATE_AMMO_FULL" );
 			wait( 0.4 );
 			continue;
 		}
 		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
 		{
-			player iprintlnbold( "Not enough battery energy (need 1 battery)" );
+			player iprintlnbold( &"ZOMBIE_CRATE_AMMO_SHORT" );
 			wait( 0.4 );
 			continue;
 		}
 		maps\mp\gametypes\_zm_weapons::refill_player_ammo( player );
-		player iprintlnbold( "Ammo refilled" );
 		wait( 0.5 );
 	}
 }
@@ -837,7 +890,7 @@ init_traps()
 			if ( isDefined( switches[ j ].classname ) && switches[ j ].classname == "trigger_use" )
 			{
 				switches[ j ] setCursorHint( "HINT_NOICON" );
-				switches[ j ] setHintString( "Activate Trap (Cost: 1 battery)" );
+				switches[ j ] setHintString( &"ZOMBIE_BUTTON_BUY_TRAP" );
 				switches[ j ] useTriggerRequireLookAt();
 				switches[ j ] thread map_trap_think( trap );
 				count = count + 1;
@@ -864,17 +917,17 @@ map_trap_think( trap )
 		}
 		if ( cooldown > 0 && getTime() < cooldown )
 		{
-			player iprintlnbold( "Trap cooling down" );
+			player iprintlnbold( &"ZOMBIE_TRAP_COOLDOWN" );
 			wait( 0.4 );
 			continue;
 		}
 		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
 		{
-			player iprintlnbold( "Not enough battery energy (need 1 battery)" );
+			player iprintlnbold( &"ZOMBIE_TRAP_SHORT" );
 			wait( 0.4 );
 			continue;
 		}
-		player iprintlnbold( "Trap activated!" );
+		player iprintlnbold( &"ZOMBIE_TRAP_ACTIVE" );
 		map_trap_run_cycle( trap );
 		cooldown = getTime() + 30000;
 	}
@@ -924,7 +977,7 @@ init_factory_teleporter()
 		{
 			pad.zm_linked = false;
 			pad setCursorHint( "HINT_NOICON" );
-			pad setHintString( "Link Teleporter Pad" );
+			pad setHintString( &"ZOMBIE_POWER_UP_TPAD", "[{+activate}]" );
 			pad useTriggerRequireLookAt();
 			pad thread factory_pad_think( i );
 			level.zm_factory_pads[ level.zm_factory_pads.size ] = pad;
@@ -934,7 +987,7 @@ init_factory_teleporter()
 	if ( isDefined( core ) )
 	{
 		core setCursorHint( "HINT_NOICON" );
-		core setHintString( "Teleporter requires all pads linked" );
+		core setHintString( &"ZOMBIE_NEED_POWER" );
 		core useTriggerRequireLookAt();
 		core thread factory_core_think();
 	}
@@ -958,8 +1011,7 @@ factory_pad_think( index )
 			continue;
 		}
 		self.zm_linked = true;
-		self setHintString( "Pad linked" );
-		player iprintlnbold( "Teleporter pad " + ( index + 1 ) + " linked" );
+		self setHintString( &"ZOMBIE_TELEPORT_TO_CORE", 1 );
 		linked = 0;
 		for ( i = 0; i < level.zm_factory_pads.size; i++ )
 		{
@@ -972,11 +1024,6 @@ factory_pad_think( index )
 		{
 			level.zm_factory_all_linked = true;
 			level notify( "factory_all_linked" );
-			players = zm_get_players();
-			for ( i = 0; i < players.size; i++ )
-			{
-				players[ i ] iprintlnbold( "All teleporter pads linked - Pack-a-Punch unlocked!" );
-			}
 			zm_log( "factory all linked" );
 		}
 	}
@@ -997,7 +1044,7 @@ factory_core_think()
 		}
 		if ( !level.zm_factory_all_linked )
 		{
-			player iprintlnbold( "Link all three pads first" );
+			player iprintlnbold( &"ZOMBIE_NEED_POWER" );
 			wait( 0.4 );
 			continue;
 		}
@@ -1016,7 +1063,6 @@ factory_core_think()
 		}
 		dest = zm_safe_ground( chosen.origin + ( 0, 0, 24 ) );
 		player forceTeleport( dest, ( 0, randomInt( 360 ), 0 ) );
-		player iprintlnbold( "Teleported!" );
 		wait( 1.0 );
 	}
 }
@@ -1117,6 +1163,7 @@ intel_add_objectives()
 		{
 			objective_icon( i, item.zm_intel_icon );
 		}
+		codol_setObjectiveInfo( i, i + 1, item.zm_intel_row );
 		item thread intel_think();
 	}
 }
@@ -1170,6 +1217,11 @@ intel_init_player()
 	{
 		item = level.zm_intel_items[ i ];
 		found = self getPlayerData( "collectibles", item.zm_intel_row );
+		if ( isDefined( item.zm_intel_collected ) && item.zm_intel_collected && !found )
+		{
+			self setPlayerData( "collectibles", item.zm_intel_row, 1 );
+			found = true;
+		}
 		if ( found )
 		{
 			self.zm_intel_count = self.zm_intel_count + 1;
@@ -1224,11 +1276,14 @@ intel_think()
 				member.zm_intel_count = member.zm_intel_count + 1;
 			}
 			member notify( "zm_intel_found", self.zm_intel_row );
+			if ( isDefined( member.zm_intel_count ) && member.zm_intel_count >= 1 && member.zm_intel_count <= 4 )
+			{
+				member thread maps\mp\gametypes\_zm_audio::priority_voice( "fx_zm_gen_intel_0" + member.zm_intel_count );
+			}
 		}
 		level.zm_intel_collected = level.zm_intel_collected + 1;
 		player maps\mp\gametypes\_zm_score::add_points( 100 );
 		player maps\mp\gametypes\_zm_score::add_energy( 250 );
-		player iprintlnbold( "Intel collected (" + level.zm_intel_collected + ")" );
 		return;
 	}
 }
@@ -1353,7 +1408,7 @@ powerup_full_ammo( players )
 	for ( i = 0; i < players.size; i++ )
 	{
 		maps\mp\gametypes\_zm_weapons::refill_player_ammo( players[ i ] );
-		players[ i ] iprintlnbold( "Max Ammo!" );
+		players[ i ] iprintlnbold( &"ZOMBIE_POWERUP_MAX_AMMO" );
 	}
 }
 

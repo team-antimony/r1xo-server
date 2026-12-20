@@ -32,6 +32,7 @@ init()
 	precacheShader( "kill_feedback" );
 	precacheShader( "damage_feedback_headshot" );
 	precacheShader( "kill_feedback_headshot" );
+	precacheString( &"MP_PLUS" );
 	precacheMenu( "changeclass_marines" );
 	precacheMenu( "changeclass" );
 	precacheMenu( "zombiearena_levelup" );

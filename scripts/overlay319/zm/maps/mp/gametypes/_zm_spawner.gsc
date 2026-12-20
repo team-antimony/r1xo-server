@@ -304,9 +304,16 @@ spawn_one_zombie( spawnPoint, kind, roundNum )
 	ai thread zombie_think();
 	if ( special )
 	{
+		ai.goalradius = 32;
 		ai.ignoreall = false;
 		ai.ignoreme = false;
 		ai.safetochangescript = true;
+		p = zm_get_closest_player( ai.origin );
+		if ( isDefined( p ) )
+		{
+			ai setGoalPos( p.origin );
+		}
+		maps\mp\gametypes\_zm_audio::announce_special( kind, roundNum );
 	}
 	else
 	{
@@ -507,6 +514,24 @@ zm_log_first_spawn( roundNum, ai )
 	zm_log( "round " + roundNum + " first zombie ent " + ai getEntityNumber() + " at " + ai.origin + " hp " + ai.health );
 }
 
+zombie_update_target()
+{
+	if ( isDefined( self.zm_special_kind ) && self.zm_special_kind != "zombie" )
+	{
+		self.ignoreall = false;
+		self.ignoreme = false;
+	}
+	if ( !isDefined( self.enemy ) && ( !isDefined( self.ignoreall ) || !self.ignoreall ) )
+	{
+		p = zm_get_closest_player( self.origin );
+		if ( isDefined( p ) )
+		{
+			self.goalradius = 32;
+			self setGoalPos( p.origin );
+		}
+	}
+}
+
 zombie_think()
 {
 	self endon( "death" );
@@ -530,14 +555,7 @@ zombie_think()
 			self doDamage( self.health + 1000, self.origin );
 			return;
 		}
-		if ( !isDefined( self.enemy ) && ( !isDefined( self.ignoreall ) || !self.ignoreall ) )
-		{
-			p = zm_get_closest_player( self.origin );
-			if ( isDefined( p ) )
-			{
-				self setGoalPos( p.origin );
-			}
-		}
+		self zombie_update_target();
 		now = getTime();
 		if ( !isDefined( self.zm_failsafe_origin ) ||
 		     distanceSquared( self.origin, self.zm_failsafe_origin ) > 576 )
@@ -602,7 +620,7 @@ actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, v
 	{
 		attacker maps\mp\gametypes\_zm_score::add_damage_energy( dmg, sWeapon, mod );
 		attacker maps\mp\gametypes\_zm_score::add_points( int( zm_get_var( "zombie_score_damage_normal", 10 ) ) );
-		attacker show_hitmarker( false );
+		attacker show_hitmarker( false, sHitLoc == "head" || sHitLoc == "helmet" );
 	}
 	self zm_damage_spray( dmg, mod, sWeapon, sHitLoc );
 	self finishActorDamage( eInflictor, eAttacker, dmg, iDFlags, mod, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
@@ -746,7 +764,8 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 		}
 		attacker maps\mp\gametypes\_zm_score::add_points( pts );
 		attacker maps\mp\gametypes\_zm_score::add_kill_energy( sWeapon, sMeansOfDeath );
-		attacker show_hitmarker( true );
+		attacker show_hitmarker( true, sHitLoc == "head" || sHitLoc == "helmet" );
+		attacker maps\mp\gametypes\_zm_score::show_score_popup( pts );
 		if ( !isDefined( attacker.kills ) )
 		{
 			attacker.kills = 0;

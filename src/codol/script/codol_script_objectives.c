@@ -22,18 +22,83 @@
 #include "g_shared.h"
 #include "cscr_stringlist.h"
 #include "codol_script_objectives.h"
+#include "codol_qa_gamestate.h"
+#include "server.h"
+#include <stdio.h>
 #include <string.h>
 
 int G_MaterialIndex(const char *name);
 
 static objective_t codol_high_objectives[CODOL_OBJECTIVE_TOTAL - CODOL_OBJECTIVE_RETAINED];
+static char codol_objective_info[CODOL_OBJECTIVE_TOTAL][64];
 
 void CODOL_ResetObjectives(void)
 {
     unsigned i;
     memset(codol_high_objectives, 0, sizeof(codol_high_objectives));
+    memset(codol_objective_info, 0, sizeof(codol_objective_info));
     for (i = 0; i < CODOL_OBJECTIVE_TOTAL - CODOL_OBJECTIVE_RETAINED; ++i)
         codol_high_objectives[i].entNum = CODOL_OBJECTIVE_NO_ENTITY;
+}
+
+static void send_objective_info(client_t *cl, unsigned slot)
+{
+    if (!cl || slot >= CODOL_OBJECTIVE_TOTAL || !codol_objective_info[slot][0])
+        return;
+    if (cl->state < CS_ACTIVE || !cl->gamestateSent ||
+        cl->netchan.remoteAddress.type == NA_BOT)
+        return;
+    if (CODOL_QAGamestateProbeEnabled())
+        SV_SendServerCommandNoLoss(cl, "%cd %u %s", 3,
+                                   CODOL_319_CS_OBJECTIVE_INFO + slot,
+                                   codol_objective_info[slot]);
+    else
+        SV_SendServerCommandNoLoss(cl, "d %u %s",
+                                   CODOL_319_CS_OBJECTIVE_INFO + slot,
+                                   codol_objective_info[slot]);
+}
+
+void CODOL_SyncObjectiveInfo(int client)
+{
+    unsigned i;
+    if (client < 0 || client >= MAX_CLIENTS)
+        return;
+    for (i = 0; i < CODOL_OBJECTIVE_TOTAL; ++i)
+        if (codol_objective_info[i][0])
+            send_objective_info(&svs.clients[client], i);
+}
+
+/* codol_setObjectiveInfo( slot, sort, intel_row ): publish 3.19 client CS
+ * 722 + slot as \sort\<sort>\intel\<intel_row+1> so sub_6B3850 maps the
+ * scoreboard's INTEL GATHERING boxes to mp/coCollectibles.csv rows. */
+void CODOL_Scr_Objective_Info(void)
+{
+    int slot, sort_order, intel_row, i, limit;
+    if (Scr_GetNumParam() != 3) {
+        Scr_Error("Usage: codol_setObjectiveInfo( <slot>, <sort>, <intelRow> )");
+        return;
+    }
+    slot = Scr_GetInt(0);
+    if ((unsigned)slot >= CODOL_OBJECTIVE_TOTAL) {
+        Scr_ParamError(0, va("index %i is an illegal objective index. Valid indexes are 0 to %i\n",
+                             slot, CODOL_OBJECTIVE_TOTAL - 1));
+        return;
+    }
+    sort_order = Scr_GetInt(1);
+    intel_row = Scr_GetInt(2);
+    if (intel_row < 0)
+        codol_objective_info[slot][0] = '\0';
+    else
+        snprintf(codol_objective_info[slot], sizeof(codol_objective_info[slot]),
+                 "\\sort\\%d\\intel\\%d", sort_order, intel_row + 1);
+    if (!sv_maxclients)
+        return;
+    limit = sv_maxclients->integer;
+    if (limit > MAX_CLIENTS)
+        limit = MAX_CLIENTS;
+    for (i = 0; i < limit; ++i)
+        if (codol_objective_info[slot][0])
+            send_objective_info(&svs.clients[i], (unsigned)slot);
 }
 
 static objective_t *objective_slot(unsigned index)

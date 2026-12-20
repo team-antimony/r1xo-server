@@ -50,6 +50,7 @@ init()
 	maps\mp\gametypes\_zm_world::precache_world_assets();
 	maps\mp\gametypes\_zm_spawner::resolve_melee_weapon();
 	maps\mp\gametypes\_zm_score::init_hud();
+	maps\mp\gametypes\_zm_intro::init();
 
 	level.players = [];
 	level.round_number = 0;
@@ -306,8 +307,24 @@ spawnPlayer()
 	self thread zm_player_health_regen();
 	self set_round_hud_for_player();
 	self.zm_spawn_ready = true;
+	self start_spawn_intro();
 	level notify( "player_spawned", self );
 	self maps\mp\gametypes\_zm_laststand::clear_laststand_perks();
+}
+
+start_spawn_intro()
+{
+	if ( isDefined( self.isbot ) && self.isbot )
+	{
+		return;
+	}
+	if ( level.round_number > 1 )
+	{
+		self thread maps\mp\gametypes\_zm_intro::play_join_portal();
+		return;
+	}
+	self thread maps\mp\gametypes\_zm_intro::on_spawn();
+	self thread maps\mp\gametypes\_zm_audio::start_player_voice();
 }
 
 zm_loadout_index()
@@ -692,6 +709,14 @@ end_game( reason )
 	{
 		players[ i ] iprintlnbold( "Game Over" );
 	}
+	if ( reason == "round_limit" )
+	{
+		maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_win" );
+	}
+	else
+	{
+		maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_fail" );
+	}
 	zm_log( "game over: " + reason );
 	level thread zm_end_game_exit();
 	level notify( "end_of_round" );
@@ -780,6 +805,7 @@ zm_begin_round()
 	}
 	level.zombie_move_speed = level.round_number * int( zm_get_var( "zombie_move_speed_multiplier", 8 ) );
 	maps\mp\gametypes\_zm_score::update_round_hud();
+	maps\mp\gametypes\_zm_score::show_round_notices();
 	level notify( "round_start", level.round_number );
 	zm_log( "round " + level.round_number + " begin" );
 	level thread maps\mp\gametypes\_zm_spawner::run_round_spawning( level.round_number );
@@ -789,6 +815,7 @@ zm_complete_round()
 {
 	level.zm_rounds_completed = level.round_number;
 	level notify( "end_of_round" );
+	maps\mp\gametypes\_zm_audio::play_voice_all( "crtx_reaction_round_end" );
 	zm_log( "round " + level.round_number + " cleared" );
 	if ( level.zm_round_limit > 0 && level.round_number >= level.zm_round_limit )
 	{

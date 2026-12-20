@@ -17,6 +17,7 @@ set codol_319WeaponAnims 1
 set codol_319Arms body_juggernaut_vip_whiteblue_vmchar
 set codol_319TraceAnims 0
 set scr_codol_bots 0
+set codol_pushSecureProfile 1
 set bg_weaponDispatch 0   // 0 = 3.19 PM_Weapon (retail), 1 = retained IW3 (debug only)
 set bg_legacyTimings 0   // 0 = retail CoD Online 3.19 (default); 1 = MW2 weapon times
 set bg_legacyAnims 0     // 0 = retail (default); 1 = MW2 rebolt-by-reload, quick clips, offhand cuts melee
