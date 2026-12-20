@@ -39,6 +39,7 @@
 #include "codol_script_builtins.h"
 #include "codol_script_client_material.h"
 #include "codol_script_combat_builtins.h"
+#include "codol_script_dmz.h"
 #include "codol_script_light.h"
 #include "codol_script_model_animation.h"
 #include "codol_script_model_scale.h"
@@ -174,6 +175,9 @@ void Scr_AddStockFunctions() {
   Scr_AddMethod("codol_zarenaVisualReady", CODOL_Scr_HostVisualReady, 0);
   Scr_AddMethod("codol_zarenadogfireball", CODOL_Scr_HostDogFireball, 0);
   Scr_AddMethod("setzarenaskill", CODOL_Scr_HostSetZarenaSkill, 0);
+  Scr_AddMethod("codol_dmzsetbroadcast", CODOL_Scr_DmzSetBroadcast, 0);
+  Scr_AddMethod("codol_dmzsetcompassdisc", CODOL_Scr_DmzSetCompassDisc, 0);
+  Scr_AddMethod("codol_dmzclearcompassdisc", CODOL_Scr_DmzClearCompassDisc, 0);
   Scr_AddMethod("codol_setzmdeaths", CODOL_Scr_SetZmDeaths, 0);
   Scr_AddMethod("codol_setzmscorestat", CODOL_Scr_SetZmScoreStat, 0);
   Scr_AddMethod("setbatteryenergy", CODOL_Scr_HostSetBatteryEnergy, 0);

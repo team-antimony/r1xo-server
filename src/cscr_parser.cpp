@@ -483,6 +483,17 @@ static char *Scr_PrepareSource(const char *name,const char *codePos,char *source
   return source;
 }
 
+/* The loader probes .gsx before .gsc; only a missing .gsc may synthesize an
+ * empty art main, otherwise that stub hides every overlay createart script. */
+static bool CodolMissingCreateArtGsc(const char *extFilename)
+{
+  size_t n;
+  if (!extFilename || strncmp(extFilename, "maps/createart/", 15))
+    return false;
+  n = strlen(extFilename);
+  return n >= 4 && !Q_stricmp(extFilename + n - 4, ".gsc");
+}
+
 char *__cdecl Scr_ReadFile_FastFile(const char *filename, const char *extFilename, const char *codePos, bool archive)
 {
 #ifdef CODOL_SERVER
@@ -539,7 +550,7 @@ char *__cdecl Scr_ReadFile_FastFile(const char *filename, const char *extFilenam
    * maps\createart\<map>_art::main() even when the map zone omits the art
    * script. Synthesize an empty main() only after every overlay, script root,
    * and mounted fastfile missed. */
-  if (extFilename && !strncmp(extFilename, "maps/createart/", 15)) {
+  if (CodolMissingCreateArtGsc(extFilename)) {
     static const char stub[] = "main() {}\n";
     int slen = (int)(sizeof(stub) - 1);
     char *source = (char *)Hunk_AllocateTempMemoryHigh(slen + 1);
@@ -599,7 +610,7 @@ char *__cdecl Scr_ReadFile_LoadObj(const char *filename, const char *extFilename
    * maps\createart\<map>_art::main() even when the map zone omits the art
    * script. Synthesize an empty main() only after every overlay, script root,
    * and mounted fastfile missed. */
-  if (extFilename && !strncmp(extFilename, "maps/createart/", 15)) {
+  if (CodolMissingCreateArtGsc(extFilename)) {
     static const char stub[] = "main() {}\n";
     int slen = (int)(sizeof(stub) - 1);
     char *source = (char *)Hunk_AllocateTempMemoryHigh(slen + 1);

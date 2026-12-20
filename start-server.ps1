@@ -210,6 +210,7 @@ if ($FastDl) {
     $a += @('+set sv_wwwDownload 1', "+set sv_wwwBaseURL $(Q $FastDl.TrimEnd('/'))")
 }
 if ($Gametype -match '^(coop|survival)$') { $a += '+set fs_game coop' }
+elseif ($Gametype -eq 'dmz') { $a += '+set fs_game dmz' }
 $a += if ($Cheats) { "+devmap $levelMap" } else { "+map $levelMap" }
 
 # Debug diagnostics & trace presets (appended last so they override release defaults)

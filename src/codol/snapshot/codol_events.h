@@ -25,4 +25,10 @@ int CODOL_PlayerFireEventToWire(unsigned engine_event,unsigned hand,unsigned las
  * parameter 3 when a prone body turn is refused (0x41462f). The retained
  * BGEvent enum has no counterpart; 140..142 are the dive/mantle events. */
 #define CODOL_EV_STANCE_INVALID 143
+/* CoDOL-only internal events mirroring the 3.19 compass disc event family
+ * (171 color, 172 radius, 173 delete). Native producers live in
+ * codol_script_dmz.c; sv_snapshot.c publishes them to 3.19 clients. */
+#define CODOL_EV_COMPASS_DISC_COLOR 146
+#define CODOL_EV_COMPASS_DISC_RADIUS 147
+#define CODOL_EV_COMPASS_DISC_DELETE 148
 #endif

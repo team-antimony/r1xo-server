@@ -1,6 +1,7 @@
 /* CoD Online 3.19.26.22 entity list writer (codoMP_319). See codol_319_entities.h.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_319_entities.h"
+#include "codol_events.h"
 #include "codol_delta.h"
 #include <math.h>
 #include <stdarg.h>

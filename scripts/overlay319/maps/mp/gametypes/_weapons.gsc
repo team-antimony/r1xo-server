@@ -2781,9 +2781,9 @@ stow_on_back()
 			stowWeapon = weaponName;
 			stowOffsetModel = getStowOffsetModel( stowWeapon );
 			
-			if ( stowWeapon == self.primaryWeapon )
+			if ( isDefined( self.primaryWeapon ) && stowWeapon == self.primaryWeapon && isDefined( self.loadoutPrimaryCamo ) )
 				stowCamo = self.loadoutPrimaryCamo;
-			else if ( stowWeapon == self.secondaryWeapon )
+			else if ( isDefined( self.secondaryWeapon ) && stowWeapon == self.secondaryWeapon && isDefined( self.loadoutSecondaryCamo ) )
 				stowCamo = self.loadoutSecondaryCamo;
 			else
 				stowCamo = 0;

@@ -10,6 +10,9 @@
 main()
 {
 	maps\mp\mp_killhouse_sh_fx::main();
+	if ( !isdefined( level.createFXent ) || !level.createFXent.size )
+		maps\createfx\mp_killhouse_sh_fx::main();
+	maps\createart\mp_killhouse_sh_art::main();
 	maps\mp\_load::main();
 	// IW4x authored Killhouse correction; C1 numeric renderer publication.
 	codol_setmapsunsamplesize( 0.35 );

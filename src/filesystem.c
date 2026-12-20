@@ -2806,6 +2806,12 @@ const char *FS_CoDOLCategoryToken(const char *value)
     return "zm";
   if ( !Q_stricmp(value, "zarena") )
     return "zarena";
+  if ( !Q_stricmp(value, "dmz") )
+    return "dmz";
+  if ( !Q_stricmp(value, "td") )
+    return "td";
+  if ( !Q_stricmp(value, "zhunt") )
+    return "zhunt";
   return NULL;
 }
 

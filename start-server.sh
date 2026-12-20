@@ -245,7 +245,10 @@ if [ -n "$Mod" ]; then
     [ -n "$modDir" ] && set -- "$@" +set codol_scriptOverlay "$(wpath "$modDir")" +set codol_modPath "$(wpath "$modDir")"
     set -- "$@" +set r1_clientMod "$Mod"
 fi
-case "$Gametype" in coop|survival) set -- "$@" +set fs_game coop ;; esac
+case "$Gametype" in
+    coop|survival) set -- "$@" +set fs_game coop ;;
+    dmz) set -- "$@" +set fs_game dmz ;;
+esac
 [ "$Cheats" = 1 ] && set -- "$@" +devmap "$levelMap" || set -- "$@" +map "$levelMap"
 
 if [ "$PrepareOnly" = 1 ]; then

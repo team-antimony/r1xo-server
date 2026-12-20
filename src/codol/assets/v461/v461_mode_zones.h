@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+#ifndef V461_MODE_ZONES_H
+#define V461_MODE_ZONES_H
+
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+#define V461_MODE_ZONES_MAX 8
+#define V461_MODE_ZONE_NAME_MAX 64
+
+typedef struct {
+    const char *mode;
+    const char *zone;
+    const char *subzone;
+    const char *map;
+    const char *second_map;
+} v461_mode_zones_t;
+
+static inline const v461_mode_zones_t *V461_ModeZones(const char *category)
+{
+    /* Retail 1649370 sub_49E600 selects the common zones; the shipped
+     * room maps and their *_const, *_load and *_addon_* zones are in IIPS. */
+    static const v461_mode_zones_t modes[] = {
+        {"dmz", "dmz", NULL, "mp_battlecity", "mp_battlecity_mountains"},
+        {"td", "td", NULL, "mp_battlecity_mountains_td", NULL},
+        {"zhunt", "zombie_hunter", "zhunt_zombie", "mp_deathmarch_chap1", "mp_deathmarch_chap1_b"},
+    };
+    size_t i;
+    for (i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
+        if (strcmp(category, modes[i].mode) == 0) {
+            return &modes[i];
+        }
+    }
+    return NULL;
+}
+
+static inline int V461_ModeAllowsMap(const v461_mode_zones_t *mode,
+                                    const char *map)
+{
+    return strcmp(map, mode->map) == 0 ||
+           (mode->second_map && strcmp(map, mode->second_map) == 0);
+}
+
+static inline size_t V461_ModeZoneNames(const v461_mode_zones_t *mode,
+                                      const char *map,
+                                      char names[][V461_MODE_ZONE_NAME_MAX])
+{
+    size_t n = 0;
+    if (!V461_ModeAllowsMap(mode, map)) {
+        return 0;
+    }
+
+    snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "common_gametype_%s", mode->zone);
+    snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "localized_common_gametype_%s", mode->zone);
+    if (mode->subzone) {
+        snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "common_gametype_%s", mode->subzone);
+        snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "localized_common_gametype_%s", mode->subzone);
+    }
+    snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "%s_const", map);
+    snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "%s_load", map);
+    snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "%s", map);
+    snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "%s_addon_%s", mode->mode, map);
+    return n;
+}
+
+#endif
