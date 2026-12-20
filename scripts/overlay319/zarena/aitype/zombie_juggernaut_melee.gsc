@@ -1,50 +1,55 @@
-// Build164 zarena 自爆怪 (Keggernaut, powder-keg bomber) and 炮手 (Cannoneer)
-// base — native species row "zombie_juggernaut_melee" (animtree generic_human
-// selector 3, animlist 0x08; animscripts maps/mp/animscripts/zm_juggernaut_*).
-// The wave loop overrides the body per composition token: the keggernaut gets
-// the island's authored powder-keg pirate body, the cannoneer the goliath
-// cannon body (both setModel'd right after spawn, precached below).
+// Clean-room Zarena juggernaut_melee aitype matching the 3.19 actor_zombie_juggernaut_melee contract.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-body_model()
-{
-	if ( codol_isModelMounted( "za_island_powderkeg_pirate_fullbody" ) )
-		return "za_island_powderkeg_pirate_fullbody";
-	if ( codol_isModelMounted( "c_zom_sprinter_body" ) )
-		return "c_zom_sprinter_body";
-	if ( codol_isModelMounted( "c_zom_goliath_melee" ) )
-		return "c_zom_goliath_melee";
-	return undefined;
-}
 
 main()
 {
-	self.animTree = "generic_human.atr";
-	self.team = "axis";
 	self.type = "zombie_juggernaut_melee";
-	self.health = 400;
-	self.weapon = "";
-	self.secondaryweapon = "";
-	self.sidearm = "";
-	self.grenadeWeapon = "";
-	self.grenadeAmmo = 0;
-	self.csvInclude = "";
-	model = body_model();
-	if ( isDefined( model ) )
-		self setModel( model );
+	self.team = "axis";
+	self.aiteam = "axis";
+	self.health = 450;
+	self.maxhealth = 450;
+	self.goalradius = 52;
+	self.goalheight = 112;
+	self.meleeattackdist = 64;
+	self.stopanimdistsq = 1024;
+	self.safetochangescript = true;
+	self.animplaybackrate = 1;
+	self.moveplaybackrate = 1;
 	self setEngagementMinDist( 0, 0 );
 	self setEngagementMaxDist( 64, 128 );
-}
-
-spawner()
-{
-	self setspawnerteam( "axis" );
+	model = undefined;
+	if ( codol_isModelMounted( "za_island_goliath_heavy_tourist" ) )
+	{
+		model = "za_island_goliath_heavy_tourist";
+	}
+	else if ( codol_isModelMounted( "c_zom_juggernaut_body_red" ) )
+	{
+		model = "c_zom_juggernaut_body_red";
+	}
+	if ( isDefined( model ) )
+	{
+		self setModel( model );
+		self setModelScale( 1.25 );
+	}
+	else
+	{
+		self character\character_zm_zombie::main();
+	}
 }
 
 precache()
 {
-	model = body_model();
-	if ( isDefined( model ) )
-		precacheModel( model );
-	if ( codol_isModelMounted( "za_island_goliath_cannon_pirate" ) )
-		precacheModel( "za_island_goliath_cannon_pirate" );
+	if ( codol_isModelMounted( "za_island_goliath_heavy_tourist" ) )
+	{
+		precacheModel( "za_island_goliath_heavy_tourist" );
+	}
+	if ( codol_isModelMounted( "c_zom_juggernaut_body_red" ) )
+	{
+		precacheModel( "c_zom_juggernaut_body_red" );
+	}
+}
+
+spawner()
+{
+	self setSpawnerTeam( "axis" );
 }

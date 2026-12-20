@@ -1,6 +1,7 @@
-// Project-owned opening presentation for TESTOL za_island/zarena.
+// Clean-room Zarena boss idle declarations for za_island.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 opening()
 {
-    playbossidle("pirate", "zom_wraith_sword_idle");
-    playbossidle("kraken", "zom_kaiju_idle");
+	playbossidle( "kaiju", "za_island_zombieboss_kaiju" );
 }

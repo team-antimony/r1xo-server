@@ -1,5 +1,6 @@
-// Original build164 tree/clip names. Scheduling and reach are reconstruction.
-#include maps\mp\gametypes\_zombiemode_utility;
+// Clean-room zombie dog animation script for the 3.19 zombie_dog tree.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 #using_animtree( "zombie_dog" );
 
 init()
@@ -7,86 +8,46 @@ init()
 	self.a = spawnStruct();
 	self.a.pose = "stand";
 	self.a.movement = "run";
+	self.animname = "zombie_dog";
 	self.has_legs = true;
 	self.animplaybackrate = 1;
 	self.moveplaybackrate = 1;
-	self.run_noncombatanim = %zombie_dog_run;
-	self.meleeAttackDist = 64;
-	self.pathEnemyFightDist = 64;
-	self.stopAnimDistSq = 1024;
-	self.safeToChangeScript = true;
+	self.meleeattackdist = 64;
+	self.stopanimdistsq = 1024;
+	self.safetochangescript = true;
 	self setTalkToSpecies( "zombie_dog" );
-}
-
-pose( clip, flag, restart )
-{
-	if ( isDefined( self.zm_special_anim ) )
-		self clearAnim( self.zm_special_anim, 0.1 );
-	self.zm_special_anim = clip;
-	if ( restart )
-		self setFlaggedAnimKnobRestart( flag, clip, 1, 0.1, 1 );
-	else
-		self setAnimKnob( clip, 1, 0.1, self.moveplaybackrate );
 }
 
 stop()
 {
 	self endon( "killanimscript" );
+	self endon( "death" );
 	self animmode( "normal" );
-	self.safeToChangeScript = true;
-	self pose( %zombie_dog_idle, "", false );
+	self.safetochangescript = true;
+	self setAnimKnob( %zombie_dog_idle, 1, 0.15, 1 );
 	for ( ;; )
-		wait 0.1;
+	{
+		wait( 0.1 );
+	}
 }
 
 move()
 {
 	self endon( "killanimscript" );
+	self endon( "death" );
 	self animmode( "normal" );
 	self orientmode( "face motion" );
-	self.safeToChangeScript = true;
-	self pose( %zombie_dog_run, "", false );
-	move_rate = self maps\mp\gametypes\_zombiemode_locomotion::playback_rate();
-	self setAnimKnob( %zombie_dog_run, 1, 0.1, move_rate );
+	self.safetochangescript = true;
 	for ( ;; )
 	{
-		wait 0.05;
-		rate = self maps\mp\gametypes\_zombiemode_locomotion::playback_rate();
-		if ( abs( rate - move_rate ) > 0.01 )
+		rate = 1;
+		if ( isDefined( self.moveplaybackrate ) )
 		{
-			move_rate = rate;
-			self setAnimKnob( %zombie_dog_run, 1, 0.1, move_rate );
+			rate = self.moveplaybackrate;
 		}
-		// The run leaf is inside a loopsync group; bite/death are root leaves.
-		// Checkpoint both clocks while chasing so a client with a stalled group
-		// receives the actual running pose instead of sliding in its first frame.
-		// Read the native clock: do not restart the clip or synthesize root motion.
-		phase = self getAnimTime( %zombie_dog_run );
-		self setAnimTime( %zombie_dog_run_knob, phase );
-		self setAnimTime( %zombie_dog_run, phase );
+		self setAnimKnob( %zombie_dog_run, 1, 0.15, rate );
+		wait( 0.2 );
 	}
-}
-
-can_swing_at_enemy()
-{
-	return !is_true( level.gameEnded ) && isAlive( self ) && !is_true( self.trap_frozen ) &&
-		!is_true( self.zm_smoke_suppressed ) && !is_true( self.zm_bookkeeping_death ) &&
-		isDefined( self.enemy ) && isAlive( self.enemy );
-}
-
-land_melee_hit()
-{
-	if ( !isDefined( self.aiweapon ) || self.aiweapon == "" )
-	{
-		if ( !isDefined( self.melee_weapon_warned ) )
-		{
-			self.melee_weapon_warned = true;
-			codolprintln( "CoDOL zm: a dog has no aiweapon; its melee notetrack cannot damage anyone" );
-		}
-		return undefined;
-	}
-
-	return self melee();
 }
 
 combat()
@@ -95,38 +56,24 @@ combat()
 	self endon( "death" );
 	for ( ;; )
 	{
-		if ( !self can_swing_at_enemy() )
+		if ( !isDefined( self.enemy ) || !isAlive( self.enemy ) )
 		{
-			wait 0.05;
+			wait( 0.05 );
 			continue;
 		}
+		self.safetochangescript = false;
 		self orientmode( "face enemy" );
 		self animmode( "zonly_physics" );
-		self.safeToChangeScript = false;
-		self pose( %zombie_dog_run_attack, "special_attack", true );
-		landed = false;
-		for ( ;; )
+		self setAnimKnob( %zombie_dog_run_attack, 1, 0.1, 1 );
+		wait( 0.35 );
+		if ( isAlive( self.enemy ) && distanceSquared( self.origin, self.enemy.origin ) <= 10000 &&
+		     isDefined( self.aiweapon ) && self.aiweapon != "" )
 		{
-			self waittill( "special_attack", note );
-			if ( !isDefined( note ) || note == "end" || note == "finish" )
-				break;
-			// dog_melee is authored into the original bite clip.
-			if ( note != "dog_melee" || landed )
-				continue;
-			if ( !self can_swing_at_enemy() )
-				break;
-			landed = isDefined( self land_melee_hit() );
-			if ( landed )
-			{
-				if ( !isDefined( self.zm_special_attacks ) )
-					self.zm_special_attacks = 0;
-				self.zm_special_attacks++;
-				self.zm_special_last_attack = getTime();
-			}
+			self melee();
 		}
-		self.safeToChangeScript = true;
+		wait( 0.65 );
+		self.safetochangescript = true;
 		self animmode( "normal" );
-		wait 0.05;
 	}
 }
 
@@ -134,14 +81,24 @@ death()
 {
 	self endon( "killanimscript" );
 	self stopsounds();
-	self pose( %zombie_dog_death_front, "special_death", true );
-	wait( getAnimLength( %zombie_dog_death_front ) );
+	self animmode( "gravity" );
+	self setAnimKnob( %zombie_dog_death_front, 1, 0.1, 1 );
+	len = getAnimLength( %zombie_dog_death_front );
+	if ( len > 0 )
+	{
+		wait( len );
+	}
 }
 
 pain()
 {
 	self endon( "killanimscript" );
-	self pose( %zombie_dog_pain_hit_front, "special_pain", true );
-	wait( getAnimLength( %zombie_dog_pain_hit_front ) );
-	self.safeToChangeScript = true;
+	self endon( "death" );
+	self setAnimKnob( %zombie_dog_pain_hit_front, 1, 0.1, 1 );
+	len = getAnimLength( %zombie_dog_pain_hit_front );
+	if ( len > 0 )
+	{
+		wait( len );
+	}
+	self.safetochangescript = true;
 }

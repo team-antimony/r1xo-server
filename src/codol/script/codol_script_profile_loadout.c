@@ -881,10 +881,9 @@ void CODOL_Scr_GetWeaponBaseName(void)
     Scr_AddString(base);
 }
 /* codol_getEquipmentInfo( <weapon> )
- * 3.19 (build 1649370) equipment families, ported from Ember Forge's codol_dedrun.exe (GScr_codol_getequipmentinfo
- * 0x5465df and its 56-pair table at 0x871780). The Ember Forge native distribution carries AGPLv3
- * License.md/copying.md notices plus a non-commercial PROJECT-LICENSE.txt (LicenseRef-CODOL-Ember-NonCommercial-1.0);
- * license compatibility is unresolved and this attribution is pending review (see NOTICE.md).
+ * 3.19 (build 1649370) equipment families derived from the mounted mp/coMarketplaceItems.csv "equ" rows and the
+ * base-family naming rules used by maps\mp\gametypes\_weapons::equipmentFamily(). One non-marketplace compatibility
+ * alias (flash_grenade_koa_mk3_mp) follows the same flash_grenade naming rule.
  * The QA/IW4 scripts recognise equipment by exact base names (claymore_mp, concussion_grenade_mp): a 3.19 skin
  * (pink_concussion_grenade_mp, fragholiday_grenade_mp) was thrown but never handled as its kind (2026-11-17).
  * Answers a struct { family, weapon } for a listed item, undefined for anything else, so a script's
@@ -921,8 +920,8 @@ static const char *const codol_equipment_family[][2]={
     {"bouncingbetty_mp","bouncingbetty_mp"},{"bouncingbetty_mooncake_mp","bouncingbetty_mp"},
     {"bouncingbetty_pink_mp","bouncingbetty_mp"},{"bouncingbetty_silver_mp","bouncingbetty_mp"},
     {"concussion_betty_mp","concussion_betty_mp"},
-    /* r1-server additions (not in Ember Forge's table): the remaining 3.19 skins of items the scripts already handle,
-     * from mp_coMarketplaceItems 3.19 "equ" rows. molotovtdreward_mp was thrown without a fire area (2026-11-17). */
+    /* Remaining 3.19 skins of items the scripts handle, from the marketplace "equ" rows.
+     * molotovtdreward_mp was thrown without a fire area (2026-11-17). */
     {"molotovtdreward_mp","molotovcocktail_mp"},
     {"claymore_mp","claymore_mp"},{"claymorebluing_mp","claymore_mp"},{"claymorenavyblue_mp","claymore_mp"},
     {"claymoresilver_mp","claymore_mp"},

@@ -602,20 +602,6 @@ void Scr_AddStockFunctions() {
    * burning a weapon slot on a defaultweapon_mp clone. */
   Scr_AddFunction("codol_isweaponmounted", CODOL_Scr_IsWeaponMounted, 0);
   Scr_AddFunction("codol_ismodelmounted", CODOL_Scr_IsModelMounted, 0);
-  Scr_AddFunction("codol_getdefaultweapon", CODOL_Scr_GetDefaultWeapon, 0);
-  Scr_AddFunction("codol_localizedtext", CODOL_Scr_LocalizedText, 0);
-  Scr_AddFunction("codol_weaponsourceavailable",
-                  CODOL_Scr_WeaponSourceAvailable, 0);
-  Scr_AddFunction("codol_weaponrecipeversion", CODOL_Scr_WeaponRecipeVersion,
-                  0);
-  Scr_AddFunction("codol_recordfinaloutcome", CODOL_Scr_RecordFinalOutcome, 0);
-  Scr_AddFunction("codolmatchresultready", CODOL_Scr_MatchResultReady, 0);
-  Scr_AddFunction("codol_fxkillondelete", CODOL_Scr_FxKillOnDelete, 0);
-  Scr_AddFunction("codol_navcomponent", CODOL_Scr_NavComponent, 0);
-  Scr_AddFunction("codol_getweaponupgradelevel",
-                  CODOL_Scr_GetWeaponUpgradeLevel, 0);
-  Scr_AddFunction("codol_getweaponupgradename", CODOL_Scr_GetWeaponUpgradeName,
-                  0);
   Scr_AddFunction("codol_getweaponclass", CODOL_Scr_GetWeaponClassSafe, 0);
   Scr_AddFunction("magicbullet", CODOL_Scr_MagicBullet, 0);
   Scr_AddFunction("setslowmotion", CODOL_Scr_SetSlowMotion, 0);
@@ -851,15 +837,6 @@ void Scr_AddStockMethods() {
   Scr_AddMethod("codol_getloadoutweapon", CODOL_Scr_GetLoadoutWeapon, 0);
   Scr_AddMethod("codol_applyprofilecharacter", CODOL_Scr_ApplyProfileCharacter,
                 0);
-  Scr_AddMethod("codol_hastag", CODOL_Scr_HasTag, 0);
-  Scr_AddMethod("codol_getusetarget", CODOL_Scr_GetUseTarget, 0);
-  Scr_AddMethod("codol_setworldweapon", CODOL_Scr_SetWorldWeapon, 0);
-  Scr_AddMethod("codol_playjumpanimation", CODOL_Scr_PlayJumpAnimation, 0);
-  Scr_AddMethod("codol_hidefromplayer", CODOL_Scr_HideFromPlayer, 0);
-  Scr_AddMethod("codol_setdamagecallback", CODOL_Scr_SetDamageCallback, 0);
-  Scr_AddMethod("codol_zmbackpackmenuready", CODOL_Scr_ZmBackpackMenuReady, 0);
-  Scr_AddMethod("codol_zmrevivetoken", CODOL_Scr_ZmReviveToken, 0);
-  Scr_AddMethod("revivetokenui", CODOL_Scr_ReviveTokenUi, 0);
   Scr_AddMethod("codol_getzombiecharacter", CODOL_Scr_GetZombieCharacter, 0);
   Scr_AddMethod("codol_getvoiceprefix", CODOL_Scr_GetVoicePrefix, 0);
   Scr_AddMethod("codol_getloadoutitemtype", CODOL_Scr_GetLoadoutItemType, 0);

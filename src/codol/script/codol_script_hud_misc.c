@@ -267,16 +267,8 @@ void CODOL_Scr_PrecacheItem(void)
     Scr_PrecacheItem();
 }
 
-/* ==================== codol_script_ef_compat.c ==================== */
-/* Script builtins that the restored Ember Forge-derived zombies scripts (scripts/overlay319/zm) call and this server
- * did not define. License evidence for the native-scripts archives is mixed: archive files carry per-file
- * SPDX-License-Identifier: AGPL-3.0-or-later headers, while the Ember Forge distribution also ships a non-commercial
- * PROJECT-LICENSE.txt (LicenseRef-CODOL-Ember-NonCommercial-1.0); the restored legacy tree is 100% pending license
- * review (see NOTICE.md). Where a real answer is cheap it is real (codol_isModelMounted); the rest answer what a
- * server without that feature would: no weapon recipes (version 1), no revive tokens, no backpack menu, no upgrade
- * station, a single navigation component.
- * Attribution: the function names and their meaning come from Ember Forge's scripts; this file is our own code.
- * SPDX-License-Identifier: AGPL-3.0-or-later */
+/* ==================== codol_script_zm_shared.c ==================== */
+/* Shared model-mounted probe and ZM/Zarena scoreboard publication. */
 
 /* codol_isModelMounted( name ): the model is in a mounted zone. In codoMP_319 coop / zm matches also only when the
  * 3.19 client numbers it (its net-const model list), exactly like codol_isWeaponMounted: a model the client has no
@@ -298,41 +290,7 @@ void CODOL_Scr_IsModelMounted(void)
     Scr_AddInt(status == 1 ? 1 : 0);
 }
 
-/* codol_getDefaultWeapon( name ): the weapon a gun is given as; a gun is composed at send time here, so the name itself */
-void CODOL_Scr_GetDefaultWeapon(void)
-{
-    if (Scr_GetNumParam() != 1) { Scr_Error("Usage: codol_getDefaultWeapon( <weapon name> )"); return; }
-    Scr_AddString(Scr_GetString(0));
-}
-
-/* codol_localizedText( key ): the key itself until the zone's localize strings are wired to scripts */
-void CODOL_Scr_LocalizedText(void)
-{
-    if (Scr_GetNumParam() != 1) { Scr_Error("Usage: codol_localizedText( <key> )"); return; }
-    Scr_AddString(Scr_GetString(0));
-}
-
-/* same test as codol_isWeaponMounted */
-void CODOL_Scr_WeaponSourceAvailable(void)
-{
-    CODOL_Scr_IsWeaponMounted();
-}
-void CODOL_Scr_WeaponRecipeVersion(void) { Scr_AddInt(1); }           /* the original weapon system, not the v2 backpack */
-void CODOL_Scr_RecordFinalOutcome(void) { }                           /* the match report is written by the server itself */
-void CODOL_Scr_MatchResultReady(void) { Scr_AddInt(1); }
-void CODOL_Scr_FxKillOnDelete(void) { }
-void CODOL_Scr_NavComponent(void) { Scr_AddInt(0); }                   /* one connected component */
-void CODOL_Scr_GetWeaponUpgradeLevel(void) { Scr_AddInt(0); }
-void CODOL_Scr_GetWeaponUpgradeName(void) { Scr_AddString(""); }
-
-/* entity methods */
-void CODOL_Scr_HasTag(scr_entref_t ref) { (void)ref; Scr_AddInt(1); }
-void CODOL_Scr_GetUseTarget(scr_entref_t ref) { (void)ref; }
-void CODOL_Scr_SetWorldWeapon(scr_entref_t ref) { (void)ref; }
-void CODOL_Scr_PlayJumpAnimation(scr_entref_t ref) { (void)ref; Scr_AddInt(0); }
-void CODOL_Scr_HideFromPlayer(scr_entref_t ref) { (void)ref; }
-void CODOL_Scr_SetDamageCallback(scr_entref_t ref) { (void)ref; }
-/* ZM scoreboard integration: the legacy scripts track deaths/downs/revives on
+/* ZM/Zarena scoreboard integration: the clean-room scripts track deaths/downs/revives on
  * player script fields; publish them into the C scoreboard row table. */
 static int codol_zm_player_slot(scr_entref_t ref)
 {
@@ -364,10 +322,6 @@ void CODOL_Scr_SetZmScoreStat(scr_entref_t ref)
     if (value < 0) value = 0;
     CODOL_SetScoreStat((unsigned)slot, (unsigned)stat, value);
 }
-void CODOL_Scr_ZmBackpackMenuReady(scr_entref_t ref) { (void)ref; Scr_AddInt(0); }
-void CODOL_Scr_ZmReviveToken(scr_entref_t ref) { (void)ref; Scr_AddInt(0); }
-void CODOL_Scr_ReviveTokenUi(scr_entref_t ref) { (void)ref; }                 /* the revive-token panel: no tokens here */
-
 /* ==================== codol_script_table.c ==================== */
 #ifdef CODOL_SERVER
 

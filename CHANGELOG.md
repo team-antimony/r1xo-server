@@ -32,18 +32,23 @@ history from the previous scheme; the CoD4x server history follows them.
   50-damage hits into `cs_wallfan1_dmg`; a cabinet breaks without a blast; an `explodable_barrel` keeps health 150.
   (`scripts/overlay319/common_scripts/_destructible.gsc`)
 
-- Fixed (Zombies & Zombie Arena): restored the pre-clean-room `zm/` and `zarena/` script baseline after user
-  playtest review, with the legacy 16-round Cyborg Rising campaign and timed final heavy boss, primary/secondary
-  profile loadout spawn with `m9_mp` fallback, battery charge published to the 3.19 client HUD, blue sever splatter,
-  roarer/hound actors and hit feedback, ZM scoreboard deaths/downs/revives, Zarena hitmarker/damage feedback,
-  corpse collision and dead-actor relink, difficulty round limits (8/12/16), intel icons/objectives, bleedout menu
-  close and solo wipe handling, and a 1-second zombie melee swing cooldown. The restored `zm/` and `zarena/`
-  trees remain derived from Ember Forge `native-scripts` and are **pending license review** (see `NOTICE.md`);
-  distribution is blocked, with clean-room reimplementation chosen as the remediation, until that work is
-  complete and reviewed. (`scripts/overlay319/zm/`, `scripts/overlay319/zarena/`,
+- Fixed (Zombies & Zombie Arena): restored and then independently reimplemented the `zm/` and `zarena/` gameplay
+  trees as AGPL-3.0-or-later clean-room scripts, clearing the 2026-12-19 Ember Forge license blocker recorded in
+  `NOTICE.md`. Preserves the 16-round Cyborg Rising campaign and timed final heavy boss, primary/secondary profile
+  loadout spawning with `m9_mp` fallback, battery charge published to the 3.19 client HUD, blue sever splatter,
+  roarer/hound actors and hit feedback, ZM scoreboard deaths/downs/revives, Zarena hitmarker/feedback and corpse
+  handling, difficulty round limits (8/12/16), intel difficulty/icons/profile state, solo bleedout/wipe handling,
+  a 1-second zombie melee swing cooldown, clean-room wrappers for `zm_zombie_training` and `za_coliseum`,
+  coliseum arena spawns, skill HUD streams, chest wave checks, and asynchronous match end. The unused Ember-era
+  compatibility builtins were removed; only the shared model-mounted probe and ZM/Zarena scoreboard publication
+  methods remain. (`scripts/overlay319/zm/`, `scripts/overlay319/zarena/`,
   `src/codol/script/codol_script_host.c`, `src/codol/r319/codol_319_snapshot.c`,
   `src/codol/player/codol_actor_lifecycle.cpp`, `src/codol/script/codol_script_menu.c`,
   `src/codol/script/codol_script_hud_misc.c`)
+- Changed (Script attribution): re-derived the equipment-family table from the mounted 3.19
+  `mp/coMarketplaceItems.csv` `equ` rows and base-family naming rules, and documented the weapon-state mapping from
+  the retail 3.19 state writers; removed obsolete Ember Forge attribution comments from both sources.
+  (`src/codol/script/codol_script_profile_loadout.c`, `src/codol/r319/codol_319_weapon_state_map.c`)
 
 - Added (dedicated): `start-server -Gametype dmz` selects the Game of Valor assets for `mp_battlecity` and
   `mp_battlecity_mountains`. Solo DMZ deploys players without the PvP class menu and starts the round

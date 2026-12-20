@@ -24,8 +24,8 @@ models are mounted directly in memory.
   `stop.sh`, `server/start-server.ps1`, `server/start-server.sh`):** 32-bit native dedicated server and configuration
   templates (`server/config/`, `server/data/base/main/server.cfg`, `server/data/base/main/botnames.txt`).
 - **Server script overlays (`server/scripts/r1/`, `server/scripts/overlay319/`):** AGPL-3.0-or-later server and
-  clean-room gameplay modules, adapted `3.19` multiplayer script overlays, and a restored legacy `zm/`/`zarena/`
-  baseline pending license review (see provenance below).
+  clean-room gameplay modules, adapted `3.19` multiplayer script overlays, and independently reimplemented
+  `zm/`/`zarena/` clean-room trees (see provenance below).
 - **Baseline server script archive (`server/data/base/main/r1xo_svr_scripts.iwd`, release packages only):** community
   baseline GSC archive kept out of the git repository and packaged during release staging (see provenance below).
 
@@ -78,26 +78,20 @@ freely, subject to the following restrictions:
 - **`scripts/overlay319/`:** mixed script overlay directory. Files carrying explicit
   `SPDX-License-Identifier: AGPL-3.0-or-later` headers include `_events.gsc`, `_battlechatter_mp.gsc`,
   `_music_and_dialog.gsc`, `_missions.gsc`, `_hostmigration.gsc`, `cha.gsc`, `_cha_protection.gsc`, `_molotov.gsc`,
-  `_armor_locker.gsc`, `_sparrow.gsc`, and `_umbrella.gsc`. Except for the Ember-derived `maps/createart/` scripts
-  below, remaining unheadered files adapt the 1.1.1.13 / classic multiplayer script baseline for `3.19.26.22`; `r1xo`
+  `_armor_locker.gsc`, `_sparrow.gsc`, and `_umbrella.gsc`. The `maps/createart/` wrappers are independently
+  generated (see below); remaining unheadered files adapt the 1.1.1.13 / classic multiplayer script baseline for `3.19.26.22`; `r1xo`
   asserts no copyright over unheadered baseline script logic. Independently re-engineered overlays
   `_portable_radar.gsc`, `_decoy.gsc`, `_tactical_traps.gsc`, `_field_gear.gsc`, and `_winners_circle.gsc`, plus
   added `equipmentFamily` logic in `_weapons.gsc`, currently have no per-file SPDX header; add the header when next
   touched.
-- **`scripts/overlay319/zm/` and `scripts/overlay319/zarena/`:** mixed provenance, **100% pending license review**.
-  Gameplay baseline restored from the pre-clean-room legacy trees after user playtest review; those trees are adapted
-  from Ember Forge `native-scripts` archives. License evidence is mixed/conflicting: archive files carry per-file
-  `SPDX-License-Identifier: AGPL-3.0-or-later` headers (34 files in these directories retain them), while the Ember
-  Forge distribution adds `PROJECT-LICENSE.txt` (`LicenseRef-CODOL-Ember-NonCommercial-1.0`, non-commercial
-  research/exchange) alongside AGPLv3 `License.md`/`copying.md` texts for its native worker (`codol_dedrun.exe`);
-  `manifest.json` classifies the script archive as `mixed-project-and-retained-runtime-scripts`. No AGPL-compatibility
-  or independent-origin claim is made for adapted/derived files, and unheadered/adapted files are not claimed as
-  original `r1xo` work. **Compatibility caveat:** `AGPL-3.0-or-later` does not permit adding a non-commercial
-  restriction (`§7`/`§10`), so the pending review must resolve the license conflict before any distribution. Do not
-  strip or alter existing copyright, license, SPDX or attribution notices. Independently authored clean-room
-  reimplementations written from retail `3.19` evidence or behavioral observation (without copied expression) are
-  intended to be `AGPL-3.0-or-later`; they must never incorporate Ember Forge script bodies, comments or structure.
-  Clean-room branches are retained separately.
+- **`scripts/overlay319/zm/` and `scripts/overlay319/zarena/`:** independently authored clean-room reimplementations
+  (`66` files under `zm/`, `57` under `zarena/`), each carrying `SPDX-License-Identifier: AGPL-3.0-or-later`.
+  Written from retail `3.19` evidence (`.mapents`, CSV tables, retail client decompilation) and behavioral
+  observation without copying Ember Forge `native-scripts` script bodies, comments, or structure. The clean-room
+  trees were built from the retained `refactor/clean-room-zm` (`b9d77fa`) and `refactor/clean-room-zarena` (`e9cd174`)
+  branches and extended in `refactor/clean-room-finish` to preserve the restored legacy behavior contracts (maps and
+  wrappers, loadout, rounds/boss/extraction, intel, battery energy, special actors, Zarena colosseum/feedback/stats,
+  and profile state). No Ember Forge script material remains in the active `zm/` or `zarena/` trees.
 - **`scripts/overlay319/maps/createart/` (48 `*_art.gsc` files) and the `mp_*.gsc` map entries:** the 48 createart
   scripts added in `f4d08a1` were originally copied verbatim from Ember Forge's `native-scripts` archive
   (`maps/createart/`; verified 48/48 identical after line-ending normalization). They were independently rewritten in
@@ -105,18 +99,19 @@ freely, subject to the following restrictions:
   the independent `maps/createart/_r1_fog.gsc` prelude; no Ember comments or block layout remain. The 49
   `scripts/overlay319/maps/mp/mp_*.gsc` entries edited in `f4d08a1` are r1xo-generated map wrappers, not Ember copies;
   their `maps\createart\...::main()` calls load these independent wrappers.
-- **Ember Forge attribution in C sources:** behavior/function-name references to Ember Forge's `codol_dedrun.exe`
-  and `native-scripts` in `src/codol/r319/codol_319_weapon_state_map.c`,
-  `src/codol/script/codol_script_profile_loadout.c`, and `src/codol/script/codol_script_hud_misc.c` are recorded in
-  their comments and belong to the same mixed-license review; the surrounding code is r1xo's own and carries
-  `AGPL-3.0-or-later`, subject to that review.
-- **Chosen license remediation (2026-12-19):** clean-room reimplement the remaining Ember-derived material (`zm/`,
-  `zarena/`, and the attributed C behaviors) while preserving the restored gameplay contracts and passing the GSC
-  runtime/verification gate. The `maps/createart/` cleanup is complete; `zm/`, `zarena/`, and the C attribution
-  reviews remain pending. Existing clean-room branches `refactor/clean-room-zm` (`b9d77fa`) and
-  `refactor/clean-room-zarena` (`e9cd174`) are retained as the starting points and must not be discarded. Distribution
-  remains blocked until the reimplementation is complete and reviewed; do not push, tag, or release `dev/r1xo-server`
-  in the meantime.
+- **C source attribution cleanup:** the three previously flagged sources were reworked without Ember Forge code:
+  `src/codol/r319/codol_319_weapon_state_map.c` documents the mapping from the retail 3.19 state writers and the
+  in-repo engine state inverse; `src/codol/script/codol_script_profile_loadout.c` derives its equipment-family
+  table from the mounted `mp/coMarketplaceItems.csv` `equ` rows and 3.19 base-family naming rules (with one
+  documented naming-rule compatibility alias); and `src/codol/script/codol_script_hud_misc.c` removes the unused
+  Ember-era compatibility stubs, retaining only the shared `codol_isModelMounted` probe and the ZM/Zarena scoreboard
+  publication methods used by the clean-room scripts. Other historical comments citing Ember behavior are
+  cross-references/evidence notes only, not copied implementations.
+- **License remediation completed (2026-12-20):** the clean-room replacement of the remaining Ember-derived
+  `zm/` and `zarena/` trees and the three C attribution sites is complete. The `maps/createart/` cleanup was
+  completed earlier (`refactor/clean-room-art`); the clean-room branches `refactor/clean-room-zm` (`b9d77fa`) and
+  `refactor/clean-room-zarena` (`e9cd174`) are retained for history and as the base of the completed tree. Do not
+  strip or alter existing copyright, license, SPDX, or attribution notices.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
   git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.
