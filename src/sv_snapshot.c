@@ -39,6 +39,7 @@
 
 #include "codol_entitystate_ext.h"
 #include "codol_playerstate_ext.h"
+#include "codol_events.h"
 
 /* 0xdeadbeef frame markers in the archived snapshot stream were a debug-build
  * wire addition: a release server never writes them and a client cannot parse
@@ -456,6 +457,19 @@ static void sv_319_set(codol_319_entity_t *e, unsigned offset, uint32_t value) {
 static uint32_t sv_319_get(const codol_319_entity_t *e, unsigned offset) {
   int i = CODOL_319EntityFieldAt(e->etype, offset);
   return i > 0 ? e->field[i] : 0;
+}
+
+static int SV_319HasDmzCompassEvent(const entityState_t *es) {
+  unsigned k;
+  for (k = 0; k < 4; ++k) {
+    uint32_t ev;
+    memcpy(&ev, &es->events[k], sizeof(ev));
+    if (ev == CODOL_EV_COMPASS_DISC_COLOR ||
+        ev == CODOL_EV_COMPASS_DISC_RADIUS ||
+        ev == CODOL_EV_COMPASS_DISC_DELETE)
+      return 1;
+  }
+  return 0;
 }
 
 static void SV_319Events(const entityState_t *es, codol_319_entity_t *e) {
@@ -1241,8 +1255,15 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
   if (sv_319_get(e, CODOL_LOOP_SOUND_ENTITY_FIELD + 4))
     sv_319_set(e, CODOL_LOOP_SOUND_ENTITY_FIELD + 4,
                SV_319Sound(sv_319_get(e, CODOL_LOOP_SOUND_ENTITY_FIELD + 4)));
-  if (type < CODOL_319_ET_EVENTS)
+  if (type < CODOL_319_ET_EVENTS) {
     SV_319Events(es, e);
+    /* The 3.19 compass-disc events read the disc centre from wire field +132
+     * of the emitting entity. Model-less script-model anchors carry their own
+     * entity number in otherEntityNum; copy it after the generic field map
+     * (which leaves +132 zero for script movers). */
+    if (SV_319HasDmzCompassEvent(es))
+      sv_319_set(e, 132, (uint32_t)es->otherEntityNum);
+  }
   return 1;
 }
 

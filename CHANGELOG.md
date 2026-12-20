@@ -7,6 +7,34 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Added (dedicated): `start-server -Gametype dmz` selects the Game of Valor assets for `mp_battlecity` and
+  `mp_battlecity_mountains`. Solo DMZ deploys players without the PvP class menu and starts the round
+  countdown only once a human has deployed. Players who join after the round starts spectate.
+  (`start-server.ps1`, `start-server.sh`, `scripts/overlay319/maps/mp/gametypes/_r1_dmz319.gsc`)
+- Fixed (DMZ): safe-zone compass discs now publish to 3.19 clients (current zone type 2 and next zone type 6,
+  refreshed every 250 ms) through new `codol_dmzsetbroadcast` / `codol_dmzsetcompassdisc` /
+  `codol_dmzclearcompassdisc` script methods and 3.19 events 171–173; the damage circle and its anchors shrink
+  together over `scr_<gt>_circleShrinkTime` (default 15 s). With the true DMZ asset category (`fs_game dmz`)
+  the 283-model NCS table mounts `codo_lacquerbox_red`, `dmz_pickups_armor` and `grenade_bag`; DMZ resolves
+  its loot models through `codol_isModelMounted` instead of `com_plasticcase_friendly`, whose model number is
+  outside that table and drew the red `FX` placeholder. Battle City and Mountains also apply their official
+  baseline PvP fog. Arena DMZ FFA now disables PvP training bots, suppresses the last-man-alive early match end,
+  and places four ground loot items around the human spawn; `_weapons.gsc` no longer raises on missing class
+  loadout fields during pickup weapon changes. (`scripts/overlay319/maps/mp/gametypes/_r1_dmz319.gsc`,
+  `scripts/overlay319/maps/mp/gametypes/_weapons.gsc`, `src/codol/script/codol_script_dmz.c`, `src/sv_snapshot.c`,
+  `src/codol/r319/codol_319_entities.c`)
+- Fixed (Map atmosphere): restored the 3.19 `maps/createart/*_art.gsc` fog/vision scripts and the per-map
+  `maps/createfx/*_fx::main()` ambient FX calls for the server-owned MP map entries. The script loader now
+  lets a missing `.gsx` probe fall through to the overlay `.gsc` instead of returning the empty `createart`
+  stub; `setExpFog` accepts Build 1649370's 10/17-argument forms, appends the three sky parameters (11- and
+  20-token payloads) and allows reversed sun-fade pairs. Terminal's published CS9 now carries
+  `0.460938 44.5397 86.3625` sky tokens. Nuked's real art script replaces the old empty stub.
+  (`scripts/overlay319/maps/createart/`, `scripts/overlay319/maps/mp/mp_*.gsc`, `src/cscr_parser.cpp`,
+  `src/codol/script/codol_script_world.c`, `src/codol/assets/codol_sv_assets.c`)
+- Fixed (Killcam): removed the GSC-created final/round-winning-killcam title label, cyan top line, white timer
+  box and countdown timer from `_killcam.gsc`; the client's own killcam HUD is left untouched.
+  (`scripts/overlay319/maps/mp/gametypes/_killcam.gsc`)
+
 - Fixed (Logging): `debug_qconsole.log` now rotates its own previous session instead of renaming the main
   `qconsole.log` and overwriting its backup; headless stdout and `qconsole.log` share the same severity
   classification so the same server line reports the same `ERROR` / `WARN ` / `OK   ` / `INFO ` level in both.

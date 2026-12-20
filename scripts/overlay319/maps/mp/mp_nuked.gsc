@@ -11,7 +11,9 @@
 // harvest), expfog.
 main()
 {
+	maps\mp\mp_nuked_fx::precache_createfx_fx();
 	maps\mp\mp_nuked_fx::main();
+	maps\createfx\mp_nuked_fx::main();
 	maps\mp\_load::main();
 
 	maps\mp\_compass::setupMiniMap( "compass_map_mp_nuked" );

@@ -1154,6 +1154,8 @@ placeCarriedKillstreak()
 maintainBots()
 {
     level endon( "game_ended" );
+    while ( isDefined( level.deferBotSpawn ) && level.deferBotSpawn )
+        wait 0.25;
     if ( getDvar( "scr_codol_botfill" ) == "" )
         setDvar( "scr_codol_botfill", 0 );
     if ( getDvar( "scr_codol_botmax" ) == "" )

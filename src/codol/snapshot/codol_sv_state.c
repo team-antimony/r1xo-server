@@ -1,5 +1,6 @@
 /* Source-level bridge for native CoDOL gamestate publication. */
 #include "codol_sv_state.h"
+#include "v461_mode_zones.h"
 /* The authored sun-sample override is a full-server feature; this file is also
  * compiled into the portable configstring fixtures, which link no game code. */
 #ifdef CODOL_SERVER
@@ -57,8 +58,8 @@ int CODOL_SetServerInheritedConfigstringsFrom319(const char *zone_type,
 #ifdef CODOL_SERVER
   uint32_t checksum;
   int i, n;
-  if (*inherited_zone_type ||
-      !CODOL_ConstConfigChecksum(zone_type, &checksum))
+  if (*inherited_zone_type || !zone_type ||
+      (!V461_ModeZones(zone_type) && !CODOL_ConstConfigChecksum(zone_type, &checksum)))
     return 0;
   if (!V461_NcsIsLoaded() && !V461_NcsBuildFromCvars(zone_type, mapname))
     return 0;
@@ -98,11 +99,15 @@ void CODOL_ResetServerConfigstrings(void) {
 }
 int CODOL_SetServerMapIdentity(const char *map, const char *zone_type) {
   size_t length, i;
+  const v461_mode_zones_t *mode;
   if (!map || !*map || !zone_type ||
-      (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
-       strcmp(zone_type, "zm") && strcmp(zone_type, "zarena")) ||
       (length = strlen(map)) >= sizeof(inherited_map_name) || map[0] < 'a' ||
       map[0] > 'z')
+    return 0;
+  mode = V461_ModeZones(zone_type);
+  if (mode ? !V461_ModeAllowsMap(mode, map)
+           : (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
+              strcmp(zone_type, "zm") && strcmp(zone_type, "zarena")))
     return 0;
   for (i = 1; i < length; ++i)
     if ((map[i] < 'a' || map[i] > 'z') && (map[i] < '0' || map[i] > '9') &&

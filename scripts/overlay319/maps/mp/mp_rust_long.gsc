@@ -3,6 +3,7 @@
 main()
 {
 	maps\mp\mp_rust_long_fx::main();
+	maps\createart\mp_rust_long_art::main();
 	maps\mp\_explosive_barrels::main();
 	maps\mp\_load::main();
 

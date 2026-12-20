@@ -36,6 +36,7 @@
 #include "codol_xmodel_native.h"
 #include "cvar.h"
 #include "filesystem.h"
+#include "v461_mode_zones.h"
 #include "qcommon.h"
 #include "qcommon_io.h"
 #include "qcommon_parsecmdline.h"
@@ -856,20 +857,24 @@ int CODOL_ResolveModFastFile(char *out, size_t capacity) {
 
 int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
                             const char *zone_type) {
-  char names[8][MAX_QPATH], paths[16][MAX_OSPATH], patch[MAX_QPATH],
-      exe[MAX_OSPATH], labels[16][192], mod_ff[MAX_OSPATH];
+  char names[V461_MODE_ZONES_MAX][V461_MODE_ZONE_NAME_MAX];
+  char paths[16][MAX_OSPATH], patch[MAX_QPATH], exe[MAX_OSPATH],
+      labels[16][192], mod_ff[MAX_OSPATH];
   char previous_zone[16];
   codol_zone_source_t sources[16];
   const char *level, *session, *key_path, *proven;
+  const v461_mode_zones_t *mode;
   cvar_t *client_exe;
   size_t roots, count = 0, i, failed = 0;
   unsigned asset = UINT32_MAX;
   int n, category_changed, zarena, has_mod_ff;
   mod_ff[0] = 0;
   has_mod_ff = CODOL_ResolveModFastFile(mod_ff, sizeof(mod_ff));
-  if (!map || !*map || !zone_type ||
-      (strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
-       strcmp(zone_type, "zm") && strcmp(zone_type, "zarena")))
+  if (!map || !*map || !zone_type)
+    return 0;
+  mode = V461_ModeZones(zone_type);
+  if (!mode && strcmp(zone_type, "mp") && strcmp(zone_type, "coop") &&
+      strcmp(zone_type, "zm") && strcmp(zone_type, "zarena"))
     return 0;
   zarena = !strcmp(zone_type, "zarena");
   if (session_map && !*session_map)
@@ -936,7 +941,15 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
       return 1;
     }
   }
-  if (zarena) {
+  if (mode) {
+    roots = V461_ModeZoneNames(mode, level, names);
+    if (!roots || session) {
+      Com_PrintError(CON_CHANNEL_SYSTEM,
+                     "CoDOL map archives: '%s' is not a level for %s\n",
+                     level, zone_type);
+      return 0;
+    }
+  } else if (zarena) {
     /* The zarena policy's zone set: the gametype pair under the shipped name
      * common_gametype_zombie_arena (not common_gametype_zarena, which no
      * fastfile carries), the map's addon, and the level's const/load/level
@@ -1022,16 +1035,19 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
         /* The level itself (names[5]) is mandatory; the addon, _const and
          * _load siblings are part of the shipped map content but a usermap
          * named za_* need not carry them. */
-        if (!zarena || i == 5)
+        if (!zarena || i == 5) {
+          Com_PrintError(CON_CHANNEL_SYSTEM,
+                         "CoDOL map archives: 3.19 zone %s is missing\n", names[i]);
           return 0;
+        }
         continue;
       }
       ++count;
     }
     if (i < 2)
       continue;
-    if (zarena)
-      continue; /* the zarena zones ship without patch_ siblings */
+    if (mode || zarena)
+      continue; /* These mode-specific chains have no shipped patch_ siblings. */
     n = snprintf(patch, sizeof(patch), "patch_%s", names[i]);
     if (n < 0 || (size_t)n >= sizeof(patch))
       return 0;

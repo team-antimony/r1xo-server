@@ -6,6 +6,9 @@
 main()
 {
 	maps\mp\mp_sd_proto1_fx::main();
+	if ( !isdefined( level.createFXent ) || !level.createFXent.size )
+		maps\createfx\mp_sd_proto1_fx::main();
+	maps\createart\mp_sd_proto1_art::main();
 	maps\mp\_explosive_barrels::main();
 	maps\mp\_load::main();
 

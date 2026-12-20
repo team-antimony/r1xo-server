@@ -899,12 +899,14 @@ int CODOL_PublishAssetConfigstring(unsigned index)
 }
 /* Retained setexpfog produces start,density,r,g,b,milliseconds. C1's
  * non-sun fog producer545fd0 uses start,density,r,g,b,opacity,milliseconds,0
- * (format c57acc). Preserve the original tokens, adding full opacity and
- * disabling the optional sun extension. G_InitGame's single "0" clears fog.
+ * (format c57acc). Build 1649370 may append the three sky parameters
+ * (opacity scale, fade begin/end) to either form, making 11 or 20 tokens.
+ * Preserve the original tokens, adding full opacity and disabling the
+ * optional sun extension. G_InitGame's single "0" clears fog.
  * This translates the existing six-argument method, not C1's richer API. */
 static int CODOL_TranslateRetainedFog(const char *value,char output[512])
 {
-    char part[18][64];
+    char part[21][64];
     const char *cursor,*start;
     int count=0,length;
     if(!value) return 0;
@@ -920,12 +922,12 @@ static int CODOL_TranslateRetainedFog(const char *value,char output[512])
         start=cursor;
         while(*cursor && !isspace((unsigned char)*cursor)) ++cursor;
         bytes=(size_t)(cursor-start);
-        if(count==18 || bytes>=sizeof(part[0])) return 0;
+        if(count==21 || bytes>=sizeof(part[0])) return 0;
         memcpy(part[count],start,bytes); part[count++][bytes]=0;
     }
     /* The native CoDOL GSC producer already writes the full client format. */
-    if((count==8 && !strcmp(part[7],"0")) ||
-       (count==17 && !strcmp(part[7],"1"))) {
+    if(((count==8 || count==11) && !strcmp(part[7],"0")) ||
+       ((count==17 || count==20) && !strcmp(part[7],"1"))) {
         if(strlen(value)>=512) return 0;
         strcpy(output,value);
         return 1;

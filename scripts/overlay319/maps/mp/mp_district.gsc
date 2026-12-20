@@ -6,6 +6,9 @@
 main()
 {
 	maps\mp\mp_district_fx::main();
+	if ( !isdefined( level.createFXent ) || !level.createFXent.size )
+		maps\createfx\mp_district_fx::main();
+	maps\createart\mp_district_art::main();
 	maps\mp\_explosive_barrels::main();
 	maps\mp\_load::main();
 

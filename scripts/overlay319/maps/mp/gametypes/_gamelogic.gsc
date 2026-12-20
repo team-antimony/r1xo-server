@@ -415,7 +415,9 @@ prematchPeriod()
 {
 	level endon( "game_ended" );
 
-	if ( level.prematchPeriod > 0 )
+	if ( isDefined( level.onPrematchCountdown ) )
+		[[level.onPrematchCountdown]]();
+	else if ( level.prematchPeriod > 0 )
 	{
 		if ( level.console )
 		{

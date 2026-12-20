@@ -3,6 +3,9 @@
 main()
 {
 	maps\mp\mp_cha_quad_fx::main();
+	if ( !isdefined( level.createFXent ) || !level.createFXent.size )
+		maps\createfx\mp_cha_quad_fx::main();
+	maps\createart\mp_cha_quad_art::main();
 	maps\mp\_explosive_barrels::main();
 	maps\mp\_load::main();
 

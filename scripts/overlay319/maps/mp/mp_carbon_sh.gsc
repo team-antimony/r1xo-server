@@ -6,6 +6,9 @@
 main()
 {
 	maps\mp\mp_carbon_sh_fx::main();
+	if ( !isdefined( level.createFXent ) || !level.createFXent.size )
+		maps\createfx\mp_carbon_sh_fx::main();
+	maps\createart\mp_carbon_sh_art::main();
 	maps\mp\_explosive_barrels::main();
 	maps\mp\_load::main();
 

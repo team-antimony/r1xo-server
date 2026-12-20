@@ -3,6 +3,9 @@
 main()
 {
 	maps\mp\mp_abandon_sh_mk_fx::main();
+	if ( !isdefined( level.createFXent ) || !level.createFXent.size )
+		maps\createfx\mp_abandon_sh_mk_fx::main();
+	maps\createart\mp_abandon_sh_mk_art::main();
 	maps\mp\_explosive_barrels::main();
 	maps\mp\_load::main();
 

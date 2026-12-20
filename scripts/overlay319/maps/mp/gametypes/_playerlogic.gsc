@@ -674,7 +674,10 @@ spawnPlayer()
 	}
 	
 	self maps\mp\gametypes\_class::setClass( self.class );
-	self maps\mp\gametypes\_class::giveLoadout( self.team, self.class );
+	if ( isDefined( level.giveSpawnLoadout ) )
+		self [[level.giveSpawnLoadout]]();
+	else
+		self maps\mp\gametypes\_class::giveLoadout( self.team, self.class );
 
 	if ( getDvarInt( "camera_thirdPerson" ) )
 		self setThirdPersonDOF( true );
@@ -1396,7 +1399,10 @@ Callback_PlayerConnect()
 	
 	if ( isDefined( level.hostMigrationTimer ) )
 		self thread maps\mp\gametypes\_hostmigration::hostMigrationTimerThink();
-	
+
+	if ( isDefined( level.onClientDeployment ) && self [[level.onClientDeployment]]() )
+		return;
+
 	// first connect only
 	if ( !isDefined( self.pers["team"] ) )
 	{

@@ -1,6 +1,7 @@
 /* CoD Online 3.19.26.22 native type-44 (NetConstStrings) loader & configstring
  * builder. SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "v461_ncs.h"
+#include "v461_mode_zones.h"
 #include "codol_assets.h"
 #include "codol_load_blocks.h"
 #include <ctype.h>
@@ -438,6 +439,7 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
    * token itself names the map family (za_*), not the zone. */
   const char *cat_zone = !strcmp(cat, "zarena") ? "zombie_arena" : cat;
   int zarena = !strcmp(cat, "zarena");
+  const v461_mode_zones_t *mode = V461_ModeZones(cat);
   char zname[128];
 
   if (!paths || !V461_PathsHaveZones(paths))
@@ -460,7 +462,20 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
   snprintf(g_live_state.map_name, sizeof(g_live_state.map_name), "%s", map);
   snprintf(g_live_state.mod_ff, sizeof(g_live_state.mod_ff), "%s", mod_ff);
 
-  {
+  if (mode) {
+    char names[V461_MODE_ZONES_MAX][V461_MODE_ZONE_NAME_MAX];
+    size_t count = V461_ModeZoneNames(mode, map, names);
+    size_t i;
+    if (!count)
+      return 0;
+    for (i = 0; i < count; ++i) {
+      codol_zone_t z = {0};
+      if (!V461_OpenZone(paths, names[i], 1, &z))
+        return 0;
+      apply_zone_ncs(&g_live_state, &z);
+      CODOL_CloseZone(&z);
+    }
+  } else {
     codol_zone_t z;
     /* Retail 3.19 loads common_gametype_<cat> before localized_common_gametype_<cat>
      * (matching base_zones[] and r1-mod_ncs319.tsv: hnt 857..859 from common_gametype_mp,
@@ -477,37 +492,36 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
       apply_zone_ncs(&g_live_state, &z);
       CODOL_CloseZone(&z);
     }
-  }
 
-  if (map[0]) {
-    codol_zone_t z;
-    snprintf(zname, sizeof(zname), "localized_%s", map);
-    memset(&z, 0, sizeof(z));
-    if (V461_OpenZone(paths, zname, 1, &z)) {
-      apply_zone_ncs(&g_live_state, &z);
-      CODOL_CloseZone(&z);
-    }
-    /* The zarena map's content and baseline zones are part of the client's
-     * load list, so their net-const entries must be in the same numbering. */
-    if (zarena) {
-      static const char *const suffix[] = {"zarena_addon_", "const", "load"};
-      unsigned i;
-      for (i = 0; i < 3; ++i) {
-        if (i == 0)
-          snprintf(zname, sizeof(zname), "zarena_addon_%s", map);
-        else
-          snprintf(zname, sizeof(zname), "%s_%s", map, suffix[i]);
-        memset(&z, 0, sizeof(z));
-        if (V461_OpenZone(paths, zname, 1, &z)) {
-          apply_zone_ncs(&g_live_state, &z);
-          CODOL_CloseZone(&z);
+    if (map[0]) {
+      snprintf(zname, sizeof(zname), "localized_%s", map);
+      memset(&z, 0, sizeof(z));
+      if (V461_OpenZone(paths, zname, 1, &z)) {
+        apply_zone_ncs(&g_live_state, &z);
+        CODOL_CloseZone(&z);
+      }
+      /* The zarena map's content and baseline zones are part of the client's
+       * load list, so their net-const entries must be in the same numbering. */
+      if (zarena) {
+        static const char *const suffix[] = {"zarena_addon_", "const", "load"};
+        unsigned i;
+        for (i = 0; i < 3; ++i) {
+          if (i == 0)
+            snprintf(zname, sizeof(zname), "zarena_addon_%s", map);
+          else
+            snprintf(zname, sizeof(zname), "%s_%s", map, suffix[i]);
+          memset(&z, 0, sizeof(z));
+          if (V461_OpenZone(paths, zname, 1, &z)) {
+            apply_zone_ncs(&g_live_state, &z);
+            CODOL_CloseZone(&z);
+          }
         }
       }
-    }
-    memset(&z, 0, sizeof(z));
-    if (V461_OpenZone(paths, map, 1, &z)) {
-      apply_zone_ncs(&g_live_state, &z);
-      CODOL_CloseZone(&z);
+      memset(&z, 0, sizeof(z));
+      if (V461_OpenZone(paths, map, 1, &z)) {
+        apply_zone_ncs(&g_live_state, &z);
+        CODOL_CloseZone(&z);
+      }
     }
   }
 

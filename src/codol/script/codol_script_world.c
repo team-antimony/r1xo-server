@@ -396,6 +396,8 @@ void CODOL_RegisterFogDvars(void)
 /* IW4 5f41a0 and C1 546040 accept seven/fourteen arguments. The C1
  * usage string is misleading: arg10 is a vector, 11/12 are fade angles,
  * and13 is scale (546267..54629b), not a sun-opacity argument.
+ * Build 1649370 adds three optional sky parameters (opacity scale, then the
+ * begin and end fade angles) after either the base seven or the full fourteen.
  * Retain the old six-argument call as an IW3 script compatibility extension.
  * Diagnostic dvars update before common-helper validation, like C1. */
 void CODOL_Scr_SetExponentialFog(void)
@@ -403,11 +405,15 @@ void CODOL_Scr_SetExponentialFog(void)
     unsigned argc=Scr_GetNumParam();
     float start,half,density,r,g,b,opacity,seconds;
     float sun[3]={0,0,0},direction[3]={0,0,0},begin=0,end=0,scale=1;
+    float sky_scale=0,sky_begin=0,sky_end=0;
+    int has_sun,has_sky;
     char value[512];
     int length;
-    if(argc!=6 && argc!=7 && argc!=14) {
-        Scr_Error("setexpfog requires 7 or 14 parameters (6 for legacy scripts)"); return;
+    if(argc!=6 && argc!=7 && argc!=10 && argc!=14 && argc!=17) {
+        Scr_Error("setexpfog requires 7/14 parameters, plus 3 optional sky parameters (6 for legacy scripts)"); return;
     }
+    has_sun=(argc==14 || argc==17);
+    has_sky=(argc==10 || argc==17);
     start=Scr_GetFloat(0);
     if(start<0) { Scr_Error("setexpfog start distance must be nonnegative"); return; }
     half=Scr_GetFloat(1);
@@ -427,7 +433,7 @@ void CODOL_Scr_SetExponentialFog(void)
     Cvar_SetFloat(fog_opacity,opacity);
     Cvar_SetFloat(fog_start,start);
     Cvar_SetFloat(fog_half,half);
-    if(argc==14) {
+    if(has_sun) {
         sun[0]=Scr_GetFloat(7); sun[1]=Scr_GetFloat(8); sun[2]=Scr_GetFloat(9);
         Scr_GetVector(10,direction);
         begin=Scr_GetFloat(11); end=Scr_GetFloat(12); scale=Scr_GetFloat(13);
@@ -441,21 +447,30 @@ void CODOL_Scr_SetExponentialFog(void)
         /* C1 546377 disables the extension without overwriting its mirrors. */
         Cvar_SetBool(fog_sun,qfalse);
     }
+    if(has_sky) {
+        unsigned base=argc==17 ? 14 : 7;
+        sky_scale=Scr_GetFloat(base);
+        sky_begin=Scr_GetFloat(base+1);
+        sky_end=Scr_GetFloat(base+2);
+    }
     if(r<0 || r>1 || g<0 || g>1 || b<0 || b>1) {
         Scr_Error("setexpfog RGB must be in [0,1]"); return;
     }
     if(seconds<0) { Scr_Error("setexpfog transition time must be nonnegative"); return; }
-    if(argc==14) {
+    if(has_sky && (sky_scale<0 || sky_scale>1)) {
+        Scr_Error("setexpfog sky opacity scale must be in [0,1]"); return;
+    }
+    if(has_sky && (sky_begin<-90 || sky_begin>180 || sky_end<-90 || sky_end>180)) {
+        Scr_Error("setexpfog sky fade angles must be in [-90,180]"); return;
+    }
+    if(has_sun) {
         if(sun[0]<0 || sun[0]>1 || sun[1]<0 || sun[1]>1 || sun[2]<0 || sun[2]>1) {
             Scr_Error("setexpfog sun RGB must be in [0,1]"); return;
         }
         if(begin<0 || begin>180 || end<0 || end>180) {
             Scr_Error("setexpfog sun fade angles must be in [0,180]"); return;
         }
-        /* The reference permits the disabled pair (0,0). */
-        if(begin>=end && (begin!=0 || end!=0)) {
-            Scr_Error("setexpfog sun begin fade must be less than end fade"); return;
-        }
+        /* 3.19 PvP art data includes reversed fade pairs (e.g. 29.9..0); only the range is constrained. */
         if(scale<0) { Scr_Error("setexpfog sun scale must be nonnegative"); return; }
         length=snprintf(value,sizeof(value),
             "%g %g %g %g %g %g %.0f 1 %g %g %g %g %g %g %g %g %g",
@@ -464,6 +479,16 @@ void CODOL_Scr_SetExponentialFog(void)
     } else {
         length=snprintf(value,sizeof(value),"%g %g %g %g %g %g %.0f 0",
             start,density,r,g,b,opacity,(double)seconds*1000.0);
+    }
+    if(length>=0 && has_sky) {
+        int used=length,more;
+        if((size_t)used>=sizeof(value)) length=-1;
+        else {
+            more=snprintf(value+used,sizeof(value)-(size_t)used," %g %g %g",
+                sky_scale,sky_begin,sky_end);
+            if(more<0 || (size_t)more>=sizeof(value)-(size_t)used) length=-1;
+            else length=used+more;
+        }
     }
     if(length<0 || (size_t)length>=sizeof(value)) {
         Scr_Error("setexpfog payload is too long"); return;
