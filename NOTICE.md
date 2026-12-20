@@ -85,13 +85,16 @@ freely, subject to the following restrictions:
   added `equipmentFamily` logic in `_weapons.gsc`, currently have no per-file SPDX header; add the header when next
   touched.
 - **`scripts/overlay319/zm/` and `scripts/overlay319/zarena/`:** independently authored clean-room reimplementations
-  (`66` files under `zm/`, `57` under `zarena/`), each carrying `SPDX-License-Identifier: AGPL-3.0-or-later`.
+  (`69` files under `zm/`, `57` under `zarena/`), each carrying `SPDX-License-Identifier: AGPL-3.0-or-later`.
   Written from retail `3.19` evidence (`.mapents`, CSV tables, retail client decompilation) and behavioral
   observation without copying Ember Forge `native-scripts` script bodies, comments, or structure. The clean-room
   trees were built from the retained `refactor/clean-room-zm` (`b9d77fa`) and `refactor/clean-room-zarena` (`e9cd174`)
   branches and extended in `refactor/clean-room-finish` to preserve the restored legacy behavior contracts (maps and
   wrappers, loadout, rounds/boss/extraction, intel, battery energy, special actors, Zarena colosseum/feedback/stats,
-  and profile state). No Ember Forge script material remains in the active `zm/` or `zarena/` trees.
+  and profile state). In `refactor/zm-verbatim-cleanroom`, the final 20 ZM files that were still byte-identical to
+  the Ember Forge reference were rewritten independently: the dog/juggernaut animscript wrappers and the
+  locomotion, point-of-interest, and smoke modules, preserving their original gameplay entrypoints and behavior.
+  No Ember Forge script material remains in the active `zm/` or `zarena/` trees.
 - **`scripts/overlay319/maps/createart/` (48 `*_art.gsc` files) and the `mp_*.gsc` map entries:** the 48 createart
   scripts added in `f4d08a1` were originally copied verbatim from Ember Forge's `native-scripts` archive
   (`maps/createart/`; verified 48/48 identical after line-ending normalization). They were independently rewritten in

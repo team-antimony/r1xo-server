@@ -52,6 +52,11 @@ history from the previous scheme; the CoD4x server history follows them.
   `endon("end_game")`, and normalized timer values/waits to float seconds.
   (`scripts/overlay319/zm/maps/mp/gametypes/_zombiemode.gsc`, `_zm_laststand.gsc`, `_zm_special.gsc`,
   `_zm_spawner.gsc`, `_zarena.gsc`, `_zarena_spawner.gsc`, and dog/juggernaut/shared animscripts)
+- Fixed (Zombies clean-room): independently rewrote the final 20 ZM scripts that remained byte-identical to the
+  Ember Forge reference. The dog/juggernaut animscript wrappers now match the original animation entrypoints,
+  and `_zombiemode_locomotion.gsc`, `_zombiemode_poi.gsc`, and `_zombiemode_smoke.gsc` are fresh implementations
+  preserving the original movement-intent, lure/ring-slot, and smoke-suppression gameplay behavior. Verified
+  against the original runtime with identical POI ring output and map-boot smoke. (`scripts/overlay319/zm/`)
 - Changed (Script attribution): re-derived the equipment-family table from the mounted 3.19
   `mp/coMarketplaceItems.csv` `equ` rows and base-family naming rules, and documented the weapon-state mapping from
   the retail 3.19 state writers; removed obsolete Ember Forge attribution comments from both sources.
