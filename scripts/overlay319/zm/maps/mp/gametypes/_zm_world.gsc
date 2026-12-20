@@ -56,8 +56,41 @@ precache_world_assets()
 	precacheString( &"ZOMBIE_PLACEABLE_TRAP_FREEZE" );
 	precacheString( &"ZOMBIE_PLACEABLE_TRAP_SHOCK" );
 	precacheString( &"ZOMBIE_PLACEABLE_TRAP_SHRINK" );
+	precache_powerup_and_perk_assets();
 	level.zm_hitmarker_shader = "damage_feedback";
 	level.zm_killmarker_shader = "kill_feedback";
+}
+
+precache_powerup_and_perk_assets()
+{
+	models = [];
+	models[ 0 ] = "zombie_ammocan";
+	models[ 1 ] = "zombie_skull";
+	models[ 2 ] = "zombie_bomb";
+	models[ 3 ] = "zombie_x2_icon";
+	models[ 4 ] = "zombie_carpenter";
+	models[ 5 ] = "zombie_teddybear";
+	models[ 6 ] = "zombie_pickup_perk_bottle";
+	for ( i = 0; i < models.size; i++ )
+	{
+		if ( codol_isModelMounted( models[ i ] ) )
+		{
+			precacheModel( models[ i ] );
+		}
+	}
+	drinks = [];
+	drinks[ 0 ] = "zombie_perk_bottle_jugg";
+	drinks[ 1 ] = "zombie_perk_bottle_sleight";
+	drinks[ 2 ] = "zombie_perk_bottle_doubletap";
+	drinks[ 3 ] = "zombie_perk_bottle_revive";
+	drinks[ 4 ] = "zombie_knuckle_crack";
+	for ( i = 0; i < drinks.size; i++ )
+	{
+		if ( codol_isWeaponMounted( drinks[ i ] ) )
+		{
+			precacheItem( drinks[ i ] );
+		}
+	}
 }
 
 init_world()
@@ -576,6 +609,11 @@ vending_think()
 		{
 			continue;
 		}
+		if ( isDefined( player.zm_drinking ) && player.zm_drinking )
+		{
+			wait( 0.2 );
+			continue;
+		}
 		cost = perk_cost_batteries( player );
 		energy = cost * zm_battery_unit();
 		if ( !player maps\mp\gametypes\_zm_score::spend_energy( energy ) )
@@ -584,8 +622,64 @@ vending_think()
 			wait( 0.4 );
 			continue;
 		}
-		give_perk_to_player( player, perk );
+		player thread drink_and_give_perk( perk );
 		wait( 0.5 );
+	}
+}
+
+perk_bottle_weapon( perk )
+{
+	if ( perk == "specialty_armorvest" )
+	{
+		return "zombie_perk_bottle_jugg";
+	}
+	if ( perk == "specialty_fastreload" )
+	{
+		return "zombie_perk_bottle_sleight";
+	}
+	if ( perk == "specialty_rof" )
+	{
+		return "zombie_perk_bottle_doubletap";
+	}
+	if ( perk == "specialty_quickrevive" )
+	{
+		return "zombie_perk_bottle_revive";
+	}
+	return undefined;
+}
+
+drink_and_give_perk( perk )
+{
+	self endon( "disconnect" );
+	self endon( "player_downed" );
+	level endon( "game_ended" );
+	if ( isDefined( self.zm_drinking ) && self.zm_drinking )
+	{
+		return;
+	}
+	self.zm_drinking = true;
+	bottle = perk_bottle_weapon( perk );
+	if ( isDefined( bottle ) && codol_isWeaponMounted( bottle ) )
+	{
+		prev = self getCurrentWeapon();
+		self disableOffhandWeapons();
+		self giveWeapon( bottle );
+		self switchToWeapon( bottle );
+		wait( 2.0 );
+		if ( isDefined( self ) && isAlive( self ) )
+		{
+			self takeWeapon( bottle );
+			if ( isDefined( prev ) && prev != "" && self hasWeapon( prev ) )
+			{
+				self switchToWeapon( prev );
+			}
+			self enableOffhandWeapons();
+		}
+	}
+	self.zm_drinking = false;
+	if ( isDefined( self ) && isAlive( self ) )
+	{
+		give_perk_to_player( self, perk );
 	}
 }
 
@@ -650,8 +744,31 @@ upgrade_think()
 		player takeWeapon( current );
 		player giveWeapon( upgrade );
 		player giveMaxAmmo( upgrade );
-		player switchToWeapon( upgrade );
+		player thread pap_knuckle_crack_then_equip( upgrade );
 		wait( 0.5 );
+	}
+}
+
+pap_knuckle_crack_then_equip( upgrade )
+{
+	self endon( "disconnect" );
+	self endon( "player_downed" );
+	level endon( "game_ended" );
+	if ( codol_isWeaponMounted( "zombie_knuckle_crack" ) )
+	{
+		self disableOffhandWeapons();
+		self giveWeapon( "zombie_knuckle_crack" );
+		self switchToWeapon( "zombie_knuckle_crack" );
+		wait( 1.2 );
+		if ( isDefined( self ) && isAlive( self ) )
+		{
+			self takeWeapon( "zombie_knuckle_crack" );
+			self enableOffhandWeapons();
+		}
+	}
+	if ( isDefined( self ) && isAlive( self ) && self hasWeapon( upgrade ) )
+	{
+		self switchToWeapon( upgrade );
 	}
 }
 
@@ -1009,9 +1126,13 @@ chest_run_roll( chest, player )
 	modelEnt = chest_cycle_visual( chest, 3.0 );
 	if ( chest_should_move( chest ) )
 	{
+		if ( isDefined( modelEnt ) && codol_isModelMounted( "zombie_teddybear" ) )
+		{
+			modelEnt setModel( "zombie_teddybear" );
+		}
 		player maps\mp\gametypes\_zm_score::add_energy( zm_battery_unit() );
 		player iprintlnbold( "Mystery Box relocating..." );
-		wait( 1.2 );
+		wait( 1.5 );
 		chest_close_lid( chest, modelEnt );
 		chest_relocate( chest );
 		level.zm_box_busy = false;
@@ -1638,27 +1759,80 @@ intel_think()
 
 // ------------------------------------------------------------------ POWERUPS
 
+zm_powerup_model( kind )
+{
+	if ( kind == "full_ammo" )
+	{
+		return "zombie_ammocan";
+	}
+	if ( kind == "insta_kill" )
+	{
+		return "zombie_skull";
+	}
+	if ( kind == "double_points" )
+	{
+		return "zombie_x2_icon";
+	}
+	if ( kind == "nuke" )
+	{
+		return "zombie_bomb";
+	}
+	if ( kind == "carpenter" )
+	{
+		return "zombie_carpenter";
+	}
+	if ( kind == "free_perk" || kind == "blue_battery" )
+	{
+		return "zombie_pickup_perk_bottle";
+	}
+	return "zombie_ammocan";
+}
+
+powerup_spin_bob( baseOrigin )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	phase = 0;
+	for ( ;; )
+	{
+		self rotateYaw( 180, 1.4 );
+		z = sin( phase ) * 6;
+		self moveTo( baseOrigin + ( 0, 0, z ), 0.7 );
+		phase = ( phase + 90 ) % 360;
+		wait( 0.7 );
+	}
+}
+
+powerup_glow_loop( fxKey, interval )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		maps\mp\gametypes\_zm_audio::zm_play_fx( fxKey, self.origin );
+		wait( interval );
+	}
+}
+
 drop_blue_battery( origin )
 {
 	if ( isDefined( level.game_ended ) && level.game_ended )
 	{
 		return;
 	}
-	org = zm_safe_ground( origin + ( 0, 0, 12 ) ) + ( 0, 0, 28 );
+	org = zm_safe_ground( origin + ( 0, 0, 12 ) ) + ( 0, 0, 32 );
 	ent = spawn( "script_model", org );
-	model = "com_plasticcase_ammorefill_open";
-	if ( !codol_isModelMounted( model ) )
-	{
-		model = "zombie_ammocan";
-	}
+	model = zm_powerup_model( "blue_battery" );
 	if ( codol_isModelMounted( model ) )
 	{
 		ent setModel( model );
 	}
 	ent.angles = ( 0, randomInt( 360 ), 0 );
 	ent.zm_powerup_expire = getTime() + 25000;
-	maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_on", org );
+	ent thread powerup_spin_bob( org );
+	ent thread powerup_glow_loop( "tesla_impact", 1.2 );
 	ent thread blue_battery_think();
+	level notify( "powerup_dropped", ent, "blue_battery" );
 }
 
 blue_battery_think()
@@ -1680,6 +1854,7 @@ blue_battery_think()
 				p maps\mp\gametypes\_zm_score::add_energy( zm_battery_unit() );
 				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_grab", self.origin );
 				p iprintlnbold( "+1 Battery!" );
+				level notify( "powerup_grabbed", "blue_battery", p );
 				self delete();
 				return;
 			}
@@ -1723,11 +1898,7 @@ maybe_drop_powerup( origin )
 
 	org = zm_safe_ground( origin + ( 0, 0, 12 ) ) + ( 0, 0, 32 );
 	powerup = spawn( "script_model", org );
-	model = "com_plasticcase_ammorefill_open";
-	if ( !codol_isModelMounted( model ) )
-	{
-		model = "zombie_ammocan";
-	}
+	model = zm_powerup_model( kind );
 	if ( codol_isModelMounted( model ) )
 	{
 		powerup setModel( model );
@@ -1735,7 +1906,10 @@ maybe_drop_powerup( origin )
 	powerup.angles = ( 0, randomInt( 360 ), 0 );
 	powerup.zm_powerup_kind = kind;
 	powerup.zm_powerup_expire = getTime() + 25000;
+	powerup thread powerup_spin_bob( org );
+	powerup thread powerup_glow_loop( "powerup_on", 1.8 );
 	powerup thread powerup_think();
+	level notify( "powerup_dropped", powerup, kind );
 }
 
 powerup_think()
@@ -1755,6 +1929,8 @@ powerup_think()
 			if ( distanceSquared( p.origin, self.origin ) < 6400 )
 			{
 				kind = self.zm_powerup_kind;
+				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_grab", self.origin );
+				level notify( "powerup_grabbed", kind, p );
 				self delete();
 				level thread maps\mp\gametypes\_zm_world::apply_powerup( p, kind );
 				return;
@@ -1812,6 +1988,8 @@ powerup_full_ammo( players )
 
 powerup_insta_kill( players )
 {
+	level notify( "zm_insta_kill_refresh" );
+	level endon( "zm_insta_kill_refresh" );
 	level.zm_insta_kill_active = true;
 	for ( i = 0; i < players.size; i++ )
 	{
@@ -1823,6 +2001,8 @@ powerup_insta_kill( players )
 
 powerup_double_points( players )
 {
+	level notify( "zm_double_points_refresh" );
+	level endon( "zm_double_points_refresh" );
 	level.zm_double_points_active = true;
 	for ( i = 0; i < players.size; i++ )
 	{
@@ -1836,6 +2016,7 @@ powerup_nuke( players )
 {
 	for ( i = 0; i < players.size; i++ )
 	{
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_wave", players[ i ].origin + ( 0, 0, 32 ) );
 		players[ i ] maps\mp\gametypes\_zm_score::add_points( 400 );
 		players[ i ] iprintlnbold( "Kaboom!" );
 	}

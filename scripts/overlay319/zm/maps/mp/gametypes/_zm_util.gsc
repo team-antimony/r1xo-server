@@ -172,7 +172,7 @@ init_vars()
 	zm_set_var( "zombie_powerup_point_doubler_time", 30.0 );
 	zm_set_var( "zombie_perk_juggernaut_health", zm_table_int( "zombie_perk_juggernaut_health", 160 ) );
 	zm_set_var( "player_starting_health", zm_table_int( "player_starting_health", 100 ) );
-	zm_set_var( "player_health_regen_delay", zm_table_int( "player_health_regen_delay", 5000 ) );
+	zm_set_var( "player_health_regen_delay", zm_table_int( "player_health_regen_delay", 3500 ) );
 	zm_set_var( "zombie_point_scalar", 1 );
 	zm_set_var( "zombie_score_start_1p", zm_table_int( "zombie_score_start_1p", 500 ) );
 	zm_set_var( "zombie_score_kill_1player", zm_table_int( "zombie_score_kill_1player", 80 ) );

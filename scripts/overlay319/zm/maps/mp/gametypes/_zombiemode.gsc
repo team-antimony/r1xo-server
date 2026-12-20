@@ -637,12 +637,19 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 	}
 	if ( isDefined( eAttacker ) && isDefined( eAttacker.is_zombie ) && eAttacker.is_zombie )
 	{
+		now = getTime();
 		if ( isDefined( self.ignoreAttacker ) && self.ignoreAttacker == eAttacker )
 		{
 			return;
 		}
+		if ( isDefined( self.zm_last_zombie_hit_ms ) && now - self.zm_last_zombie_hit_ms < 300 )
+		{
+			return;
+		}
+		self.zm_last_zombie_hit_ms = now;
 		self.ignoreAttacker = eAttacker;
 		self thread remove_ignore_attacker();
+		iDamage = clamp_zombie_melee_damage( eAttacker, iDamage );
 	}
 	if ( iDamage <= 0 )
 	{
@@ -652,12 +659,29 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 	self finishPlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
 }
 
+clamp_zombie_melee_damage( attacker, rawDamage )
+{
+	// Retail zombie_melee inherits stock knife meleeDamage (>=100); tune to ZM 3-hit / 5-hit-Jugg TTK.
+	if ( isDefined( attacker.zm_special_kind ) )
+	{
+		if ( attacker.zm_special_kind == "dog" )
+		{
+			return 25;
+		}
+		if ( attacker.zm_special_kind == "heavy" || attacker.zm_special_kind == "heavy_armed" )
+		{
+			return 45;
+		}
+	}
+	return 35;
+}
+
 remove_ignore_attacker()
 {
 	self notify( "new_ignore_attacker" );
 	self endon( "new_ignore_attacker" );
 	self endon( "disconnect" );
-	wait( 0.4 );
+	wait( 0.5 );
 	self.ignoreAttacker = undefined;
 }
 
