@@ -33,13 +33,12 @@ init_player_score()
 	self.pers[ "score" ] = start;
 
 	hud = newClientHudElem( self );
-	hud.alignX = "center";
-	hud.alignY = "middle";
 	hud.horzAlign = "center";
 	hud.vertAlign = "middle";
 	hud.x = -12;
-	hud.y = -24;
+	hud.y = -12;
 	hud.alpha = 0;
+	hud.archived = true;
 	hud.hidewheninmenu = false;
 	if ( isDefined( level.zm_hitmarker_shader ) )
 	{
@@ -343,14 +342,14 @@ remaining_intel_count()
 make_round_notice_hud()
 {
 	hud = newHudElem();
-	hud.alignX = "right";
-	hud.alignY = "top";
-	hud.horzAlign = "right";
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center";
 	hud.vertAlign = "top";
-	hud.x = 24;
-	hud.y = 32;
+	hud.x = 0;
+	hud.y = 140;
 	hud.font = "big";
-	hud.fontScale = 1.4;
+	hud.fontScale = 1.6;
 	hud.color = ( 0.2, 0.65, 1.0 );
 	hud.glowColor = ( 0, 0, 0 );
 	hud.glowAlpha = 0;
@@ -365,12 +364,12 @@ animate_round_notice( hud, hold_time )
 	hud fadeOverTime( 0.35 );
 	hud moveOverTime( 0.35 );
 	hud.alpha = 1;
-	hud.x = -24;
+	hud.y = 128;
 	wait( 0.35 + hold_time );
 	hud fadeOverTime( 0.5 );
 	hud moveOverTime( 0.5 );
 	hud.alpha = 0;
-	hud.x = 24;
+	hud.y = 116;
 	wait( 0.5 );
 }
 

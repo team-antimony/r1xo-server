@@ -251,8 +251,6 @@ show_hitmarker( isKill, headshot )
 	if ( !isDefined( self.za_hitmarker ) )
 	{
 		hud = newClientHudElem( self );
-		hud.alignX = "center";
-		hud.alignY = "middle";
 		hud.horzAlign = "center";
 		hud.vertAlign = "middle";
 		hud.x = -12;

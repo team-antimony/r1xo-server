@@ -14,8 +14,20 @@ init_special()
 	level.zm_heavy_death_fx = loadFx( "weapon/satchel/fx_explosion_satchel_generic" );
 	level.zm_special_spawners = [];
 	level.zm_special_spawners[ "dog" ] = spawnActorSpawner( "actor_zombie_dog", ( 0, 0, 0 ) );
+	if ( isDefined( level.zm_special_spawners[ "dog" ] ) )
+	{
+		level.zm_special_spawners[ "dog" ] setSpawnerTeam( "axis" );
+	}
 	level.zm_special_spawners[ "heavy" ] = spawnActorSpawner( "actor_zombie_juggernaut_melee", ( 0, 0, 0 ) );
+	if ( isDefined( level.zm_special_spawners[ "heavy" ] ) )
+	{
+		level.zm_special_spawners[ "heavy" ] setSpawnerTeam( "axis" );
+	}
 	level.zm_special_spawners[ "heavy_armed" ] = spawnActorSpawner( "actor_zombie_juggernaut", ( 0, 0, 0 ) );
+	if ( isDefined( level.zm_special_spawners[ "heavy_armed" ] ) )
+	{
+		level.zm_special_spawners[ "heavy_armed" ] setSpawnerTeam( "axis" );
+	}
 	level.zm_final_active = false;
 	level.zm_final_phase = "idle";
 	level.zm_final_spawned = 0;

@@ -70,8 +70,8 @@ zm_build_barrier( goal )
 	{
 		bar.clip disconnectpaths();
 	}
-	bar.attack_origin = zm_safe_ground( bar.origin - anglesToForward( bar.angles ) * 48 );
-	bar.inside_point = zm_safe_ground( bar.origin + anglesToForward( bar.angles ) * 120 );
+	bar.attack_origin = zm_safe_ground( bar.origin + anglesToForward( bar.angles ) * 48 );
+	bar.inside_point = zm_safe_ground( bar.origin - anglesToForward( bar.angles ) * 72 );
 	return bar;
 }
 
@@ -179,6 +179,19 @@ zm_tear_one( barrier )
 	return true;
 }
 
+release_to_hunt()
+{
+	self.goalradius = 32;
+	self.ignoreall = false;
+	self.ignoreme = false;
+	self.safetochangescript = true;
+	p = zm_get_closest_player( self.origin );
+	if ( isDefined( p ) )
+	{
+		self setGoalPos( p.origin );
+	}
+}
+
 zombie_enter( spawnPoint )
 {
 	level endon( "game_ended" );
@@ -197,7 +210,7 @@ zombie_enter( spawnPoint )
 	barrier = zm_closest_barrier( desired );
 	if ( !isDefined( barrier ) )
 	{
-		self.ignoreall = false;
+		self release_to_hunt();
 		return;
 	}
 
@@ -206,6 +219,12 @@ zombie_enter( spawnPoint )
 	start = getTime();
 	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.attack_origin ) > 14400 && getTime() - start < 20000 )
 	{
+		near = zm_get_closest_player( self.origin );
+		if ( isDefined( near ) && distanceSquared( self.origin, near.origin ) <= 10000 )
+		{
+			self release_to_hunt();
+			return;
+		}
 		wait( 0.25 );
 	}
 	if ( !isDefined( self ) || !isAlive( self ) )
@@ -226,9 +245,6 @@ zombie_enter( spawnPoint )
 	if ( isDefined( self ) && isAlive( self ) )
 	{
 		self forceTeleport( barrier.inside_point, ( 0, self.angles[ 1 ], 0 ) );
-		self.goalradius = 32;
-		self.ignoreall = false;
-		self.ignoreme = false;
-		self.safetochangescript = true;
+		self release_to_hunt();
 	}
 }

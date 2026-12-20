@@ -304,9 +304,15 @@ spawn_one_zombie( spawnPoint, kind, roundNum )
 	ai thread zombie_think();
 	if ( special )
 	{
+		ai.goalradius = 32;
 		ai.ignoreall = false;
 		ai.ignoreme = false;
 		ai.safetochangescript = true;
+		p = zm_get_closest_player( ai.origin );
+		if ( isDefined( p ) )
+		{
+			ai setGoalPos( p.origin );
+		}
 	}
 	else
 	{
@@ -507,6 +513,24 @@ zm_log_first_spawn( roundNum, ai )
 	zm_log( "round " + roundNum + " first zombie ent " + ai getEntityNumber() + " at " + ai.origin + " hp " + ai.health );
 }
 
+zombie_update_target()
+{
+	if ( isDefined( self.zm_special_kind ) && self.zm_special_kind != "zombie" )
+	{
+		self.ignoreall = false;
+		self.ignoreme = false;
+	}
+	if ( !isDefined( self.enemy ) && ( !isDefined( self.ignoreall ) || !self.ignoreall ) )
+	{
+		p = zm_get_closest_player( self.origin );
+		if ( isDefined( p ) )
+		{
+			self.goalradius = 32;
+			self setGoalPos( p.origin );
+		}
+	}
+}
+
 zombie_think()
 {
 	self endon( "death" );
@@ -530,14 +554,7 @@ zombie_think()
 			self doDamage( self.health + 1000, self.origin );
 			return;
 		}
-		if ( !isDefined( self.enemy ) && ( !isDefined( self.ignoreall ) || !self.ignoreall ) )
-		{
-			p = zm_get_closest_player( self.origin );
-			if ( isDefined( p ) )
-			{
-				self setGoalPos( p.origin );
-			}
-		}
+		self zombie_update_target();
 		now = getTime();
 		if ( !isDefined( self.zm_failsafe_origin ) ||
 		     distanceSquared( self.origin, self.zm_failsafe_origin ) > 576 )
