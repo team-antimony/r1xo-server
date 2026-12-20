@@ -282,7 +282,10 @@ init_doors()
 		}
 		d setCursorHint( "HINT_NOICON" );
 		d setHintString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000" );
-		d useTriggerRequireLookAt();
+		if ( isDefined( d.classname ) && d.classname == "trigger_use" )
+		{
+			d useTriggerRequireLookAt();
+		}
 		d thread door_think();
 	}
 }
@@ -402,7 +405,10 @@ init_debris()
 		}
 		d setCursorHint( "HINT_NOICON" );
 		d setHintString( &"ZOMBIE_BUTTON_BUY_CLEAR_DEBRIS_1000" );
-		d useTriggerRequireLookAt();
+		if ( isDefined( d.classname ) && d.classname == "trigger_use" )
+		{
+			d useTriggerRequireLookAt();
+		}
 		d thread debris_think();
 	}
 }
@@ -1295,7 +1301,10 @@ init_wallbuys()
 		trig.zombie_weapon_upgrade = name;
 		trig setCursorHint( "HINT_NOICON" );
 		trig setHintString( maps\mp\gametypes\_zm_weapons::weapon_record( name ).hint + " - " + maps\mp\gametypes\_zm_weapons::get_weapon_cost( name ) );
-		trig useTriggerRequireLookAt();
+		if ( isDefined( trig.classname ) && trig.classname == "trigger_use" )
+		{
+			trig useTriggerRequireLookAt();
+		}
 		trig thread wallbuy_think();
 		count = count + 1;
 	}
@@ -1370,7 +1379,10 @@ init_ammo_boxes()
 		box = level.zm_ammo_boxes[ i ];
 		box setCursorHint( "HINT_NOICON" );
 		box setHintString( &"ZOMBIE_CRATE_AMMO_REFILL" );
-		box useTriggerRequireLookAt();
+		if ( isDefined( box.classname ) && box.classname == "trigger_use" )
+		{
+			box useTriggerRequireLookAt();
+		}
 		box thread ammo_box_think();
 	}
 	zm_log( "ammo boxes ready " + level.zm_ammo_boxes.size );
