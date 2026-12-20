@@ -442,3 +442,90 @@ start()
 
 	thread survivalLoop();
 }
+
+// Clean-room consumable token helpers backed by r1xo economy backend
+// (50000 = respawn token, 60208 = ammoRefill, 60134 = repair_kit).
+// Offline/sandbox mode remains playable via codol_backendOfflineTokens.
+survival_await_token_result( req_id )
+{
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		self waittill( "codol_token_result", got_id, ok, remaining, tx_key );
+		if ( got_id == req_id )
+		{
+			res = spawnStruct();
+			res.ok = ok;
+			res.remaining = remaining;
+			res.tx_key = tx_key;
+			return res;
+		}
+	}
+}
+
+survival_try_consume_respawn_token()
+{
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	if ( !isDefined( self codol_getTokenCount( 50000 ) ) || self codol_getTokenCount( 50000 ) <= 0 )
+		return false;
+	req_id = self codol_consumeToken( 50000, 1, "surv_respawn" );
+	if ( !isDefined( req_id ) || req_id <= 0 )
+		return false;
+	res = self survival_await_token_result( req_id );
+	if ( !isDefined( res ) || !res.ok )
+		return false;
+	self iprintlnbold( "Respawn Token used (" + res.remaining + " left)." );
+	return true;
+}
+
+survival_try_ammo_refill_token()
+{
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	if ( !isDefined( self codol_getTokenCount( 60208 ) ) || self codol_getTokenCount( 60208 ) <= 0 )
+		return false;
+	req_id = self codol_consumeToken( 60208, 1, "surv_ammo" );
+	if ( !isDefined( req_id ) || req_id <= 0 )
+		return false;
+	res = self survival_await_token_result( req_id );
+	if ( !isDefined( res ) || !res.ok )
+		return false;
+	weapons = self getWeaponsListAll();
+	if ( !isDefined( weapons ) || weapons.size == 0 )
+	{
+		self codol_refundToken( res.tx_key );
+		return false;
+	}
+	for ( i = 0; i < weapons.size; i++ )
+	{
+		w = weapons[ i ];
+		if ( isDefined( w ) && w != "" && w != "none" )
+			self giveMaxAmmo( w );
+	}
+	self iprintlnbold( "Ammo Refill used (" + res.remaining + " left)." );
+	return true;
+}
+
+survival_try_repair_kit_token()
+{
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	if ( !isDefined( self codol_getTokenCount( 60134 ) ) || self codol_getTokenCount( 60134 ) <= 0 )
+		return false;
+	req_id = self codol_consumeToken( 60134, 1, "surv_repair" );
+	if ( !isDefined( req_id ) || req_id <= 0 )
+		return false;
+	res = self survival_await_token_result( req_id );
+	if ( !isDefined( res ) || !res.ok )
+		return false;
+	if ( !isAlive( self ) )
+	{
+		self codol_refundToken( res.tx_key );
+		return false;
+	}
+	self.health = self.maxhealth;
+	self iprintlnbold( "Repair Kit used (" + res.remaining + " left)." );
+	return true;
+}

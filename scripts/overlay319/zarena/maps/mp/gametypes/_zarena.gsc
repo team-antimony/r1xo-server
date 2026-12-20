@@ -532,12 +532,74 @@ begin_down()
 	{
 		self iprintlnbold( "You are down! Bleedout imminent." );
 		self thread zarena_bleedout( 12.0 );
+		self thread zarena_self_revive_token_watch();
 	}
 	else
 	{
 		self iprintlnbold( "You are down! A teammate can revive you." );
 		self thread zarena_bleedout( 30.0 );
 		self thread zarena_revive_watch();
+		self thread zarena_self_revive_token_watch();
+	}
+}
+
+zarena_self_revive_token_watch()
+{
+	self endon( "player_revived" );
+	self endon( "za_downed_over" );
+	self endon( "death" );
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+
+	if ( !isDefined( self codol_getTokenCount( 50000 ) ) || self codol_getTokenCount( 50000 ) <= 0 )
+	{
+		return;
+	}
+	self iprintln( "Hold USE to consume a Revive Token (" + self codol_getTokenCount( 50000 ) + " left)" );
+	held = 0.0;
+	for ( ;; )
+	{
+		wait( 0.1 );
+		if ( !( isDefined( self.za_downed ) && self.za_downed ) )
+		{
+			return;
+		}
+		if ( !self useButtonPressed() )
+		{
+			held = 0.0;
+			continue;
+		}
+		held = held + 0.1;
+		if ( held < 1.5 )
+		{
+			continue;
+		}
+		req_id = self codol_consumeToken( 50000, 1, "za_self_revive" );
+		if ( !isDefined( req_id ) || req_id <= 0 )
+		{
+			return;
+		}
+		for ( ;; )
+		{
+			self waittill( "codol_token_result", got_id, ok, remaining, tx_key );
+			if ( got_id == req_id )
+			{
+				break;
+			}
+		}
+		if ( !ok )
+		{
+			self iprintlnbold( "No Revive Token available." );
+			return;
+		}
+		if ( !( isDefined( self.za_downed ) && self.za_downed ) )
+		{
+			self codol_refundToken( tx_key );
+			return;
+		}
+		self iprintlnbold( "Revive Token used (" + remaining + " left)." );
+		self revive_success( self );
+		return;
 	}
 }
 

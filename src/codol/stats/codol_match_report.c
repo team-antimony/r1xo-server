@@ -1,6 +1,7 @@
 /* See codol_match_report.h for the lobby contract this file implements.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_match_report.h"
+#include "codol_backend_tokens.h"
 #include "codol_profile.h"
 #include "codol_script_profile_vm.h"
 #include "codol_stats.h"
@@ -112,6 +113,11 @@ typedef struct {
     int weapon_xp[CODOL_MATCH_REPORT_WEAPONS];
     unsigned char weapons;
     unsigned char weapon_overflow;
+    /* Departed rows freeze consumable token usage before the slot drops. */
+    int respawn_tokens_used;
+    int team_revive_used;
+    int ammo_refill_used;
+    int repair_kit_used;
 } codol_match_row_t;
 
 static codol_match_row_t live[MAX_CLIENTS];
@@ -424,6 +430,7 @@ void CODOL_MatchReportClientAttached(unsigned client, uint64_t uid)
     live[client] = row;
     /* A new attachment is measured from its own bytes again. */
     challenge_base_valid[client] = 0;
+    CODOL_BackendTokensClientAttached(client, uid);
     Com_Printf(CON_CHANNEL_SERVER,
         "CoDOL match report: client %u uid %llu baseline %d XP%s\n",
         client, (unsigned long long)uid, row.baseline_xp,
@@ -469,6 +476,8 @@ static void freeze(unsigned client, codol_match_row_t *out)
     /* Settle the challenge deltas the same way: once the slot is released the
      * session blob is freed and the difference is unrecoverable. */
     challenge_stay_deltas(client, &row, challenge_into_row);
+    CODOL_BackendTokensUsageCounts(client, &row.respawn_tokens_used, &row.team_revive_used,
+                                   &row.ammo_refill_used, &row.repair_kit_used);
     row.baseline_valid = 0;
     *out = row;
 }
@@ -479,6 +488,7 @@ void CODOL_MatchReportClientDropped(unsigned client)
     unsigned i;
     if (client >= MAX_CLIENTS || !live[client].used) return;
     freeze(client, &row);
+    CODOL_BackendTokensClientDropped(client);
     memset(&live[client], 0, sizeof(live[client]));
     challenge_base_valid[client] = 0;
     Com_Printf(CON_CHANNEL_SERVER,
@@ -755,6 +765,24 @@ static void append_row(buffer_t *b, int slot, const codol_match_row_t *row,
                 "CoDOL match report: %s advanced more than %u challenges; the rest "
                 "are not in the report\n", row->name[0] ? row->name : "a player",
                 (unsigned)CODOL_MATCH_REPORT_CHALLENGES);
+        {
+            int rt = row->respawn_tokens_used, tr = row->team_revive_used;
+            int ar = row->ammo_refill_used, rk = row->repair_kit_used;
+            if (client >= 0) {
+                CODOL_BackendTokensUsageCounts((unsigned)client, &rt, &tr, &ar, &rk);
+            }
+            if (rt > 0 || tr > 0 || ar > 0 || rk > 0) {
+                append_text(b, ", \"consumables\": {\"revive_tokens_used\": ");
+                append_int(b, rt);
+                append_text(b, ", \"team_revive_used\": ");
+                append_int(b, tr);
+                append_text(b, ", \"ammo_refill_used\": ");
+                append_int(b, ar);
+                append_text(b, ", \"repair_kit_used\": ");
+                append_int(b, rk);
+                append_text(b, "}");
+            }
+        }
     }
     append_text(b, "}");
 }
@@ -979,6 +1007,7 @@ int CODOL_WriteMatchReport(const char *reason)
     Com_Printf(CON_CHANNEL_SERVER,
         "CoDOL match report: wrote %d rows (%d human, %d XP, reason %s) to %s/%s\n",
         rows, humans, earned_total, reason && *reason ? reason : "ended", directory, file_name);
+    CODOL_BackendTokensPostMatchReport(b.data, b.used, file_name);
     /* One line per human row, so a report the lobby never folds can still be
      * credited by hand from the console log alone. */
     for (i = 0; i < MAX_CLIENTS; ++i) {
@@ -1021,6 +1050,7 @@ int CODOL_WriteMatchReport(const char *reason)
         memset(live[i].weapon_xp, 0, sizeof(live[i].weapon_xp));
         live[i].weapons = 0;
         live[i].weapon_overflow = 0;
+        CODOL_BackendTokensResetUsage(i);
         for (n = 0; n < CODOL_MATCH_REPORT_STATS; ++n) {
             int value = 0;
             live[i].stat_carry[n] = 0;
