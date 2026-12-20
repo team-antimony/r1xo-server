@@ -109,7 +109,8 @@ combat()
 			}
 			self setFlaggedAnimKnobAllRestart( "meleeanim", clip, %body, 1, 0.2, rate );
 			wait( 0.5 );
-			if ( isAlive( self.enemy ) && distanceSquared( self.origin, self.enemy.origin ) <= 14400 &&
+			if ( isDefined( self.enemy ) && isAlive( self.enemy ) &&
+			     distanceSquared( self.origin, self.enemy.origin ) <= 14400 &&
 			     isDefined( self.aiweapon ) && self.aiweapon != "" )
 			{
 				self melee();

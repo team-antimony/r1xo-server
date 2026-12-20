@@ -331,7 +331,7 @@ give_box_reward( player, name )
 	if ( name == "full_ammo" )
 	{
 		refill_player_ammo( player );
-		player iprintlnbold( "Max Ammo!" );
+		player iprintlnbold( &"ZOMBIE_POWERUP_MAX_AMMO" );
 		return true;
 	}
 	if ( !codol_isWeaponMounted( name ) )
@@ -350,6 +350,12 @@ give_box_reward( player, name )
 	player giveWeapon( name );
 	player giveMaxAmmo( name );
 	player switchToWeapon( name );
-	player iprintlnbold( "Mystery Box: " + name );
+	label = name;
+	rec = weapon_record( name );
+	if ( isDefined( rec ) && isDefined( rec.hint ) && rec.hint != "" )
+	{
+		label = rec.hint;
+	}
+	player iprintlnbold( "Mystery Box: " + label );
 	return true;
 }

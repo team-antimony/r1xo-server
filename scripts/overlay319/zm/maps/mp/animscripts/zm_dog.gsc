@@ -66,7 +66,8 @@ combat()
 		self animmode( "zonly_physics" );
 		self setAnimKnob( %zombie_dog_run_attack, 1, 0.1, 1 );
 		wait( 0.35 );
-		if ( isAlive( self.enemy ) && distanceSquared( self.origin, self.enemy.origin ) <= 10000 &&
+		if ( isDefined( self.enemy ) && isAlive( self.enemy ) &&
+		     distanceSquared( self.origin, self.enemy.origin ) <= 10000 &&
 		     isDefined( self.aiweapon ) && self.aiweapon != "" )
 		{
 			self melee();

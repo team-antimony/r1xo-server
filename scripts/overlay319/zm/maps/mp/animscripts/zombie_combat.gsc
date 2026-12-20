@@ -29,7 +29,7 @@ main()
 				rate = self.animplaybackrate;
 			}
 			self setFlaggedAnimKnobAllRestart( "meleeanim", clip, %body, 1, 0.2, rate );
-			self zombie_melee_wait();
+			self zombie_melee_wait( clip, rate );
 		}
 		else
 		{
@@ -66,8 +66,43 @@ zombie_attack_clip()
 	return clip;
 }
 
-zombie_melee_wait()
+zombie_melee_wait( clip, rate )
 {
+	maxLen = getAnimLength( clip );
+	if ( !isDefined( maxLen ) || maxLen <= 0.1 )
+	{
+		maxLen = 0.8;
+	}
+	if ( isDefined( rate ) && rate > 0.1 )
+	{
+		maxLen = maxLen / rate;
+	}
+	if ( maxLen > 1.5 )
+	{
+		maxLen = 1.5;
+	}
+	state = spawnStruct();
+	state.hit_done = false;
+	state.done = false;
+	self thread zombie_melee_notes( state );
+	self thread zombie_melee_timeout( state, maxLen );
+	while ( !state.done )
+	{
+		wait( 0.05 );
+	}
+	state notify( "stop_melee_wait" );
+	// Ensure clips lacking a "fire" notetrack still land point-blank melee hits.
+	if ( !state.hit_done )
+	{
+		self zombie_try_hit();
+	}
+}
+
+zombie_melee_notes( state )
+{
+	self endon( "killanimscript" );
+	self endon( "death" );
+	state endon( "stop_melee_wait" );
 	for ( ;; )
 	{
 		self waittill( "meleeanim", note );
@@ -77,15 +112,26 @@ zombie_melee_wait()
 		}
 		if ( note == "end" || note == "finish" || note == "undefined" )
 		{
+			state.done = true;
 			return;
 		}
 		if ( note == "fire" )
 		{
 			self zombie_try_hit();
+			state.hit_done = true;
 			continue;
 		}
 		self zombie_note_handle( note, "meleeanim" );
 	}
+}
+
+zombie_melee_timeout( state, maxLen )
+{
+	self endon( "killanimscript" );
+	self endon( "death" );
+	state endon( "stop_melee_wait" );
+	wait( maxLen );
+	state.done = true;
 }
 
 zombie_try_hit()

@@ -48,6 +48,7 @@ init()
 	init_flags();
 	maps\mp\gametypes\_zm_weapons::init_weapons();
 	maps\mp\gametypes\_zm_world::precache_world_assets();
+	maps\mp\gametypes\_zm_audio::init_audio_fx();
 	maps\mp\gametypes\_zm_spawner::resolve_melee_weapon();
 	maps\mp\gametypes\_zm_score::init_hud();
 	maps\mp\gametypes\_zm_intro::init();
@@ -707,7 +708,7 @@ end_game( reason )
 	players = zm_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
-		players[ i ] iprintlnbold( "Game Over" );
+		players[ i ] iprintlnbold( &"ZOMBIE_GAME_OVER" );
 	}
 	if ( reason == "round_limit" )
 	{

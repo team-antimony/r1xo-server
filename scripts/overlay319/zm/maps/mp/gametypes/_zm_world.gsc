@@ -16,6 +16,9 @@ precache_world_assets()
 	precacheShader( "zombie_powerswitch_icon" );
 	precacheString( &"MP_PLUS" );
 	precacheString( &"ZOMBIE_RANDOM_WEAPON_950" );
+	precacheString( &"ZOMBIE_BOX_SHORT" );
+	precacheString( &"ZOMBIE_CHEST_MAXAMMO" );
+	precacheString( &"ZOMBIE_TRADE_WEAPON" );
 	precacheString( &"ZOMBIE_ELECTRIC_SWITCH" );
 	precacheString( &"ZOMBIE_NEED_POWER" );
 	precacheString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000" );
@@ -33,6 +36,7 @@ precache_world_assets()
 	precacheString( &"ZOMBIE_PERK_PACKAPUNCH" );
 	precacheString( &"ZOMBIE_PERK_PACKAPUNCH_EXP" );
 	precacheString( &"ZOMBIE_UPGRADE_MAX" );
+	precacheString( &"ZOMBIE_CANT_UPGRADE_WEAPON" );
 	precacheString( &"ZOMBIE_CRATE_AMMO_REFILL" );
 	precacheString( &"ZOMBIE_CRATE_AMMO_FULL" );
 	precacheString( &"ZOMBIE_CRATE_AMMO_SHORT" );
@@ -44,6 +48,9 @@ precache_world_assets()
 	precacheString( &"ZOMBIE_TELEPORT_TO_CORE" );
 	precacheString( &"ZOMBIE_TELEPORT_COOLDOWN" );
 	precacheString( &"ZOMBIE_POWERUP_MAX_AMMO" );
+	precacheString( &"ZOMBIE_GAME_OVER" );
+	precacheString( &"ZOMBIE_WARNING_DOG_ARRIVED" );
+	precacheString( &"ZOMBIE_WARNING_JUGGERNAUT_ARRIVED" );
 	level.zm_hitmarker_shader = "damage_feedback";
 	level.zm_killmarker_shader = "kill_feedback";
 }
@@ -624,7 +631,7 @@ upgrade_think()
 		upgrade = maps\mp\gametypes\_zm_weapons::get_upgrade_name( current );
 		if ( !isDefined( upgrade ) )
 		{
-			player iprintlnbold( "This weapon cannot be upgraded" );
+			player iprintlnbold( &"ZOMBIE_CANT_UPGRADE_WEAPON" );
 			wait( 0.4 );
 			continue;
 		}
@@ -645,59 +652,393 @@ upgrade_think()
 
 // ------------------------------------------------------------------ MYSTERY BOX
 
+chest_find_clip( baseOrigin )
+{
+	if ( !isDefined( baseOrigin ) )
+	{
+		return undefined;
+	}
+	for ( i = 0; i < 8; i++ )
+	{
+		clip = getEnt( "magic_box_clip_" + i, "targetname" );
+		if ( isDefined( clip ) && distanceSquared( clip.origin, baseOrigin ) < 4096 )
+		{
+			return clip;
+		}
+	}
+	return undefined;
+}
+
+chest_link_parts( chest, trig )
+{
+	if ( !isDefined( trig.target ) || trig.target == "" )
+	{
+		return;
+	}
+	lid = getEnt( trig.target, "targetname" );
+	if ( !isDefined( lid ) )
+	{
+		return;
+	}
+	chest.lid = lid;
+	if ( isDefined( lid.angles ) )
+	{
+		chest.lid_closed_angles = lid.angles;
+	}
+	if ( !isDefined( lid.target ) || lid.target == "" )
+	{
+		return;
+	}
+	wspawn = getEnt( lid.target, "targetname" );
+	if ( !isDefined( wspawn ) )
+	{
+		return;
+	}
+	chest.weapon_origin = wspawn.origin;
+	if ( isDefined( wspawn.angles ) )
+	{
+		chest.weapon_angles = wspawn.angles;
+	}
+	if ( isDefined( wspawn.target ) && wspawn.target != "" )
+	{
+		chest.base = getEnt( wspawn.target, "targetname" );
+	}
+}
+
+chest_build( trig )
+{
+	chest = spawnStruct();
+	chest.trig = trig;
+	chest.orig_origin = trig.origin;
+	chest.name = "chest";
+	if ( isDefined( trig.script_noteworthy ) && trig.script_noteworthy != "" )
+	{
+		chest.name = trig.script_noteworthy;
+	}
+	chest.lid = undefined;
+	chest.lid_closed_angles = ( 0, 0, 0 );
+	chest.weapon_origin = trig.origin;
+	chest.weapon_angles = ( 0, 0, 0 );
+	chest.base = undefined;
+	chest.clip = undefined;
+	chest.rubble = getEntArray( chest.name + "_rubble", "script_noteworthy" );
+	chest.use_count = 0;
+
+	chest_link_parts( chest, trig );
+	if ( isDefined( chest.base ) )
+	{
+		chest.clip = chest_find_clip( chest.base.origin );
+	}
+	else if ( isDefined( chest.lid ) )
+	{
+		chest.clip = chest_find_clip( chest.lid.origin );
+	}
+	trig setCursorHint( "HINT_NOICON" );
+	trig.zm_trigger_disabled = false;
+	return chest;
+}
+
+chest_set_active( chest, active )
+{
+	if ( !isDefined( chest ) )
+	{
+		return;
+	}
+	if ( active )
+	{
+		if ( isDefined( chest.lid ) )
+		{
+			chest.lid.angles = chest.lid_closed_angles;
+			chest.lid show();
+		}
+		if ( isDefined( chest.base ) )
+		{
+			chest.base show();
+		}
+		if ( isDefined( chest.clip ) )
+		{
+			chest.clip solid();
+		}
+		if ( isDefined( chest.rubble ) )
+		{
+			for ( r = 0; r < chest.rubble.size; r++ )
+			{
+				chest.rubble[ r ] hide();
+			}
+		}
+		chest.trig.origin = chest.orig_origin;
+		chest.trig.zm_trigger_disabled = false;
+		chest.trig setHintString( &"ZOMBIE_RANDOM_WEAPON_950" );
+	}
+	else
+	{
+		if ( isDefined( chest.lid ) )
+		{
+			chest.lid hide();
+		}
+		if ( isDefined( chest.base ) )
+		{
+			chest.base hide();
+		}
+		if ( isDefined( chest.clip ) )
+		{
+			chest.clip notSolid();
+		}
+		if ( isDefined( chest.rubble ) )
+		{
+			for ( r = 0; r < chest.rubble.size; r++ )
+			{
+				chest.rubble[ r ] show();
+			}
+		}
+		chest.trig setHintString( "" );
+		zm_disable_trigger( chest.trig );
+	}
+}
+
+chest_pick_initial()
+{
+	if ( level.zm_chests.size < 1 )
+	{
+		return undefined;
+	}
+	mapname = getDvar( "mapname" );
+	preferred = "start_chest";
+	// On zm_asylum_sh (Verruckt), start_chest is upstairs behind locked doors while
+	// initial_spawn_points are all downstairs near opened_chest.
+	if ( mapname == "zm_asylum_sh" )
+	{
+		preferred = "opened_chest";
+	}
+	for ( i = 0; i < level.zm_chests.size; i++ )
+	{
+		if ( level.zm_chests[ i ].name == preferred )
+		{
+			return level.zm_chests[ i ];
+		}
+	}
+	for ( i = 0; i < level.zm_chests.size; i++ )
+	{
+		if ( level.zm_chests[ i ].name == "start_chest" )
+		{
+			return level.zm_chests[ i ];
+		}
+	}
+	return level.zm_chests[ 0 ];
+}
+
 init_chests()
 {
 	level.zm_chests = [];
-	chests = getEntArray( "treasure_chest_use", "targetname" );
-	if ( chests.size < 1 )
+	level.zm_box_busy = false;
+	trigs = getEntArray( "treasure_chest_use", "targetname" );
+	if ( trigs.size < 1 )
 	{
 		zm_log( "no mystery box triggers" );
 		return;
 	}
-	active = undefined;
-	for ( i = 0; i < chests.size; i++ )
+	for ( i = 0; i < trigs.size; i++ )
 	{
-		if ( isDefined( chests[ i ].script_noteworthy ) && chests[ i ].script_noteworthy == "start_chest" )
-		{
-			active = chests[ i ];
-			break;
-		}
+		chest = chest_build( trigs[ i ] );
+		level.zm_chests[ level.zm_chests.size ] = chest;
 	}
-	if ( !isDefined( active ) )
-	{
-		active = chests[ 0 ];
-	}
+	active = chest_pick_initial();
 	level.zm_active_chest = active;
-	for ( i = 0; i < chests.size; i++ )
+	for ( i = 0; i < level.zm_chests.size; i++ )
 	{
-		chests[ i ] setCursorHint( "HINT_NOICON" );
-		if ( chests[ i ] == active )
-		{
-			chests[ i ] setHintString( &"ZOMBIE_RANDOM_WEAPON_950" );
-		}
-		else
-		{
-			chests[ i ] setHintString( "" );
-		}
-		chests[ i ] thread chest_think();
+		chest = level.zm_chests[ i ];
+		chest_set_active( chest, chest == active );
+		chest.trig thread chest_think( chest );
 	}
 	activeName = "unknown";
-	if ( isDefined( active.script_noteworthy ) )
+	if ( isDefined( active ) && isDefined( active.name ) )
 	{
-		activeName = active.script_noteworthy;
+		activeName = active.name;
 	}
-	zm_log( "mystery boxes: " + chests.size + " (active " + activeName + ")" );
+	zm_log( "mystery boxes: " + level.zm_chests.size + " (active " + activeName + ")" );
 }
 
-chest_think()
+chest_should_move( chest )
 {
-	if ( self != level.zm_active_chest )
+	if ( level.zm_chests.size < 2 )
+	{
+		return false;
+	}
+	uses = chest.use_count;
+	if ( uses < 4 )
+	{
+		return false;
+	}
+	if ( uses < 8 )
+	{
+		return randomInt( 100 ) < 15;
+	}
+	if ( uses < 13 )
+	{
+		return randomInt( 100 ) < 30;
+	}
+	return randomInt( 100 ) < 50;
+}
+
+chest_relocate( oldChest )
+{
+	pool = [];
+	for ( i = 0; i < level.zm_chests.size; i++ )
+	{
+		if ( level.zm_chests[ i ] != oldChest )
+		{
+			pool[ pool.size ] = level.zm_chests[ i ];
+		}
+	}
+	if ( pool.size < 1 )
 	{
 		return;
 	}
+	next = pool[ randomInt( pool.size ) ];
+	oldChest.use_count = 0;
+	chest_set_active( oldChest, false );
+	level.zm_active_chest = next;
+	chest_set_active( next, true );
+	zm_log( "mystery box moved to " + next.name );
+}
+
+chest_weapon_display_model( name )
+{
+	if ( !isDefined( name ) || name == "" || name == "full_ammo" )
+	{
+		return undefined;
+	}
+	mdl = getWeaponModel( name );
+	if ( isDefined( mdl ) && mdl != "" && codol_isModelMounted( mdl ) )
+	{
+		return mdl;
+	}
+	return undefined;
+}
+
+chest_cycle_visual( chest, duration )
+{
+	modelEnt = spawn( "script_model", chest.weapon_origin + ( 0, 0, 14 ) );
+	modelEnt.angles = chest.weapon_angles;
+	modelEnt moveTo( chest.weapon_origin + ( 0, 0, 42 ), duration, 0.2, 0.5 );
+	elapsed = 0.0;
+	step = 0.1;
+	while ( elapsed < duration )
+	{
+		cand = maps\mp\gametypes\_zm_weapons::box_random_reward();
+		mdl = chest_weapon_display_model( cand );
+		if ( isDefined( mdl ) )
+		{
+			modelEnt setModel( mdl );
+		}
+		wait( step );
+		elapsed = elapsed + step;
+		if ( elapsed > duration * 0.6 )
+		{
+			step = 0.25;
+		}
+		else if ( elapsed > duration * 0.35 )
+		{
+			step = 0.15;
+		}
+	}
+	return modelEnt;
+}
+
+chest_wait_pickup( chest, owner, modelEnt, reward )
+{
+	if ( reward == "full_ammo" )
+	{
+		self setHintString( &"ZOMBIE_CHEST_MAXAMMO" );
+	}
+	else
+	{
+		label = reward;
+		rec = maps\mp\gametypes\_zm_weapons::weapon_record( reward );
+		if ( isDefined( rec ) && isDefined( rec.hint ) && rec.hint != "" )
+		{
+			label = rec.hint;
+		}
+		self setHintString( &"ZOMBIE_TRADE_WEAPON", label );
+	}
+	deadline = getTime() + 10000;
+	lowered = false;
+	while ( getTime() < deadline && isDefined( owner ) && isPlayer( owner ) && zm_player_valid( owner ) )
+	{
+		if ( !lowered && deadline - getTime() <= 3500 && isDefined( modelEnt ) )
+		{
+			lowered = true;
+			modelEnt moveTo( chest.weapon_origin + ( 0, 0, 14 ), 3.5, 0.3, 0.3 );
+		}
+		if ( owner useButtonPressed() && distanceSquared( owner.origin, chest.orig_origin ) <= 14400 )
+		{
+			maps\mp\gametypes\_zm_weapons::give_box_reward( owner, reward );
+			return;
+		}
+		wait( 0.05 );
+	}
+}
+
+chest_close_lid( chest, modelEnt )
+{
+	if ( isDefined( modelEnt ) )
+	{
+		modelEnt delete();
+	}
+	if ( isDefined( chest.lid ) )
+	{
+		chest.lid rotateTo( chest.lid_closed_angles, 0.5, 0.1, 0.1 );
+	}
+	wait( 0.6 );
+}
+
+chest_run_roll( chest, player )
+{
+	level.zm_box_busy = true;
+	chest.use_count = chest.use_count + 1;
+	self setHintString( "" );
+	if ( isDefined( chest.lid ) )
+	{
+		chest.lid rotateTo( chest.lid_closed_angles + ( 0, 0, -90 ), 0.65, 0.15, 0.15 );
+	}
+	modelEnt = chest_cycle_visual( chest, 3.0 );
+	if ( chest_should_move( chest ) )
+	{
+		player maps\mp\gametypes\_zm_score::add_energy( zm_battery_unit() );
+		player iprintlnbold( "Mystery Box relocating..." );
+		wait( 1.2 );
+		chest_close_lid( chest, modelEnt );
+		chest_relocate( chest );
+		level.zm_box_busy = false;
+		return;
+	}
+	reward = maps\mp\gametypes\_zm_weapons::box_random_reward();
+	finalModel = chest_weapon_display_model( reward );
+	if ( isDefined( finalModel ) && isDefined( modelEnt ) )
+	{
+		modelEnt setModel( finalModel );
+	}
+	wait( 0.25 );
+	self chest_wait_pickup( chest, player, modelEnt, reward );
+	self setHintString( "" );
+	chest_close_lid( chest, modelEnt );
+	if ( chest == level.zm_active_chest )
+	{
+		self setHintString( &"ZOMBIE_RANDOM_WEAPON_950" );
+	}
+	level.zm_box_busy = false;
+}
+
+chest_think( chest )
+{
+	level endon( "game_ended" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
+		if ( chest != level.zm_active_chest || ( isDefined( level.zm_box_busy ) && level.zm_box_busy ) )
+		{
+			continue;
+		}
 		if ( !isDefined( player ) || !isPlayer( player ) || !zm_player_valid( player ) )
 		{
 			continue;
@@ -708,13 +1049,11 @@ chest_think()
 		}
 		if ( !player maps\mp\gametypes\_zm_score::spend_energy( zm_battery_unit() ) )
 		{
-			player iprintlnbold( "Not enough battery energy (need 1 battery)" );
+			player iprintlnbold( &"ZOMBIE_BOX_SHORT" );
 			wait( 0.4 );
 			continue;
 		}
-		reward = maps\mp\gametypes\_zm_weapons::box_random_reward();
-		maps\mp\gametypes\_zm_weapons::give_box_reward( player, reward );
-		wait( 0.5 );
+		self chest_run_roll( chest, player );
 	}
 }
 
@@ -723,6 +1062,10 @@ chest_think()
 init_wallbuys()
 {
 	wall = getEntArray( "weapon_upgrade", "targetname" );
+	if ( wall.size < 1 )
+	{
+		return;
+	}
 	count = 0;
 	for ( i = 0; i < wall.size; i++ )
 	{
@@ -1415,7 +1758,10 @@ powerup_full_ammo( players )
 powerup_insta_kill( players )
 {
 	level.zm_insta_kill_active = true;
-	players[ 0 ] iprintlnbold( "Insta-Kill!" );
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] iprintlnbold( "Insta-Kill!" );
+	}
 	wait( 30.0 );
 	level.zm_insta_kill_active = false;
 }
@@ -1423,7 +1769,10 @@ powerup_insta_kill( players )
 powerup_double_points( players )
 {
 	level.zm_double_points_active = true;
-	players[ 0 ] iprintlnbold( "Double Points!" );
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] iprintlnbold( "Double Points!" );
+	}
 	wait( 30.0 );
 	level.zm_double_points_active = false;
 }

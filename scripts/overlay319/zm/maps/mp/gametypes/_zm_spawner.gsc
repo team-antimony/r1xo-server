@@ -362,6 +362,7 @@ zm_configure_actor_identity( ai, spawnPoint, roundNum, hp, special )
 	ai.allowpain = true;
 	ai.ignoreall = !special;
 	ai.ignoreme = false;
+	ai.goalradius = 32;
 	ai.meleeattackdist = 64;
 	ai.pathEnemyFightDist = 64;
 	ai.stopanimdistsq = 1024;
@@ -521,14 +522,19 @@ zombie_update_target()
 		self.ignoreall = false;
 		self.ignoreme = false;
 	}
-	if ( !isDefined( self.enemy ) && ( !isDefined( self.ignoreall ) || !self.ignoreall ) )
+	if ( isDefined( self.ignoreall ) && self.ignoreall )
 	{
-		p = zm_get_closest_player( self.origin );
-		if ( isDefined( p ) )
-		{
-			self.goalradius = 32;
-			self setGoalPos( p.origin );
-		}
+		return;
+	}
+	p = zm_get_closest_player( self.origin );
+	if ( !isDefined( p ) )
+	{
+		return;
+	}
+	if ( !isDefined( self.enemy ) || distanceSquared( self.origin, p.origin ) <= 10000 )
+	{
+		self.goalradius = 32;
+		self setGoalPos( p.origin );
 	}
 }
 
