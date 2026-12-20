@@ -15,23 +15,23 @@ zm_init_rule_profile()
 {
 	profile = spawnStruct();
 	profile.rounds = level.zm_round_limit;
-	profile.holdout_seconds = 0;
-	profile.charge_seconds = 180;
+	profile.holdout_seconds = 0.0;
+	profile.charge_seconds = 180.0;
 	if ( level.zm_difficulty == 2 )
 	{
-		profile.charge_seconds = 240;
+		profile.charge_seconds = 240.0;
 	}
-	profile.portal_seconds = 60;
-	profile.boss_first_delay_sec = 15;
-	profile.boss_interval_sec = 60;
-	profile.bleedout_seconds = 45;
+	profile.portal_seconds = 60.0;
+	profile.boss_first_delay_sec = 15.0;
+	profile.boss_interval_sec = 60.0;
+	profile.bleedout_seconds = 45.0;
 	mapname = getDvar( "mapname" );
 	if ( level.zm_difficulty == 2 && ( mapname == "zm_prototype_sh" || mapname == "zm_asylum_sh" ) )
 	{
-		profile.holdout_seconds = 45;
+		profile.holdout_seconds = 45.0;
 		if ( mapname == "zm_prototype_sh" )
 		{
-			profile.bleedout_seconds = 40;
+			profile.bleedout_seconds = 40.0;
 		}
 	}
 	level.zm_rule_profile = profile;
@@ -600,11 +600,18 @@ player_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHi
 	self.zm_spawn_ready = false;
 	self.laststand = false;
 	self.zm_bled_out = true;
-	if ( !isDefined( self.deaths ) )
+	if ( isDefined( self.zm_death_counted ) && self.zm_death_counted )
 	{
-		self.deaths = 0;
+		self.zm_death_counted = undefined;
 	}
-	self.deaths = self.deaths + 1;
+	else
+	{
+		if ( !isDefined( self.deaths ) )
+		{
+			self.deaths = 0;
+		}
+		self.deaths = self.deaths + 1;
+	}
 	level thread check_all_dead();
 	if ( level.game_ended )
 	{
@@ -680,15 +687,20 @@ end_game( reason )
 	level.no_zombies = true;
 	level.zm_end_reason = reason;
 	setDvar( "scr_gameended", 1 );
-	level notify( "end_of_round" );
-	level notify( "end_game" );
-	level notify( "game_ended" );
 	players = zm_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
 		players[ i ] iprintlnbold( "Game Over" );
 	}
 	zm_log( "game over: " + reason );
+	level thread zm_end_game_exit();
+	level notify( "end_of_round" );
+	level notify( "end_game" );
+	level notify( "game_ended" );
+}
+
+zm_end_game_exit()
+{
 	wait( 2.0 );
 	exitLevel( false );
 }
@@ -790,17 +802,17 @@ zm_complete_round()
 		}
 		return false;
 	}
-	between = int( zm_get_var( "zombie_between_round_time", 10 ) );
-	if ( between > 5 )
+	between = zm_get_var( "zombie_between_round_time", 10 ) * 1.0;
+	if ( between > 5.0 )
 	{
-		between = 5;
+		between = 5.0;
 	}
-	if ( between < 1 )
+	if ( between < 1.0 )
 	{
-		between = 1;
+		between = 1.0;
 	}
 	level notify( "between_round_start" );
-	wait( between );
+	wait( between * 1.0 );
 	if ( level.game_ended )
 	{
 		return false;

@@ -555,7 +555,7 @@ zarena_bleedout( delay )
 	self endon( "disconnect" );
 	level endon( "zarena_end_game" );
 	za_log( "bleedout timer " + delay + " " + self.name );
-	wait( delay );
+	wait( delay * 1.0 );
 	za_log( "bleedout wait finished " + self.name );
 	if ( !( isDefined( self.za_downed ) && self.za_downed ) )
 	{

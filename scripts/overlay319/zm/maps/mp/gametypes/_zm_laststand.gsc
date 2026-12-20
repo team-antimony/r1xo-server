@@ -121,11 +121,10 @@ zm_laststand_start_mode()
 bleedout_think( delay )
 {
 	self endon( "player_revived" );
-	self endon( "laststand_over" );
 	self endon( "death" );
 	self endon( "disconnect" );
 	level endon( "game_ended" );
-	wait( delay );
+	wait( delay * 1.0 );
 	if ( !self player_is_in_laststand() )
 	{
 		return;
@@ -171,21 +170,22 @@ laststand_die()
 	self.ignoreme = false;
 	self setDontTarget( false );
 	self.zm_bled_out = true;
+	self.zm_death_counted = true;
 	if ( !isDefined( self.deaths ) )
 	{
 		self.deaths = 0;
 	}
 	self.deaths = self.deaths + 1;
 	self clear_laststand_perks();
-	self notify( "laststand_over" );
 	maps\mp\gametypes\_zombiemode::check_all_dead();
 	if ( level.game_ended )
 	{
+		self notify( "laststand_over" );
 		return;
 	}
-	self suicide();
+	self notify( "laststand_over" );
 	level notify( "player_bled_out", self );
-	level thread maps\mp\gametypes\_zombiemode::check_all_dead();
+	self suicide();
 }
 
 teammate_revive_think()

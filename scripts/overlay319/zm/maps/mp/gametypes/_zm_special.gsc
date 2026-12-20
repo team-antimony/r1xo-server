@@ -169,9 +169,9 @@ run_final_extraction()
 
 final_timing()
 {
-	holdout = 0;
-	charge = 180;
-	window = 30;
+	holdout = 0.0;
+	charge = 180.0;
+	window = 30.0;
 	if ( isDefined( level.zm_rule_profile ) )
 	{
 		holdout = level.zm_rule_profile.holdout_seconds;
@@ -219,7 +219,7 @@ final_try_escape_player( player )
 
 final_wait_for_escape( window )
 {
-	deadline = getTime() + window * 1000;
+	deadline = getTime() + int( window * 1000.0 );
 	while ( getTime() < deadline && !level.game_ended )
 	{
 		players = zm_get_players();
@@ -242,9 +242,9 @@ final_extraction_driver()
 	level.zm_final_phase = "final_holdout";
 	level.no_zombies = false;
 	level thread final_spawn_loop();
-	if ( timing[ 0 ] > 0 )
+	if ( timing[ 0 ] > 0.0 )
 	{
-		wait( timing[ 0 ] );
+		wait( timing[ 0 ] * 1.0 );
 	}
 	if ( level.game_ended )
 	{
@@ -260,7 +260,7 @@ final_extraction_driver()
 		return;
 	}
 	final_begin_charge();
-	wait( timing[ 1 ] );
+	wait( timing[ 1 ] * 1.0 );
 	if ( level.game_ended )
 	{
 		return;

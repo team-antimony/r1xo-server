@@ -70,7 +70,7 @@ zombie_note_pump_for_time( time, flag, callback )
 	zombie_note_init();
 	holder = spawnStruct();
 	self thread zombie_note_pump( flag, callback, holder );
-	wait( time );
+	wait( time * 1.0 );
 	if ( isDefined( holder ) )
 	{
 		holder notify( "stop_notetracks" );

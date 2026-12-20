@@ -492,7 +492,7 @@ zm_spawn_round_loop( roundNum, spawnDelay )
 		}
 		if ( spawnDelay > 0 )
 		{
-			wait( spawnDelay );
+			wait( spawnDelay * 1.0 );
 		}
 	}
 }

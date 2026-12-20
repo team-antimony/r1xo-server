@@ -566,7 +566,7 @@ za_wave_spawn_loop( wave, baseHealth, spawnGap, concurrency )
 				break;
 			}
 		}
-		wait( spawnGap );
+		wait( spawnGap * 1.0 );
 	}
 }
 
@@ -745,12 +745,13 @@ actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, v
 		headshot = sMeansOfDeath == "MOD_HEAD_SHOT" || sHitLoc == "head" || sHitLoc == "helmet";
 		attacker show_hitmarker( false, headshot );
 	}
-	if ( isDefined( self.za_boss_kind ) || self == level.zarena_boss_actor )
+	boss = isDefined( level.zarena_boss_actor ) && self == level.zarena_boss_actor;
+	if ( isDefined( self.za_boss_kind ) || boss )
 	{
 		maps\mp\gametypes\_zarena_hud::update_boss_hud( self.health, level.zarena_boss_maxhp );
 	}
 	self finishActorDamage( eInflictor, eAttacker, dmg, iDFlags, mod, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
-	if ( self == level.zarena_boss_actor )
+	if ( boss )
 	{
 		maps\mp\gametypes\_zarena_hud::update_boss_hud( self.health, level.zarena_boss_maxhp );
 	}
