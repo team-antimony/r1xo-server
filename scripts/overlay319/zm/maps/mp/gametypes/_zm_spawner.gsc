@@ -313,6 +313,7 @@ spawn_one_zombie( spawnPoint, kind, roundNum )
 		{
 			ai setGoalPos( p.origin );
 		}
+		maps\mp\gametypes\_zm_audio::announce_special( kind, roundNum );
 	}
 	else
 	{

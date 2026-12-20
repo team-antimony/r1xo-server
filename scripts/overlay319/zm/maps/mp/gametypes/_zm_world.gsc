@@ -155,6 +155,7 @@ power_on_apply()
 	{
 		level notify( names[ i ] );
 	}
+	maps\mp\gametypes\_zm_audio::play_voice_all( "crtx_reaction_power_on" );
 	zm_log( "power on" );
 }
 
@@ -1275,6 +1276,10 @@ intel_think()
 				member.zm_intel_count = member.zm_intel_count + 1;
 			}
 			member notify( "zm_intel_found", self.zm_intel_row );
+			if ( isDefined( member.zm_intel_count ) && member.zm_intel_count >= 1 && member.zm_intel_count <= 4 )
+			{
+				member thread maps\mp\gametypes\_zm_audio::priority_voice( "fx_zm_gen_intel_0" + member.zm_intel_count );
+			}
 		}
 		level.zm_intel_collected = level.zm_intel_collected + 1;
 		player maps\mp\gametypes\_zm_score::add_points( 100 );

@@ -95,8 +95,20 @@ show_hitmarker( isKill, isHeadshot )
 		self.zm_hitmarker.color = ( 1.0, 1.0, 1.0 );
 	}
 	self.zm_hitmarker.alpha = 1.0;
-	self.zm_hitmarker fadeOverTime( 0.25 );
+	self.zm_hitmarker fadeOverTime( 1.0 );
 	self.zm_hitmarker.alpha = 0;
+	if ( isKill && head )
+	{
+		self playLocalSound( "mp_headshot" );
+	}
+	else if ( isKill )
+	{
+		self playLocalSound( "mp_hit_kill" );
+	}
+	else
+	{
+		self playLocalSound( "MP_hit_alert" );
+	}
 }
 
 show_score_popup( amount )

@@ -324,6 +324,7 @@ start_spawn_intro()
 		return;
 	}
 	self thread maps\mp\gametypes\_zm_intro::on_spawn();
+	self thread maps\mp\gametypes\_zm_audio::start_player_voice();
 }
 
 zm_loadout_index()
@@ -708,6 +709,14 @@ end_game( reason )
 	{
 		players[ i ] iprintlnbold( "Game Over" );
 	}
+	if ( reason == "round_limit" )
+	{
+		maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_win" );
+	}
+	else
+	{
+		maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_fail" );
+	}
 	zm_log( "game over: " + reason );
 	level thread zm_end_game_exit();
 	level notify( "end_of_round" );
@@ -806,6 +815,7 @@ zm_complete_round()
 {
 	level.zm_rounds_completed = level.round_number;
 	level notify( "end_of_round" );
+	maps\mp\gametypes\_zm_audio::play_voice_all( "crtx_reaction_round_end" );
 	zm_log( "round " + level.round_number + " cleared" );
 	if ( level.zm_round_limit > 0 && level.round_number >= level.zm_round_limit )
 	{
