@@ -21,7 +21,7 @@ history from the previous scheme; the CoD4x server history follows them.
   roster maps unavailable island-only species to the live coliseum zombie actor. (`_zarena.gsc`, `_zarena_host.gsc`,
   `_zarena_pve.gsc` under `scripts/overlay319/zarena/`)
 - Changed (Killcam): restored `codol_qaKillcamState 1` by default, including the native killcam header, footer
-  and player card. Disabling that state removed the HUD but did not resolve the reported fog.
+  and player card. Disabling that state removed the HUD; this restores the native lifecycle.
   (`src/codol/net/codol_network.c`)
 - Changed (Destructibles): matched MW2 GSC destructible rules on the 3.19 server overlay. Cars now use the
   staged vehicle health pool (Russian police car total 1,250 instead of 350) and keep a visible collidable wreck;
