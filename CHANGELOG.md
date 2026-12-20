@@ -7,6 +7,15 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed (Destructibles): vehicles and toys now explode from a close frag or semtex across MP maps. The script
+  no longer subtracts G_Damage's native health reduction a second time, and explosive splash applies the retail
+  destructible bias so the 350-health Terminal vehicles detonate from one grenade. Covers the shared
+  `common_scripts/_destructible.gsc` path used by every map. (`scripts/overlay319/common_scripts/_destructible.gsc`)
+- Fixed (Actors): production server builds no longer drop zombie/actor `setFlaggedAnimKnobAll` and
+  `animscripted` commands when XAnim debug names are absent. The animation wire resolver now recovers the
+  3.19 actor trees' top `%body` blend node from the NCS table (`body`) while leaving dog trees on their native
+  state path, restoring zombie animation delivery on release builds. (`src/codol/assets/codol_model_animation.c`)
+
 - Fixed (Zombies & Zombie Arena): restored the pre-clean-room `zm/` and `zarena/` script baseline after user
   playtest review, with the legacy 16-round Cyborg Rising campaign and timed final heavy boss, primary/secondary
   profile loadout spawn with `m9_mp` fallback, battery charge published to the 3.19 client HUD, blue sever splatter,
