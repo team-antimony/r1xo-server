@@ -99,23 +99,21 @@ freely, subject to the following restrictions:
   intended to be `AGPL-3.0-or-later`; they must never incorporate Ember Forge script bodies, comments or structure.
   Clean-room branches are retained separately.
 - **`scripts/overlay319/maps/createart/` (48 `*_art.gsc` files) and the `mp_*.gsc` map entries:** the 48 createart
-  scripts added in `f4d08a1` were copied verbatim from Ember Forge's `native-scripts` archive (`maps/createart/`;
-  verified 48/48 identical after line-ending normalization). They carry no separate header and are part of the same
-  **100% pending license review** as `zm/`/`zarena/`: archive per-file AGPL headers conflict with the distribution's
-  non-commercial `PROJECT-LICENSE.txt`, so no AGPL-compatibility or independent-origin claim is made and distribution
-  is blocked until the review resolves it. Do not add AGPL SPDX headers to these files or strip or alter existing
-  notices. This copy is contrary to the clean-room rule adopted after their import; the files remain in place only
-  until the clean-room remediation below replaces them. The 49 `scripts/overlay319/maps/mp/mp_*.gsc` entries edited
-  in `f4d08a1` are r1xo-generated map wrappers, not Ember copies; their added `maps\createart\...::main()` calls load
-  the Ember-derived scripts above.
+  scripts added in `f4d08a1` were originally copied verbatim from Ember Forge's `native-scripts` archive
+  (`maps/createart/`; verified 48/48 identical after line-ending normalization). They were independently rewritten in
+  `refactor/clean-room-art` as r1xo `AGPL-3.0-or-later` wrappers around observed 3.19 PvP fog/vision values, sharing
+  the independent `maps/createart/_r1_fog.gsc` prelude; no Ember comments or block layout remain. The 49
+  `scripts/overlay319/maps/mp/mp_*.gsc` entries edited in `f4d08a1` are r1xo-generated map wrappers, not Ember copies;
+  their `maps\createart\...::main()` calls load these independent wrappers.
 - **Ember Forge attribution in C sources:** behavior/function-name references to Ember Forge's `codol_dedrun.exe`
   and `native-scripts` in `src/codol/r319/codol_319_weapon_state_map.c`,
   `src/codol/script/codol_script_profile_loadout.c`, and `src/codol/script/codol_script_hud_misc.c` are recorded in
   their comments and belong to the same mixed-license review; the surrounding code is r1xo's own and carries
   `AGPL-3.0-or-later`, subject to that review.
-- **Chosen license remediation (2026-12-19):** clean-room reimplement all Ember-derived material (`zm/`, `zarena/`,
-  `maps/createart/`, and the attributed C behaviors) while preserving the restored gameplay contracts and passing the
-  GSC runtime/verification gate. Existing clean-room branches `refactor/clean-room-zm` (`b9d77fa`) and
+- **Chosen license remediation (2026-12-19):** clean-room reimplement the remaining Ember-derived material (`zm/`,
+  `zarena/`, and the attributed C behaviors) while preserving the restored gameplay contracts and passing the GSC
+  runtime/verification gate. The `maps/createart/` cleanup is complete; `zm/`, `zarena/`, and the C attribution
+  reviews remain pending. Existing clean-room branches `refactor/clean-room-zm` (`b9d77fa`) and
   `refactor/clean-room-zarena` (`e9cd174`) are retained as the starting points and must not be discarded. Distribution
   remains blocked until the reimplementation is complete and reviewed; do not push, tag, or release `dev/r1xo-server`
   in the meantime.

@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_nightshift_sh PvP fog (verified across 2 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_nightshift_sh.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 1024, 10241, 0.607844, 0.709804, 0.866667, 0.6, 0,
 		0.501961, 0.501961, 0.501961, ( 0, 0, 0 ),

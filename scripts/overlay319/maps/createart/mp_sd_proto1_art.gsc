@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_sd_proto1 PvP fog (verified across 3 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_sd_proto1.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 2111.19, 14134.2, 0.729412, 0.792157, 0.890197, 0.5, 0,
 		0.89804, 0.89804, 0.850981, ( 0.405204, 1, 0.832407 ),
