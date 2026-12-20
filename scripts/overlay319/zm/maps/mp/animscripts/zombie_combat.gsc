@@ -145,7 +145,7 @@ zombie_try_hit()
 		return;
 	}
 	now = getTime();
-	if ( isDefined( self.zm_last_melee_land ) && now - self.zm_last_melee_land < 1100 )
+	if ( isDefined( self.zm_last_melee_land ) && now - self.zm_last_melee_land < 900 )
 	{
 		return;
 	}

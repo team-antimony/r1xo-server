@@ -448,7 +448,7 @@ zm_configure_zombie( ai, spawnPoint, kind, roundNum )
 	{
 		ai.aiweapon = level.zm_melee_weapon;
 	}
-	if ( kind == "dog" && getWeaponIndexFromName( "dog_bite_zm" ) > 0 )
+	if ( kind == "dog" && codol_isWeaponMounted( "dog_bite_zm" ) )
 	{
 		ai.aiweapon = "dog_bite_zm";
 	}

@@ -30,4 +30,10 @@ main()
 	self.safetochangescript = true;
 
 	self setTalkToSpecies( "zombie" );
+	// Start an idle/walk clip immediately so actors never appear in T-pose on spawn frames.
+	initClip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "walk" );
+	if ( isDefined( initClip ) )
+	{
+		self setFlaggedAnimKnobAll( "initanim", initClip, %body, 1, 0.1, self.animplaybackrate );
+	}
 }

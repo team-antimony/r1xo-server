@@ -18,6 +18,37 @@ main( begin_origin, begin_angles, end_origin, animscript )
 		self orientmode( "face angle", begin_angles[ 1 ], 1 );
 	}
 
+	clip = self pick_traverse_clip();
+	if ( !isDefined( clip ) )
+	{
+		return;
+	}
+
+	rate = 1.0;
+	if ( isDefined( self.animplaybackrate ) )
+	{
+		rate = self.animplaybackrate;
+	}
+	self animmode( "nogravity" );
+	self animmode( "noclip" );
+	self setFlaggedAnimKnobAllRestart( "traverseanim", clip, %body, 1, 0.2, rate );
+	len = getAnimLength( clip );
+	if ( len <= 0 )
+	{
+		len = 1.0;
+	}
+	self zombie_note_pump_for_time( len, "traverseanim", undefined );
+	self animmode( "gravity" );
+	// Immediately blend back into a walk clip so actors never snap to T-pose exiting windows.
+	afterClip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "walk" );
+	if ( isDefined( afterClip ) )
+	{
+		self setFlaggedAnimKnobAll( "walkanim", afterClip, %body, 1, 0.2, rate );
+	}
+}
+
+pick_traverse_clip()
+{
 	speed = "walk";
 	if ( isDefined( self.zombie_move_speed ) )
 	{
@@ -39,22 +70,7 @@ main( begin_origin, begin_angles, end_origin, animscript )
 	}
 	if ( !isDefined( clip ) )
 	{
-		return;
+		clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "walk" );
 	}
-
-	rate = 1.0;
-	if ( isDefined( self.animplaybackrate ) )
-	{
-		rate = self.animplaybackrate;
-	}
-	self animmode( "nogravity" );
-	self animmode( "noclip" );
-	self setFlaggedAnimKnobAllRestart( "traverseanim", clip, %body, 1, 0.2, rate );
-	len = getAnimLength( clip );
-	if ( len <= 0 )
-	{
-		len = 1.0;
-	}
-	self zombie_note_pump_for_time( len, "traverseanim", undefined );
-	self animmode( "gravity" );
+	return clip;
 }

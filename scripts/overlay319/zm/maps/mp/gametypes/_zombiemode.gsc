@@ -642,7 +642,7 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 		{
 			return;
 		}
-		if ( isDefined( self.zm_last_zombie_hit_ms ) && now - self.zm_last_zombie_hit_ms < 300 )
+		if ( isDefined( self.zm_last_zombie_hit_ms ) && now - self.zm_last_zombie_hit_ms < 120 )
 		{
 			return;
 		}
@@ -661,19 +661,19 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 
 clamp_zombie_melee_damage( attacker, rawDamage )
 {
-	// Retail zombie_melee inherits stock knife meleeDamage (>=100); tune to ZM 3-hit / 5-hit-Jugg TTK.
+	// Classic ZM 2-hit / 4-hit-Jugg TTK (never 1-shots full 100 HP player).
 	if ( isDefined( attacker.zm_special_kind ) )
 	{
 		if ( attacker.zm_special_kind == "dog" )
 		{
-			return 25;
+			return 40;
 		}
 		if ( attacker.zm_special_kind == "heavy" || attacker.zm_special_kind == "heavy_armed" )
 		{
-			return 45;
+			return 60;
 		}
 	}
-	return 35;
+	return 50;
 }
 
 remove_ignore_attacker()
@@ -681,7 +681,7 @@ remove_ignore_attacker()
 	self notify( "new_ignore_attacker" );
 	self endon( "new_ignore_attacker" );
 	self endon( "disconnect" );
-	wait( 0.5 );
+	wait( 0.35 );
 	self.ignoreAttacker = undefined;
 }
 

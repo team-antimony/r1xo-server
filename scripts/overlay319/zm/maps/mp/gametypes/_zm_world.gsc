@@ -201,7 +201,63 @@ power_on_apply()
 		level notify( names[ i ] );
 	}
 	maps\mp\gametypes\_zm_audio::play_voice_all( "crtx_reaction_power_on" );
+	players = zm_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] iprintlnbold( "Power Restored!" );
+	}
+	level thread power_on_visuals();
 	zm_log( "power on" );
+}
+
+power_on_visuals()
+{
+	lever = getEnt( "elec_switch", "targetname" );
+	if ( isDefined( lever ) )
+	{
+		lever rotatePitch( 90, 0.45, 0.1, 0.1 );
+	}
+	fxStructs = [];
+	fxStructs[ 0 ] = "elec_switch_fx";
+	fxStructs[ 1 ] = "switch_fx";
+	fxStructs[ 2 ] = "electrical_surge";
+	fxStructs[ 3 ] = "electrical_circuit";
+	fxStructs[ 4 ] = "electric_middle_door";
+	fxStructs[ 5 ] = "revive_electric_wire";
+	fxStructs[ 6 ] = "electric_fast_reload";
+	fxStructs[ 7 ] = "electric_double_tap";
+	for ( i = 0; i < fxStructs.size; i++ )
+	{
+		st = common_scripts\utility::getstruct( fxStructs[ i ], "targetname" );
+		if ( isDefined( st ) )
+		{
+			maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_bolt", st.origin );
+			maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_shock", st.origin );
+		}
+	}
+	level thread power_trap_lights_loop();
+}
+
+power_trap_lights_loop()
+{
+	level endon( "game_ended" );
+	lNames = [];
+	lNames[ 0 ] = "zapper_fx_north";
+	lNames[ 1 ] = "zapper_fx_south";
+	lNames[ 2 ] = "zapper_light_fx";
+	lNames[ 3 ] = "elec_switch_fx";
+	for ( ;; )
+	{
+		for ( i = 0; i < lNames.size; i++ )
+		{
+			st = common_scripts\utility::getstruct( lNames[ i ], "targetname" );
+			if ( isDefined( st ) )
+			{
+				maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_glow", st.origin );
+			}
+		}
+		wait( 1.5 );
+	}
 }
 
 // ------------------------------------------------------------------ DOORS / DEBRIS
@@ -226,6 +282,7 @@ init_doors()
 		}
 		d setCursorHint( "HINT_NOICON" );
 		d setHintString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000" );
+		d useTriggerRequireLookAt();
 		d thread door_think();
 	}
 }
@@ -345,6 +402,7 @@ init_debris()
 		}
 		d setCursorHint( "HINT_NOICON" );
 		d setHintString( &"ZOMBIE_BUTTON_BUY_CLEAR_DEBRIS_1000" );
+		d useTriggerRequireLookAt();
 		d thread debris_think();
 	}
 }
@@ -389,37 +447,65 @@ debris_clear_targets( targetName )
 	{
 		if ( isDefined( all[ i ].target ) && all[ i ].target == targetName )
 		{
+			all[ i ] setHintString( "" );
 			all[ i ] delete();
 		}
 	}
 	targets = getEntArray( targetName, "targetname" );
 	for ( i = 0; i < targets.size; i++ )
 	{
-		debris_clear_one( targets[ i ] );
+		level thread debris_clear_one( targets[ i ] );
 	}
 }
 
 debris_clear_one( t )
 {
+	if ( !isDefined( t ) )
+	{
+		return;
+	}
 	if ( t.classname == "script_brushmodel" )
 	{
 		t connectpaths();
 	}
 	if ( isDefined( t.script_noteworthy ) && t.script_noteworthy == "clip" )
 	{
+		t notSolid();
 		t delete();
 		return;
 	}
+	t notSolid();
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "debris_dust", t.origin );
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "debris_brown", t.origin );
 	if ( isDefined( t.script_linkTo ) && t.script_linkTo != "" )
 	{
 		ends = getEntArray( t.script_linkTo, "targetname" );
 		if ( ends.size > 0 )
 		{
-			t moveTo( ends[ 0 ].origin, 1.0, 0.25, 0.25 );
-			wait( 1.1 );
+			t moveTo( ends[ 0 ].origin, 0.9, 0.15, 0.15 );
+			t rotateTo( t.angles + ( 20 + randomInt( 40 ), randomInt( 90 ), 25 + randomInt( 45 ) ), 0.9 );
+			wait( 0.95 );
+			if ( isDefined( t ) )
+			{
+				t delete();
+			}
+			return;
 		}
 	}
-	t delete();
+	// Retail jiggle debris props have no script_linkTo: launch, tumble, and drop clear.
+	lift = ( randomInt( 120 ) - 60, randomInt( 120 ) - 60, 72 + randomInt( 48 ) );
+	t moveTo( t.origin + lift, 0.45, 0.05, 0.15 );
+	t rotateTo( t.angles + ( 45 + randomInt( 70 ), 90 + randomInt( 120 ), 35 + randomInt( 60 ) ), 0.95 );
+	wait( 0.45 );
+	if ( isDefined( t ) )
+	{
+		t moveTo( t.origin - ( 0, 0, 140 ), 0.5, 0.1, 0.05 );
+		wait( 0.55 );
+	}
+	if ( isDefined( t ) )
+	{
+		t delete();
+	}
 }
 
 init_flag_blockers()
@@ -1092,7 +1178,7 @@ chest_wait_pickup( chest, owner, modelEnt, reward )
 			lowered = true;
 			modelEnt moveTo( chest.weapon_origin + ( 0, 0, 14 ), 3.5, 0.3, 0.3 );
 		}
-		if ( owner useButtonPressed() && distanceSquared( owner.origin, chest.orig_origin ) <= 14400 )
+		if ( owner useButtonPressed() && distanceSquared( owner.origin, chest.orig_origin ) <= 7225 )
 		{
 			maps\mp\gametypes\_zm_weapons::give_box_reward( owner, reward );
 			return;
@@ -1209,6 +1295,7 @@ init_wallbuys()
 		trig.zombie_weapon_upgrade = name;
 		trig setCursorHint( "HINT_NOICON" );
 		trig setHintString( maps\mp\gametypes\_zm_weapons::weapon_record( name ).hint + " - " + maps\mp\gametypes\_zm_weapons::get_weapon_cost( name ) );
+		trig useTriggerRequireLookAt();
 		trig thread wallbuy_think();
 		count = count + 1;
 	}
@@ -1283,6 +1370,7 @@ init_ammo_boxes()
 		box = level.zm_ammo_boxes[ i ];
 		box setCursorHint( "HINT_NOICON" );
 		box setHintString( &"ZOMBIE_CRATE_AMMO_REFILL" );
+		box useTriggerRequireLookAt();
 		box thread ammo_box_think();
 	}
 	zm_log( "ammo boxes ready " + level.zm_ammo_boxes.size );
@@ -1404,11 +1492,78 @@ map_trap_think( trap )
 
 map_trap_run_cycle( trap )
 {
+	fxPoints = map_trap_fx_points( trap );
 	cycleEnd = getTime() + 20000;
+	nextFx = 0;
 	while ( getTime() < cycleEnd )
 	{
+		now = getTime();
+		if ( now >= nextFx )
+		{
+			map_trap_emit_fx( fxPoints );
+			nextFx = now + 450;
+		}
 		map_trap_damage_zombies( trap );
-		wait( 0.25 );
+		wait( 0.2 );
+	}
+}
+
+map_trap_fx_points( trap )
+{
+	pts = [];
+	if ( isDefined( trap.script_string ) && trap.script_string != "" )
+	{
+		st = common_scripts\utility::getstruct( trap.script_string + "_trap_fx", "targetname" );
+		if ( isDefined( st ) )
+		{
+			pts[ pts.size ] = st.origin;
+		}
+		if ( trap.script_string == "an" )
+		{
+			pts = map_trap_append_struct( pts, "trap_wire_sparks_north" );
+			pts = map_trap_append_struct( pts, "zapper_fx_north" );
+		}
+		else if ( trap.script_string == "as" )
+		{
+			pts = map_trap_append_struct( pts, "trap_wire_sparks_south" );
+			pts = map_trap_append_struct( pts, "zapper_fx_south" );
+		}
+	}
+	if ( isDefined( trap.target ) && trap.target != "" )
+	{
+		ents = common_scripts\utility::getstructarray( trap.target, "targetname" );
+		for ( i = 0; i < ents.size; i++ )
+		{
+			pts[ pts.size ] = ents[ i ].origin;
+		}
+	}
+	if ( pts.size < 1 )
+	{
+		pts[ 0 ] = trap.origin;
+	}
+	return pts;
+}
+
+map_trap_append_struct( pts, name )
+{
+	st = common_scripts\utility::getstruct( name, "targetname" );
+	if ( isDefined( st ) )
+	{
+		pts[ pts.size ] = st.origin;
+	}
+	return pts;
+}
+
+map_trap_emit_fx( pts )
+{
+	for ( i = 0; i < pts.size; i++ )
+	{
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_shock", pts[ i ] );
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_spark", pts[ i ] + ( 0, 0, 24 ) );
+		if ( i == 0 )
+		{
+			maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_bolt", pts[ i ] );
+		}
 	}
 }
 
@@ -1424,6 +1579,7 @@ map_trap_damage_zombies( trap )
 		z = zombies[ i ];
 		if ( isDefined( z ) && isAlive( z ) && z isTouching( trap ) )
 		{
+			maps\mp\gametypes\_zm_audio::zm_play_fx( "tesla_death", z.origin + ( 0, 0, 36 ) );
 			z.zm_trap_kill = true;
 			z doDamage( 4000, z.origin );
 		}
@@ -1822,15 +1978,16 @@ drop_blue_battery( origin )
 	}
 	org = zm_safe_ground( origin + ( 0, 0, 12 ) ) + ( 0, 0, 32 );
 	ent = spawn( "script_model", org );
-	model = zm_powerup_model( "blue_battery" );
-	if ( codol_isModelMounted( model ) )
+	if ( codol_isModelMounted( "tag_origin" ) )
 	{
-		ent setModel( model );
+		ent setModel( "tag_origin" );
 	}
 	ent.angles = ( 0, randomInt( 360 ), 0 );
 	ent.zm_powerup_expire = getTime() + 25000;
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_burst", org );
 	ent thread powerup_spin_bob( org );
-	ent thread powerup_glow_loop( "tesla_impact", 1.2 );
+	ent thread powerup_glow_loop( "blue_glow", 0.35 );
+	ent thread powerup_glow_loop( "elec_shock", 0.85 );
 	ent thread blue_battery_think();
 	level notify( "powerup_dropped", ent, "blue_battery" );
 }
@@ -1849,10 +2006,10 @@ blue_battery_think()
 		for ( i = 0; i < players.size; i++ )
 		{
 			p = players[ i ];
-			if ( distanceSquared( p.origin, self.origin ) < 6400 )
+			if ( distanceSquared( p.origin, self.origin ) < 2500 )
 			{
 				p maps\mp\gametypes\_zm_score::add_energy( zm_battery_unit() );
-				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_grab", self.origin );
+				maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_burst", self.origin );
 				p iprintlnbold( "+1 Battery!" );
 				level notify( "powerup_grabbed", "blue_battery", p );
 				self delete();
@@ -1926,7 +2083,7 @@ powerup_think()
 		for ( i = 0; i < players.size; i++ )
 		{
 			p = players[ i ];
-			if ( distanceSquared( p.origin, self.origin ) < 6400 )
+			if ( distanceSquared( p.origin, self.origin ) < 2500 )
 			{
 				kind = self.zm_powerup_kind;
 				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_grab", self.origin );
