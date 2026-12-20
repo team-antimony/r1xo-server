@@ -15,6 +15,10 @@ history from the previous scheme; the CoD4x server history follows them.
   `animscripted` commands when XAnim debug names are absent. The animation wire resolver now recovers the
   3.19 actor trees' top `%body` blend node from the NCS table (`body`) while leaving dog trees on their native
   state path, restoring zombie animation delivery on release builds. (`src/codol/assets/codol_model_animation.c`)
+- Changed (Killcam): `codol_qaKillcamState` now defaults to 0 so the archived killcam camera plays without the
+  client's fullscreen killcam postprocess, which currently renders as heavy fog in the screenshots and can linger
+  while fading after respawn. Set `codol_qaKillcamState 1` to restore the client killcam HUD/card/fullscreen
+  lifecycle. (`src/codol/net/codol_network.c`)
 
 - Fixed (Zombies & Zombie Arena): restored the pre-clean-room `zm/` and `zarena/` script baseline after user
   playtest review, with the legacy 16-round Cyborg Rising campaign and timed final heavy boss, primary/secondary
