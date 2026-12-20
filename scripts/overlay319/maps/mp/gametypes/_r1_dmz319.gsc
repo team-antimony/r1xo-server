@@ -41,7 +41,20 @@ dmz_main( teamBased )
 	maps\mp\gametypes\_globallogic::init();
 	maps\mp\gametypes\_callbacksetup::SetupCallbacks();
 	maps\mp\gametypes\_globallogic::SetupCallbacks();
+	dmz_register_dvars( teamBased );
+	level.teamBased = teamBased;
+	level.killstreakRewards = false;
+	dmz_read_circle_dvars();
+	dmz_apply_atmosphere();
+	dmz_lootTables();
+	level.dmzStart = "usp_mp";
+	precacheItem( level.dmzStart );
+	dmz_resolve_loot_models();
+	dmz_set_callbacks( teamBased );
+}
 
+dmz_register_dvars( teamBased )
+{
 	if ( teamBased )
 	{
 		// 3.19 default_mp_gamesettings.cfg scr_tdmz_*: score 5000, no time limit, one life. The match ends when a team
@@ -60,9 +73,10 @@ dmz_main( teamBased )
 	registerRoundLimitDvar( level.gameType, 1, 0, 10 );
 	registerWinLimitDvar( level.gameType, 1, 0, 10 );
 	registerHalfTimeDvar( level.gameType, 0, 0, 1 );
+}
 
-	level.teamBased = teamBased;
-	level.killstreakRewards = false;
+dmz_read_circle_dvars()
+{
 	level.dmzCircleTime = r1m_dvarInt( "scr_" + level.gameType + "_circleTime", 45 );
 	if ( level.dmzCircleTime < 5 )
 		level.dmzCircleTime = 5;
@@ -72,7 +86,10 @@ dmz_main( teamBased )
 	level.dmzCircleShrinkTime = r1m_dvarInt( "scr_" + level.gameType + "_circleShrinkTime", 15 );
 	if ( level.dmzCircleShrinkTime < 5 )
 		level.dmzCircleShrinkTime = 5;
+}
 
+dmz_apply_atmosphere()
+{
 	// 3.19 Battle City PvP baseline atmosphere (official map entry values).
 	level.tweakfile = true;
 	setDevDvar( "scr_fog_disable", "0" );
@@ -80,10 +97,10 @@ dmz_main( teamBased )
 		setExpFog( 2048, 18432, 0.54, 0.58, 0.64, 0.22, 0, 1, 0, 90 );
 	else
 		setExpFog( 2048, 16384, 0.52, 0.56, 0.62, 0.25, 0, 1, 0, 90 );
+}
 
-	dmz_lootTables();
-	level.dmzStart = "usp_mp";
-	precacheItem( level.dmzStart );
+dmz_resolve_loot_models()
+{
 	level.dmzModelWeapon = dmz_resolveModel( "dmz_pickups_weapon codo_lacquerbox_red weapon_oma_pack weapon_stow_crossbow grenade_bag" );
 	level.dmzModelArmor = dmz_resolveModel( "dmz_pickups_armor codo_lacquerbox_red weapon_oma_pack grenade_bag weapon_stow_mid" );
 	level.dmzModelAmmo = dmz_resolveModel( "dmz_pickups_ammo_large grenade_bag weapon_oma_pack weapon_stow_crossbow" );
@@ -94,7 +111,10 @@ dmz_main( teamBased )
 		level.dmzModelWeapon = level.dmzModelAmmo;
 	if ( level.dmzModelWeapon == "" )
 		printConsole( "CoDOL DMZ: no mounted loot model; pickups are invisible\n" );
+}
 
+dmz_set_callbacks( teamBased )
+{
 	level.onStartGameType = ::dmz_onStartGameType;
 	level.getSpawnPoint = ::dmz_getSpawnPoint;
 	level.onTimeLimit = ::dmz_onTimeLimit;
@@ -102,17 +122,15 @@ dmz_main( teamBased )
 	{
 		game["dialog"]["gametype"] = "tm_death";
 		level.onSpawnPlayer = ::dmz_onSpawnPlayer;
+		return;
 	}
-	else
-	{
-		game["dialog"]["gametype"] = "freeforall";
-		level.giveSpawnLoadout = ::dmz_prepareDeploymentLoadout;
-		level.onClientDeployment = ::dmz_deployClient;
-		level.onPrematchCountdown = ::dmz_prematchCountdown;
-		level.deferBotSpawn = true;
-		level.dmzCountdown = max( 2, min( 45, r1m_dvarInt( "scr_dmz_prematch_seconds", 20 ) ) );
-		level.onOneLeftEvent = ::dmz_onOneLeftEvent;
-	}
+	game["dialog"]["gametype"] = "freeforall";
+	level.giveSpawnLoadout = ::dmz_prepareDeploymentLoadout;
+	level.onClientDeployment = ::dmz_deployClient;
+	level.onPrematchCountdown = ::dmz_prematchCountdown;
+	level.deferBotSpawn = true;
+	level.dmzCountdown = max( 2, min( 45, r1m_dvarInt( "scr_dmz_prematch_seconds", 20 ) ) );
+	level.onOneLeftEvent = ::dmz_onOneLeftEvent;
 }
 
 dmz_onOneLeftEvent( team )
@@ -547,13 +565,8 @@ dmz_circleApply( dmg, centre, radius )
 	}
 }
 
-dmz_circle()
+dmz_circleInit()
 {
-	level endon( "game_ended" );
-	gameFlagWait( "prematch_done" );
-	if ( !level.teamBased )
-		printConsole( "CoDOL DMZ: combat started\n" );
-
 	// first circle: the spread of the map's spawn points around its centre
 	centre = level.mapCenter;
 	radius = 0;
@@ -574,70 +587,87 @@ dmz_circle()
 	printConsole( "CoDOL DMZ: circle ready radius ", radius, "\n" );
 	dmz_circleEmit();
 	level thread dmz_circleRefresh();
+}
 
-	stages = level.dmzStageDamage.size;
+dmz_circleSetState( centre, radius )
+{
+	level.dmzCentre = centre;
+	level.dmzRadius = radius;
+	if ( isDefined( level.dmzCurAnchor ) )
+		level.dmzCurAnchor.origin = centre;
+}
+
+dmz_circleSetAnchors( centre, radius, nextCentre )
+{
+	dmz_circleSetState( centre, radius );
+	if ( isDefined( level.dmzNextAnchor ) )
+		level.dmzNextAnchor.origin = nextCentre;
+}
+
+dmz_circleHold( dmg, centre, radius )
+{
+	nextDamage = getTime();
+	end = getTime() + level.dmzCircleTime * 1000;
+	while ( getTime() < end )
+	{
+		now = getTime();
+		if ( now >= nextDamage )
+		{
+			dmz_circleApply( dmg, centre, radius );
+			nextDamage = now + 1000;
+		}
+		wait 0.25;
+	}
+}
+
+dmz_circleShrink( dmg, fromCentre, fromRadius, nextCentre, nextRadius )
+{
 	shrinkMs = level.dmzCircleShrinkTime * 1000;
+	startTime = getTime();
+	nextDamage = startTime;
+	while ( getTime() < startTime + shrinkMs )
+	{
+		now = getTime();
+		frac = ( now - startTime ) / ( 1.0 * shrinkMs );
+		if ( frac > 1 )
+			frac = 1;
+		centre = fromCentre + ( nextCentre - fromCentre ) * frac;
+		radius = fromRadius + ( nextRadius - fromRadius ) * frac;
+		dmz_circleSetState( centre, radius );
+		if ( now >= nextDamage )
+		{
+			dmz_circleApply( dmg, centre, radius );
+			nextDamage = now + 1000;
+		}
+		wait 0.25;
+	}
+}
+
+dmz_circle()
+{
+	level endon( "game_ended" );
+	gameFlagWait( "prematch_done" );
+	if ( !level.teamBased )
+		printConsole( "CoDOL DMZ: combat started\n" );
+
+	dmz_circleInit();
+	stages = level.dmzStageDamage.size;
 	for ( stage = 0; ; stage++ )
 	{
 		if ( stage >= stages )
 			stage = stages - 1;
 		dmg = level.dmzStageDamage[ stage ];
+		centre = level.dmzCentre;
+		radius = level.dmzRadius;
 		nextCentre = level.dmzNextCentre;
 		nextRadius = level.dmzNextRadius;
-		level.dmzCentre = centre;
-		level.dmzRadius = radius;
-		if ( isDefined( level.dmzCurAnchor ) )
-			level.dmzCurAnchor.origin = centre;
-		if ( isDefined( level.dmzNextAnchor ) )
-			level.dmzNextAnchor.origin = nextCentre;
-
-		nextDamage = getTime();
-		end = getTime() + level.dmzCircleTime * 1000;
-		while ( getTime() < end )
-		{
-			now = getTime();
-			if ( now >= nextDamage )
-			{
-				dmz_circleApply( dmg, centre, radius );
-				nextDamage = now + 1000;
-			}
-			wait 0.25;
-		}
-
+		dmz_circleSetAnchors( centre, radius, nextCentre );
+		dmz_circleHold( dmg, centre, radius );
 		if ( level.dmzCircleShrinkTime > 0 )
-		{
-			fromCentre = centre;
-			fromRadius = radius;
-			startTime = getTime();
-			nextDamage = startTime;
-			while ( getTime() < startTime + shrinkMs )
-			{
-				now = getTime();
-				frac = ( now - startTime ) / ( 1.0 * shrinkMs );
-				if ( frac > 1 )
-					frac = 1;
-				centre = fromCentre + ( nextCentre - fromCentre ) * frac;
-				radius = fromRadius + ( nextRadius - fromRadius ) * frac;
-				level.dmzCentre = centre;
-				level.dmzRadius = radius;
-				if ( isDefined( level.dmzCurAnchor ) )
-					level.dmzCurAnchor.origin = centre;
-				if ( now >= nextDamage )
-				{
-					dmz_circleApply( dmg, centre, radius );
-					nextDamage = now + 1000;
-				}
-				wait 0.25;
-			}
-		}
-		centre = nextCentre;
-		radius = nextRadius;
-		level.dmzCentre = centre;
-		level.dmzRadius = radius;
-		if ( isDefined( level.dmzCurAnchor ) )
-			level.dmzCurAnchor.origin = centre;
+			dmz_circleShrink( dmg, centre, radius, nextCentre, nextRadius );
+		dmz_circleSetState( nextCentre, nextRadius );
 		playSoundOnPlayers( "mp_war_objective_lost" );
-		dmz_circleChooseNext( centre, radius );
+		dmz_circleChooseNext( nextCentre, nextRadius );
 		if ( isDefined( level.dmzNextAnchor ) )
 			level.dmzNextAnchor.origin = level.dmzNextCentre;
 	}

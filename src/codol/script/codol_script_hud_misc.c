@@ -269,10 +269,12 @@ void CODOL_Scr_PrecacheItem(void)
 
 /* ==================== codol_script_ef_compat.c ==================== */
 /* Script builtins that the restored Ember Forge-derived zombies scripts (scripts/overlay319/zm) call and this server
- * did not define. None of the native-scripts archives were AGPL-3.0-or-later; they carry non-commercial terms and
- * the restored legacy tree is 100% pending license review (see NOTICE.md). Where a real answer is cheap it is real
- * (codol_isModelMounted); the rest answer what a server without that feature would: no weapon recipes (version 1),
- * no revive tokens, no backpack menu, no upgrade station, a single navigation component.
+ * did not define. License evidence for the native-scripts archives is mixed: archive files carry per-file
+ * SPDX-License-Identifier: AGPL-3.0-or-later headers, while the Ember Forge distribution also ships a non-commercial
+ * PROJECT-LICENSE.txt (LicenseRef-CODOL-Ember-NonCommercial-1.0); the restored legacy tree is 100% pending license
+ * review (see NOTICE.md). Where a real answer is cheap it is real (codol_isModelMounted); the rest answer what a
+ * server without that feature would: no weapon recipes (version 1), no revive tokens, no backpack menu, no upgrade
+ * station, a single navigation component.
  * Attribution: the function names and their meaning come from Ember Forge's scripts; this file is our own code.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 

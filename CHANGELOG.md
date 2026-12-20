@@ -7,6 +7,19 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed (Zombies & Zombie Arena): restored the pre-clean-room `zm/` and `zarena/` script baseline after user
+  playtest review, with the legacy 16-round Cyborg Rising campaign and timed final heavy boss, primary/secondary
+  profile loadout spawn with `m9_mp` fallback, battery charge published to the 3.19 client HUD, blue sever splatter,
+  roarer/hound actors and hit feedback, ZM scoreboard deaths/downs/revives, Zarena hitmarker/damage feedback,
+  corpse collision and dead-actor relink, difficulty round limits (8/12/16), intel icons/objectives, bleedout menu
+  close and solo wipe handling, and a 1-second zombie melee swing cooldown. The restored trees and the 48
+  `maps/createart/*_art.gsc` scripts added with the map atmosphere pass are derived from Ember Forge
+  `native-scripts` and are **pending license review** (see `NOTICE.md`); distribution is blocked, with clean-room
+  reimplementation chosen as the remediation, until that work is complete and reviewed. (`scripts/overlay319/zm/`,
+  `scripts/overlay319/zarena/`, `scripts/overlay319/maps/createart/`, `src/codol/script/codol_script_host.c`,
+  `src/codol/r319/codol_319_snapshot.c`, `src/codol/player/codol_actor_lifecycle.cpp`,
+  `src/codol/script/codol_script_menu.c`, `src/codol/script/codol_script_hud_misc.c`)
+
 - Added (dedicated): `start-server -Gametype dmz` selects the Game of Valor assets for `mp_battlecity` and
   `mp_battlecity_mountains`. Solo DMZ deploys players without the PvP class menu and starts the round
   countdown only once a human has deployed. Players who join after the round starts spectate.

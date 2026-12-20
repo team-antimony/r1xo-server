@@ -68,6 +68,7 @@
 #include "codol_qa_csmap.h"
 #include "codol_qa_gamestate.h"
 #include "codol_script_objectives.h"
+#include "codol_script_host.h"
 #include "codol_qa_inventory.h"
 #include "codol_sv_frame.h"
 #include "codol_sv_state.h"
@@ -3671,11 +3672,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             memset(&clients[nclients], 0, sizeof(clients[nclients]));
             clients[nclients].slot = (uint8_t)slot;
             clients[nclients].team = (uint8_t)((unsigned)cs->team & 7u);
-            {
-              extern uint32_t CODOL_HostGetBatteryEnergy(int entnum);
-              clients[nclients].battery_energy =
-                  CODOL_HostGetBatteryEnergy(other->gentity ? other->gentity->s.number : slot);
-            }
+            clients[nclients].battery_energy =
+                CODOL_HostGetBatteryEnergy(other->gentity ? other->gentity->s.number : slot);
             /* The viewed player's abilities (perks), which QA copies into the
              * playerState it predicts with. Without them the client ran the
              * gun's reload, raise/drop, fire and sprint-out clocks at 1x while
@@ -4004,7 +4002,6 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             snap.anims = have_center ? anims319 : NULL;
             snap.nanims = have_center ? nanim319 : 0;
             {
-              extern int CODOL_HostGetZarenaSkills(int entnum, short out[7]);
               int zslot = (int)(cl - svs.clients);
               CODOL_HostGetZarenaSkills(zslot, snap.zarena_skills);
             }

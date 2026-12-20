@@ -882,7 +882,9 @@ void CODOL_Scr_GetWeaponBaseName(void)
 }
 /* codol_getEquipmentInfo( <weapon> )
  * 3.19 (build 1649370) equipment families, ported from Ember Forge's codol_dedrun.exe (GScr_codol_getequipmentinfo
- * 0x5465df and its 56-pair table at 0x871780), AGPL-3.0; Ember Forge's non-commercial terms apply as well.
+ * 0x5465df and its 56-pair table at 0x871780). The Ember Forge native distribution carries AGPLv3
+ * License.md/copying.md notices plus a non-commercial PROJECT-LICENSE.txt (LicenseRef-CODOL-Ember-NonCommercial-1.0);
+ * license compatibility is unresolved and this attribution is pending review (see NOTICE.md).
  * The QA/IW4 scripts recognise equipment by exact base names (claymore_mp, concussion_grenade_mp): a 3.19 skin
  * (pink_concussion_grenade_mp, fragholiday_grenade_mp) was thrown but never handled as its kind (2026-11-17).
  * Answers a struct { family, weapon } for a listed item, undefined for anything else, so a script's

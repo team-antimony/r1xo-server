@@ -4,7 +4,9 @@
  * CODOL_TranslateEngineWeaponState / CODOL_ResolveEngineWeaponState
  * (codol_engine_state.c), which Ember Forge's codol_dedrun.exe uses in the same
  * form (its weapon-phase check 0x4C14F2 and table 0x857DF0; logic credited to
- * Ember Forge, AGPL-3.0). It is not "one lower": the offhand run is reordered,
+ * Ember Forge's codol_dedrun.exe, whose distribution carries mixed AGPLv3 and
+ * non-commercial PROJECT-LICENSE.txt notices; compatibility pending review,
+ * see NOTICE.md). It is not "one lower": the offhand run is reordered,
  * 3.19 inserts the offhand detonation at 20, and night vision / DTP sit higher.
  *
  * Verified against the 3.19 binary (build 1649370): state writers 0x42A443

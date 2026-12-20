@@ -107,6 +107,15 @@ init()
 		" holdout " + holdout + " charge " + charge + " window " + window );
 }
 
+phase_charge_timers()
+{
+	if ( !isDefined( level.zm_rule_profile ) )
+		return;
+	level.zm_portal_charge_time = getTime();
+	level.zm_next_heavy_time = level.zm_portal_charge_time +
+		int( level.zm_rule_profile.boss_first_delay_sec * 1000 );
+}
+
 phase( state )
 {
 	clear_arrival_warning();
@@ -127,12 +136,8 @@ phase( state )
 	}
 	if ( state != "portal_charge" && state != "portal_open" )
 		return;
-	if ( state == "portal_charge" && isDefined( level.zm_rule_profile ) )
-	{
-		level.zm_portal_charge_time = getTime();
-		level.zm_next_heavy_time = level.zm_portal_charge_time +
-			int( level.zm_rule_profile.boss_first_delay_sec * 1000 );
-	}
+	if ( state == "portal_charge" )
+		phase_charge_timers();
 	// The ordinary icon's texture is already blue. Its original _flash
 	// variant has the same silhouette in neutral white; tint cannot whiten
 	// the blue texture. Change both world and compass materials by phase.
@@ -397,6 +402,32 @@ broadcast( alias )
 	}
 }
 
+spawn_final_kind( state )
+{
+	if ( state == "final_holdout" )
+		return "zombie";
+	kind = maps\mp\gametypes\_zombiemode_special::final_kind( level.zm_final_special_spawned );
+	if ( !isDefined( level.zm_next_heavy_time ) )
+		return kind;
+	if ( getTime() >= level.zm_next_heavy_time )
+		return "heavy";
+	if ( kind == "heavy" )
+		return "zombie";
+	return kind;
+}
+
+spawn_final_note_heavy( kind )
+{
+	if ( kind != "heavy" || !isDefined( level.zm_next_heavy_time ) )
+		return;
+	spacing = int( level.zm_rule_profile.boss_interval_sec * 1000 );
+	now = getTime();
+	while ( level.zm_next_heavy_time <= now )
+		level.zm_next_heavy_time += spacing;
+	codolPrintLn( "CoDOL zm extraction: heavy boss spawned after " +
+		( now - level.zm_portal_charge_time ) + " ms" );
+}
+
 spawn_final( state )
 {
 	level endon( "end_game" );
@@ -415,18 +446,7 @@ spawn_final( state )
 		if ( level.enemy_spawns.size > 0 )
 		{
 			point = level.enemy_spawns[ randomInt( level.enemy_spawns.size ) ];
-			kind = "zombie";
-			if ( state != "final_holdout" )
-			{
-				kind = maps\mp\gametypes\_zombiemode_special::final_kind( level.zm_final_special_spawned );
-				if ( isDefined( level.zm_next_heavy_time ) )
-				{
-					if ( getTime() >= level.zm_next_heavy_time )
-						kind = "heavy";
-					else if ( kind == "heavy" )
-						kind = "zombie";
-				}
-			}
+			kind = spawn_final_kind( state );
 			if ( kind == "zombie" )
 				zombie = maps\mp\gametypes\_zombiemode_spawner::spawn_zombie( point );
 			else
@@ -435,15 +455,7 @@ spawn_final( state )
 			{
 				if ( state != "final_holdout" )
 					level.zm_final_special_spawned++;
-				if ( kind == "heavy" && isDefined( level.zm_next_heavy_time ) )
-				{
-					spacing = int( level.zm_rule_profile.boss_interval_sec * 1000 );
-					now = getTime();
-					while ( level.zm_next_heavy_time <= now )
-						level.zm_next_heavy_time += spacing;
-					codolPrintLn( "CoDOL zm extraction: heavy boss spawned after " +
-						( now - level.zm_portal_charge_time ) + " ms" );
-				}
+				spawn_final_note_heavy( kind );
 				zombie thread maps\mp\gametypes\_zombiemode_spawner::round_spawn_failsafe();
 				started_failure = -1;
 				wait( level.zombie_vars[ "zombie_spawn_delay" ] );
