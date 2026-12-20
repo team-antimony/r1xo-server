@@ -51,6 +51,11 @@ precache_world_assets()
 	precacheString( &"ZOMBIE_GAME_OVER" );
 	precacheString( &"ZOMBIE_WARNING_DOG_ARRIVED" );
 	precacheString( &"ZOMBIE_WARNING_JUGGERNAUT_ARRIVED" );
+	precacheString( &"ZOMBIE_BLACK_HOLE_BOMB" );
+	precacheString( &"ZOMBIE_PLACEABLE_TRAP_FIRE" );
+	precacheString( &"ZOMBIE_PLACEABLE_TRAP_FREEZE" );
+	precacheString( &"ZOMBIE_PLACEABLE_TRAP_SHOCK" );
+	precacheString( &"ZOMBIE_PLACEABLE_TRAP_SHRINK" );
 	level.zm_hitmarker_shader = "damage_feedback";
 	level.zm_killmarker_shader = "kill_feedback";
 }
@@ -1632,6 +1637,56 @@ intel_think()
 }
 
 // ------------------------------------------------------------------ POWERUPS
+
+drop_blue_battery( origin )
+{
+	if ( isDefined( level.game_ended ) && level.game_ended )
+	{
+		return;
+	}
+	org = zm_safe_ground( origin + ( 0, 0, 12 ) ) + ( 0, 0, 28 );
+	ent = spawn( "script_model", org );
+	model = "com_plasticcase_ammorefill_open";
+	if ( !codol_isModelMounted( model ) )
+	{
+		model = "zombie_ammocan";
+	}
+	if ( codol_isModelMounted( model ) )
+	{
+		ent setModel( model );
+	}
+	ent.angles = ( 0, randomInt( 360 ), 0 );
+	ent.zm_powerup_expire = getTime() + 25000;
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_on", org );
+	ent thread blue_battery_think();
+}
+
+blue_battery_think()
+{
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		if ( getTime() > self.zm_powerup_expire )
+		{
+			self delete();
+			return;
+		}
+		players = zm_get_valid_players();
+		for ( i = 0; i < players.size; i++ )
+		{
+			p = players[ i ];
+			if ( distanceSquared( p.origin, self.origin ) < 6400 )
+			{
+				p maps\mp\gametypes\_zm_score::add_energy( zm_battery_unit() );
+				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_grab", self.origin );
+				p iprintlnbold( "+1 Battery!" );
+				self delete();
+				return;
+			}
+		}
+		wait( 0.15 );
+	}
+}
 
 maybe_drop_powerup( origin )
 {

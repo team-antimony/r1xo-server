@@ -175,10 +175,10 @@ init_vars()
 	zm_set_var( "player_health_regen_delay", zm_table_int( "player_health_regen_delay", 5000 ) );
 	zm_set_var( "zombie_point_scalar", 1 );
 	zm_set_var( "zombie_score_start_1p", zm_table_int( "zombie_score_start_1p", 500 ) );
-	zm_set_var( "zombie_score_kill_1player", zm_table_int( "zombie_score_kill_1player", 50 ) );
-	zm_set_var( "zombie_score_kill_2player", zm_table_int( "zombie_score_kill_2player", 50 ) );
-	zm_set_var( "zombie_score_kill_3player", zm_table_int( "zombie_score_kill_3player", 50 ) );
-	zm_set_var( "zombie_score_kill_4player", zm_table_int( "zombie_score_kill_4player", 50 ) );
+	zm_set_var( "zombie_score_kill_1player", zm_table_int( "zombie_score_kill_1player", 80 ) );
+	zm_set_var( "zombie_score_kill_2player", zm_table_int( "zombie_score_kill_2player", 80 ) );
+	zm_set_var( "zombie_score_kill_3player", zm_table_int( "zombie_score_kill_3player", 80 ) );
+	zm_set_var( "zombie_score_kill_4player", zm_table_int( "zombie_score_kill_4player", 80 ) );
 	zm_set_var( "zombie_score_damage_normal", zm_table_int( "zombie_score_damage_normal", 10 ) );
 	zm_set_var( "zombie_score_bonus_head", zm_table_int( "zombie_score_bonus_head", 50 ) );
 	zm_set_var( "zombie_score_bonus_neck", 20 );
@@ -190,7 +190,7 @@ init_vars()
 	{
 		zm_set_var( "battery_multiplier", 1.0 );
 	}
-	zm_set_var( "zombie_bleedout_time", 45 );
+	zm_set_var( "zombie_bleedout_time", 40 );
 	zm_set_var( "zombie_revive_time", 3 );
 	zm_set_var( "zombie_revive_trigger_radius", 75 );
 	zm_set_var( "zombie_token_limit", 99 );

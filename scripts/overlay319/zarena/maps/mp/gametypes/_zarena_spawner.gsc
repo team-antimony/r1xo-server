@@ -217,6 +217,21 @@ token_to_species( token )
 	{
 		return "zombie";
 	}
+	species = token_to_species_island( token );
+	if ( species != "" )
+	{
+		return species;
+	}
+	species = token_to_species_coliseum( token );
+	if ( species != "" )
+	{
+		return species;
+	}
+	return "zombie";
+}
+
+token_to_species_island( token )
+{
 	if ( isSubStr( token, "Crab" ) )
 	{
 		return "crab";
@@ -241,25 +256,78 @@ token_to_species( token )
 	{
 		return "cannon";
 	}
-	return "zombie";
+	if ( isSubStr( token, "PirateWraith" ) )
+	{
+		return "pirate_wraith";
+	}
+	if ( isSubStr( token, "StopSign" ) )
+	{
+		return "stop_sign";
+	}
+	if ( isSubStr( token, "Teleporter" ) )
+	{
+		return "teleporter";
+	}
+	return "";
+}
+
+token_to_species_coliseum( token )
+{
+	if ( isSubStr( token, "ColTank" ) )
+	{
+		return "col_tank";
+	}
+	if ( isSubStr( token, "Crawler" ) )
+	{
+		return "crawler";
+	}
+	if ( isSubStr( token, "Hazmat" ) )
+	{
+		return "hazmat";
+	}
+	if ( isSubStr( token, "FireDog" ) )
+	{
+		return "fire_dog";
+	}
+	if ( isSubStr( token, "Flier" ) )
+	{
+		return "flier";
+	}
+	if ( isSubStr( token, "Devil" ) )
+	{
+		return "devil";
+	}
+	if ( isSubStr( token, "HammerTwin" ) )
+	{
+		return "hammer_twin";
+	}
+	return "";
 }
 
 species_speed( species )
 {
-	if ( species == "crab" || species == "dog" || species == "bugger" || species == "suicide" )
+	if ( species == "crab" || species == "dog" || species == "bugger" || species == "suicide" || species == "fire_dog" || species == "devil" || species == "crawler" || species == "flier" )
 	{
 		return "run";
+	}
+	if ( species == "pirate_wraith" || species == "teleporter" )
+	{
+		return "sprint";
 	}
 	return "walk";
 }
 
 species_health_mult( species )
 {
-	if ( species == "heavy" || species == "cannon" )
+	if ( species == "hammer_twin" )
+	{
+		return 8;
+	}
+	if ( species == "heavy" || species == "cannon" || species == "col_tank" || species == "stop_sign" )
 	{
 		return 3;
 	}
-	if ( species == "crab" || species == "dog" || species == "bugger" || species == "suicide" )
+	if ( species == "crab" || species == "dog" || species == "bugger" || species == "suicide" || species == "fire_dog" || species == "hazmat" || species == "flier" || species == "pirate_wraith" )
 	{
 		return 2;
 	}
@@ -322,6 +390,10 @@ za_special_model( species )
 	{
 		model = "za_island_powderkeg_pirate_fullbody";
 	}
+	else if ( species == "pirate_wraith" )
+	{
+		model = "za_island_pirateboss";
+	}
 	if ( model != "" && codol_isModelMounted( model ) )
 	{
 		return model;
@@ -334,10 +406,6 @@ spawn_enemy( origin, health, species, speed )
 	if ( !isDefined( level.zarena_spawner_ent ) )
 	{
 		return undefined;
-	}
-	if ( za_is_coliseum() )
-	{
-		species = "zombie";
 	}
 	ai = level.zarena_spawner_ent spawnActor();
 	if ( !isDefined( ai ) )
@@ -390,6 +458,14 @@ configure_zarena_enemy( ai, health, species, speed )
 		ai.has_legs = true;
 	}
 	apply_zarena_special_model( ai, species );
+	if ( za_is_coliseum() )
+	{
+		maps\mp\gametypes\_zarena_coliseum::configure_coliseum_species( ai, species );
+	}
+	else
+	{
+		maps\mp\gametypes\_zarena_island::configure_island_species( ai, species );
+	}
 	za_apply_speed( ai, speed );
 	ai show();
 }
@@ -662,60 +738,12 @@ boss_hud_watch( boss, maxhp )
 
 run_boss_wave( wave, kind )
 {
-	level endon( "zarena_end_game" );
-	if ( level.game_ended )
+	if ( za_is_coliseum() )
 	{
+		maps\mp\gametypes\_zarena_coliseum::run_coliseum_boss_wave( wave );
 		return;
 	}
-	publish_region( wave );
-	level.zarena_target_total = 1;
-	level.zarena_killed = 0;
-	level.zarena_spawned = 0;
-	level.zarena_alive = 0;
-	level.zarena_enemies = [];
-	level.zarena_wave_active = true;
-	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 1 );
-
-	origin = pick_region_spawn_origin( wave );
-	if ( !isDefined( origin ) )
-	{
-		origin = ( -11032, -456, 0 );
-	}
-	hp = getDvarInt( "zarena_kraken_hp", 12000 );
-	boss = spawn_enemy( origin, hp, "kraken", "walk" );
-	if ( !isDefined( boss ) )
-	{
-		za_log( "boss spawn failed" );
-		level.zarena_wave_active = false;
-		maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
-		return;
-	}
-	boss.targetname = "zarena_boss";
-	boss.zarena_boss_kind = kind;
-	level.zarena_boss = boss;
-	level.zarena_boss_maxhp = hp;
-	level.zarena_boss_alive = true;
-	level.zarena_boss_actor = boss;
-	boss thread boss_hud_watch( boss, hp );
-	za_log( "boss wave " + wave + " spawned hp " + hp );
-
-	deadline = getTime() + 300000;
-	while ( level.zarena_boss_alive && getTime() < deadline && !level.game_ended )
-	{
-		wait( 0.25 );
-	}
-	if ( level.zarena_boss_alive && isDefined( boss ) && isAlive( boss ) )
-	{
-		boss.za_bookkeeping_death = true;
-		boss doDamage( boss.health + 1000, boss.origin );
-	}
-	level.zarena_boss_alive = false;
-	level.zarena_wave_active = false;
-	level.zarena_alive = 0;
-	level.zarena_enemies = [];
-	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
-	maps\mp\gametypes\_zarena_hud::update_boss_hud( 0, hp );
-	sweep_corpses();
+	maps\mp\gametypes\_zarena_island::run_island_boss_wave( wave );
 }
 
 actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset )
@@ -738,6 +766,14 @@ actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, v
 			dmg = int( dmg * 1.2 );
 			mod = "MOD_HEAD_SHOT";
 		}
+	}
+	if ( !za_is_coliseum() )
+	{
+		dmg = maps\mp\gametypes\_zarena_island::crab_adjust_damage( self, dmg, mod );
+	}
+	if ( za_is_coliseum() && maps\mp\gametypes\_zarena_coliseum::hammer_twin_intercept_lethal( self, dmg ) )
+	{
+		return;
 	}
 	if ( isPlayer( attacker ) && !( isDefined( self.za_bookkeeping_death ) && self.za_bookkeeping_death ) )
 	{
@@ -779,6 +815,10 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	if ( isDefined( self.zarena_keggernaut ) && self.zarena_keggernaut )
 	{
 		za_keggernaut_explode( self );
+	}
+	if ( za_is_coliseum() )
+	{
+		maps\mp\gametypes\_zarena_coliseum::on_coliseum_actor_killed( self );
 	}
 	if ( isDefined( level.zarena_boss_actor ) && level.zarena_boss_actor == self )
 	{

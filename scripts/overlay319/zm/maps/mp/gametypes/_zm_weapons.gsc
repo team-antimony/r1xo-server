@@ -221,9 +221,43 @@ init_weapons_specials()
 		if ( codol_isWeaponMounted( specials[ i ] ) )
 		{
 			level.zm_box_pool[ level.zm_box_pool.size ] = specials[ i ];
+			register_special_hint( specials[ i ] );
 		}
 	}
 	level.zm_box_pool[ level.zm_box_pool.size ] = "full_ammo";
+}
+
+register_special_hint( name )
+{
+	hint = name;
+	if ( name == "zombie_black_hole_bomb" )
+	{
+		hint = &"ZOMBIE_BLACK_HOLE_BOMB";
+	}
+	else if ( name == "trap_fire_zm" )
+	{
+		hint = &"ZOMBIE_PLACEABLE_TRAP_FIRE";
+	}
+	else if ( name == "trap_freeze_zm" )
+	{
+		hint = &"ZOMBIE_PLACEABLE_TRAP_FREEZE";
+	}
+	else if ( name == "trap_shock_zm" )
+	{
+		hint = &"ZOMBIE_PLACEABLE_TRAP_SHOCK";
+	}
+	else if ( name == "trap_shrink_zm" )
+	{
+		hint = &"ZOMBIE_PLACEABLE_TRAP_SHRINK";
+	}
+	rec = spawnStruct();
+	rec.weapon_name = name;
+	rec.upgrade_name = undefined;
+	rec.hint = hint;
+	rec.cost = 1000;
+	rec.ammo_cost = 1000;
+	rec.is_in_box = true;
+	level.zm_weapons[ name ] = rec;
 }
 
 weapon_record( name )

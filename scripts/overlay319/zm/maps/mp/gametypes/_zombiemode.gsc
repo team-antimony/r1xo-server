@@ -24,7 +24,7 @@ zm_init_rule_profile()
 	profile.portal_seconds = 60.0;
 	profile.boss_first_delay_sec = 15.0;
 	profile.boss_interval_sec = 60.0;
-	profile.bleedout_seconds = 45.0;
+	profile.bleedout_seconds = 40.0;
 	mapname = getDvar( "mapname" );
 	if ( level.zm_difficulty == 2 && ( mapname == "zm_prototype_sh" || mapname == "zm_asylum_sh" ) )
 	{
@@ -49,6 +49,7 @@ init()
 	maps\mp\gametypes\_zm_weapons::init_weapons();
 	maps\mp\gametypes\_zm_world::precache_world_assets();
 	maps\mp\gametypes\_zm_audio::init_audio_fx();
+	maps\mp\gametypes\_zm_equipment::init_equipment();
 	maps\mp\gametypes\_zm_spawner::resolve_melee_weapon();
 	maps\mp\gametypes\_zm_score::init_hud();
 	maps\mp\gametypes\_zm_intro::init();
@@ -152,6 +153,7 @@ start_game()
 	init_spawner();
 	init_special();
 	init_laststand();
+	level thread init_ceiling_drips();
 	level.level_started = true;
 	level thread round_loop();
 	level thread cleanup_on_end();
@@ -306,11 +308,105 @@ spawnPlayer()
 	self.zmLastDamageTime = getTime();
 	self notify( "zm_regen_restart" );
 	self thread zm_player_health_regen();
+	self thread ceiling_drip_wet_eyes_watch();
 	self set_round_hud_for_player();
 	self.zm_spawn_ready = true;
 	self start_spawn_intro();
 	level notify( "player_spawned", self );
 	self maps\mp\gametypes\_zm_laststand::clear_laststand_perks();
+}
+
+// Dripping-ceiling spots extracted from maps_createfx_zm_asylum_sh_fx.gsc (water leaks + blood drips).
+// Retail screen-shake is intentionally omitted.
+init_ceiling_drips()
+{
+	level.zm_ceiling_drips = [];
+	if ( getDvar( "mapname" ) != "zm_asylum_sh" )
+	{
+		return;
+	}
+	pts = [];
+	pts[ pts.size ] = ( -729.0, 287.9, 374.9 );
+	pts[ pts.size ] = ( -658.4, 117.7, 350.6 );
+	pts[ pts.size ] = ( 732.4, 798.1, 219.9 );
+	pts[ pts.size ] = ( 1032.8, 664.1, 135.1 );
+	pts[ pts.size ] = ( 408.1, 829.8, 219.9 );
+	pts[ pts.size ] = ( 691.4, 521.1, 218.1 );
+	pts[ pts.size ] = ( 754.6, 838.5, 124.8 );
+	pts[ pts.size ] = ( 657.6, 567.3, 219.9 );
+	pts[ pts.size ] = ( 1306.4, -155.1, 98.6 );
+	pts[ pts.size ] = ( 1304.7, -146.5, 98.1 );
+	pts[ pts.size ] = ( 1306.1, -149.9, 96.9 );
+	pts[ pts.size ] = ( 1328.3, -120.7, 118.5 );
+	pts[ pts.size ] = ( 1327.9, -119.9, 118.2 );
+	level.zm_ceiling_drips = pts;
+}
+
+is_under_ceiling_drip( origin )
+{
+	if ( !isDefined( level.zm_ceiling_drips ) || level.zm_ceiling_drips.size < 1 )
+	{
+		return false;
+	}
+	for ( i = 0; i < level.zm_ceiling_drips.size; i++ )
+	{
+		d = level.zm_ceiling_drips[ i ];
+		dx = origin[ 0 ] - d[ 0 ];
+		dy = origin[ 1 ] - d[ 1 ];
+		dz = d[ 2 ] - origin[ 2 ];
+		if ( dx * dx + dy * dy <= 5184 && dz >= -16 && dz <= 260 )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+ceiling_drip_wet_eyes_watch()
+{
+	self endon( "disconnect" );
+	self endon( "death" );
+	level endon( "end_game" );
+	if ( isDefined( self.isbot ) && self.isbot )
+	{
+		return;
+	}
+	if ( isDefined( self.zm_wet_eyes_watching ) && self.zm_wet_eyes_watching )
+	{
+		return;
+	}
+	self.zm_wet_eyes_watching = true;
+	wet = false;
+	for ( ;; )
+	{
+		wait( 0.25 );
+		if ( isDefined( self.laststand ) && self.laststand )
+		{
+			wet = false;
+			continue;
+		}
+		under = is_under_ceiling_drip( self.origin );
+		if ( under && !wet )
+		{
+			wet = true;
+			self setBlurForPlayer( 1.6, 0.25 );
+			if ( isDefined( self.zm_wet_overlay ) )
+			{
+				self.zm_wet_overlay fadeOverTime( 0.25 );
+				self.zm_wet_overlay.alpha = 0.22;
+			}
+		}
+		else if ( !under && wet )
+		{
+			wet = false;
+			self setBlurForPlayer( 0, 0.9 );
+			if ( isDefined( self.zm_wet_overlay ) )
+			{
+				self.zm_wet_overlay fadeOverTime( 1.1 );
+				self.zm_wet_overlay.alpha = 0;
+			}
+		}
+	}
 }
 
 start_spawn_intro()
@@ -846,11 +942,6 @@ zm_complete_round()
 		return false;
 	}
 	level notify( "between_round_over" );
-	delay = zm_get_var( "zombie_spawn_delay", 2.0 ) * 0.95;
-	if ( delay < 0.08 )
-	{
-		delay = 0.08;
-	}
-	zm_set_var( "zombie_spawn_delay", delay );
+	zm_set_var( "zombie_spawn_delay", maps\mp\gametypes\_zm_spawner::bocw_spawn_delay( level.round_number + 1 ) );
 	return true;
 }

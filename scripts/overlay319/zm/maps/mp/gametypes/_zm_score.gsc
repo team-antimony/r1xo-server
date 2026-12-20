@@ -45,10 +45,33 @@ init_player_score()
 		hud setShader( level.zm_hitmarker_shader, 24, 48 );
 	}
 	self.zm_hitmarker = hud;
+
+	wet = newClientHudElem( self );
+	wet.horzAlign = "fullscreen";
+	wet.vertAlign = "fullscreen";
+	wet.x = 0;
+	wet.y = 0;
+	wet.alpha = 0;
+	wet.color = ( 0.35, 0.65, 0.95 );
+	wet.archived = false;
+	wet.foreground = false;
+	wet.hidewheninmenu = true;
+	wet setShader( "white", 640, 480 );
+	self.zm_wet_overlay = wet;
 }
 
 destroy_player_hud()
 {
+	if ( isDefined( self.zm_wet_overlay ) )
+	{
+		self.zm_wet_overlay destroy();
+		self.zm_wet_overlay = undefined;
+	}
+	if ( isDefined( self.zm_bleedout_hud ) )
+	{
+		self.zm_bleedout_hud destroy();
+		self.zm_bleedout_hud = undefined;
+	}
 	if ( isDefined( self.zm_hitmarker ) )
 	{
 		self.zm_hitmarker destroy();

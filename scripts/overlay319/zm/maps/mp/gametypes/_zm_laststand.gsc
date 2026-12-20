@@ -38,9 +38,55 @@ player_laststand()
 	self disableOffhandWeapons();
 	self allowAds( false );
 	self setStance( "prone" );
+	self zm_apply_downed_vision();
 	zm_laststand_store_weapons();
 	self notify( "player_downed" );
 	zm_laststand_start_mode();
+}
+
+zm_apply_downed_vision()
+{
+	self visionSetNakedForPlayer( "cheat_bw", 0.35 );
+	self setBlurForPlayer( 6, 0.35 );
+}
+
+zm_clear_downed_vision()
+{
+	self visionSetNakedForPlayer( "", 0.25 );
+	self setBlurForPlayer( 0, 0.25 );
+	self zm_destroy_bleedout_hud();
+}
+
+zm_destroy_bleedout_hud()
+{
+	if ( isDefined( self.zm_bleedout_hud ) )
+	{
+		self.zm_bleedout_hud destroy();
+		self.zm_bleedout_hud = undefined;
+	}
+}
+
+zm_create_bleedout_hud( seconds )
+{
+	self zm_destroy_bleedout_hud();
+	hud = newClientHudElem( self );
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center";
+	hud.vertAlign = "middle";
+	hud.x = 0;
+	hud.y = -60;
+	hud.font = "big";
+	hud.fontScale = 1.6;
+	hud.color = ( 1.0, 0.88, 0.1 );
+	hud.glowColor = ( 0, 0, 0 );
+	hud.glowAlpha = 0;
+	hud.archived = false;
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud.alpha = 1;
+	hud setValue( int( seconds ) );
+	self.zm_bleedout_hud = hud;
 }
 
 zm_apply_down_penalty()
@@ -102,19 +148,17 @@ zm_laststand_store_weapons()
 zm_laststand_start_mode()
 {
 	players = zm_get_players();
-	delay = 45.0;
+	delay = 40.0;
 	if ( isDefined( level.zm_rule_profile ) && isDefined( level.zm_rule_profile.bleedout_seconds ) )
 	{
 		delay = level.zm_rule_profile.bleedout_seconds;
 	}
 	if ( players.size <= 1 )
 	{
-		self iprintlnbold( "You are down! Bleedout imminent." );
 		self thread bleedout_think( delay );
 		self thread zm_self_revive_token_watch();
 		return;
 	}
-	self iprintlnbold( "You are down! A teammate can revive you." );
 	self thread bleedout_think( delay );
 	self thread teammate_revive_think();
 	self thread zm_self_revive_token_watch();
@@ -232,7 +276,27 @@ bleedout_think( delay )
 	self endon( "death" );
 	self endon( "disconnect" );
 	level endon( "game_ended" );
-	wait( delay * 1.0 );
+	remaining = int( delay );
+	if ( remaining < 1 )
+	{
+		remaining = 40;
+	}
+	self zm_create_bleedout_hud( remaining );
+	while ( remaining > 0 )
+	{
+		if ( !self player_is_in_laststand() )
+		{
+			self zm_clear_downed_vision();
+			return;
+		}
+		if ( isDefined( self.zm_bleedout_hud ) )
+		{
+			self.zm_bleedout_hud setValue( remaining );
+		}
+		wait( 1.0 );
+		remaining = remaining - 1;
+	}
+	self zm_clear_downed_vision();
 	if ( !self player_is_in_laststand() )
 	{
 		return;
@@ -248,6 +312,7 @@ laststand_die()
 		return;
 	}
 	self.laststand = false;
+	self zm_clear_downed_vision();
 	self laststandrevive();
 
 	// Penalize the remaining team for losing a player.
@@ -359,6 +424,7 @@ revive_success( reviver )
 	self.zm_bled_out = false;
 	self.ignoreme = false;
 	self setDontTarget( false );
+	self zm_clear_downed_vision();
 	self laststandrevive();
 	self.health = self.maxhealth;
 	if ( isDefined( self.zm_laststand_weapons ) )
