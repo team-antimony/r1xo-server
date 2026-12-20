@@ -111,11 +111,119 @@ zm_laststand_start_mode()
 	{
 		self iprintlnbold( "You are down! Bleedout imminent." );
 		self thread bleedout_think( delay );
+		self thread zm_self_revive_token_watch();
 		return;
 	}
 	self iprintlnbold( "You are down! A teammate can revive you." );
 	self thread bleedout_think( delay );
 	self thread teammate_revive_think();
+	self thread zm_self_revive_token_watch();
+}
+
+zm_self_revive_token_watch()
+{
+	self endon( "player_revived" );
+	self endon( "laststand_over" );
+	self endon( "death" );
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+
+	if ( !isDefined( self codol_getTokenCount( 50000 ) ) || self codol_getTokenCount( 50000 ) <= 0 )
+	{
+		return;
+	}
+	self iprintln( "Hold USE to consume a Revive Token (" + self codol_getTokenCount( 50000 ) + " left)" );
+	held = 0.0;
+	for ( ;; )
+	{
+		wait( 0.1 );
+		if ( !self player_is_in_laststand() )
+		{
+			return;
+		}
+		if ( !self useButtonPressed() )
+		{
+			held = 0.0;
+			continue;
+		}
+		held = held + 0.1;
+		if ( held < 1.5 )
+		{
+			continue;
+		}
+		req_id = self codol_consumeToken( 50000, 1, "zm_self_revive" );
+		if ( !isDefined( req_id ) || req_id <= 0 )
+		{
+			return;
+		}
+		for ( ;; )
+		{
+			self waittill( "codol_token_result", got_id, ok, remaining, tx_key );
+			if ( got_id == req_id )
+			{
+				break;
+			}
+		}
+		if ( !ok )
+		{
+			self iprintlnbold( "No Revive Token available." );
+			return;
+		}
+		if ( !self player_is_in_laststand() )
+		{
+			self codol_refundToken( tx_key );
+			return;
+		}
+		self iprintlnbold( "Revive Token used (" + remaining + " left)." );
+		self revive_success( self );
+		return;
+	}
+}
+
+zm_try_team_revive_token()
+{
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+
+	if ( !isDefined( self codol_getTokenCount( 60207 ) ) || self codol_getTokenCount( 60207 ) <= 0 )
+	{
+		return false;
+	}
+	req_id = self codol_consumeToken( 60207, 1, "zm_team_revive" );
+	if ( !isDefined( req_id ) || req_id <= 0 )
+	{
+		return false;
+	}
+	for ( ;; )
+	{
+		self waittill( "codol_token_result", got_id, ok, remaining, tx_key );
+		if ( got_id == req_id )
+		{
+			break;
+		}
+	}
+	if ( !ok )
+	{
+		return false;
+	}
+	revived_any = false;
+	players = zm_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( isDefined( p ) && p player_is_in_laststand() )
+		{
+			p revive_success( self );
+			revived_any = true;
+		}
+	}
+	if ( !revived_any )
+	{
+		self codol_refundToken( tx_key );
+		return false;
+	}
+	self iprintlnbold( "Team Revive used (" + remaining + " left)." );
+	return true;
 }
 
 bleedout_think( delay )

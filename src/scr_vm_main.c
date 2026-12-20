@@ -1,5 +1,6 @@
 #ifdef CODOL_SERVER
 #include "codol_actor_scripts.h"
+#include "codol_backend_tokens.h"
 #include "codol_script_objectives.h"
 #endif
 /*
@@ -796,6 +797,10 @@ void Scr_AddStockMethods() {
   Scr_AddMethod("setplayerdata", CODOL_Scr_SetPlayerData, 0);
   /* Weapon XP for the lobby's match report; see codol_match_report.c. */
   Scr_AddMethod("codol_creditweaponxp", CODOL_Scr_CreditWeaponXP, 0);
+  /* Async backend-backed consumable token methods; see codol_backend_tokens.c. */
+  Scr_AddMethod("codol_gettokencount", CODOL_Scr_GetTokenCount, 0);
+  Scr_AddMethod("codol_consumetoken", CODOL_Scr_ConsumeToken, 0);
+  Scr_AddMethod("codol_refundtoken", CODOL_Scr_RefundToken, 0);
   Scr_AddMethod("codol_getloadoutitem", CODOL_Scr_GetLoadoutItem, 0);
   Scr_AddMethod("codol_setmeleeknife", CODOL_Scr_SetMeleeKnife, 0);
   Scr_AddMethod("setoffhandequipment", CODOL_Scr_SetOffhandEquipment, 0);

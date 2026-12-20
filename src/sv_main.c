@@ -24,6 +24,7 @@
 #include "q_shared.h"
 #include "r1_profile.h"
 #ifdef CODOL_SERVER
+#include "codol_backend_tokens.h"
 #include "codol_build_profile.h"
 #include "codol_scoreboard_stats.h"
 #include "codol_scoreboard_sender.h"
@@ -3341,6 +3342,9 @@ __cdecl void SV_Shutdown( const char *finalmsg ) {
 
 
 //	SV_RemoveOperatorCommands();
+#ifdef CODOL_SERVER
+    CODOL_BackendTokensShutdown();
+#endif
     SV_MasterShutdown();
     SV_ShutdownGameProgs();
     SV_DisconnectAllClients();
@@ -3713,6 +3717,9 @@ void SV_Init(){
     Com_RandomBytes((byte*)&psvs.randint, sizeof(psvs.randint));
     SV_InitSApi();
     SV_TryLoadXAC();
+#ifdef CODOL_SERVER
+    CODOL_BackendTokensInit();
+#endif
 }
 
 
@@ -5251,6 +5258,8 @@ __optimize3 __regparm1 qboolean SV_Frame( unsigned int usec ) {
         /* In-match rank/XP reaches the C1 client's own secure-profile copy
          * only through its 'K' command; see codol_profile_push.h. */
         CODOL_PushSecureProfiles();
+        /* Deliver completed async consumable token HTTP results to GSC. */
+        CODOL_BackendTokensPump();
     }
     {
         /* Keep the extended player-state switch live, so the two field
