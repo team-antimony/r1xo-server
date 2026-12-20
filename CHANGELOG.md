@@ -45,6 +45,13 @@ history from the previous scheme; the CoD4x server history follows them.
   `src/codol/script/codol_script_host.c`, `src/codol/r319/codol_319_snapshot.c`,
   `src/codol/player/codol_actor_lifecycle.cpp`, `src/codol/script/codol_script_menu.c`,
   `src/codol/script/codol_script_hud_misc.c`)
+- Fixed (Zombies & Zombie Arena runtime): hardened the clean-room scripts after headless bot playtests —
+  guarded undefined Zarena boss actor comparisons during actor damage, removed invalid `notSolid` calls from
+  dog/juggernaut death wrappers, kept ZM bleedout/solo-wipe cleanup from terminating itself on its own
+  `laststand_over` notification, detached the ZM end-game exit thread so the result log and `exitLevel` survive
+  `endon("end_game")`, and normalized timer values/waits to float seconds.
+  (`scripts/overlay319/zm/maps/mp/gametypes/_zombiemode.gsc`, `_zm_laststand.gsc`, `_zm_special.gsc`,
+  `_zm_spawner.gsc`, `_zarena.gsc`, `_zarena_spawner.gsc`, and dog/juggernaut/shared animscripts)
 - Changed (Script attribution): re-derived the equipment-family table from the mounted 3.19
   `mp/coMarketplaceItems.csv` `equ` rows and base-family naming rules, and documented the weapon-state mapping from
   the retail 3.19 state writers; removed obsolete Ember Forge attribution comments from both sources.
