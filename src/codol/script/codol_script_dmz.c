@@ -15,7 +15,7 @@ extern void __cdecl G_AddEvent(gentity_t *ent, int event, int eventParm);
 
 static gentity_t *dmz_entity(scr_entref_t ref)
 {
-    if(ref.classnum || ref.entnum>=MAX_GENTITIES) {
+    if(ref.classnum || ref.entnum<0 || ref.entnum>=MAX_GENTITIES) {
         Scr_ObjectError("Not an entity");
         return NULL;
     }
