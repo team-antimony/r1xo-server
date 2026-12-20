@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_mountain PvP fog (verified across 28 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_mountain.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 383.829, 10310, 0.513726, 0.607844, 0.709804, 0.716601, 0,
 		0.984314, 0.996079, 1, ( -0.0833936, 0.0864485, 0.0932777 ),

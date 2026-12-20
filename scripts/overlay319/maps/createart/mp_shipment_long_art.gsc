@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_shipment_long PvP fog (verified across 10 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_shipment_long.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 512, 5010, 0.509804, 0.588236, 0.658824, 0.09375, 0,
 		0.741177, 0.721569, 0.631373, ( 0.611679, 0.747816, 0.258109 ),

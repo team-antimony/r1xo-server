@@ -12,13 +12,13 @@ history from the previous scheme; the CoD4x server history follows them.
   profile loadout spawn with `m9_mp` fallback, battery charge published to the 3.19 client HUD, blue sever splatter,
   roarer/hound actors and hit feedback, ZM scoreboard deaths/downs/revives, Zarena hitmarker/damage feedback,
   corpse collision and dead-actor relink, difficulty round limits (8/12/16), intel icons/objectives, bleedout menu
-  close and solo wipe handling, and a 1-second zombie melee swing cooldown. The restored trees and the 48
-  `maps/createart/*_art.gsc` scripts added with the map atmosphere pass are derived from Ember Forge
-  `native-scripts` and are **pending license review** (see `NOTICE.md`); distribution is blocked, with clean-room
-  reimplementation chosen as the remediation, until that work is complete and reviewed. (`scripts/overlay319/zm/`,
-  `scripts/overlay319/zarena/`, `scripts/overlay319/maps/createart/`, `src/codol/script/codol_script_host.c`,
-  `src/codol/r319/codol_319_snapshot.c`, `src/codol/player/codol_actor_lifecycle.cpp`,
-  `src/codol/script/codol_script_menu.c`, `src/codol/script/codol_script_hud_misc.c`)
+  close and solo wipe handling, and a 1-second zombie melee swing cooldown. The restored `zm/` and `zarena/`
+  trees remain derived from Ember Forge `native-scripts` and are **pending license review** (see `NOTICE.md`);
+  distribution is blocked, with clean-room reimplementation chosen as the remediation, until that work is
+  complete and reviewed. (`scripts/overlay319/zm/`, `scripts/overlay319/zarena/`,
+  `src/codol/script/codol_script_host.c`, `src/codol/r319/codol_319_snapshot.c`,
+  `src/codol/player/codol_actor_lifecycle.cpp`, `src/codol/script/codol_script_menu.c`,
+  `src/codol/script/codol_script_hud_misc.c`)
 
 - Added (dedicated): `start-server -Gametype dmz` selects the Game of Valor assets for `mp_battlecity` and
   `mp_battlecity_mountains`. Solo DMZ deploys players without the PvP class menu and starts the round
@@ -36,6 +36,9 @@ history from the previous scheme; the CoD4x server history follows them.
   loadout fields during pickup weapon changes. (`scripts/overlay319/maps/mp/gametypes/_r1_dmz319.gsc`,
   `scripts/overlay319/maps/mp/gametypes/_weapons.gsc`, `src/codol/script/codol_script_dmz.c`, `src/sv_snapshot.c`,
   `src/codol/r319/codol_319_entities.c`)
+- Changed (Map atmosphere): the 48 `maps/createart/*_art.gsc` wrappers are now independently authored
+  `AGPL-3.0-or-later` scripts around the observed 3.19 PvP fog/vision values, sharing a small `_r1_fog.gsc` prelude
+  instead of the imported Ember Forge copies. Behavior is unchanged. (`scripts/overlay319/maps/createart/`)
 - Fixed (Map atmosphere): restored the 3.19 `maps/createart/*_art.gsc` fog/vision scripts and the per-map
   `maps/createfx/*_fx::main()` ambient FX calls for the server-owned MP map entries. The script loader now
   lets a missing `.gsx` probe fall through to the overlay `.gsc` instead of returning the empty `createart`

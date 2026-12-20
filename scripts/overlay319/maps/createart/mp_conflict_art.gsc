@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_conflict PvP fog (verified across 2 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_conflict.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 495, 66666, 0.560785, 0.854902, 0.988236, 0.31272, 0,
 		0.458824, 0.737255, 1, ( -0.262385, -0.763411, 0.590218 ),

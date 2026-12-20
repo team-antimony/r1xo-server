@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_arkaden_sh PvP fog (verified across 2 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_arkaden_sh.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 1550, 13965, 0.631373, 0.69804, 0.721569, 0.264091, 0,
 		0.850981, 0.741177, 0.611765, ( 0.230612, 0.972645, 0.0277892 ),

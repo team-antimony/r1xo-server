@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_foundation_sh PvP fog (verified across 3 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_foundation_sh.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 256, 5000, 0.49804, 0.341177, 0.203922, 0.757813, 0,
 		0.662746, 0.517648, 0.235295, ( 0.09375, 0.078125, 0.21875 ),

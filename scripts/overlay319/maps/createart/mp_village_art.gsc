@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_village PvP fog (verified across 3 daytime and 1 spy .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_village.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	if ( getDvar( "g_gametype" ) == "spy" )
 	{

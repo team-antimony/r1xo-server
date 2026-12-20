@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_wasteland_sh PvP fog (verified across 1 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_wasteland_sh.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 643, 9821, 0.921569, 0.937255, 0.984314, 0.148438, 0,
 		1, 0.87451, 0.803922, ( 0, 0, 0 ),

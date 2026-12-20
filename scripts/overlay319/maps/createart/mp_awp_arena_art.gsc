@@ -1,9 +1,10 @@
-// CoDOL 1649370 official mp_awp_arena PvP fog (verified across 2 official .demo gamestates).
+// r1xo independent 3.19 map-art wrapper for mp_awp_arena.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include maps\createart\_r1_fog;
+
 main()
 {
-	level.tweakfile = true;
-
-	setDevDvar( "scr_fog_disable", "0" );
+	r1_art_prepare();
 
 	setExpFog( 1078, 19635.8, 0.670589, 0.807844, 1, 1, 0,
 		1, 0.607844, 0.113726, ( 1, 0.110764, 0.108179 ),
