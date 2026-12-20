@@ -1791,8 +1791,39 @@ respawn_at_surface( region, landing )
  *
  * The trigger_hurt (dmg 10000) at z=-368 is the shaft floor hazard, below
  * every intro node. */
+zarena_is_coliseum()
+{
+	return getDvar( "mapname" ) == "za_coliseum";
+}
+
+/* The coliseum uses its authored four player start markers inside the arena
+ * instead of the island's underground pod shafts. The map has no pod lift at
+ * those island coordinates, so spawning there drops the player into the void
+ * far outside the arena. */
+coliseum_start_positions()
+{
+	starts = [];
+	starts[ 0 ] = ( -68, 20, 268 );
+	starts[ 1 ] = ( 20, 68, 268 );
+	starts[ 2 ] = ( 68, -20, 268 );
+	starts[ 3 ] = ( -20, -68, 268 );
+	return starts;
+}
+
+coliseum_start_angles()
+{
+	angles = [];
+	angles[ 0 ] = ( 0, 180, 0 );
+	angles[ 1 ] = ( 0, 90, 0 );
+	angles[ 2 ] = ( 0, 0, 0 );
+	angles[ 3 ] = ( 0, 270, 0 );
+	return angles;
+}
+
 get_pod_positions()
 {
+	if ( zarena_is_coliseum() )
+		return coliseum_start_positions();
 	pods = [];
 	pods[ 0 ] = ( -8831.9, -128, -320 );
 	pods[ 1 ] = ( -8704, 29.9, -320 );
@@ -1804,6 +1835,8 @@ get_pod_positions()
 /* Surface arrival points: the authored top markers, one per shaft. */
 get_pod_surface_positions()
 {
+	if ( zarena_is_coliseum() )
+		return coliseum_start_positions();
 	pods = [];
 	pods[ 0 ] = ( -8831.9, -128, 136 );
 	pods[ 1 ] = ( -8704, 29.9, 136 );
@@ -1828,6 +1861,66 @@ pin_to_seat()
 	}
 }
 
+/* Coliseum first spawn: the arena map has no island lift shaft, so place the
+ * player directly at one of its authored start markers with the chosen
+ * loadout already armed. */
+spawn_coliseum_player()
+{
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+
+	self closeMenu();
+	self closeInGameMenu();
+	self cameraUnlink();
+	self unlink();
+	self.sessionteam = "allies";
+	self.sessionstate = "playing";
+	self.statusicon = "";
+	self.laststand = false;
+	self.maxhealth = 100;
+	self.health = self.maxhealth;
+	self.allowJump = true;
+	self enableWeapons();
+	self enableOffhandWeapons();
+	self freezeControls( false );
+	self.ignoreme = false;
+	self setDontTarget( false );
+
+	starts = coliseum_start_positions();
+	angles = coliseum_start_angles();
+	slot = self getEntityNumber() % starts.size;
+	self spawn( starts[ slot ], angles[ slot ] );
+	self maps\mp\gametypes\_zarena_team_skills::on_spawn();
+	self maps\mp\gametypes\_zarena_gambler::on_spawn();
+	self za_restore_skills();
+	codolprintln( "CoDOL zarena coliseum: spawned player " + self getEntityNumber() + " at " + self.origin );
+
+	weapon = undefined;
+	for ( attempt = 0; attempt < 30; attempt++ )
+	{
+		weapon = self give_loadout();
+		if ( isDefined( weapon ) )
+			break;
+		wait( 0.5 );
+	}
+	if ( !isDefined( weapon ) )
+		weapon = self give_default_pistol();
+	if ( isDefined( weapon ) )
+	{
+		self setSpawnWeapon( weapon );
+		self switchToWeapon( weapon );
+	}
+
+	if ( isDefined( self.zarena_backpack_bag ) )
+		apply_bag_skills( self, self.zarena_backpack_bag );
+
+	self thread zarena_health_regen();
+	self thread zarena_ammo_regen();
+	self.zarena_spawn_in_progress = false;
+	level.zarena_insertion_done = true;
+	codolprintln( "CoDOL zarena: insertion complete state=" + self.sessionstate + " alive=" + isAlive( self ) + " origin=" + self.origin );
+}
+
 spawn_zarena_player()
 {	self endon( "disconnect" );
 	level endon( "zarena_end_game" );
@@ -1838,6 +1931,12 @@ spawn_zarena_player()
 	if ( isDefined( self.zarena_spawn_in_progress ) && self.zarena_spawn_in_progress )
 		return;
 	self.zarena_spawn_in_progress = true;
+
+	if ( zarena_is_coliseum() )
+	{
+		self spawn_coliseum_player();
+		return;
+	}
 
 	/* ClientSpawn validates the spawn origin immediately.  A z=-520 origin is
 	 * outside the playable collision and the native recovery path puts the

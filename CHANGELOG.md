@@ -15,6 +15,11 @@ history from the previous scheme; the CoD4x server history follows them.
   `animscripted` commands when XAnim debug names are absent. The animation wire resolver now recovers the
   3.19 actor trees' top `%body` blend node from the NCS table (`body`) while leaving dog trees on their native
   state path, restoring zombie animation delivery on release builds. (`src/codol/assets/codol_model_animation.c`)
+- Fixed (Zarena): `za_coliseum` first spawns now use the map's four authored arena player start markers instead
+  of the island pod shaft coordinates, so players no longer spawn outside the arena and fall into the void.
+  Revives use the same arena starts, coliseum wave actors spawn on an interior arena ring, and the shared PvE
+  roster maps unavailable island-only species to the live coliseum zombie actor. (`_zarena.gsc`, `_zarena_host.gsc`,
+  `_zarena_pve.gsc` under `scripts/overlay319/zarena/`)
 - Changed (Killcam): `codol_qaKillcamState` now defaults to 0 so the archived killcam camera plays without the
   client's fullscreen killcam postprocess, which currently renders as heavy fog in the screenshots and can linger
   while fading after respawn. Set `codol_qaKillcamState 1` to restore the client killcam HUD/card/fullscreen

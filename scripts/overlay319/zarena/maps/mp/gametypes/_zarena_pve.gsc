@@ -230,8 +230,15 @@ resolve_melee_weapon()
 
 /* --------------------------------------------------------------- regions */
 
+pve_is_coliseum()
+{
+	return getDvar( "mapname" ) == "za_coliseum";
+}
+
 region_for_wave( wave )
 {
+	if ( pve_is_coliseum() )
+		return "beach";
 	if ( wave <= 4 )
 		return "beach";
 	if ( wave <= 8 )
@@ -265,8 +272,33 @@ publish_region( wave )
  * zarena_addon_za_island.ff.zone's script_struct rows at build time because
  * the addon entities are not included in the server's level.struct load (the
  * live server reports 115 main-map structs and zero of these tags). */
+coliseum_spawn_points()
+{
+	/* The coliseum's six perimeter lanes are opened by its own arena module;
+	 * without that module the shared PvE loop places the horde on the arena
+	 * floor ring around the centre instead of behind closed lane panels. */
+	points = [];
+	points[ points.size ] = ( 504, 0, 220 );
+	points[ points.size ] = ( -664, 0, 220 );
+	points[ points.size ] = ( 216, 664, 220 );
+	points[ points.size ] = ( 216, -680, 220 );
+	points[ points.size ] = ( -520, -216, 220 );
+	points[ points.size ] = ( 504, 368, 220 );
+	points[ points.size ] = ( 368, -528, 220 );
+	points[ points.size ] = ( -368, 360, 220 );
+	points[ points.size ] = ( 648, 216, 220 );
+	points[ points.size ] = ( 104, 512, 220 );
+	points[ points.size ] = ( 104, -528, 220 );
+	points[ points.size ] = ( -520, 216, 220 );
+	codolprintln( "CoDOL zarena PvE: coliseum arena spawn ring " + points.size );
+	return points;
+}
+
 fixed_spawn_points()
 {
+	if ( pve_is_coliseum() )
+		return coliseum_spawn_points();
+
 	/* THE SPAWN LANES. The map authors its enemy entrances as
 	 * `info_volume_zaspawnroom` volumes tagged script_noteworthy lane_N, one
 	 * set per region. These are the authored "zombies come from here" points,
@@ -1027,6 +1059,8 @@ mark_elite( ai, species, wave, actor_health )
 
 get_pod_surface_positions()
 {
+	if ( pve_is_coliseum() )
+		return maps\mp\gametypes\_zarena::coliseum_start_positions();
 	pods = [];
 	pods[ 0 ] = ( -8832, -130, 140 );
 	pods[ 1 ] = ( -8704, 30, 140 );
@@ -1069,6 +1103,13 @@ spawn_enemy( origin, health, species, speed, frozen, march, admission )
 {
 	if ( !level.zarena_pve_ready )
 		return undefined;
+
+	/* The island species tables name crabs, flyers and dogs that the coliseum
+	 * zone does not bind to the shared actor spawner. The arena's native
+	 * zombie spawner is live here, so keep its ordinary actor body for every
+	 * roster entry instead of dropping the whole wave on unavailable aitypes. */
+	if ( pve_is_coliseum() )
+		species = "zombie";
 
 	flight = [];
 	fortress_flyer = false;
@@ -1550,6 +1591,8 @@ beach_spawn_points()
  * beach and the squad's captured cannons shell it on the way in. */
 beach_wave( wave )
 {
+	if ( pve_is_coliseum() )
+		return false;
 	return wave >= 14 && wave <= 16;
 }
 

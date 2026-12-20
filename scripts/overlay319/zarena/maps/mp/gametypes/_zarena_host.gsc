@@ -757,6 +757,9 @@ hud_cleanup_on_end()
  * call synchronous with insertion so the logo never covers the linked shot. */
 region_starts( region )
 {
+	// The coliseum has one arena with four authored player starts.
+	if ( getDvar( "mapname" ) == "za_coliseum" )
+		return maps\mp\gametypes\_zarena::coliseum_start_positions();
 	// Allied starts from the island addon, grouped by area.
 	points = [];
 	if ( region == "jungle" )
@@ -787,6 +790,11 @@ region_starts( region )
 
 region_spawn_angles( region, index )
 {
+	if ( getDvar( "mapname" ) == "za_coliseum" )
+	{
+		angles = maps\mp\gametypes\_zarena::coliseum_start_angles();
+		return angles[ index % angles.size ];
+	}
 	if ( region == "beach" || region == "final_beach" )
 		return ( 0, 180, 0 );
 	if ( region == "fortress" )
