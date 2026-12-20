@@ -104,15 +104,21 @@ freely, subject to the following restrictions:
   **100% pending license review** as `zm/`/`zarena/`: archive per-file AGPL headers conflict with the distribution's
   non-commercial `PROJECT-LICENSE.txt`, so no AGPL-compatibility or independent-origin claim is made and distribution
   is blocked until the review resolves it. Do not add AGPL SPDX headers to these files or strip or alter existing
-  notices. This copy is contrary to the clean-room rule adopted after their import; the files are left unchanged
-  pending the license policy decision (local-only baseline vs. clean-room reimplementation). The 49
-  `scripts/overlay319/maps/mp/mp_*.gsc` entries edited in `f4d08a1` are r1xo-generated map wrappers, not Ember copies;
-  their added `maps\createart\...::main()` calls load the Ember-derived scripts above.
+  notices. This copy is contrary to the clean-room rule adopted after their import; the files remain in place only
+  until the clean-room remediation below replaces them. The 49 `scripts/overlay319/maps/mp/mp_*.gsc` entries edited
+  in `f4d08a1` are r1xo-generated map wrappers, not Ember copies; their added `maps\createart\...::main()` calls load
+  the Ember-derived scripts above.
 - **Ember Forge attribution in C sources:** behavior/function-name references to Ember Forge's `codol_dedrun.exe`
   and `native-scripts` in `src/codol/r319/codol_319_weapon_state_map.c`,
   `src/codol/script/codol_script_profile_loadout.c`, and `src/codol/script/codol_script_hud_misc.c` are recorded in
   their comments and belong to the same mixed-license review; the surrounding code is r1xo's own and carries
   `AGPL-3.0-or-later`, subject to that review.
+- **Chosen license remediation (2026-12-19):** clean-room reimplement all Ember-derived material (`zm/`, `zarena/`,
+  `maps/createart/`, and the attributed C behaviors) while preserving the restored gameplay contracts and passing the
+  GSC runtime/verification gate. Existing clean-room branches `refactor/clean-room-zm` (`b9d77fa`) and
+  `refactor/clean-room-zarena` (`e9cd174`) are retained as the starting points and must not be discarded. Distribution
+  remains blocked until the reimplementation is complete and reviewed; do not push, tag, or release `dev/r1xo-server`
+  in the meantime.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
   git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.

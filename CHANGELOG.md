@@ -14,9 +14,9 @@ history from the previous scheme; the CoD4x server history follows them.
   corpse collision and dead-actor relink, difficulty round limits (8/12/16), intel icons/objectives, bleedout menu
   close and solo wipe handling, and a 1-second zombie melee swing cooldown. The restored trees and the 48
   `maps/createart/*_art.gsc` scripts added with the map atmosphere pass are derived from Ember Forge
-  `native-scripts` and are **pending license review** (see `NOTICE.md`); distribution is blocked until that review
-  resolves the mixed AGPL/non-commercial terms. (`scripts/overlay319/zm/`, `scripts/overlay319/zarena/`,
-  `scripts/overlay319/maps/createart/`, `src/codol/script/codol_script_host.c`,
+  `native-scripts` and are **pending license review** (see `NOTICE.md`); distribution is blocked, with clean-room
+  reimplementation chosen as the remediation, until that work is complete and reviewed. (`scripts/overlay319/zm/`,
+  `scripts/overlay319/zarena/`, `scripts/overlay319/maps/createart/`, `src/codol/script/codol_script_host.c`,
   `src/codol/r319/codol_319_snapshot.c`, `src/codol/player/codol_actor_lifecycle.cpp`,
   `src/codol/script/codol_script_menu.c`, `src/codol/script/codol_script_hud_misc.c`)
 
