@@ -11,7 +11,11 @@ precache_world_assets()
 {
 	precacheShader( "damage_feedback" );
 	precacheShader( "kill_feedback" );
+	precacheShader( "damage_feedback_headshot" );
+	precacheShader( "kill_feedback_headshot" );
 	precacheShader( "zombie_powerswitch_icon" );
+	precacheString( &"MP_PLUS" );
+	precacheString( &"ZOMBIE_RANDOM_WEAPON_950" );
 	level.zm_hitmarker_shader = "damage_feedback";
 	level.zm_killmarker_shader = "kill_feedback";
 }
@@ -619,7 +623,7 @@ init_chests()
 		chests[ i ] setCursorHint( "HINT_NOICON" );
 		if ( chests[ i ] == active )
 		{
-			chests[ i ] setHintString( "Mystery Box: Random Weapon (Cost: 1 battery)" );
+			chests[ i ] setHintString( &"ZOMBIE_RANDOM_WEAPON_950" );
 		}
 		else
 		{
@@ -1117,6 +1121,7 @@ intel_add_objectives()
 		{
 			objective_icon( i, item.zm_intel_icon );
 		}
+		codol_setObjectiveInfo( i, i + 1, item.zm_intel_row );
 		item thread intel_think();
 	}
 }
@@ -1170,6 +1175,11 @@ intel_init_player()
 	{
 		item = level.zm_intel_items[ i ];
 		found = self getPlayerData( "collectibles", item.zm_intel_row );
+		if ( isDefined( item.zm_intel_collected ) && item.zm_intel_collected && !found )
+		{
+			self setPlayerData( "collectibles", item.zm_intel_row, 1 );
+			found = true;
+		}
 		if ( found )
 		{
 			self.zm_intel_count = self.zm_intel_count + 1;

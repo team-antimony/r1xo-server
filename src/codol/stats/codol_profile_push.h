@@ -43,6 +43,17 @@ int CODOL_EncodeProfilePush(uint8_t *sent, const uint8_t *current, size_t size,
                             size_t merge_gap, char *out, size_t max_command,
                             void (*emit)(void *ctx, const char *command), void *ctx);
 
+/* 3.19 binary server command encoder (svc_binaryServerCommand 2, tag 'K' for
+ * secure / 'J' for public; 0x00614AC0 -> 0x006122D0): wraps
+ *   u8 tag, repeated { u32 LE offset, u8 len (1..255), bytes }
+ * as reliable-ring text (0x01 + lowercase hex), matching
+ * CODOL_QAPlayerDataCommands. Pure: no engine dependencies, unit-testable. */
+int CODOL_EncodeBinaryProfilePush(uint8_t *sent, const uint8_t *current, size_t size,
+                                  size_t merge_gap, uint8_t tag, char *out,
+                                  size_t max_command,
+                                  void (*emit)(void *ctx, const char *command),
+                                  void *ctx);
+
 /* Per server frame: pushes each connected human's secure-profile changes. */
 void CODOL_PushSecureProfiles(void);
 /* Send any final in-match edits before the reliable match-end leave command. */

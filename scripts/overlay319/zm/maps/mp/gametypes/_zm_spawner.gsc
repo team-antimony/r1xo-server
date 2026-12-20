@@ -602,7 +602,7 @@ actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, v
 	{
 		attacker maps\mp\gametypes\_zm_score::add_damage_energy( dmg, sWeapon, mod );
 		attacker maps\mp\gametypes\_zm_score::add_points( int( zm_get_var( "zombie_score_damage_normal", 10 ) ) );
-		attacker show_hitmarker( false );
+		attacker show_hitmarker( false, sHitLoc == "head" || sHitLoc == "helmet" );
 	}
 	self zm_damage_spray( dmg, mod, sWeapon, sHitLoc );
 	self finishActorDamage( eInflictor, eAttacker, dmg, iDFlags, mod, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
@@ -746,7 +746,8 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 		}
 		attacker maps\mp\gametypes\_zm_score::add_points( pts );
 		attacker maps\mp\gametypes\_zm_score::add_kill_energy( sWeapon, sMeansOfDeath );
-		attacker show_hitmarker( true );
+		attacker show_hitmarker( true, sHitLoc == "head" || sHitLoc == "helmet" );
+		attacker maps\mp\gametypes\_zm_score::show_score_popup( pts );
 		if ( !isDefined( attacker.kills ) )
 		{
 			attacker.kills = 0;

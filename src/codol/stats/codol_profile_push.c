@@ -73,11 +73,85 @@ int CODOL_EncodeProfilePush(uint8_t *sent, const uint8_t *current, size_t size,
     return w.commands;
 }
 
+static int emit_binary_command(uint8_t *payload, size_t plen, char *out,
+                               size_t max_command,
+                               void (*emit)(void *, const char *), void *ctx)
+{
+    static const char digits[] = "0123456789abcdef";
+    size_t i;
+    if (plen <= 1) return 0;
+    if (1 + 2 * plen + 1 > max_command) return -1;
+    out[0] = 1;
+    for (i = 0; i < plen; ++i) {
+        out[1 + 2 * i] = digits[payload[i] >> 4];
+        out[2 + 2 * i] = digits[payload[i] & 15];
+    }
+    out[1 + 2 * plen] = 0;
+    emit(ctx, out);
+    return 1;
+}
+
+int CODOL_EncodeBinaryProfilePush(uint8_t *sent, const uint8_t *current, size_t size,
+                                  size_t merge_gap, uint8_t tag, char *out,
+                                  size_t max_command,
+                                  void (*emit)(void *ctx, const char *command),
+                                  void *ctx)
+{
+    /* Cap raw payload at CODOL_QA_BINCMD_PAYLOAD_MAX (440) so a single reliable
+     * command stays inside one snapshot fragment. */
+    uint8_t payload[440];
+    size_t plen = 1, max_payload, i = 0;
+    int commands = 0;
+    if (!sent || !current || !out || !emit || max_command < 16) return -1;
+    max_payload = (max_command - 2) / 2;
+    if (max_payload > sizeof(payload)) max_payload = sizeof(payload);
+    if (max_payload < 7) return -1;
+    payload[0] = tag;
+    while (i < size) {
+        size_t start, last, k, pos, end;
+        if (sent[i] == current[i]) { ++i; continue; }
+        start = last = i;
+        for (k = i + 1; k < size && k - last <= merge_gap; ++k)
+            if (sent[k] != current[k]) last = k;
+        end = last + 1;
+        pos = start;
+        while (pos < end) {
+            size_t run = end - pos, room;
+            if (run > 255) run = 255;
+            if (plen + 6 > max_payload) {
+                if (emit_binary_command(payload, plen, out, max_command, emit, ctx) < 0)
+                    return -1;
+                ++commands;
+                plen = 1;
+            }
+            room = max_payload - plen - 5;
+            if (run > room) run = room;
+            payload[plen++] = (uint8_t)(pos & 0xFFu);
+            payload[plen++] = (uint8_t)((pos >> 8) & 0xFFu);
+            payload[plen++] = (uint8_t)((pos >> 16) & 0xFFu);
+            payload[plen++] = (uint8_t)((pos >> 24) & 0xFFu);
+            payload[plen++] = (uint8_t)run;
+            memcpy(payload + plen, current + pos, run);
+            plen += run;
+            memcpy(sent + pos, current + pos, run);
+            pos += run;
+        }
+        i = end;
+    }
+    if (plen > 1) {
+        if (emit_binary_command(payload, plen, out, max_command, emit, ctx) < 0)
+            return -1;
+        ++commands;
+    }
+    return commands;
+}
+
 #ifdef CODOL_SERVER
 #include "server.h"
 #include "cvar.h"
 #include "qcommon_io.h"
 #include "codol_profile.h"
+#include "codol_qa_gamestate.h"
 #include "codol_stats.h"
 #include <stdlib.h>
 
@@ -167,11 +241,18 @@ static void push_secure_profiles(int force)
         if (!memcmp(s->sent, current + PUSH_RECORD_BASE, PUSH_RECORD_SIZE)) continue;
         s->next_time = svs.time + PUSH_INTERVAL_MSEC;
         ctx.client = i; ctx.bytes = 0;
-        count = CODOL_EncodeProfilePush(s->sent, current + PUSH_RECORD_BASE, PUSH_RECORD_SIZE,
-            PUSH_MERGE_GAP, command, sizeof(command), push_emit, &ctx);
+        if (CODOL_QAGamestateProbeEnabled())
+            count = CODOL_EncodeBinaryProfilePush(s->sent, current + PUSH_RECORD_BASE,
+                PUSH_RECORD_SIZE, PUSH_MERGE_GAP, 'K', command, sizeof(command),
+                push_emit, &ctx);
+        else
+            count = CODOL_EncodeProfilePush(s->sent, current + PUSH_RECORD_BASE,
+                PUSH_RECORD_SIZE, PUSH_MERGE_GAP, command, sizeof(command),
+                push_emit, &ctx);
         if (count > 0)
-            Com_DPrintf(CON_CHANNEL_SERVER, "CoDOL profile push: client %d uid %llu, %d K command(s)\n",
-                i, (unsigned long long)s->uid, count);
+            Com_DPrintf(CON_CHANNEL_SERVER, "CoDOL profile push: client %d uid %llu, %d %s command(s)\n",
+                i, (unsigned long long)s->uid, count,
+                CODOL_QAGamestateProbeEnabled() ? "binary K" : "K");
     }
 }
 

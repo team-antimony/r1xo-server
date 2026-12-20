@@ -296,4 +296,50 @@ show_hitmarker( isKill, headshot )
 	{
 		self playLocalSound( "MP_hit_alert" );
 	}
+	if ( isKill )
+	{
+		self za_score_popup( 100 );
+	}
+}
+
+za_score_popup( amount )
+{
+	if ( !isDefined( self ) || !isPlayer( self ) || !isDefined( amount ) || amount <= 0 )
+	{
+		return;
+	}
+	if ( !isDefined( self.za_score_popups ) )
+	{
+		self.za_score_popups = [];
+		self.za_score_popup_idx = 0;
+	}
+	idx = self.za_score_popup_idx % 5;
+	self.za_score_popup_idx = self.za_score_popup_idx + 1;
+	if ( !isDefined( self.za_score_popups[ idx ] ) )
+	{
+		hud = newClientHudElem( self );
+		hud.alignX = "center";
+		hud.alignY = "middle";
+		hud.horzAlign = "center";
+		hud.vertAlign = "middle";
+		hud.font = "big";
+		hud.fontScale = 1.4;
+		hud.color = ( 0.25, 0.72, 1.0 );
+		hud.glowColor = ( 0, 0, 0 );
+		hud.glowAlpha = 0;
+		hud.archived = true;
+		hud.foreground = true;
+		hud.hidewheninmenu = true;
+		hud.alpha = 0;
+		self.za_score_popups[ idx ] = hud;
+	}
+	hud = self.za_score_popups[ idx ];
+	hud.x = 24;
+	hud.y = -32 - idx * 14;
+	hud.alpha = 1;
+	hud setText( &"MP_PLUS", amount );
+	hud moveOverTime( 0.65 );
+	hud.y = hud.y - 24;
+	hud fadeOverTime( 0.65 );
+	hud.alpha = 0;
 }
