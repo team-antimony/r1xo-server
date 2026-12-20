@@ -23,9 +23,13 @@ history from the previous scheme; the CoD4x server history follows them.
 - Changed (Killcam): restored `codol_qaKillcamState 1` by default, including the native killcam header, footer
   and player card. Disabling that state removed the HUD but did not resolve the reported fog.
   (`src/codol/net/codol_network.c`)
-- Changed (Destructibles): exploded vehicles keep their visible wreck model and collision instead of being
-  hidden and made non-solid. Terminal uses its mounted Russian police-car wreck; other vehicle families resolve
-  their mounted destroyed model. Toys and chickens retain their previous behavior. Needs in-game verification.
+- Changed (Destructibles): matched MW2 GSC destructible rules on the 3.19 server overlay. Cars now use the
+  staged vehicle health pool (Russian police car total 1,250 instead of 350) and keep a visible collidable wreck;
+  wall fans break only from gunfire into `cs_wallfan1_dmg` with no blast or splash damage; file cabinets break
+  without exploding; TVs, electric boxes, air conditioners and fluorescent lights use their MW2 blast sizes;
+  explosive barrels and propane tanks remain sensitive. Debug probe: three 50-damage rifle hits leave the car at
+  1,100 health, two 50-damage splash hits explode it into its wreck; a fan ignores splash, then breaks after three
+  50-damage hits into `cs_wallfan1_dmg`; a cabinet breaks without a blast; an `explodable_barrel` keeps health 150.
   (`scripts/overlay319/common_scripts/_destructible.gsc`)
 
 - Fixed (Zombies & Zombie Arena): restored the pre-clean-room `zm/` and `zarena/` script baseline after user
