@@ -472,18 +472,13 @@ void CODOL_Scr_SetExponentialFog(void)
         }
         /* 3.19 PvP art data includes reversed fade pairs (e.g. 29.9..0); only the range is constrained. */
         if(scale<0) { Scr_Error("setexpfog sun scale must be nonnegative"); return; }
-        /* 3.19 60ed00 parses both RGB triples with atoi into bytes.
-         * Match Cvar_SetColor's byte quantization; normalized floats become black. */
         length=snprintf(value,sizeof(value),
-            "%g %g %u %u %u %g %.0f 1 %u %u %u %g %g %g %g %g %g",
-            start,density,(unsigned)(r*255.0f),(unsigned)(g*255.0f),(unsigned)(b*255.0f),
-            opacity,(double)seconds*1000.0,
-            (unsigned)(sun[0]*255.0f),(unsigned)(sun[1]*255.0f),(unsigned)(sun[2]*255.0f),
-            direction[0],direction[1],direction[2],begin,end,scale);
+            "%g %g %g %g %g %g %.0f 1 %g %g %g %g %g %g %g %g %g",
+            start,density,r,g,b,opacity,(double)seconds*1000.0,
+            sun[0],sun[1],sun[2],direction[0],direction[1],direction[2],begin,end,scale);
     } else {
-        length=snprintf(value,sizeof(value),"%g %g %u %u %u %g %.0f 0",
-            start,density,(unsigned)(r*255.0f),(unsigned)(g*255.0f),(unsigned)(b*255.0f),
-            opacity,(double)seconds*1000.0);
+        length=snprintf(value,sizeof(value),"%g %g %g %g %g %g %.0f 0",
+            start,density,r,g,b,opacity,(double)seconds*1000.0);
     }
     if(length>=0 && has_sky) {
         int used=length,more;

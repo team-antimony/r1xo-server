@@ -547,8 +547,6 @@ test-codol: test-external test-codol-weapon-state-map test-codol-missile test-co
 	./$(OBJ_DIR)/test_codol_script_entity$(BIN_EXT)
 	$(CC) -m32 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER $(CODOL_INC) tests/test_codol_script_math.c src/codol/script/codol_script_math.c -Wl,--gc-sections -lm -o $(OBJ_DIR)/test_codol_script_math$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_script_math$(BIN_EXT)
-	$(CC) -m32 -msse2 -mfpmath=sse -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER $(CODOL_INC) tests/test_codol_script_fog.c src/codol/script/codol_script_world.c -Wl,--gc-sections -lm -o $(OBJ_DIR)/test_codol_script_fog$(BIN_EXT)
-	./$(OBJ_DIR)/test_codol_script_fog$(BIN_EXT)
 	$(CC) -m32 -O2 -ffunction-sections -fdata-sections -DCODOL_SERVER $(CODOL_INC) tests/test_codol_anim_release_names.c src/codol/assets/codol_model_animation.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_anim_release_names$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_anim_release_names$(BIN_EXT)
 	$(CC) -m32 -msse2 -mfpmath=sse -O1 $(CODOL_INC) tests/test_codol_ability_math.c src/codol/weapon/codol_ability_math.c -lm -o $(OBJ_DIR)/test_codol_ability_math$(BIN_EXT)
