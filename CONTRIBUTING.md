@@ -17,4 +17,13 @@ safety — are in [../../AGENTS.md](../../AGENTS.md).
 
 The history includes adapted baseline GSC (`34c848e`; see
 [NOTICE.md](NOTICE.md#game-script-and-baseline-archive-provenance)). Newly authored or clean-room rewritten modules under
-`scripts/overlay319`, `scripts/r1`, and `src/` carry `SPDX-License-Identifier: AGPL-3.0-or-later`.
+`scripts/overlay319`, `scripts/r1`, and `src/` must carry `SPDX-License-Identifier: AGPL-3.0-or-later` (add the header
+to existing unheadered clean-room overlays when next touched; see `NOTICE.md`).
+
+Clean-room rule for Ember Forge references: `native-scripts` and `codol_dedrun.exe` are behavioral references only,
+never source to copy—do not paste, translate, or lightly reword their script bodies, comments, or structure. Any port
+must preserve the restored legacy base scripts' public contracts and pass the GSC runtime/verification gate in
+[../../docs/ENGINEERING.md](../../docs/ENGINEERING.md) and [../../docs/SERVER-VERIFICATION.md](../../docs/SERVER-VERIFICATION.md)
+(lint, isolated debug server with 0 compile/runtime errors, human-visible checks or explicitly pending). Provenance and
+the unresolved license conflict are documented in [NOTICE.md](NOTICE.md#game-script-and-baseline-archive-provenance) and
+[../../AGENTS.md](../../AGENTS.md) §1.
