@@ -14,7 +14,7 @@ init_equipment()
 	level.zm_mine_fx[ "fire" ] = loadFx( "env/fire/fx_fire_player_md" );
 	level.zm_mine_fx[ "ice" ] = loadFx( "weapon/freeze_gun/fx_freezegun_crumple_ice" );
 	level.zm_mine_fx[ "shock" ] = loadFx( "weapon/famasss/fx_wpn_electric_shock" );
-	level.zm_mine_fx[ "vortex" ] = loadFx( "maps/zombie/fx_zombie_spatial_switching" );
+	level.zm_mine_fx[ "vortex" ] = loadFx( "zombie/fx_kingpin_transform" );
 	level.zm_mine_fx[ "shrink" ] = loadFx( "misc/fx_zombie_powerup_wave" );
 	level.zm_mine_fx[ "kill" ] = loadFx( "weapon/tesla/fx_tesla_death" );
 	level thread watch_player_grenades();
