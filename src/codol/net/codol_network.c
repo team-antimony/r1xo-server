@@ -128,12 +128,10 @@ void CODOL_NetworkInit(void) {
       "load finished; required to complete a map change (0 = off)");
   Cvar_RegisterInt("codol_traceUsercmdBase", 0, 0, 2, 0,
                    "Trace usercmds: 1 per command, 2 also per pmove substep");
-  Cvar_RegisterInt("codol_qaKillcamState", 0, 0, 1, 0,
-                   "Killcam visual state: 1 sends deltaTime and killCamEntity so "
-                   "the client enters its killcam HUD/card/fullscreen postprocess "
-                   "(the fullscreen material currently renders as a foggy wash "
-                   "that lingers after respawn); 0 keeps the archived killcam "
-                   "camera without that visual lifecycle");
+  Cvar_RegisterInt("codol_qaKillcamState", 1, 0, 1, 0,
+                   "Killcam visual state: 1 sends deltaTime and killCamEntity "
+                   "for the client killcam HUD, card and replay lifecycle; "
+                   "0 keeps the archived camera without that visual lifecycle");
   Cvar_RegisterString("codol_qaTypesPath", "", 0,
                       "Exact initialized QA csTypes file (7058 bytes), "
                       "required by QA gamestate probe");

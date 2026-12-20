@@ -897,18 +897,16 @@ int CODOL_PublishAssetConfigstring(unsigned index)
         return CODOL_RefreshAssetRange(CS_TAGS,MAX_TAGS,codol_tag_strings,codol_tag_slots,0) ? 1 : -1;
     return 0;
 }
-/* Retained setexpfog produces start,density,r,g,b,milliseconds. C1's
- * non-sun fog producer545fd0 uses start,density,r,g,b,opacity,milliseconds,0
- * (format c57acc). Build 1649370 may append the three sky parameters
- * (opacity scale, fade begin/end) to either form, making 11 or 20 tokens.
- * Preserve the original tokens, adding full opacity and disabling the
- * optional sun extension. G_InitGame's single "0" clears fog.
- * This translates the existing six-argument method, not C1's richer API. */
+/* Retained IW3 fog has normalized RGB in its six-token payload. 3.19
+ * 60ed00 reads RGB as integer bytes, followed by opacity, milliseconds and
+ * the sun flag. Native fog already has byte RGB and optional sun/sky fields.
+ * Keep distances and timing unchanged; G_InitGame's single "0" clears fog. */
 static int CODOL_TranslateRetainedFog(const char *value,char output[512])
 {
     char part[21][64];
     const char *cursor,*start;
     int count=0,length;
+    unsigned color[3],i;
     if(!value) return 0;
     if(!*value || !strcmp(value,"0")) {
         strcpy(output,value);
@@ -933,8 +931,14 @@ static int CODOL_TranslateRetainedFog(const char *value,char output[512])
         return 1;
     }
     if(count!=6) return 0;
-    length=snprintf(output,512,"%s %s %s %s %s 1 %s 0",
-        part[0],part[1],part[2],part[3],part[4],part[5]);
+    for(i=0;i<3;++i) {
+        char *end;
+        float component=strtof(part[i+2],&end);
+        if(*end || !(component>=0 && component<=1)) return 0;
+        color[i]=(unsigned)(component*255.0f);
+    }
+    length=snprintf(output,512,"%s %s %u %u %u 1 %s 0",
+        part[0],part[1],color[0],color[1],color[2],part[5]);
     return length>=0 && length<512;
 }
 int CODOL_RefreshServerMapConfigstrings(void)

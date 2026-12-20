@@ -20,10 +20,17 @@ history from the previous scheme; the CoD4x server history follows them.
   Revives use the same arena starts, coliseum wave actors spawn on an interior arena ring, and the shared PvE
   roster maps unavailable island-only species to the live coliseum zombie actor. (`_zarena.gsc`, `_zarena_host.gsc`,
   `_zarena_pve.gsc` under `scripts/overlay319/zarena/`)
-- Changed (Killcam): `codol_qaKillcamState` now defaults to 0 so the archived killcam camera plays without the
-  client's fullscreen killcam postprocess, which currently renders as heavy fog in the screenshots and can linger
-  while fading after respawn. Set `codol_qaKillcamState 1` to restore the client killcam HUD/card/fullscreen
-  lifecycle. (`src/codol/net/codol_network.c`)
+- Changed (Killcam): restored `codol_qaKillcamState 1` by default, including the native killcam header, footer
+  and player card. Disabling that state removed the HUD but did not resolve the reported fog.
+  (`src/codol/net/codol_network.c`)
+- Changed (Map atmosphere): fog and sun-fog colors now use the integer RGB format read by the 3.19 client,
+  rather than normalized floats that the client reads as black. Fog density, opacity and transition settings are
+  unchanged. The reported death/killcam white wash still needs in-game verification.
+  (`src/codol/script/codol_script_world.c`, `src/codol/assets/codol_sv_assets.c`)
+- Changed (Destructibles): exploded vehicles keep their visible wreck model and collision instead of being
+  hidden and made non-solid. Terminal uses its mounted Russian police-car wreck; other vehicle families resolve
+  their mounted destroyed model. Toys and chickens retain their previous behavior. Needs in-game verification.
+  (`scripts/overlay319/common_scripts/_destructible.gsc`)
 
 - Fixed (Zombies & Zombie Arena): restored the pre-clean-room `zm/` and `zarena/` script baseline after user
   playtest review, with the legacy 16-round Cyborg Rising campaign and timed final heavy boss, primary/secondary

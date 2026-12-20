@@ -145,6 +145,7 @@ void Com_DPrintf(conChannel_t channel,const char *fmt,...){(void)channel;(void)f
 void Q_strncpyz(char *dest,const char *source,int capacity)
 { assert(dest && source && capacity>0); snprintf(dest,(size_t)capacity,"%s",source); }
 void CODOL_KillcamTraceFrame(void) { }
+int CODOL_DirectNativeWeaponsEnabled(void) { return 0; }
 /* This fixture has no map shadow state and no native weapon registry. Weapon
  * publication itself is covered elsewhere; an attempt to refresh weapon
  * definitions here is a fixture setup error. */
@@ -518,6 +519,37 @@ int main(void)
         assert(CODOL_PublishAssetConfigstring(11)==1 && commands==prior+2);
         assert(!*CODOL_GetConfigstring(bank,15) && !*CODOL_GetConfigstring(bank,16));
         assert(!strcmp(last_command,"d 16 "));
+    }
+    {
+        const char *inputs[]={
+            "256 0.001 1 0.5 0 50",
+            "256 0.001 255 127 0 0.5 50 0",
+            "256 0.001 255 127 0 0.5 50 0 0.4 30 90",
+            "256 0.001 255 127 0 0.5 50 1 128 64 0 0 0 1 30 0 1",
+            "256 0.001 255 127 0 0.5 50 1 128 64 0 0 0 1 30 0 1 0.4 30 90",
+            "0",""
+        };
+        const char *expected[]={
+            "256 0.001 255 127 0 1 50 0",
+            inputs[1],inputs[2],inputs[3],inputs[4],inputs[5],inputs[6]
+        };
+        codol_configstrings_t *bank=CODOL_ServerConfigstrings();
+        for(unsigned i=0;i<sizeof(inputs)/sizeof(*inputs);++i) {
+            int prior=commands;
+            strings[5]=inputs[i]; sv.configstrings[9]=5;
+            assert(CODOL_PublishAssetConfigstring(9)==1 && commands==prior+1);
+            assert(!strcmp(CODOL_GetConfigstring(bank,CODOL_CS_FOG),expected[i]));
+            assert(!strncmp(last_command,"d 13 ",5) && !strcmp(last_command+5,expected[i]));
+            assert(CODOL_RefreshServerMapConfigstrings() && commands==prior+1);
+        }
+        for(unsigned i=0;i<3;++i) {
+            const char *invalid[]={"256 0.001 nan 0 0 0","256 0.001 1.1 0 0 0","256 0.001 x 0 0 0"};
+            int prior=commands;
+            strings[5]=invalid[i];
+            assert(CODOL_PublishAssetConfigstring(9)==-1 && commands==prior);
+            assert(!*CODOL_GetConfigstring(bank,CODOL_CS_FOG));
+        }
+        sv.configstrings[9]=1;
     }
     {
         const char *constants[]={"4276","white","681","MP_VICTORY",

@@ -1,6 +1,8 @@
 // Overlay of common_scripts/_destructible.gsc for codoMP_319:
 // Plays idle loop animations on caged chickens (toy_chicken*) via 3.19's
 // destructibles animtree while keeping the whole-entity damage/explosion model.
+// Vehicle wrecks retain their entity and collision; toys/chickens keep
+// their existing hide-on-explode behavior.
 
 #include common_scripts\utility;
 
@@ -59,6 +61,12 @@ setup_destructibles( cached )
 	self.destructible_setup_done = true;
 
 	self.destructible_is_vehicle = ( self.targetname == "destructible_vehicle" );
+	if ( self.destructible_is_vehicle )
+	{
+		self.destructible_wreck_model = wreck_model_for_type( self.destructible_type );
+		if ( isDefined( self.destructible_wreck_model ) )
+			PrecacheModel( self.destructible_wreck_model );
+	}
 	self.destructible_is_chicken = self is_chicken_destructible();
 	self.maxhealth = health_for( self.destructible_type, self.destructible_is_vehicle, self.destructible_is_chicken );
 	self.health = self.maxhealth;
@@ -83,6 +91,51 @@ health_for( type, isVehicle, isChicken )
 	if ( isDefined( isVehicle ) && isVehicle )
 		return 350;
 	return 120;
+}
+
+// Model naming families and exceptions are observed in the mounted
+// common_scripts/_destructible_types metadata. Resolve only real 3.19
+// assets; do not publish an invented model name to the client.
+wreck_model_for_type( type )
+{
+	if ( !isDefined( type ) )
+		return undefined;
+
+	switch ( type )
+	{
+		case "vehicle_bm21_cover":
+			return "vehicle_bm21_mobile_cover_dstry";
+		case "vehicle_bm21_mobile_bed":
+			return "vehicle_bm21_mobile_bed_dstry";
+		case "vehicle_mig29_landed":
+			return "vehicle_mig29_v2_dest";
+		case "vehicle_moving_truck":
+			return "vehicle_moving_truck_dst";
+		case "vehicle_policecar":
+			return "vehicle_policecar_lapd_destroy";
+		case "vehicle_suburban_beige":
+			return "vehicle_suburban_destroyed_beige";
+		case "vehicle_suburban_dull":
+			return "vehicle_suburban_destroyed_dull";
+		case "vehicle_suburban_red":
+			return "vehicle_suburban_destroyed_red";
+		case "vehicle_taxi":
+			return "vehicle_taxi_yellow_destroy";
+		case "vehicle_uaz_fabric":
+			return "vehicle_uaz_fabric_dsr";
+		case "vehicle_uaz_hardtop":
+			return "vehicle_uaz_hardtop_dsr";
+		case "vehicle_uaz_open":
+			return "vehicle_uaz_open_dsr";
+	}
+
+	model = type + "_destroyed";
+	if ( codol_isModelMounted( model ) )
+		return model;
+	model = type + "_destroy";
+	if ( codol_isModelMounted( model ) )
+		return model;
+	return undefined;
 }
 
 destructible_think()
@@ -146,8 +199,25 @@ destructible_explode( attacker )
 		RadiusDamage( fxOrigin, 128, 90, 25, attacker );
 
 	self notify( "death" );
-	self NotSolid();
-	self Hide();
+
+	if ( self.destructible_is_vehicle )
+	{
+		// Keep the authored entity/transform and a solid wreck, rather
+		// than removing the vehicle from both rendering and traces.
+		self SetCanDamage( false );
+		if ( !isDefined( self.destructible_wreck_model ) )
+			self.destructible_wreck_model = wreck_model_for_type( self.destructible_type );
+		if ( isDefined( self.destructible_wreck_model ) )
+			self SetModel( self.destructible_wreck_model );
+		self Show();
+		self Solid();
+		self notify( "exploded" );
+	}
+	else
+	{
+		self NotSolid();
+		self Hide();
+	}
 }
 
 force_explosion()
