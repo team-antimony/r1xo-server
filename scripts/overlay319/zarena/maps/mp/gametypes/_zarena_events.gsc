@@ -11,10 +11,73 @@ init_events()
 	level.za_last_pickup_ms = 0;
 	level.za_double_points_until = 0;
 	level.za_instakill_until = 0;
+	level.za_active_event = "";
 	precache_pickup_assets();
 	init_gambler();
 	init_chests();
 	init_cannons();
+}
+
+start_wave_random_event( wave, region )
+{
+	if ( za_is_coliseum() )
+	{
+		return;
+	}
+	level thread run_island_wave_event( wave, region );
+}
+
+run_island_wave_event( wave, region )
+{
+	level endon( "zarena_end_game" );
+	if ( region == "beach" )
+	{
+		if ( wave == 1 || randomInt( 2 ) == 0 )
+		{
+			level.za_active_event = "fog";
+			maps\mp\gametypes\_zarena_scoreboard::show_info_card( "luckyevent" );
+			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_fog2", false, 2000 );
+			setExpFog( 48, 260, 0.45, 0.50, 0.55, 0.65, 1.5 );
+			za_log( "random event active: ghostly fog" );
+		}
+		else
+		{
+			level.za_active_event = "sand";
+			setExpFog( 96, 520, 0.72, 0.60, 0.40, 0.50, 1.5 );
+			za_log( "random event active: sandstorm" );
+		}
+	}
+	else if ( region == "jungle" )
+	{
+		if ( randomInt( 2 ) == 0 )
+		{
+			level.za_active_event = "rain";
+			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_rain2", false, 2000 );
+			setExpFog( 96, 540, 0.35, 0.42, 0.50, 0.60, 1.5 );
+		}
+		else
+		{
+			level.za_active_event = "eclipse";
+			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_eclipse2", false, 2000 );
+			setExpFog( 24, 210, 0.06, 0.07, 0.12, 0.85, 1.5 );
+		}
+	}
+	else if ( region == "cavern" )
+	{
+		level.za_active_event = "cave";
+		maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_cavein1", false, 2000 );
+		setExpFog( 64, 340, 0.28, 0.34, 0.30, 0.65, 1.5 );
+	}
+}
+
+clear_wave_random_event()
+{
+	if ( za_is_coliseum() || !isDefined( level.za_active_event ) || level.za_active_event == "" )
+	{
+		return;
+	}
+	level.za_active_event = "";
+	setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 1.5 );
 }
 
 precache_pickup_assets()
