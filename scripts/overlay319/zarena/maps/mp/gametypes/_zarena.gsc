@@ -647,11 +647,7 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 		return;
 	}
 	self.zarena_last_damage = getTime();
-	if ( dmg >= self.health )
-	{
-		self maps\mp\gametypes\_zarena_laststand::begin_down();
-		return;
-	}
+	// Let lethal hits flow through finishPlayerDamage so C1 modPistolDeath enters real PM_LASTSTAND (7).
 	self finishPlayerDamage( eInflictor, eAttacker, dmg, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
 }
 
@@ -867,11 +863,13 @@ zarena_start_wave( wave )
 		maps\mp\gametypes\_zarena_waves::set_dvar( "3444", level.zarena_wave_remaining );
 	}
 	maps\mp\gametypes\_zarena_hud::show_wave_banner( true );
+	maps\mp\gametypes\_zarena_events::start_wave_random_event( wave, level.zarena_region );
 	za_log( "wave " + wave + " start" );
 }
 
 zarena_finish_wave( wave )
 {
+	maps\mp\gametypes\_zarena_events::clear_wave_random_event();
 	maps\mp\gametypes\_zarena_intro::set_match_state( "wave_summary" );
 	level.zarena_wave_remaining = 0;
 	level.za_hide_remaining = false;

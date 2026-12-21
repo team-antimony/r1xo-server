@@ -51,15 +51,13 @@ begin_down()
 equip_downed_pistol()
 {
 	pistol = za_pick_downed_pistol( self );
+	self takeAllWeapons();
 	if ( pistol == "" )
 	{
 		return;
 	}
-	if ( !self hasWeapon( pistol ) )
-	{
-		self giveWeapon( pistol );
-		self giveStartAmmo( pistol );
-	}
+	self giveWeapon( pistol );
+	self giveStartAmmo( pistol );
 	self switchToWeapon( pistol );
 }
 
