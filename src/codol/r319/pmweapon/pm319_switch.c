@@ -474,11 +474,8 @@ void pm319_check_for_change_weapon(pm319_env_t *env, pm319_pmove_t *pm, pm319_pm
                 ps->weapState[i].weaponTime = 0;
                 ps->weapState[i].weaponDelay = 0;
                 ps->weapState[i].weaponState = 0;
-                /* 3.19 sub_58DC50 blends anim 1 over 0.5 s; anim 2 is the 0.0 s instant-cut
-                 * force-idle matching IW3/IW4 WEAP_ANIM_FORCE_IDLE on double-tap cancel. */
-                pm319_start_weap_anim(2, ps, i);
             }
-            rem = 0;
+            rem = 2;
         } else {
             pm319_begin_weapon_raise(env, pm, st, pml);
         }
