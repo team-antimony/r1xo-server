@@ -849,7 +849,6 @@ update_wait_countdown_tick( hud, left )
 		{
 			level.za_wait_label_hud setText( &"MP_MATCH_STARTING_IN" );
 		}
-		maps\mp\gametypes\_zarena_hud::announce_countdown( 5 );
 	}
 	if ( isDefined( hud ) )
 	{
