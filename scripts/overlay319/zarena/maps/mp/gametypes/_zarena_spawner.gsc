@@ -407,6 +407,11 @@ spawn_enemy( origin, health, species, speed )
 	{
 		return undefined;
 	}
+	if ( isDefined( level.zarena_alive ) && level.zarena_alive >= 20 )
+	{
+		// Native engine holds 24 AI slots total; reserve 4 for summons/swaps.
+		return undefined;
+	}
 	ai = level.zarena_spawner_ent spawnActor();
 	if ( !isDefined( ai ) )
 	{
@@ -418,7 +423,69 @@ spawn_enemy( origin, health, species, speed )
 	level.zarena_enemies[ level.zarena_enemies.size ] = ai;
 	level.zarena_alive = level.zarena_alive + 1;
 	ai thread za_actor_watch( origin );
+	maps\mp\gametypes\_zarena_hud::announce_species_once( species );
 	return ai;
+}
+
+can_spawn_safe( origin )
+{
+	if ( !isDefined( origin ) )
+	{
+		return false;
+	}
+	return canSpawn( origin );
+}
+
+attach_head_pair( ai, bodyModel, headModel, tag )
+{
+	if ( !isDefined( ai ) || !za_safe_model( bodyModel ) )
+	{
+		return false;
+	}
+	ai detachAll();
+	ai setModel( bodyModel );
+	if ( za_safe_model( headModel ) && isDefined( tag ) && tag != "" && za_has_part( ai, tag ) )
+	{
+		ai attach( headModel, tag, true );
+	}
+	return true;
+}
+
+// Two-entity helper for aerial/special actors whose rig cannot animate as a humanoid actor.
+spawn_mirrored_visual( actor, modelName, scale )
+{
+	if ( !isDefined( actor ) || !za_safe_model( modelName ) )
+	{
+		return undefined;
+	}
+	prop = spawn( "script_model", actor.origin );
+	prop setModel( modelName );
+	prop notSolid();
+	if ( isDefined( scale ) && scale > 0 )
+	{
+		prop setModelScale( scale );
+	}
+	prop.angles = actor.angles;
+	prop codol_zarenaVisualOwner( actor );
+	actor hide();
+	actor.za_visual_prop = prop;
+	level thread mirrored_visual_sync( actor, prop );
+	return prop;
+}
+
+mirrored_visual_sync( actor, prop )
+{
+	level endon( "zarena_end_game" );
+	while ( isDefined( actor ) && isAlive( actor ) && isDefined( prop ) )
+	{
+		prop moveTo( actor.origin, 0.1 );
+		prop.angles = actor.angles;
+		wait( 0.1 );
+	}
+	if ( isDefined( prop ) )
+	{
+		prop delete();
+	}
 }
 
 configure_zarena_enemy( ai, health, species, speed )
@@ -458,13 +525,10 @@ configure_zarena_enemy( ai, health, species, speed )
 		ai.has_legs = true;
 	}
 	apply_zarena_special_model( ai, species );
-	if ( za_is_coliseum() )
+	maps\mp\gametypes\_zarena_hooks::hook_configure_enemy( ai, species );
+	if ( isDefined( ai.zarena_elite ) && ai.zarena_elite )
 	{
-		maps\mp\gametypes\_zarena_coliseum::configure_coliseum_species( ai, species );
-	}
-	else
-	{
-		maps\mp\gametypes\_zarena_island::configure_island_species( ai, species );
+		maps\mp\gametypes\_zarena_hud::register_heavy_health_bar( ai, health );
 	}
 	za_apply_speed( ai, speed );
 	ai show();
@@ -579,11 +643,14 @@ run_wave( wave, target_total )
 	level.zarena_grunt_index = 0;
 	baseHealth = maps\mp\gametypes\_zarena_waves::wave_health_total( level.zarena_difficulty, wave );
 	spawnGap = 0.7;
-	concurrency = 5;
+	concurrency = maps\mp\gametypes\_zarena_waves::alive_ai_cap( wave );
 	if ( wave >= 14 && wave <= 16 )
 	{
 		spawnGap = 0.25;
-		concurrency = 8;
+	}
+	if ( concurrency > 20 )
+	{
+		concurrency = 20;
 	}
 	za_wave_spawn_loop( wave, baseHealth, spawnGap, concurrency );
 	za_wave_cap_and_publish( wave );
@@ -738,12 +805,7 @@ boss_hud_watch( boss, maxhp )
 
 run_boss_wave( wave, kind )
 {
-	if ( za_is_coliseum() )
-	{
-		maps\mp\gametypes\_zarena_coliseum::run_coliseum_boss_wave( wave );
-		return;
-	}
-	maps\mp\gametypes\_zarena_island::run_island_boss_wave( wave );
+	maps\mp\gametypes\_zarena_hooks::hook_run_boss_wave( wave, kind );
 }
 
 actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset )
@@ -759,35 +821,32 @@ actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, v
 	}
 	dmg = iDamage;
 	mod = sMeansOfDeath;
-	if ( mod == "MOD_RIFLE_BULLET" || mod == "MOD_PISTOL_BULLET" || mod == "MOD_HEAD_SHOT" )
+	headshot = mod == "MOD_HEAD_SHOT" || sHitLoc == "head" || sHitLoc == "helmet";
+	if ( ( mod == "MOD_RIFLE_BULLET" || mod == "MOD_PISTOL_BULLET" || mod == "MOD_HEAD_SHOT" ) && ( sHitLoc == "head" || sHitLoc == "helmet" ) )
 	{
-		if ( sHitLoc == "head" || sHitLoc == "helmet" )
-		{
-			dmg = int( dmg * 1.2 );
-			mod = "MOD_HEAD_SHOT";
-		}
+		dmg = int( dmg * 1.2 );
+		mod = "MOD_HEAD_SHOT";
 	}
-	if ( !za_is_coliseum() )
+	dmg = maps\mp\gametypes\_zarena_skill_procs::on_enemy_hit_procs( attacker, self, dmg, mod, sWeapon );
+	boss = isDefined( level.zarena_boss_actor ) && self == level.zarena_boss_actor;
+	if ( !boss && maps\mp\gametypes\_zarena_events::is_instakill_active() && mod != "MOD_UNKNOWN" )
 	{
-		dmg = maps\mp\gametypes\_zarena_island::crab_adjust_damage( self, dmg, mod );
+		dmg = self.health + 1000;
 	}
-	if ( za_is_coliseum() && maps\mp\gametypes\_zarena_coliseum::hammer_twin_intercept_lethal( self, dmg ) )
+	hookDmg = maps\mp\gametypes\_zarena_hooks::hook_on_enemy_damage( self, dmg, mod, attacker );
+	if ( hookDmg < 0 )
 	{
 		return;
 	}
+	dmg = hookDmg;
 	if ( isPlayer( attacker ) && !( isDefined( self.za_bookkeeping_death ) && self.za_bookkeeping_death ) )
 	{
 		maps\mp\gametypes\_zarena::add_points( attacker, 10 );
-		headshot = sMeansOfDeath == "MOD_HEAD_SHOT" || sHitLoc == "head" || sHitLoc == "helmet";
 		attacker show_hitmarker( false, headshot );
-	}
-	boss = isDefined( level.zarena_boss_actor ) && self == level.zarena_boss_actor;
-	if ( isDefined( self.za_boss_kind ) || boss )
-	{
-		maps\mp\gametypes\_zarena_hud::update_boss_hud( self.health, level.zarena_boss_maxhp );
+		attacker za_damage_number( dmg, headshot );
 	}
 	self finishActorDamage( eInflictor, eAttacker, dmg, iDFlags, mod, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
-	if ( boss )
+	if ( boss || isDefined( self.zarena_boss_kind ) )
 	{
 		maps\mp\gametypes\_zarena_hud::update_boss_hud( self.health, level.zarena_boss_maxhp );
 	}
@@ -802,6 +861,11 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	{
 		level.zarena_alive = level.zarena_alive - 1;
 	}
+	if ( isDefined( self.za_visual_prop ) )
+	{
+		self.za_visual_prop delete();
+		self.za_visual_prop = undefined;
+	}
 	attacker = eAttacker;
 	if ( isDefined( attacker ) && !isPlayer( attacker ) && isDefined( attacker.owner ) && isPlayer( attacker.owner ) )
 	{
@@ -810,6 +874,9 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	if ( isPlayer( attacker ) && !bookkeeping )
 	{
 		za_award_kill( attacker, sMeansOfDeath, sHitLoc );
+		maps\mp\gametypes\_zarena_skill_procs::on_enemy_kill_procs( attacker, self );
+		maps\mp\gametypes\_zarena_events::maybe_drop_scavenger( attacker, self.origin );
+		maps\mp\gametypes\_zarena_events::maybe_drop_pickup( self.origin, self.zarena_elite );
 		maps\mp\gametypes\_zarena_scoreboard::add_scoreboard_kill();
 	}
 	self.ignoreme = true;
@@ -817,10 +884,7 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	{
 		za_keggernaut_explode( self );
 	}
-	if ( za_is_coliseum() )
-	{
-		maps\mp\gametypes\_zarena_coliseum::on_coliseum_actor_killed( self );
-	}
+	maps\mp\gametypes\_zarena_hooks::hook_on_enemy_killed( self, attacker );
 	if ( isDefined( level.zarena_boss_actor ) && level.zarena_boss_actor == self )
 	{
 		level.zarena_boss_alive = false;
@@ -838,22 +902,25 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 			remaining = 0;
 		}
 		level.zarena_wave_remaining = remaining;
-		maps\mp\gametypes\_zarena_waves::set_dvar( "3444", remaining );
+		if ( !( isDefined( level.za_hide_remaining ) && level.za_hide_remaining ) )
+		{
+			maps\mp\gametypes\_zarena_waves::set_dvar( "3444", remaining );
+		}
 	}
 }
 
 za_award_kill( attacker, sMeansOfDeath, sHitLoc )
 {
-	pts = 50;
+	fallback = 100;
 	if ( sMeansOfDeath == "MOD_MELEE" )
 	{
-		pts = pts + 80;
+		fallback = 130;
 	}
 	else if ( sHitLoc == "head" || sHitLoc == "helmet" )
 	{
-		pts = pts + 50;
+		fallback = 120;
 	}
-	maps\mp\gametypes\_zarena::add_points( attacker, pts );
+	maps\mp\gametypes\_zarena_events::award_event_score( attacker, "kill_zombie", fallback );
 	headshot = sHitLoc == "head" || sHitLoc == "helmet" || sMeansOfDeath == "MOD_HEAD_SHOT";
 	attacker show_hitmarker( true, headshot );
 	if ( !isDefined( attacker.kills ) )

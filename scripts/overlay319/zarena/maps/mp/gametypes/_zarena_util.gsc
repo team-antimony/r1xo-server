@@ -1,4 +1,4 @@
-// Clean-room Zarena utilities, player helpers, region coordinates, and dvar push.
+// Clean-room Zarena shared utilities, traces, inventory snapshot, hitmarkers, and floating damage.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 za_log( msg )
@@ -26,11 +26,7 @@ za_get_players()
 
 za_player_valid( player )
 {
-	if ( !isDefined( player ) || !isPlayer( player ) )
-	{
-		return false;
-	}
-	if ( !isAlive( player ) )
+	if ( !isDefined( player ) || !isPlayer( player ) || !isAlive( player ) )
 	{
 		return false;
 	}
@@ -86,11 +82,70 @@ za_safe_weapon( weaponName )
 	{
 		return false;
 	}
-	if ( !codol_isWeaponMounted( weaponName ) )
+	return codol_isWeaponMounted( weaponName );
+}
+
+za_safe_model( modelName )
+{
+	if ( !isDefined( modelName ) || modelName == "" || modelName == "none" )
 	{
 		return false;
 	}
-	return true;
+	return codol_isModelMounted( modelName );
+}
+
+za_has_part( ent, partName )
+{
+	if ( !isDefined( ent ) || !isDefined( ent.model ) || ent.model == "" || !isDefined( partName ) || partName == "" )
+	{
+		return false;
+	}
+	return za_model_has_part( ent.model, partName );
+}
+
+za_model_has_part( modelName, partName )
+{
+	if ( !isDefined( modelName ) || modelName == "" || !isDefined( partName ) || partName == "" )
+	{
+		return false;
+	}
+	if ( !codol_isModelMounted( modelName ) )
+	{
+		return false;
+	}
+	count = getNumParts( modelName );
+	if ( !isDefined( count ) || count <= 0 )
+	{
+		return false;
+	}
+	for ( i = 0; i < count; i++ )
+	{
+		if ( getPartName( modelName, i ) == partName )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+za_line_clear( fromPos, toPos, ignoreEnt )
+{
+	if ( !sightTracePassed( fromPos, toPos, false, ignoreEnt ) )
+	{
+		return false;
+	}
+	return bulletTracePassed( fromPos, toPos, false, ignoreEnt );
+}
+
+za_facing_cone( player, targetPos, minDot )
+{
+	if ( !isDefined( player ) )
+	{
+		return false;
+	}
+	dir = vectorNormalize( targetPos - player.origin );
+	fwd = anglesToForward( player getPlayerAngles() );
+	return vectorDot( fwd, dir ) >= minDot;
 }
 
 za_remove_item( list, item )
@@ -120,6 +175,21 @@ za_safe_ground( pos )
 		return trace[ "position" ] + ( 0, 0, 8 );
 	}
 	return pos;
+}
+
+za_csv_int( tableName, searchCol, key, retCol, fallback )
+{
+	raw = tableLookup( tableName, searchCol, key, retCol );
+	if ( !isDefined( raw ) || raw == "" )
+	{
+		return fallback;
+	}
+	val = int( raw );
+	if ( val <= 0 && raw != "0" )
+	{
+		return fallback;
+	}
+	return val;
 }
 
 za_is_coliseum()
@@ -242,6 +312,113 @@ za_set_hint( trig, text )
 	trig setHintString( text );
 }
 
+za_save_inventory( player )
+{
+	snap = spawnStruct();
+	snap.items = [];
+	snap.active = player getCurrentWeapon();
+	primaries = player getWeaponsListPrimaries();
+	for ( i = 0; i < primaries.size; i++ )
+	{
+		w = primaries[ i ];
+		rec = spawnStruct();
+		rec.name = w;
+		rec.clip = player getWeaponAmmoClip( w );
+		rec.left = player getWeaponAmmoClip( w, "left" );
+		rec.stock = player getWeaponAmmoStock( w );
+		snap.items[ snap.items.size ] = rec;
+	}
+	return snap;
+}
+
+za_restore_inventory( player, snap )
+{
+	if ( !isDefined( player ) || !isDefined( snap ) || !isDefined( snap.items ) )
+	{
+		return;
+	}
+	for ( i = 0; i < snap.items.size; i++ )
+	{
+		rec = snap.items[ i ];
+		if ( !za_safe_weapon( rec.name ) )
+		{
+			continue;
+		}
+		if ( !player hasWeapon( rec.name ) )
+		{
+			player giveWeapon( rec.name );
+		}
+		player setWeaponAmmoClip( rec.name, rec.clip );
+		if ( isDefined( rec.left ) && rec.left >= 0 )
+		{
+			player setWeaponAmmoClip( rec.name, rec.left, "left" );
+		}
+		player setWeaponAmmoStock( rec.name, rec.stock );
+	}
+	if ( za_safe_weapon( snap.active ) && player hasWeapon( snap.active ) )
+	{
+		player switchToWeapon( snap.active );
+	}
+}
+
+za_pick_downed_pistol( player )
+{
+	primaries = player getWeaponsListPrimaries();
+	for ( i = 0; i < primaries.size; i++ )
+	{
+		w = primaries[ i ];
+		if ( isSubStr( w, "pistol" ) || isSubStr( w, "m9" ) || isSubStr( w, "colt" ) || isSubStr( w, "usp" ) || isSubStr( w, "glock" ) )
+		{
+			return w;
+		}
+	}
+	if ( za_safe_weapon( "m9_mp" ) )
+	{
+		return "m9_mp";
+	}
+	if ( primaries.size > 0 )
+	{
+		return primaries[ 0 ];
+	}
+	return "";
+}
+
+za_clamp_melee_damage( attacker )
+{
+	caps = level.za_bite_caps;
+	if ( !isDefined( caps ) )
+	{
+		caps = maps\mp\gametypes\_zarena_hooks::hook_bite_caps();
+		level.za_bite_caps = caps;
+	}
+	if ( isDefined( attacker.zarena_boss_kind ) )
+	{
+		return caps.boss;
+	}
+	spec = "";
+	if ( isDefined( attacker.zarena_species ) )
+	{
+		spec = attacker.zarena_species;
+	}
+	if ( spec == "dog" || spec == "fire_dog" )
+	{
+		return caps.dog;
+	}
+	if ( spec == "crab" )
+	{
+		return caps.crab;
+	}
+	if ( spec == "hammer_twin" )
+	{
+		return caps.boss;
+	}
+	if ( spec == "heavy" || spec == "cannon" || spec == "col_tank" || spec == "stop_sign" || spec == "pirate_wraith" )
+	{
+		return caps.heavy;
+	}
+	return caps.zombie;
+}
+
 show_hitmarker( isKill, headshot )
 {
 	if ( !isDefined( self ) || !isPlayer( self ) )
@@ -275,28 +452,22 @@ show_hitmarker( isKill, headshot )
 	self.za_hitmarker.alpha = 1.0;
 	self.za_hitmarker fadeOverTime( 1.0 );
 	self.za_hitmarker.alpha = 0;
-	if ( isDefined( headshot ) && headshot )
+	za_play_hit_sound( self, isKill, headshot );
+}
+
+za_play_hit_sound( player, isKill, headshot )
+{
+	if ( isDefined( headshot ) && headshot && isKill )
 	{
-		if ( isKill )
-		{
-			self playLocalSound( "mp_headshot" );
-		}
-		else
-		{
-			self playLocalSound( "MP_hit_alert" );
-		}
+		player playLocalSound( "mp_headshot" );
 	}
 	else if ( isKill )
 	{
-		self playLocalSound( "mp_hit_kill" );
+		player playLocalSound( "mp_hit_kill" );
 	}
 	else
 	{
-		self playLocalSound( "MP_hit_alert" );
-	}
-	if ( isKill )
-	{
-		self za_score_popup( 100 );
+		player playLocalSound( "MP_hit_alert" );
 	}
 }
 
@@ -313,31 +484,122 @@ za_score_popup( amount )
 	}
 	idx = self.za_score_popup_idx % 5;
 	self.za_score_popup_idx = self.za_score_popup_idx + 1;
-	if ( !isDefined( self.za_score_popups[ idx ] ) )
-	{
-		hud = newClientHudElem( self );
-		hud.alignX = "center";
-		hud.alignY = "middle";
-		hud.horzAlign = "center";
-		hud.vertAlign = "middle";
-		hud.font = "big";
-		hud.fontScale = 1.4;
-		hud.color = ( 0.25, 0.72, 1.0 );
-		hud.glowColor = ( 0, 0, 0 );
-		hud.glowAlpha = 0;
-		hud.archived = true;
-		hud.foreground = true;
-		hud.hidewheninmenu = true;
-		hud.alpha = 0;
-		self.za_score_popups[ idx ] = hud;
-	}
-	hud = self.za_score_popups[ idx ];
-	hud.x = 24;
-	hud.y = -32 - idx * 14;
+	hud = self ensure_score_popup_slot( idx );
+	hud.x = 29;
+	hud.y = -45 - idx * 14;
 	hud.alpha = 1;
 	hud setText( &"MP_PLUS", amount );
 	hud moveOverTime( 0.65 );
 	hud.y = hud.y - 24;
 	hud fadeOverTime( 0.65 );
 	hud.alpha = 0;
+}
+
+ensure_score_popup_slot( idx )
+{
+	if ( isDefined( self.za_score_popups[ idx ] ) )
+	{
+		return self.za_score_popups[ idx ];
+	}
+	hud = newClientHudElem( self );
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center";
+	hud.vertAlign = "middle";
+	hud.font = "hudbig";
+	hud.fontScale = 1.2;
+	hud.color = ( 0.25, 0.72, 1.0 );
+	hud.glowColor = ( 0, 0, 0 );
+	hud.glowAlpha = 0;
+	hud.archived = true;
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud.alpha = 0;
+	self.za_score_popups[ idx ] = hud;
+	return hud;
+}
+
+za_damage_number( amount, isCrit )
+{
+	if ( !isDefined( self ) || !isPlayer( self ) || !isDefined( amount ) || amount <= 0 )
+	{
+		return;
+	}
+	if ( !isDefined( self.za_dmg_nums ) )
+	{
+		self.za_dmg_nums = [];
+		self.za_dmg_num_idx = 0;
+	}
+	idx = self.za_dmg_num_idx % 4;
+	self.za_dmg_num_idx = self.za_dmg_num_idx + 1;
+	hud = self ensure_dmg_num_slot( idx );
+	hud.x = -18 + idx * 14;
+	hud.y = -12;
+	hud.color = ( 1.0, 0.92, 0.55 );
+	if ( isDefined( isCrit ) && isCrit )
+	{
+		hud.color = ( 1.0, 0.35, 0.25 );
+	}
+	hud setValue( int( amount ) );
+	hud.alpha = 0.95;
+	hud moveOverTime( 0.6 );
+	hud.y = hud.y - 42;
+	hud fadeOverTime( 0.6 );
+	hud.alpha = 0;
+}
+
+ensure_dmg_num_slot( idx )
+{
+	if ( isDefined( self.za_dmg_nums[ idx ] ) )
+	{
+		return self.za_dmg_nums[ idx ];
+	}
+	hud = newClientHudElem( self );
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center";
+	hud.vertAlign = "middle";
+	hud.font = "objective";
+	hud.fontScale = 1.1;
+	hud.archived = true;
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud.alpha = 0;
+	self.za_dmg_nums[ idx ] = hud;
+	return hud;
+}
+
+za_destroy_player_huds( player )
+{
+	if ( !isDefined( player ) )
+	{
+		return;
+	}
+	if ( isDefined( player.za_hitmarker ) )
+	{
+		player.za_hitmarker destroy();
+		player.za_hitmarker = undefined;
+	}
+	if ( isDefined( player.za_score_popups ) )
+	{
+		for ( i = 0; i < player.za_score_popups.size; i++ )
+		{
+			if ( isDefined( player.za_score_popups[ i ] ) )
+			{
+				player.za_score_popups[ i ] destroy();
+			}
+		}
+		player.za_score_popups = undefined;
+	}
+	if ( isDefined( player.za_dmg_nums ) )
+	{
+		for ( j = 0; j < player.za_dmg_nums.size; j++ )
+		{
+			if ( isDefined( player.za_dmg_nums[ j ] ) )
+			{
+				player.za_dmg_nums[ j ] destroy();
+			}
+		}
+		player.za_dmg_nums = undefined;
+	}
 }

@@ -1,4 +1,4 @@
-// Clean-room Zarena HUD: wave dvars, island/coliseum boss bars, FX, and announcements.
+// Clean-room Zarena HUD: wave banners, announcer queue, root5 boss bar, heavy bars, and FX.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zarena_util;
@@ -6,7 +6,21 @@
 init_announcer()
 {
 	init_zarena_fx();
+	precache_hud_assets();
 	init_boss_hud();
+	level.zarena_voice_until = 0;
+	level.za_species_announced = [];
+}
+
+precache_hud_assets()
+{
+	precacheMenu( "intro_splash" );
+	precacheShader( "zombie_swarm" );
+	precacheShader( "zombie_swarm_done" );
+	precacheShader( "progress_bar_bg" );
+	precacheShader( "progress_bar_fill" );
+	precacheString( &"ZARENA_WAVE_START" );
+	precacheString( &"ZARENA_WAVE_END" );
 }
 
 init_zarena_fx()
@@ -34,6 +48,7 @@ init_boss_hud()
 {
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3448", 0 );
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3449", 0 );
+	maps\mp\gametypes\_zarena_waves::set_dvar( "3450", 0 );
 	destroy_boss_hud_elems();
 }
 
@@ -48,11 +63,6 @@ destroy_boss_hud_elems()
 	{
 		level.za_island_boss_fill destroy();
 		level.za_island_boss_fill = undefined;
-	}
-	if ( isDefined( level.za_island_boss_lbl ) )
-	{
-		level.za_island_boss_lbl destroy();
-		level.za_island_boss_lbl = undefined;
 	}
 	destroy_coliseum_segments();
 }
@@ -128,8 +138,7 @@ ensure_coliseum_boss_bar()
 	level.za_col_boss_fills = [];
 	segW = 54;
 	gap = 6;
-	totalW = 5 * segW + 4 * gap;
-	startX = int( 0 - totalW / 2 );
+	startX = int( 0 - ( 5 * segW + 4 * gap ) / 2 );
 	for ( i = 0; i < 5; i++ )
 	{
 		sx = startX + i * ( segW + gap );
@@ -165,27 +174,22 @@ ensure_coliseum_boss_bar()
 
 update_boss_hud( hp, maxhp )
 {
+	update_boss_hud_ex( hp, maxhp, 1, 5 );
+}
+
+update_boss_hud_ex( hp, maxhp, frameState, stages )
+{
 	if ( !isDefined( hp ) || hp <= 0 )
 	{
 		maps\mp\gametypes\_zarena_waves::set_dvar( "3448", 0 );
 		maps\mp\gametypes\_zarena_waves::set_dvar( "3449", 0 );
+		maps\mp\gametypes\_zarena_waves::set_dvar( "3450", 0 );
 		destroy_boss_hud_elems();
 		return;
 	}
-	if ( !isDefined( maxhp ) )
+	if ( !isDefined( maxhp ) || maxhp <= 0 )
 	{
-		if ( isDefined( level.zarena_boss_maxhp ) )
-		{
-			maxhp = level.zarena_boss_maxhp;
-		}
-		else
-		{
-			maxhp = hp;
-		}
-	}
-	if ( maxhp <= 0 )
-	{
-		maxhp = 1;
+		maxhp = hp;
 	}
 	pct = int( hp * 100.0 / maxhp );
 	if ( pct < 0 )
@@ -196,8 +200,14 @@ update_boss_hud( hp, maxhp )
 	{
 		pct = 100;
 	}
-	maps\mp\gametypes\_zarena_waves::set_dvar( "3448", 1 );
+	segTicks = stages - 3;
+	if ( segTicks < 0 )
+	{
+		segTicks = 0;
+	}
+	maps\mp\gametypes\_zarena_waves::set_dvar( "3448", frameState );
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3449", pct );
+	maps\mp\gametypes\_zarena_waves::set_dvar( "3450", segTicks );
 	if ( za_is_coliseum() )
 	{
 		update_coliseum_bar_segments( hp, maxhp );
@@ -225,8 +235,7 @@ update_coliseum_bar_segments( hp, maxhp )
 	segHp = maxhp / 5.0;
 	for ( i = 0; i < 5; i++ )
 	{
-		segStart = i * segHp;
-		frac = ( hp - segStart ) / segHp;
+		frac = ( hp - i * segHp ) / segHp;
 		if ( frac <= 0 )
 		{
 			level.za_col_boss_fills[ i ].alpha = 0;
@@ -248,11 +257,34 @@ update_coliseum_bar_segments( hp, maxhp )
 
 announce( alias )
 {
+	announce_priority( alias, false, 0 );
+}
+
+announce_wait_min( alias, minMs )
+{
+	announce_priority( alias, true, minMs );
+	waitMs = resolve_alias_ms( alias, minMs );
+	wait( waitMs / 1000.0 );
+}
+
+announce_priority( alias, force, minMs )
+{
 	if ( !isDefined( alias ) || alias == "" )
 	{
 		return;
 	}
-	za_log( "announcer " + alias );
+	now = getTime();
+	if ( !isDefined( level.zarena_voice_until ) )
+	{
+		level.zarena_voice_until = 0;
+	}
+	if ( !force && now < level.zarena_voice_until )
+	{
+		return;
+	}
+	dur = resolve_alias_ms( alias, minMs );
+	level.zarena_voice_until = now + dur + 400;
+	za_log( "announcer " + alias + " (" + dur + "ms)" );
 	players = za_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
@@ -260,12 +292,239 @@ announce( alias )
 	}
 }
 
+resolve_alias_ms( alias, minMs )
+{
+	dur = codol_soundlength( alias );
+	if ( !isDefined( dur ) || dur < 400 )
+	{
+		dur = 1200;
+	}
+	if ( isDefined( minMs ) && dur < minMs )
+	{
+		dur = minMs;
+	}
+	return dur;
+}
+
+announce_species_once( species )
+{
+	if ( !isDefined( level.za_species_announced ) )
+	{
+		level.za_species_announced = [];
+	}
+	if ( isDefined( level.za_species_announced[ species ] ) && level.za_species_announced[ species ] )
+	{
+		return;
+	}
+	level.za_species_announced[ species ] = true;
+	alias = species_callout_alias( species );
+	if ( alias != "" )
+	{
+		announce_priority( alias, false, 1500 );
+	}
+}
+
+species_callout_alias( species )
+{
+	if ( species == "crab" )
+	{
+		return "za_m1_pincers_zombie_1";
+	}
+	if ( species == "dog" || species == "fire_dog" )
+	{
+		return "za_m1_transform_dog";
+	}
+	if ( species == "suicide" || species == "devil" )
+	{
+		return "za_m1_zombie_blow_1";
+	}
+	if ( species == "bugger" || species == "flier" )
+	{
+		return "za_m1_transform_flier";
+	}
+	return "";
+}
+
 announce_countdown( seconds )
 {
 	if ( seconds >= 1 && seconds <= 5 )
 	{
-		announce( "za_m1_countdown" + seconds );
+		announce_priority( "za_m1_countdown" + seconds, true, 700 );
 	}
+}
+
+open_intro_splash( player, selector )
+{
+	if ( !isDefined( player ) )
+	{
+		return;
+	}
+	if ( isDefined( selector ) && selector > 0 )
+	{
+		setDvar( "codol_zarenaSplash", selector );
+	}
+	player openMenuNoMouse( "intro_splash" );
+	player.za_intro_splash_open = true;
+}
+
+close_intro_splash( player )
+{
+	if ( !isDefined( player ) )
+	{
+		return;
+	}
+	if ( isDefined( player.za_intro_splash_open ) && player.za_intro_splash_open )
+	{
+		player closeMenu( "intro_splash" );
+		player.za_intro_splash_open = false;
+	}
+}
+
+show_wave_banner( isStart )
+{
+	shader = "zombie_swarm";
+	label = &"ZARENA_WAVE_START";
+	if ( !isStart )
+	{
+		shader = "zombie_swarm_done";
+		label = &"ZARENA_WAVE_END";
+	}
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] thread wave_banner_for_player( shader, label );
+	}
+}
+
+wave_banner_for_player( shader, label )
+{
+	self endon( "disconnect" );
+	icon = newClientHudElem( self );
+	icon.alignX = "center";
+	icon.alignY = "top";
+	icon.horzAlign = "center";
+	icon.vertAlign = "top";
+	icon.x = 0;
+	icon.y = 54;
+	icon.foreground = true;
+	icon.hidewheninmenu = true;
+	icon setShader( shader, 64, 64 );
+	icon.alpha = 1;
+	txt = newClientHudElem( self );
+	txt.alignX = "center";
+	txt.alignY = "top";
+	txt.horzAlign = "center";
+	txt.vertAlign = "top";
+	txt.x = 0;
+	txt.y = 122;
+	txt.font = "objective";
+	txt.fontScale = 1.4;
+	txt.foreground = true;
+	txt.hidewheninmenu = true;
+	txt setText( label );
+	txt.alpha = 1;
+	wait( 2.5 );
+	icon fadeOverTime( 0.5 );
+	txt fadeOverTime( 0.5 );
+	icon.alpha = 0;
+	txt.alpha = 0;
+	wait( 0.55 );
+	if ( isDefined( icon ) )
+	{
+		icon destroy();
+	}
+	if ( isDefined( txt ) )
+	{
+		txt destroy();
+	}
+}
+
+register_heavy_health_bar( actor, maxhp )
+{
+	if ( !isDefined( level.za_heavy_bars ) )
+	{
+		level.za_heavy_bars = [];
+	}
+	if ( level.za_heavy_bars.size >= 8 )
+	{
+		return;
+	}
+	rec = spawnStruct();
+	rec.actor = actor;
+	rec.maxhp = maxhp;
+	level.za_heavy_bars[ level.za_heavy_bars.size ] = rec;
+	actor thread heavy_bar_watch( rec );
+}
+
+create_heavy_bar_elem( alignX, color, shader, width, height )
+{
+	hud = newHudElem();
+	hud.alignX = alignX;
+	hud.alignY = "middle";
+	hud.color = color;
+	hud.alpha = 0;
+	hud setWaypoint( true, true );
+	hud setShader( shader, width, height );
+	return hud;
+}
+
+heavy_bar_watch( rec )
+{
+	level endon( "zarena_end_game" );
+	bg = create_heavy_bar_elem( "center", ( 0.08, 0.08, 0.08 ), "progress_bar_bg", 68, 8 );
+	fill = create_heavy_bar_elem( "left", ( 0.95, 0.25, 0.15 ), "progress_bar_fill", 64, 4 );
+	tick = 0;
+	while ( isDefined( rec.actor ) && isAlive( rec.actor ) )
+	{
+		pct = rec.actor.health / ( rec.maxhp * 1.0 );
+		if ( pct < 0 ) pct = 0;
+		if ( pct > 1 ) pct = 1;
+		bg.x = rec.actor.origin[ 0 ];
+		bg.y = rec.actor.origin[ 1 ];
+		bg.z = rec.actor.origin[ 2 ] + 104;
+		fill.x = bg.x;
+		fill.y = bg.y;
+		fill.z = bg.z;
+		if ( tick % 2 == 0 )
+		{
+			update_heavy_bar_visual( bg, fill, rec.actor, pct );
+		}
+		tick = tick + 1;
+		wait( 0.05 );
+	}
+	if ( isDefined( bg ) ) bg destroy();
+	if ( isDefined( fill ) ) fill destroy();
+	level.za_heavy_bars = za_remove_item( level.za_heavy_bars, rec );
+}
+
+update_heavy_bar_visual( bg, fill, actor, pct )
+{
+	visible = heavy_bar_visible( actor );
+	w = int( 64 * pct );
+	if ( w < 1 ) w = 1;
+	fill setShader( "progress_bar_fill", w, 4 );
+	if ( visible )
+	{
+		bg.alpha = 0.85;
+		fill.alpha = 0.95;
+		return;
+	}
+	bg.alpha = 0;
+	fill.alpha = 0;
+}
+
+heavy_bar_visible( actor )
+{
+	players = za_get_alive_players();
+	target = actor.origin + ( 0, 0, 64 );
+	for ( i = 0; i < players.size; i++ )
+	{
+		if ( sightTracePassed( players[ i ] getEye(), target, false, players[ i ] ) )
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 play_skill_fx( origin )
@@ -292,8 +551,9 @@ play_boss_death_fx( origin )
 
 present_wave_summary( clearedWave )
 {
+	show_wave_banner( false );
 	players = za_get_players();
-	bonus = 250 * clearedWave;
+	bonus = za_csv_int( "mp/xp_event_table.csv", 0, "zarena_round_complete_score", 38, 250 * clearedWave );
 	for ( i = 0; i < players.size; i++ )
 	{
 		p = players[ i ];
