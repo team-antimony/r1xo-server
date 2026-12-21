@@ -297,29 +297,37 @@ show_blackout( player, holdSec, fadeSec )
 	}
 }
 
-// Reusable fullscreen white arrival flash helper (optional flashbang shellshock).
-show_arrival_flash( player, holdSec, fadeSec, useShellshock )
+// Reusable fullscreen white arrival flash helper (immediate burst, shellshock fade on landing).
+create_arrival_flash_elem( player )
 {
-	player endon( "disconnect" );
-	level endon( "zarena_end_game" );
 	hud = newClientHudElem( player );
+	hud.x = 0;
+	hud.y = 0;
 	hud.horzAlign = "fullscreen";
 	hud.vertAlign = "fullscreen";
 	hud.foreground = true;
 	hud.hidewheninmenu = true;
 	hud.sort = 100;
 	hud setShader( "white", 640, 480 );
-	hud.alpha = 0;
-	hud fadeOverTime( 0.25 );
-	hud.alpha = 0.95;
-	wait( holdSec );
+	hud.alpha = 1;
+	player.za_arrival_flash = hud;
+	return hud;
+}
+
+fade_arrival_flash( player, fadeSec, useShellshock )
+{
+	hud = player.za_arrival_flash;
+	if ( !isDefined( hud ) )
+	{
+		return;
+	}
 	if ( isDefined( useShellshock ) && useShellshock )
 	{
 		player shellshock( "flashbang_mp", fadeSec );
 	}
 	hud fadeOverTime( fadeSec );
 	hud.alpha = 0;
-	wait( fadeSec + 0.05 );
+	wait( fadeSec );
 	if ( isDefined( useShellshock ) && useShellshock )
 	{
 		player stopShellShock();
@@ -328,6 +336,16 @@ show_arrival_flash( player, holdSec, fadeSec, useShellshock )
 	{
 		hud destroy();
 	}
+	player.za_arrival_flash = undefined;
+}
+
+show_arrival_flash( player, holdSec, fadeSec, useShellshock )
+{
+	player endon( "disconnect" );
+	level endon( "zarena_end_game" );
+	create_arrival_flash_elem( player );
+	wait( holdSec );
+	fade_arrival_flash( player, fadeSec, useShellshock );
 }
 
 play_tube_start_audio( player )
@@ -386,13 +404,15 @@ climb_player_smooth( player, node, duration, leadFlashSec )
 	player endon( "disconnect" );
 	level endon( "zarena_end_game" );
 	player.za_seat_hold = false;
-	steps = int( duration / 0.05 );
+	steps = int( duration * 20.0 + 0.5 );
 	if ( steps < 10 )
 	{
 		steps = 10;
 	}
-	flashStep = steps - int( leadFlashSec / 0.05 );
+	flashLead = int( leadFlashSec * 20.0 + 0.5 );
+	flashStep = steps - flashLead;
 	dz = ( node.exit_origin[ 2 ] - node.origin[ 2 ] ) / steps;
+	stepWait = duration / steps;
 	play_tube_start_audio( player );
 	for ( step = 1; step <= steps; step++ )
 	{
@@ -401,14 +421,16 @@ climb_player_smooth( player, node, duration, leadFlashSec )
 			return;
 		}
 		player setOrigin( ( node.origin[ 0 ], node.origin[ 1 ], node.origin[ 2 ] + dz * step ) );
-		if ( step == flashStep )
+		if ( step == flashStep && !isDefined( player.za_arrival_flash ) )
 		{
-			player thread show_arrival_flash( player, 0.65, 0.6, true );
+			create_arrival_flash_elem( player );
 		}
-		wait( 0.05 );
+		wait( stepWait );
 	}
 	player setOrigin( node.exit_origin );
 	play_tube_end_audio( player );
+	wait( 0.1 );
+	fade_arrival_flash( player, 0.6, true );
 	player.za_in_launch_tube = false;
 }
 
@@ -473,6 +495,8 @@ wait_splash_received( players, selector, timeoutMs )
 intro_camera_spec( region )
 {
 	spec = spawnStruct();
+	spec.hold_static = false;
+	spec.tilt_pitch = 0;
 	if ( za_is_coliseum() )
 	{
 		if ( region == "boss" )
@@ -483,7 +507,10 @@ intro_camera_spec( region )
 			return spec;
 		}
 		spec.start_pos = ( -728, -800, 648 );
-		spec.end_pos = ( -360, -760, 560 );
+		spec.end_pos = spec.start_pos;
+		spec.angles = ( 0, 48, 0 );
+		spec.hold_static = true;
+		spec.tilt_pitch = -5;
 		spec.focus = ( 0, 0, 260 );
 		return spec;
 	}
@@ -493,6 +520,8 @@ intro_camera_spec( region )
 island_camera_spec( region )
 {
 	spec = spawnStruct();
+	spec.hold_static = false;
+	spec.tilt_pitch = 0;
 	if ( region == "jungle" )
 	{
 		spec.start_pos = ( -5644, 644, 740 );
@@ -514,8 +543,9 @@ island_camera_spec( region )
 	else
 	{
 		spec.start_pos = ( -9224, -848, 512 );
-		spec.end_pos = ( -9060, -340, 420 );
+		spec.end_pos = spec.start_pos;
 		spec.focus = ( -8705, -129.15, 135.5 );
+		spec.hold_static = true;
 	}
 	return spec;
 }
@@ -523,7 +553,12 @@ island_camera_spec( region )
 run_players_camera_pan( region, duration )
 {
 	spec = intro_camera_spec( region );
-	cam = create_camera_carrier( spec.start_pos, vectortoangles( spec.focus - spec.start_pos ) );
+	startAng = vectortoangles( spec.focus - spec.start_pos );
+	if ( isDefined( spec.angles ) )
+	{
+		startAng = spec.angles;
+	}
+	cam = create_camera_carrier( spec.start_pos, startAng );
 	if ( !isDefined( cam ) )
 	{
 		return;
@@ -533,8 +568,18 @@ run_players_camera_pan( region, duration )
 	{
 		players[ i ] cameraLinkTo( cam, "tag_origin" );
 	}
-	cam moveTo( spec.end_pos, duration, duration * 0.15, duration * 0.15 );
-	cam rotateTo( vectortoangles( spec.focus - spec.end_pos ), duration, duration * 0.15, duration * 0.15 );
+	if ( isDefined( spec.hold_static ) && spec.hold_static )
+	{
+		if ( isDefined( spec.tilt_pitch ) && spec.tilt_pitch != 0 )
+		{
+			cam rotateTo( startAng + ( spec.tilt_pitch, 0, 0 ), duration, 1.0, 1.0 );
+		}
+	}
+	else
+	{
+		cam moveTo( spec.end_pos, duration, duration * 0.15, duration * 0.15 );
+		cam rotateTo( vectortoangles( spec.focus - spec.end_pos ), duration, duration * 0.15, duration * 0.15 );
+	}
 	wait( duration );
 	release_camera_carrier( cam, players );
 }
@@ -592,7 +637,7 @@ run_island_intro_flow()
 			level thread climb_player_smooth( players[ j ], level.za_intro_nodes[ slot ], 5.0, 1.0 );
 		}
 	}
-	wait( 5.2 );
+	wait( 5.8 );
 	present_splash_and_camera( "beach", 1, 3.0 );
 	release_players_from_tubes();
 	close_trapdoors( 0.8 );
@@ -640,18 +685,19 @@ run_coliseum_intro_flow()
 		seat_player_two_step( players[ i ], level.za_intro_nodes[ slot ] );
 	}
 	set_match_state( "launch_intermission" );
-	open_trapdoors( 0.6 );
-	raise_pillars( 4.0 );
+	raise_pillars( 5.5 );
 	for ( j = 0; j < players.size; j++ )
 	{
 		if ( isDefined( players[ j ] ) )
 		{
 			slot = j % level.za_intro_nodes.size;
-			level thread climb_player_smooth( players[ j ], level.za_intro_nodes[ slot ], 4.0, 0.8 );
+			level thread climb_player_smooth( players[ j ], level.za_intro_nodes[ slot ], 5.5, 1.0 );
 		}
 	}
-	wait( 4.2 );
-	present_splash_and_camera( "coliseum", 1, 3.5 );
+	wait( 3.85 );
+	open_trapdoors( 0.5 );
+	wait( 2.45 );
+	present_splash_and_camera( "coliseum", 1, 6.8 );
 	release_players_from_tubes();
 	close_trapdoors( 0.8 );
 	wait( 1.0 );
@@ -693,6 +739,13 @@ release_players_from_tubes()
 			p setOrigin( za_safe_ground( level.za_intro_nodes[ slot ].exit_origin ) );
 			p.za_in_launch_tube = false;
 		}
+		if ( isDefined( p.za_arrival_flash ) )
+		{
+			p.za_arrival_flash destroy();
+			p.za_arrival_flash = undefined;
+		}
+		p stopShellShock();
+		p stopLoopSound();
 		maps\mp\gametypes\_zarena_hud::close_intro_splash( p );
 		p freezeControls( false );
 		p enableWeapons();

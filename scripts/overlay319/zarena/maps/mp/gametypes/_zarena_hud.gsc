@@ -363,6 +363,11 @@ open_intro_splash( player, selector )
 	{
 		setDvar( "codol_zarenaSplash", selector );
 	}
+	if ( !za_is_coliseum() && isDefined( selector ) && selector == 1 )
+	{
+		player stopLoopSound();
+		player playLocalSound( "zaisland_splash_screen" );
+	}
 	player openMenuNoMouse( "intro_splash" );
 	player.za_intro_splash_open = true;
 }

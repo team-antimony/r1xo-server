@@ -292,6 +292,9 @@ refill_all_players_ammo()
 
 init_gambler()
 {
+	precacheString( &"ZARENA_GAMBLER_HINT" );
+	precacheString( &"ZARENA_GAMBLER_ACTIVATED" );
+	precacheString( &"ZARENA_TREASURE_CHEST_HINT" );
 	trigs = getEntArray( "gambler_trigger", "targetname" );
 	if ( trigs.size > 0 )
 	{
@@ -309,11 +312,13 @@ init_gambler()
 gambler_volume_think( cfg )
 {
 	level endon( "zarena_end_game" );
+	level thread clear_gambler_hints_on_end();
 	za_log( "gambler fallback volume ready at " + cfg.origin );
 	for ( ;; )
 	{
-		wait( 0.25 );
-		if ( level.zarena_current_wave > cfg.max_wave && !cfg.free_per_wave )
+		wait( 0.2 );
+		update_gambler_prompts( cfg );
+		if ( !gambler_window_open( cfg ) )
 		{
 			continue;
 		}
@@ -322,24 +327,108 @@ gambler_volume_think( cfg )
 		{
 			continue;
 		}
+		if ( !cfg.free_per_wave )
+		{
+			p.za_gambler_unlocked = true;
+		}
+		clear_player_gambler_hint( p );
+		p iPrintLn( &"ZARENA_GAMBLER_ACTIVATED" );
 		execute_gambler_roll( p, cfg );
 		wait( 2.0 );
+	}
+}
+
+gambler_window_open( cfg )
+{
+	if ( level.game_ended )
+	{
+		return false;
+	}
+	if ( cfg.free_per_wave )
+	{
+		return true;
+	}
+	return level.zarena_current_wave <= cfg.max_wave;
+}
+
+player_in_gambler_volume( p, cfg )
+{
+	dx = p.origin[ 0 ] - cfg.origin[ 0 ];
+	dy = p.origin[ 1 ] - cfg.origin[ 1 ];
+	dz = abs( p.origin[ 2 ] - cfg.origin[ 2 ] );
+	if ( dz > cfg.z_half )
+	{
+		return false;
+	}
+	return ( dx * dx + dy * dy ) <= ( cfg.radius * cfg.radius );
+}
+
+update_gambler_prompts( cfg )
+{
+	windowOpen = gambler_window_open( cfg );
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		alreadyTaken = !cfg.free_per_wave && isDefined( p.za_gambler_unlocked ) && p.za_gambler_unlocked;
+		want = windowOpen && !alreadyTaken && za_player_valid( p ) && player_in_gambler_volume( p, cfg );
+		if ( want )
+		{
+			show_player_gambler_hint( p );
+		}
+		else
+		{
+			clear_player_gambler_hint( p );
+		}
+	}
+}
+
+show_player_gambler_hint( p )
+{
+	if ( isDefined( p.za_gambler_hint_on ) && p.za_gambler_hint_on )
+	{
+		return;
+	}
+	p forceUseHintOn( &"ZARENA_GAMBLER_HINT" );
+	p.za_gambler_hint_on = true;
+	p.za_hint_owner = "gambler";
+}
+
+clear_player_gambler_hint( p )
+{
+	if ( !isDefined( p ) || !isDefined( p.za_gambler_hint_on ) || !p.za_gambler_hint_on )
+	{
+		return;
+	}
+	p forceUseHintOff();
+	p.za_gambler_hint_on = false;
+	if ( isDefined( p.za_hint_owner ) && p.za_hint_owner == "gambler" )
+	{
+		p.za_hint_owner = undefined;
+	}
+}
+
+clear_gambler_hints_on_end()
+{
+	level waittill( "zarena_end_game" );
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		clear_player_gambler_hint( players[ i ] );
 	}
 }
 
 find_gambler_user( cfg )
 {
 	players = za_get_alive_players();
-	rSq = cfg.radius * cfg.radius;
 	for ( i = 0; i < players.size; i++ )
 	{
 		p = players[ i ];
-		dz = p.origin[ 2 ] - cfg.origin[ 2 ];
-		if ( dz < 0 )
+		if ( !cfg.free_per_wave && isDefined( p.za_gambler_unlocked ) && p.za_gambler_unlocked )
 		{
-			dz = 0 - dz;
+			continue;
 		}
-		if ( dz <= cfg.z_half && distanceSquared( p.origin, cfg.origin ) <= rSq && p useButtonPressed() )
+		if ( player_in_gambler_volume( p, cfg ) && p useButtonPressed() )
 		{
 			return p;
 		}
@@ -351,7 +440,7 @@ gambler_think()
 {
 	level endon( "zarena_end_game" );
 	cost = 1000;
-	za_set_hint( self, "Hold Use to spin Gambler (Cost: " + cost + ")" );
+	za_set_hint( self, &"ZARENA_GAMBLER_HINT" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
@@ -403,7 +492,7 @@ chest_think( chestIdx )
 {
 	level endon( "zarena_end_game" );
 	cost = 1200;
-	za_set_hint( self, "Hold Use to open Treasure Chest (Cost: " + cost + ")" );
+	za_set_hint( self, &"ZARENA_TREASURE_CHEST_HINT" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
