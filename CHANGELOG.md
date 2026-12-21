@@ -7,6 +7,18 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-21
+
+- Fixed (Zarena & ZM): Completed retail 3.19.26.22 clean-room fidelity pass (`b4b24dd`): repaired 24 `doDamage`
+  arg-order calls and `codol_radiusdamage` order, fixed Pack-a-Punch, health regen after revive, `za_coliseum` 3D
+  scoreboard digits/cards, `za_island` & `za_coliseum` minimap setup (`compass_map_*`), island random events
+  (ghostly fog, quicksand, rainstorm, eclipse, cave-in, shocking stream) with localized banners/FX/dialogue,
+  15 s black-and-white launch-tube waiting intermission with linked zero-bounce climb and free POV, 4-beat 10 s
+  intro flyover, 25 s+ opening monologue, per-second wave countdown dialogue, between-round loadout tip popup,
+  gambler spire prompt & crystal roll rules, kill-only outlined `+25` pulsing score popup, melee evasion window
+  with front-cone reach tuning, visible glowing pickup orbs, and mounted skill activation FX.
+- Fixed (Weapons): Restored IW4 hip quick-swap xanims, instant YY cancel, room toggle sync, and 0.5 s idle blend
+  (`weapAnim 1`) on double-tap cancel. (`e80094c`, `553516b`, `e891849`, `48d01a7`)
 - Fixed (Destructibles): vehicles and toys now explode from a close frag or semtex across MP maps. The script
   no longer subtracts G_Damage's native health reduction a second time, and explosive splash applies the retail
   destructible bias so the 350-health Terminal vehicles detonate from one grenade. Covers the shared
