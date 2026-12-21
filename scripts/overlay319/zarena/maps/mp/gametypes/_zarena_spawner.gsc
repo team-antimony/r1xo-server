@@ -648,9 +648,13 @@ run_wave( wave, target_total )
 	level.zarena_special_index = 0;
 	level.zarena_grunt_index = 0;
 	baseHealth = maps\mp\gametypes\_zarena_waves::wave_health_total( level.zarena_difficulty, wave );
-	spawnGap = 0.7;
+	spawnGap = 0.5;
 	concurrency = maps\mp\gametypes\_zarena_waves::alive_ai_cap( wave );
-	if ( wave >= 14 && wave <= 16 )
+	if ( wave >= 9 && wave <= 13 )
+	{
+		spawnGap = 0.35;
+	}
+	else if ( wave >= 14 && wave <= 16 )
 	{
 		spawnGap = 0.25;
 	}
@@ -848,7 +852,6 @@ actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, v
 	dmg = hookDmg;
 	if ( isPlayer( attacker ) && !( isDefined( self.za_bookkeeping_death ) && self.za_bookkeeping_death ) )
 	{
-		maps\mp\gametypes\_zarena::add_points( attacker, 10 );
 		attacker show_hitmarker( false, headshot );
 		attacker za_damage_number( dmg, headshot );
 	}
@@ -918,15 +921,7 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 
 za_award_kill( attacker, sMeansOfDeath, sHitLoc )
 {
-	fallback = 100;
-	if ( sMeansOfDeath == "MOD_MELEE" )
-	{
-		fallback = 130;
-	}
-	else if ( sHitLoc == "head" || sHitLoc == "helmet" )
-	{
-		fallback = 120;
-	}
+	fallback = 25;
 	maps\mp\gametypes\_zarena_events::award_event_score( attacker, "kill_zombie", fallback );
 	headshot = sHitLoc == "head" || sHitLoc == "helmet" || sMeansOfDeath == "MOD_HEAD_SHOT";
 	attacker show_hitmarker( true, headshot );

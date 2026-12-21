@@ -21,6 +21,7 @@ precache_hud_assets()
 	precacheShader( "progress_bar_fill" );
 	precacheString( &"ZARENA_WAVE_START" );
 	precacheString( &"ZARENA_WAVE_END" );
+	precache_tip_assets();
 }
 
 init_zarena_fx()
@@ -501,6 +502,83 @@ create_event_text_elem( player, yOff, scale, label )
 	hud.font = "hudbig";
 	hud.fontScale = scale;
 	hud.color = ( 0.32, 0.84, 1.0 );
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud setText( label );
+	hud.alpha = 1;
+	return hud;
+}
+
+precache_tip_assets()
+{
+	precacheString( &"MP_WAITING_FOR_MORE_PLAYERS" );
+	precacheString( &"ZARENA_HINT" );
+	precacheString( &"ZARENA_LOADOUT_CHANGE" );
+}
+
+show_loadout_change_tip()
+{
+	level endon( "zarena_end_game" );
+	wait( 2.5 );
+	if ( level.game_ended )
+	{
+		return;
+	}
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( !isDefined( p ) )
+		{
+			continue;
+		}
+		if ( soundExists( "mp_bonus_start" ) )
+		{
+			p playLocalSound( "mp_bonus_start" );
+		}
+		else
+		{
+			za_safe_sound( p, "mp_hit_kill" );
+		}
+		p thread loadout_tip_for_player();
+	}
+}
+
+loadout_tip_for_player()
+{
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+	head = create_tip_elem( self, -178, 0.85, ( 0.35, 0.80, 1.0 ), &"ZARENA_HINT" );
+	body = create_tip_elem( self, -152, 0.72, ( 1.0, 1.0, 1.0 ), &"ZARENA_LOADOUT_CHANGE" );
+	wait( 5.5 );
+	if ( isDefined( head ) )
+	{
+		head fadeOverTime( 0.55 );
+		head.alpha = 0;
+	}
+	if ( isDefined( body ) )
+	{
+		body fadeOverTime( 0.55 );
+		body.alpha = 0;
+	}
+	wait( 0.6 );
+	if ( isDefined( head ) ) head destroy();
+	if ( isDefined( body ) ) body destroy();
+}
+
+create_tip_elem( player, yOff, scale, color, label )
+{
+	hud = newClientHudElem( player );
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center_adjustable";
+	hud.vertAlign = "middle";
+	hud.x = 0;
+	hud.y = yOff;
+	hud.sort = 85;
+	hud.font = "hudbig";
+	hud.fontScale = scale;
+	hud.color = color;
 	hud.foreground = true;
 	hud.hidewheninmenu = true;
 	hud setText( label );

@@ -762,7 +762,7 @@ gambler_volume_think( cfg )
 	za_log( "gambler fallback volume ready at " + cfg.origin );
 	for ( ;; )
 	{
-		wait( 0.2 );
+		wait( 0.1 );
 		update_gambler_prompts( cfg );
 		if ( !gambler_window_open( cfg ) )
 		{
@@ -850,7 +850,7 @@ clear_player_gambler_hint( p )
 	{
 		return;
 	}
-	if ( isDefined( p.za_hint_owner ) && p.za_hint_owner == "gambler" )
+	if ( !isDefined( p.za_hint_owner ) || p.za_hint_owner == "gambler" )
 	{
 		p forceUseHintOff();
 		p.za_hint_owner = undefined;
@@ -889,23 +889,25 @@ find_gambler_user( cfg )
 gambler_think()
 {
 	level endon( "zarena_end_game" );
-	cost = 1000;
+	cfg = level.za_gambler_cfg;
 	za_set_hint( self, &"ZARENA_GAMBLER_HINT" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
-		if ( !isDefined( player ) || !isPlayer( player ) )
+		if ( !isDefined( player ) || !isPlayer( player ) || !gambler_window_open( cfg ) )
 		{
 			continue;
 		}
-		if ( !maps\mp\gametypes\_zarena::za_spend_points( player, cost ) )
+		if ( !cfg.free_per_wave && isDefined( player.za_gambler_unlocked ) && player.za_gambler_unlocked )
 		{
-			player iprintln( "Need " + cost + " points for Gambler." );
-			wait( 0.4 );
 			continue;
+		}
+		if ( !cfg.free_per_wave )
+		{
+			player.za_gambler_unlocked = true;
 		}
 		player showHudSplash( "za_gambler_activated", 0 );
-		execute_gambler_roll( player, level.za_gambler_cfg );
+		execute_gambler_roll( player, cfg );
 		wait( 1.5 );
 	}
 }

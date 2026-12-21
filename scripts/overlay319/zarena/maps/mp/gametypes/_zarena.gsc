@@ -900,6 +900,10 @@ zarena_finish_wave( wave )
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
 	maps\mp\gametypes\_zarena_hud::present_wave_summary( wave );
 	award_wave_skills( wave );
+	if ( wave < level.zarena_total_waves )
+	{
+		level thread maps\mp\gametypes\_zarena_hud::show_loadout_change_tip();
+	}
 	if ( is_skill_wave( wave ) && !( isDefined( level.zarena_skill_hint ) && level.zarena_skill_hint ) )
 	{
 		level.zarena_skill_hint = 1;

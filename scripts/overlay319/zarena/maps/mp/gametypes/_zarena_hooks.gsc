@@ -142,8 +142,8 @@ hook_gambler_config()
 		return cfg;
 	}
 	cfg.origin = ( -9395, -111, 90 );
-	cfg.radius = 110;
-	cfg.z_half = 150;
+	cfg.radius = 140;
+	cfg.z_half = 160;
 	cfg.ui_mode = "text_cycle";
 	cfg.free_per_wave = false;
 	return cfg;
