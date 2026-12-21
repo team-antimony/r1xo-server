@@ -856,7 +856,8 @@ zarena_wait_wave_ready( wave )
 	za_log( "wave " + wave + " ready in " + ready + "s" );
 	for ( left = ready; left > 0; left-- )
 	{
-		if ( left <= 5 )
+		// Countdown clips run 2.3-3.0s each; fire at 5s and 2s so they never stack or bleed into wave start.
+		if ( left == 5 || left == 2 )
 		{
 			maps\mp\gametypes\_zarena_hud::announce_countdown( left );
 		}

@@ -263,8 +263,12 @@ announce( alias )
 announce_wait_min( alias, minMs )
 {
 	announce_priority( alias, true, minMs );
-	waitMs = resolve_alias_ms( alias, minMs );
-	wait( waitMs / 1000.0 );
+	waitMs = resolve_alias_ms( alias, minMs ) + 450;
+	deadline = getTime() + waitMs;
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		wait( 0.05 );
+	}
 }
 
 announce_priority( alias, force, minMs )

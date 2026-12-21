@@ -694,13 +694,13 @@ run_island_intro_flow()
 play_island_opening_monologue()
 {
 	level endon( "zarena_end_game" );
-	wait( 1.0 );
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_match_start1", 2500 );
+	wait( 1.4 );
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_match_start1", 5000 );
 	if ( level.game_ended )
 	{
 		return;
 	}
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_the_island1", 8000 );
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_the_island1", 8500 );
 	if ( level.game_ended )
 	{
 		return;
@@ -714,13 +714,13 @@ play_island_opening_monologue()
 	{
 		prepAlias = "za_m1_prepare_players_veteran1";
 	}
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( prepAlias, 9000 );
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( prepAlias, 9500 );
 	if ( level.game_ended )
 	{
 		return;
 	}
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_prepare_the_horde", 3000 );
-	wait( 1.0 );
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_prepare_the_horde", 8200 );
+	wait( 2.0 );
 }
 
 run_coliseum_intro_flow()
@@ -747,12 +747,12 @@ run_coliseum_intro_flow()
 	present_splash_and_camera( "coliseum", 1, 6.8 );
 	release_players_from_tubes();
 	close_trapdoors( 0.8 );
-	wait( 1.0 );
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_welcome_coliseum", 2500 );
+	wait( 1.5 );
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_welcome_coliseum", 3500 );
 	if ( !level.game_ended )
 	{
-		maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_prepare_the_horde", 3000 );
-		wait( 1.0 );
+		maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_prepare_the_horde", 8200 );
+		wait( 2.0 );
 	}
 }
 

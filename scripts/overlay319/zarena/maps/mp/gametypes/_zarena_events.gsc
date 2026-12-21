@@ -36,9 +36,10 @@ run_island_wave_event( wave, region )
 		{
 			level.za_active_event = "fog";
 			maps\mp\gametypes\_zarena_scoreboard::show_info_card( "luckyevent" );
-			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_fog2", false, 2000 );
 			setExpFog( 48, 260, 0.45, 0.50, 0.55, 0.65, 1.5 );
 			za_log( "random event active: ghostly fog" );
+			wait( 3.0 );
+			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_fog2", false, 2000 );
 		}
 		else
 		{
@@ -52,21 +53,24 @@ run_island_wave_event( wave, region )
 		if ( randomInt( 2 ) == 0 )
 		{
 			level.za_active_event = "rain";
-			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_rain2", false, 2000 );
 			setExpFog( 96, 540, 0.35, 0.42, 0.50, 0.60, 1.5 );
+			wait( 3.0 );
+			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_rain2", false, 2000 );
 		}
 		else
 		{
 			level.za_active_event = "eclipse";
-			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_eclipse2", false, 2000 );
 			setExpFog( 24, 210, 0.06, 0.07, 0.12, 0.85, 1.5 );
+			wait( 3.0 );
+			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_eclipse2", false, 2000 );
 		}
 	}
 	else if ( region == "cavern" )
 	{
 		level.za_active_event = "cave";
-		maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_cavein1", false, 2000 );
 		setExpFog( 64, 340, 0.28, 0.34, 0.30, 0.65, 1.5 );
+		wait( 3.0 );
+		maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_cavein1", false, 2000 );
 	}
 }
 
