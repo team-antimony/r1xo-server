@@ -45,13 +45,12 @@ island_cannon_use_think()
 		{
 			continue;
 		}
-		if ( !isDefined( player.za_points ) || player.za_points < 200 )
+		if ( !maps\mp\gametypes\_zarena::za_spend_points( player, 200 ) )
 		{
 			player iprintln( "Need 200 points to fire cannon." );
 			wait 0.4;
 			continue;
 		}
-		player.za_points = player.za_points - 200;
 		island_fire_cannon_barrage( self.origin, player );
 		wait 4.0;
 	}
@@ -68,7 +67,7 @@ island_fire_cannon_barrage( fromOrigin, attacker )
 	if ( isDefined( level.zarena_boss_actor ) && isAlive( level.zarena_boss_actor ) )
 	{
 		targetPos = level.zarena_boss_actor.origin;
-		level.zarena_boss_actor doDamage( 750, targetPos, attacker, attacker, "MOD_EXPLOSIVE", "none" );
+		level.zarena_boss_actor doDamage( 750, targetPos, attacker, attacker, 0, "MOD_EXPLOSIVE" );
 	}
 	else
 	{
@@ -86,12 +85,13 @@ island_cannon_splash( targetPos, attacker )
 	{
 		return;
 	}
-	for ( i = 0; i < level.zarena_enemies.size; i++ )
+	snap = za_copy_array( level.zarena_enemies );
+	for ( i = 0; i < snap.size; i++ )
 	{
-		ai = level.zarena_enemies[ i ];
+		ai = snap[ i ];
 		if ( isDefined( ai ) && isAlive( ai ) && distanceSquared( ai.origin, targetPos ) < 490000 )
 		{
-			ai doDamage( 400, targetPos, attacker, attacker, "MOD_EXPLOSIVE", "none" );
+			ai doDamage( 400, targetPos, attacker, attacker, 0, "MOD_EXPLOSIVE" );
 		}
 	}
 }
@@ -108,16 +108,7 @@ on_island_region_warp( wave, region )
 	}
 	if ( wave == 5 )
 	{
-		maps\mp\gametypes\_zarena_hud::announce( "za_m1_pirate_intro1" );
 		za_log( "first warp wave: pirate wraiths active" );
-	}
-	else if ( region == "cavern" )
-	{
-		maps\mp\gametypes\_zarena_hud::announce( "za_m1_area_transition_cavern" );
-	}
-	else if ( region == "fortress" )
-	{
-		maps\mp\gametypes\_zarena_hud::announce( "za_m1_area_transition_fort" );
 	}
 }
 
@@ -204,7 +195,7 @@ island_fire_dog_burn_loop()
 		{
 			if ( distanceSquared( players[ i ].origin, self.origin ) < 12100 )
 			{
-				players[ i ] doDamage( 8, self.origin, self, self, "MOD_BURNED", "none" );
+				players[ i ] doDamage( 8, self.origin, self, self, 0, "MOD_UNKNOWN" );
 			}
 		}
 	}
@@ -286,7 +277,7 @@ island_splash_players( spot, radSq, dmg, attacker )
 	{
 		if ( distanceSquared( players[ i ].origin, spot ) < radSq )
 		{
-			players[ i ] doDamage( dmg, spot, attacker, attacker, "MOD_EXPLOSIVE", "none" );
+			players[ i ] doDamage( dmg, spot, attacker, attacker, 0, "MOD_EXPLOSIVE" );
 		}
 	}
 }
@@ -399,7 +390,6 @@ setup_kaiju_boss( boss, hp )
 	level.zarena_boss_maxhp = hp;
 	level.zarena_boss_alive = true;
 	level.zarena_boss_actor = boss;
-	maps\mp\gametypes\_zarena_hud::announce( "za_m1_kraken_intro1" );
 	if ( isDefined( level._effect[ "za_aerial_exp" ] ) )
 	{
 		playFX( level._effect[ "za_aerial_exp" ], boss.origin + ( 0, 0, 64 ) );
@@ -515,10 +505,9 @@ wait_kaiju_finish( boss, hp )
 		boss.za_bookkeeping_death = true;
 		boss doDamage( boss.health + 1000, boss.origin );
 	}
+	maps\mp\gametypes\_zarena_spawner::cull_enemies();
 	level.zarena_boss_alive = false;
 	level.zarena_wave_active = false;
-	level.zarena_alive = 0;
-	level.zarena_enemies = [];
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
 	maps\mp\gametypes\_zarena_hud::update_boss_hud( 0, hp );
 	maps\mp\gametypes\_zarena_spawner::sweep_corpses();

@@ -54,19 +54,19 @@ seat_scale_factor( numPlayers )
 {
 	if ( numPlayers <= 1 )
 	{
-		return 0.70;
+		return 0.85;
 	}
 	if ( numPlayers >= 4 )
 	{
 		return 1.00;
 	}
-	return 0.70 + ( numPlayers - 1 ) * 0.10;
+	return 0.85 + ( numPlayers - 1 ) * 0.05;
 }
 
 alive_ai_cap( wave )
 {
 	// Native server holds 24 AI slots total; reserve 4 for summons and atomic swaps.
-	cap = 8 + int( wave / 2 );
+	cap = 10 + int( wave / 2 );
 	if ( cap > 20 )
 	{
 		cap = 20;
@@ -82,23 +82,23 @@ table( difficulty )
 wave_totals()
 {
 	totals = [];
-	totals[ 0 ] = 15;
-	totals[ 1 ] = 20;
-	totals[ 2 ] = 25;
-	totals[ 3 ] = 30;
-	totals[ 4 ] = 25;
-	totals[ 5 ] = 30;
-	totals[ 6 ] = 35;
-	totals[ 7 ] = 40;
-	totals[ 8 ] = 35;
-	totals[ 9 ] = 40;
-	totals[ 10 ] = 40;
-	totals[ 11 ] = 45;
-	totals[ 12 ] = 35;
-	totals[ 13 ] = 40;
-	totals[ 14 ] = 45;
-	totals[ 15 ] = 50;
-	totals[ 16 ] = 55;
+	totals[ 0 ] = 18;
+	totals[ 1 ] = 24;
+	totals[ 2 ] = 28;
+	totals[ 3 ] = 34;
+	totals[ 4 ] = 30;
+	totals[ 5 ] = 35;
+	totals[ 6 ] = 40;
+	totals[ 7 ] = 45;
+	totals[ 8 ] = 38;
+	totals[ 9 ] = 44;
+	totals[ 10 ] = 44;
+	totals[ 11 ] = 48;
+	totals[ 12 ] = 38;
+	totals[ 13 ] = 44;
+	totals[ 14 ] = 48;
+	totals[ 15 ] = 52;
+	totals[ 16 ] = 58;
 	return totals;
 }
 

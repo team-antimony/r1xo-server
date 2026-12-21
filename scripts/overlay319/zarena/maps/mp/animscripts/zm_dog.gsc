@@ -66,14 +66,39 @@ combat()
 		self animmode( "zonly_physics" );
 		self setAnimKnob( %zombie_dog_run_attack, 1, 0.1, 1 );
 		wait( 0.35 );
-		if ( isAlive( self.enemy ) && distanceSquared( self.origin, self.enemy.origin ) <= 10000 &&
-		     isDefined( self.aiweapon ) && self.aiweapon != "" )
+		if ( isAlive( self.enemy ) && isDefined( self.aiweapon ) && self.aiweapon != "" )
 		{
-			self melee();
+			self dog_check_bite_hit( self.enemy );
 		}
 		wait( 0.65 );
 		self.safetochangescript = true;
 		self animmode( "normal" );
+	}
+}
+
+dog_check_bite_hit( enemy )
+{
+	dx = enemy.origin[ 0 ] - self.origin[ 0 ];
+	dy = enemy.origin[ 1 ] - self.origin[ 1 ];
+	dz = abs( enemy.origin[ 2 ] - self.origin[ 2 ] );
+	distSq = dx * dx + dy * dy;
+	if ( distSq > 3844 || dz > 60 )
+	{
+		return;
+	}
+	if ( distSq > 1 )
+	{
+		dir = vectorNormalize( ( dx, dy, 0 ) );
+		fwd = anglesToForward( ( 0, self.angles[ 1 ], 0 ) );
+		if ( vectorDot( fwd, dir ) < 0.35 )
+		{
+			return;
+		}
+	}
+	hit = self melee();
+	if ( !isDefined( hit ) && isPlayer( enemy ) && sightTracePassed( self.origin + ( 0, 0, 24 ), enemy getEye(), false, self ) )
+	{
+		enemy doDamage( 25, self.origin, self, self, 0, "MOD_MELEE" );
 	}
 }
 

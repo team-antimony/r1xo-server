@@ -115,7 +115,7 @@ zm_apply_down_penalty()
 zm_laststand_store_weapons()
 {
 	self.zm_laststand_weapons = [];
-	weapons = self getWeaponsListAll();
+	weapons = self getWeaponsListPrimaries();
 	if ( isDefined( weapons ) )
 	{
 		for ( i = 0; i < weapons.size; i++ )
@@ -123,16 +123,16 @@ zm_laststand_store_weapons()
 			w = weapons[ i ];
 			if ( isDefined( w ) && w != "" && w != "none" )
 			{
-				self.zm_laststand_weapons[ self.zm_laststand_weapons.size ] = w;
+				rec = spawnStruct();
+				rec.name = w;
+				rec.clip = self getWeaponAmmoClip( w );
+				rec.stock = self getWeaponAmmoStock( w );
+				self.zm_laststand_weapons[ self.zm_laststand_weapons.size ] = rec;
 			}
 		}
 	}
 	self takeAllWeapons();
-	pistol = self.zombie_start_weapon;
-	if ( !isDefined( pistol ) || !codol_isWeaponMounted( pistol ) )
-	{
-		pistol = self.zm_start_weapon;
-	}
+	pistol = self.zm_starting_pistol;
 	if ( !isDefined( pistol ) || !codol_isWeaponMounted( pistol ) )
 	{
 		pistol = "m9_mp";
@@ -177,7 +177,7 @@ zm_self_revive_token_watch()
 		return;
 	}
 	self iprintln( "Hold USE to consume a Revive Token (" + self codol_getTokenCount( 50000 ) + " left)" );
-	held = 0.0;
+	holdStart = 0;
 	for ( ;; )
 	{
 		wait( 0.1 );
@@ -187,41 +187,50 @@ zm_self_revive_token_watch()
 		}
 		if ( !self useButtonPressed() )
 		{
-			held = 0.0;
+			holdStart = 0;
 			continue;
 		}
-		held = held + 0.1;
-		if ( held < 1.5 )
+		if ( holdStart == 0 )
+		{
+			holdStart = getTime();
+		}
+		if ( getTime() - holdStart < 1500 )
 		{
 			continue;
 		}
-		req_id = self codol_consumeToken( 50000, 1, "zm_self_revive" );
-		if ( !isDefined( req_id ) || req_id <= 0 )
-		{
-			return;
-		}
-		for ( ;; )
-		{
-			self waittill( "codol_token_result", got_id, ok, remaining, tx_key );
-			if ( got_id == req_id )
-			{
-				break;
-			}
-		}
-		if ( !ok )
-		{
-			self iprintlnbold( "No Revive Token available." );
-			return;
-		}
-		if ( !self player_is_in_laststand() )
-		{
-			self codol_refundToken( tx_key );
-			return;
-		}
-		self iprintlnbold( "Revive Token used (" + remaining + " left)." );
-		self revive_success( self );
+		holdStart = 0;
+		self zm_consume_self_revive_token();
 		return;
 	}
+}
+
+zm_consume_self_revive_token()
+{
+	req_id = self codol_consumeToken( 50000, 1, "zm_self_revive" );
+	if ( !isDefined( req_id ) || req_id <= 0 )
+	{
+		return;
+	}
+	for ( ;; )
+	{
+		self waittill( "codol_token_result", got_id, ok, remaining, tx_key );
+		if ( got_id == req_id )
+		{
+			break;
+		}
+	}
+	if ( !ok )
+	{
+		self iprintlnbold( &"ZHUNT_TOKEN_USE_UP" );
+		return;
+	}
+	if ( !self player_is_in_laststand() )
+	{
+		self codol_refundToken( tx_key );
+		return;
+	}
+	self iprintlnbold( "Revive Token used (" + remaining + " left)." );
+	self revive_success( self );
 }
 
 zm_try_team_revive_token()
@@ -368,10 +377,15 @@ teammate_revive_think()
 	self endon( "laststand_over" );
 	self endon( "death" );
 	self endon( "disconnect" );
-	progress = 0;
+	level endon( "game_ended" );
+	progressMs = 0;
+	lastMs = getTime();
 	for ( ;; )
 	{
 		wait( 0.1 );
+		now = getTime();
+		dt = now - lastMs;
+		lastMs = now;
 		if ( !self player_is_in_laststand() )
 		{
 			return;
@@ -385,7 +399,7 @@ teammate_revive_think()
 			{
 				continue;
 			}
-			if ( distanceSquared( p.origin, self.origin ) > 8100 )
+			if ( distanceSquared( p.origin, self.origin ) > 5625 )
 			{
 				continue;
 			}
@@ -398,16 +412,16 @@ teammate_revive_think()
 		}
 		if ( !isDefined( reviver ) )
 		{
-			progress = 0;
+			progressMs = 0;
 			continue;
 		}
-		progress = progress + 0.1;
-		needed = 3.0;
+		progressMs = progressMs + dt;
+		neededMs = 3000;
 		if ( isDefined( reviver.zm_perks ) && isDefined( reviver.zm_perks[ "specialty_quickrevive" ] ) && reviver.zm_perks[ "specialty_quickrevive" ] )
 		{
-			needed = 1.5;
+			neededMs = 1500;
 		}
-		if ( progress >= needed )
+		if ( progressMs >= neededMs )
 		{
 			self revive_success( reviver );
 			return;
@@ -435,11 +449,12 @@ revive_success( reviver )
 		self takeAllWeapons();
 		for ( i = 0; i < self.zm_laststand_weapons.size; i++ )
 		{
-			w = self.zm_laststand_weapons[ i ];
-			if ( isDefined( w ) && codol_isWeaponMounted( w ) )
+			rec = self.zm_laststand_weapons[ i ];
+			if ( isDefined( rec ) && isDefined( rec.name ) && codol_isWeaponMounted( rec.name ) )
 			{
-				self giveWeapon( w );
-				self giveMaxAmmo( w );
+				self giveWeapon( rec.name );
+				self setWeaponAmmoClip( rec.name, rec.clip );
+				self setWeaponAmmoStock( rec.name, rec.stock );
 			}
 		}
 		self.zm_laststand_weapons = undefined;
@@ -476,12 +491,13 @@ zm_dismiss_revive_menu()
 {
 	self endon( "disconnect" );
 	self setClientDvar( "ui_tok_info", "0,0,0,0,0,0,0" );
+	self setClientDvar( "ui_allow_ingamepurchase", "0" );
 	self closePopupMenu();
-	self closeMenu();
+	self closeMenu( "respawnpopupmenurevive" );
 	self closeInGameMenu();
 	wait( 0.1 );
 	self closePopupMenu();
-	self closeMenu();
+	self closeMenu( "respawnpopupmenurevive" );
 }
 
 clear_laststand_perks()

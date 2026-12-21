@@ -279,7 +279,6 @@ is_over_shaft( pillarPos, actorPos )
 show_blackout( player, holdSec, fadeSec )
 {
 	player endon( "disconnect" );
-	level endon( "zarena_end_game" );
 	hud = newClientHudElem( player );
 	hud.horzAlign = "fullscreen";
 	hud.vertAlign = "fullscreen";
@@ -288,14 +287,23 @@ show_blackout( player, holdSec, fadeSec )
 	hud.sort = 100;
 	hud setShader( "black", 640, 480 );
 	hud.alpha = 1;
-	wait( holdSec );
-	hud fadeOverTime( fadeSec );
-	hud.alpha = 0;
-	wait( fadeSec + 0.05 );
+	player.za_blackout_hud = hud;
+	deadline = getTime() + int( holdSec * 1000 );
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		wait( 0.05 );
+	}
+	if ( isDefined( hud ) )
+	{
+		hud fadeOverTime( fadeSec );
+		hud.alpha = 0;
+		wait( fadeSec + 0.05 );
+	}
 	if ( isDefined( hud ) )
 	{
 		hud destroy();
 	}
+	player.za_blackout_hud = undefined;
 }
 
 // Reusable fullscreen white arrival flash helper (immediate burst, shellshock fade on landing).
@@ -317,6 +325,7 @@ create_arrival_flash_elem( player )
 
 fade_arrival_flash( player, fadeSec, useShellshock )
 {
+	player endon( "disconnect" );
 	hud = player.za_arrival_flash;
 	if ( !isDefined( hud ) )
 	{
@@ -355,8 +364,8 @@ play_tube_start_audio( player )
 	{
 		return;
 	}
-	player playLocalSound( "zmb_tube_raise_st" );
-	player playLoopSound( "zmb_intro_tube_crowd" );
+	za_safe_sound( player, "zmb_tube_raise_st" );
+	za_safe_loop_sound( player, "zmb_intro_tube_crowd" );
 }
 
 play_tube_end_audio( player )
@@ -366,37 +375,43 @@ play_tube_end_audio( player )
 		return;
 	}
 	player stopLoopSound();
-	player playLocalSound( "zmb_tube_raise_end" );
-	player playLocalSound( "zmb_intro_tube_top_open" );
+	za_safe_sound( player, "zmb_tube_raise_end" );
+	za_safe_sound( player, "zmb_intro_tube_top_open" );
 }
 
-// Two-step seat: spawn() at valid surface origin first, then pin down to shaft bottom.
+// Two-step seat: spawn() at valid surface origin first, then attach to a tube mover.
+// linkTo keeps gravity prediction off (zero bouncing) while allowing free POV look.
 seat_player_two_step( player, node )
 {
 	player unlink();
+	destroy_player_tube_mover( player );
 	player spawn( node.exit_origin, node.angles );
 	player maps\mp\gametypes\_zarena::reapply_loadout_and_perks();
-	player freezeControls( true );
+	player freezeControls( false );
+	player allowJump( false );
 	player disableOffhandWeapons();
+	mover = spawn( "script_model", node.origin );
+	if ( za_safe_model( "tag_origin" ) )
+	{
+		mover setModel( "tag_origin" );
+	}
+	mover notSolid();
+	mover.angles = node.angles;
+	player.za_tube_mover = mover;
 	player.za_in_launch_tube = true;
 	player.za_seat_pos = node.origin;
 	player.za_seat_hold = true;
-	player thread pin_player_seat();
 	player setOrigin( node.origin );
+	player linkTo( mover );
 }
 
-pin_player_seat()
+destroy_player_tube_mover( player )
 {
-	self endon( "disconnect" );
-	level endon( "zarena_end_game" );
-	while ( isDefined( self.za_seat_hold ) && self.za_seat_hold )
+	if ( isDefined( player ) && isDefined( player.za_tube_mover ) )
 	{
-		if ( !isAlive( self ) )
-		{
-			return;
-		}
-		self setOrigin( self.za_seat_pos );
-		wait( 0.05 );
+		player unlink();
+		player.za_tube_mover delete();
+		player.za_tube_mover = undefined;
 	}
 }
 
@@ -406,10 +421,15 @@ climb_player_smooth( player, node, duration, leadFlashSec )
 	level endon( "zarena_end_game" );
 	player.za_seat_hold = false;
 	player.za_climb_done = false;
+	player.za_climb_frac = 0.0;
+	player freezeControls( false );
+	if ( isDefined( player.za_tube_mover ) )
+	{
+		player.za_tube_mover moveTo( node.exit_origin, duration );
+	}
 	startMs = getTime();
 	durMs = duration * 1000.0;
 	flashMs = ( duration - leadFlashSec ) * 1000.0;
-	totalDz = node.exit_origin[ 2 ] - node.origin[ 2 ];
 	play_tube_start_audio( player );
 	for ( ;; )
 	{
@@ -424,17 +444,21 @@ climb_player_smooth( player, node, duration, leadFlashSec )
 			create_arrival_flash_elem( player );
 		}
 		frac = elapsed / durMs;
+		player.za_climb_frac = frac;
 		if ( frac >= 1.0 )
 		{
 			break;
 		}
-		player setOrigin( ( node.origin[ 0 ], node.origin[ 1 ], node.origin[ 2 ] + totalDz * frac ) );
 		wait( 0.05 );
 	}
+	destroy_player_tube_mover( player );
 	player setOrigin( node.exit_origin );
+	player.za_climb_frac = 1.0;
 	play_tube_end_audio( player );
-	wait( 0.1 );
-	fade_arrival_flash( player, 0.6, true );
+	if ( !isDefined( player.za_arrival_flash ) )
+	{
+		create_arrival_flash_elem( player );
+	}
 	player.za_in_launch_tube = false;
 	player.za_climb_done = true;
 }
@@ -551,30 +575,88 @@ island_camera_spec( region )
 	spec.tilt_pitch = 0;
 	if ( region == "jungle" )
 	{
-		spec.start_pos = ( -5644, 644, 740 );
-		spec.end_pos = ( -6000, 520, 690 );
+		spec.start_pos = ( -5480, 780, 840 );
+		spec.end_pos = ( -5720, 660, 790 );
 		spec.focus = ( -6152, 8, 596 );
 	}
 	else if ( region == "cavern" )
 	{
-		spec.start_pos = ( -4056, 292, 796 );
-		spec.end_pos = ( -3900, 120, 740 );
+		spec.start_pos = ( -4200, 420, 880 );
+		spec.end_pos = ( -4040, 260, 830 );
 		spec.focus = ( -3752, -200, 596 );
 	}
 	else if ( region == "fortress" )
 	{
-		spec.start_pos = ( 716, 464, 996 );
-		spec.end_pos = ( 240, 180, 920 );
+		spec.start_pos = ( 220, 180, 920 );
+		spec.end_pos = ( -120, -40, 860 );
 		spec.focus = ( -872, -832, 796 );
+	}
+	else if ( region == "boss" )
+	{
+		spec.start_pos = ( -9150, -560, 420 );
+		spec.end_pos = ( -9220, -260, 380 );
+		spec.focus = ( -9820, -112, 160 );
+	}
+	else if ( region == "final_beach" )
+	{
+		spec.start_pos = ( -9224, -848, 512 );
+		spec.end_pos = ( -9120, -340, 420 );
+		spec.focus = ( -9500, -112, 120 );
 	}
 	else
 	{
-		spec.start_pos = ( -9224, -848, 512 );
-		spec.end_pos = spec.start_pos;
+		// Pull back and higher behind beach_intro_camera for a wider sweep over the tubes.
+		spec.start_pos = ( -9640, -1220, 700 );
+		spec.end_pos = ( -9340, -960, 560 );
 		spec.focus = ( -8705, -129.15, 135.5 );
-		spec.hold_static = true;
+		spec.hold_static = false;
 	}
 	return spec;
+}
+
+run_island_intro_tour( duration )
+{
+	cam = create_camera_carrier( ( -9640, -1220, 700 ), vectortoangles( ( -8705, -129.15, 135.5 ) - ( -9640, -1220, 700 ) ) );
+	if ( !isDefined( cam ) )
+	{
+		return;
+	}
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] cameraLinkTo( cam, "tag_origin" );
+	}
+	pan_camera_beat( cam, "beach", 4.0 );
+	if ( !level.game_ended )
+	{
+		pan_camera_beat( cam, "jungle", 2.0 );
+	}
+	if ( !level.game_ended )
+	{
+		pan_camera_beat( cam, "cavern", 2.0 );
+	}
+	if ( !level.game_ended )
+	{
+		pan_camera_beat( cam, "fortress", 2.0 );
+	}
+	release_camera_carrier( cam, players );
+}
+
+pan_camera_beat( cam, region, beatSec )
+{
+	if ( !isDefined( cam ) || level.game_ended )
+	{
+		return;
+	}
+	spec = island_camera_spec( region );
+	startAng = vectortoangles( spec.focus - spec.start_pos );
+	endAng = vectortoangles( spec.focus - spec.end_pos );
+	cam.origin = spec.start_pos;
+	cam.angles = startAng;
+	wait( 0.05 );
+	cam moveTo( spec.end_pos, beatSec, beatSec * 0.15, beatSec * 0.15 );
+	cam rotateTo( endAng, beatSec, beatSec * 0.15, beatSec * 0.15 );
+	wait( beatSec );
 }
 
 run_players_camera_pan( region, duration )
@@ -630,6 +712,7 @@ run_match_intro_and_launch()
 	{
 		close_trapdoors( 0.1 );
 		lower_pillars( 0.1 );
+		wait( 0.15 );
 		run_coliseum_intro_flow();
 		close_trapdoors( 0.8 );
 	}
@@ -645,61 +728,237 @@ run_match_intro_and_launch()
 
 run_island_intro_flow()
 {
+	close_trapdoors( 0.1 );
+	level.za_tube_players = [];
+	level.za_waiting_in_tubes = true;
+	seat_unseated_players_in_tubes( true );
+	wait_in_tubes_countdown( 15 );
+	level.za_waiting_in_tubes = false;
+	if ( level.game_ended )
+	{
+		return;
+	}
+	set_match_state( "launch_intermission" );
+	players = za_copy_array( level.za_tube_players );
+	for ( j = 0; j < players.size; j++ )
+	{
+		if ( isDefined( players[ j ] ) && isAlive( players[ j ] ) )
+		{
+			slot = j % level.za_intro_nodes.size;
+			level thread climb_player_smooth( players[ j ], level.za_intro_nodes[ slot ], 5.0, 0.85 );
+		}
+	}
+	wait_until_climb_frac( players, 0.78, 4.3 );
+	open_trapdoors( 0.75 );
+	wait_players_climb_done( players, 3.0 );
+	// Unlock movement before the 10s flyover and fade the white bloom directly into intro_splash.
+	release_players_for_flyover();
+	for ( k = 0; k < players.size; k++ )
+	{
+		if ( isDefined( players[ k ] ) && isAlive( players[ k ] ) )
+		{
+			players[ k ] thread fade_arrival_flash( players[ k ], 0.9, true );
+		}
+	}
+	present_splash_and_camera( "beach", 1, 10.0 );
+	close_trapdoors( 0.8 );
+	play_island_opening_monologue();
+}
+
+release_players_for_flyover()
+{
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		p.za_seat_hold = false;
+		destroy_player_tube_mover( p );
+		if ( isDefined( p.za_in_launch_tube ) && p.za_in_launch_tube )
+		{
+			slot = i % level.za_intro_nodes.size;
+			p setOrigin( za_safe_ground( level.za_intro_nodes[ slot ].exit_origin ) );
+			p.za_in_launch_tube = false;
+		}
+		p stopLoopSound();
+		p freezeControls( false );
+		p enableWeapons();
+		p enableOffhandWeapons();
+		p allowAds( true );
+		p allowJump( true );
+	}
+}
+
+seat_unseated_players_in_tubes( withBlackout )
+{
 	players = za_get_alive_players();
 	for ( i = 0; i < players.size; i++ )
 	{
-		slot = i % level.za_intro_nodes.size;
-		seat_player_two_step( players[ i ], level.za_intro_nodes[ slot ] );
-		players[ i ] thread show_blackout( players[ i ], 2.5, 0.35 );
-	}
-	wait( 4.85 );
-	set_match_state( "launch_intermission" );
-	// Old za_island intro rides inside the stationary shaft without racing zarena_pillar.
-	for ( j = 0; j < players.size; j++ )
-	{
-		if ( isDefined( players[ j ] ) )
+		p = players[ i ];
+		if ( isDefined( p.za_in_launch_tube ) && p.za_in_launch_tube )
 		{
-			slot = j % level.za_intro_nodes.size;
-			level thread climb_player_smooth( players[ j ], level.za_intro_nodes[ slot ], 5.0, 1.0 );
+			continue;
+		}
+		slot = level.za_tube_players.size % level.za_intro_nodes.size;
+		level.za_tube_players[ level.za_tube_players.size ] = p;
+		seat_player_two_step( p, level.za_intro_nodes[ slot ] );
+		if ( withBlackout )
+		{
+			p thread show_blackout( p, 2.0, 0.35 );
 		}
 	}
+}
+
+wait_in_tubes_countdown( seconds )
+{
+	level endon( "zarena_end_game" );
+	deadline = getTime() + int( seconds * 1000 );
+	lastShown = -1;
+	level.za_wait_color_restored = false;
+	visionSetNaked( "mpIntro", 0 );
+	hud = create_waiting_countdown_hud();
+	za_log( "waiting for players in launch tubes: " + seconds + "s" );
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		seat_unseated_players_in_tubes( false );
+		left = int( ( deadline - getTime() + 999 ) / 1000 );
+		if ( left < 0 )
+		{
+			left = 0;
+		}
+		if ( left != lastShown )
+		{
+			lastShown = left;
+			update_wait_countdown_tick( hud, left );
+		}
+		wait( 0.1 );
+	}
+	if ( !level.za_wait_color_restored )
+	{
+		visionSetNaked( getDvar( "mapname" ), 1.0 );
+	}
+	destroy_waiting_countdown_hud( hud );
+}
+
+update_wait_countdown_tick( hud, left )
+{
+	if ( left <= 5 && !level.za_wait_color_restored )
+	{
+		level.za_wait_color_restored = true;
+		visionSetNaked( getDvar( "mapname" ), 2.0 );
+		if ( isDefined( level.za_wait_label_hud ) )
+		{
+			level.za_wait_label_hud setText( &"MP_MATCH_STARTING_IN" );
+		}
+	}
+	if ( isDefined( hud ) )
+	{
+		hud setValue( left );
+		level thread pulse_wait_timer_hud( hud );
+	}
+}
+
+pulse_wait_timer_hud( hud )
+{
+	level notify( "za_wait_timer_pulse" );
+	level endon( "za_wait_timer_pulse" );
+	level endon( "zarena_end_game" );
+	if ( !isDefined( hud ) ) return;
+	hud changeFontScaleOverTime( 0.1 );
+	hud.fontScale = 2.3;
 	wait( 0.1 );
-	wait_players_climb_done( players, 7.0 );
-	present_splash_and_camera( "beach", 1, 3.0 );
-	release_players_from_tubes();
-	play_island_opening_monologue();
+	if ( !isDefined( hud ) ) return;
+	hud changeFontScaleOverTime( 0.2 );
+	hud.fontScale = 1.15;
+}
+
+create_waiting_countdown_hud()
+{
+	txt = newHudElem();
+	txt.alignX = "center";
+	txt.alignY = "middle";
+	txt.horzAlign = "center";
+	txt.vertAlign = "middle";
+	txt.x = 0;
+	txt.y = -8;
+	txt.sort = 1001;
+	txt.font = "objective";
+	txt.fontScale = 1.4;
+	txt.color = ( 1.0, 1.0, 1.0 );
+	txt.alpha = 1;
+	txt.foreground = false;
+	txt.hidewheninmenu = true;
+	txt setText( &"MP_WAITING_FOR_MORE_PLAYERS" );
+	level.za_wait_label_hud = txt;
+
+	num = newHudElem();
+	num.alignX = "center";
+	num.alignY = "middle";
+	num.horzAlign = "center";
+	num.vertAlign = "middle";
+	num.x = 0;
+	num.y = 26;
+	num.sort = 1001;
+	num.font = "hudbig";
+	num.fontScale = 1.15;
+	num.color = ( 0.28, 0.65, 1.0 );
+	num.alpha = 1;
+	num.foreground = false;
+	num.hidewheninmenu = true;
+	return num;
+}
+
+destroy_waiting_countdown_hud( num )
+{
+	if ( isDefined( level.za_wait_label_hud ) )
+	{
+		level.za_wait_label_hud destroy();
+		level.za_wait_label_hud = undefined;
+	}
+	if ( isDefined( num ) )
+	{
+		num destroy();
+	}
+}
+
+wait_until_climb_frac( players, targetFrac, maxSec )
+{
+	deadline = getTime() + int( maxSec * 1000.0 );
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		for ( i = 0; i < players.size; i++ )
+		{
+			p = players[ i ];
+			if ( isDefined( p ) && isAlive( p ) && isDefined( p.za_climb_frac ) && p.za_climb_frac >= targetFrac )
+			{
+				return;
+			}
+		}
+		wait( 0.05 );
+	}
 }
 
 play_island_opening_monologue()
 {
 	level endon( "zarena_end_game" );
+	monoStart = getTime();
 	wait( 1.0 );
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_match_start1", 2500 );
-	if ( level.game_ended )
-	{
-		return;
-	}
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_the_island1", 8000 );
-	if ( level.game_ended )
-	{
-		return;
-	}
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_match_start1", 5000 );
+	if ( level.game_ended ) return;
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_the_island1", 8500 );
+	if ( level.game_ended ) return;
 	prepAlias = "za_m1_prepare_players_recruit1";
-	if ( level.zarena_difficulty == 2 )
+	if ( level.zarena_difficulty == 2 ) prepAlias = "za_m1_prepare_players_hero2";
+	else if ( level.zarena_difficulty == 1 ) prepAlias = "za_m1_prepare_players_veteran1";
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( prepAlias, 9500 );
+	if ( level.game_ended ) return;
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_gambler_skill", 4500 );
+	if ( level.game_ended ) return;
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_prepare_the_horde", 8200 );
+	while ( getTime() - monoStart < 25000 && !level.game_ended )
 	{
-		prepAlias = "za_m1_prepare_players_hero2";
+		wait( 0.1 );
 	}
-	else if ( level.zarena_difficulty == 1 )
-	{
-		prepAlias = "za_m1_prepare_players_veteran1";
-	}
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( prepAlias, 9000 );
-	if ( level.game_ended )
-	{
-		return;
-	}
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_prepare_the_horde", 3000 );
-	wait( 1.0 );
+	wait( 1.5 );
 }
 
 run_coliseum_intro_flow()
@@ -723,15 +982,22 @@ run_coliseum_intro_flow()
 	wait( 3.85 );
 	open_trapdoors( 0.5 );
 	wait_players_climb_done( players, 4.0 );
+	release_players_for_flyover();
+	for ( k = 0; k < players.size; k++ )
+	{
+		if ( isDefined( players[ k ] ) && isAlive( players[ k ] ) )
+		{
+			players[ k ] thread fade_arrival_flash( players[ k ], 0.9, true );
+		}
+	}
 	present_splash_and_camera( "coliseum", 1, 6.8 );
-	release_players_from_tubes();
 	close_trapdoors( 0.8 );
-	wait( 1.0 );
-	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_welcome_coliseum", 2500 );
+	wait( 1.5 );
+	maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_welcome_coliseum", 3500 );
 	if ( !level.game_ended )
 	{
-		maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_prepare_the_horde", 3000 );
-		wait( 1.0 );
+		maps\mp\gametypes\_zarena_hud::announce_wait_min( "za_m1_prepare_the_horde", 8200 );
+		wait( 2.0 );
 	}
 }
 
@@ -743,7 +1009,14 @@ present_splash_and_camera( region, selector, duration )
 	{
 		maps\mp\gametypes\_zarena_hud::open_intro_splash( players[ i ], selector );
 	}
-	run_players_camera_pan( region, duration );
+	if ( !za_is_coliseum() && region == "beach" && duration >= 8.0 )
+	{
+		run_island_intro_tour( duration );
+	}
+	else
+	{
+		run_players_camera_pan( region, duration );
+	}
 	for ( j = 0; j < players.size; j++ )
 	{
 		maps\mp\gametypes\_zarena_hud::close_intro_splash( players[ j ] );
@@ -758,12 +1031,17 @@ release_players_from_tubes()
 		p = players[ i ];
 		p.za_seat_hold = false;
 		p cameraUnlink();
-		p unlink();
+		destroy_player_tube_mover( p );
 		if ( isDefined( p.za_in_launch_tube ) && p.za_in_launch_tube )
 		{
 			slot = i % level.za_intro_nodes.size;
 			p setOrigin( za_safe_ground( level.za_intro_nodes[ slot ].exit_origin ) );
 			p.za_in_launch_tube = false;
+		}
+		if ( isDefined( p.za_blackout_hud ) )
+		{
+			p.za_blackout_hud destroy();
+			p.za_blackout_hud = undefined;
 		}
 		if ( isDefined( p.za_arrival_flash ) )
 		{
@@ -832,6 +1110,7 @@ run_boss_camera_intro( kind )
 cleanup_intro_on_end()
 {
 	level waittill( "zarena_end_game" );
+	visionSetNaked( getDvar( "mapname" ), 0.5 );
 	release_players_from_tubes();
 	if ( isDefined( level.za_active_cameras ) )
 	{

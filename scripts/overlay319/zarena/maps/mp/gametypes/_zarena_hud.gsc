@@ -21,6 +21,7 @@ precache_hud_assets()
 	precacheShader( "progress_bar_fill" );
 	precacheString( &"ZARENA_WAVE_START" );
 	precacheString( &"ZARENA_WAVE_END" );
+	precache_tip_assets();
 }
 
 init_zarena_fx()
@@ -33,8 +34,11 @@ init_zarena_fx()
 	level._effect[ "za_fire" ] = loadfx( "zombie/arena/fire_sparkler" );
 	level._effect[ "za_fire_body" ] = loadfx( "zombie/td/fx_tower_zombie_on_fire01" );
 	level._effect[ "za_fire_torso" ] = loadfx( "env/fire/fx_fire_player_torso" );
-	level._effect[ "za_transform" ] = loadfx( "zombie/fx_kingpin_transform" );
-	level._effect[ "za_boss_death" ] = loadfx( "zombie/fx_zm_kingpin_death" );
+	level._effect[ "za_transform" ] = loadfx( "misc/fx_zombie_powerup_grab" );
+	level._effect[ "za_boss_death" ] = loadfx( "explosions/zm_exploder_death_explosion" );
+	level._effect[ "za_pwup_on" ] = loadfx( "misc/fx_zombie_powerup_on" );
+	level._effect[ "za_pwup_grab" ] = loadfx( "misc/fx_zombie_powerup_grab" );
+	level._effect[ "za_pwup_wave" ] = loadfx( "misc/fx_zombie_powerup_wave" );
 	level._effect[ "za_explosion" ] = loadfx( "explosions/zm_exploder_death_explosion" );
 	level._effect[ "za_aerial_exp" ] = loadfx( "explosions/aerial_explosion_large" );
 	level._effect[ "za_nova_cloud" ] = loadfx( "weapon/thunder_gun/fx_thundergun_smoke_cloud" );
@@ -263,8 +267,12 @@ announce( alias )
 announce_wait_min( alias, minMs )
 {
 	announce_priority( alias, true, minMs );
-	waitMs = resolve_alias_ms( alias, minMs );
-	wait( waitMs / 1000.0 );
+	waitMs = resolve_alias_ms( alias, minMs ) + 450;
+	deadline = getTime() + waitMs;
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		wait( 0.05 );
+	}
 }
 
 announce_priority( alias, force, minMs )
@@ -288,7 +296,7 @@ announce_priority( alias, force, minMs )
 	players = za_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
-		players[ i ] playLocalSound( alias );
+		za_safe_sound( players[ i ], alias );
 	}
 }
 
@@ -366,7 +374,7 @@ open_intro_splash( player, selector )
 	if ( !za_is_coliseum() && isDefined( selector ) && selector == 1 )
 	{
 		player stopLoopSound();
-		player playLocalSound( "zaisland_splash_screen" );
+		za_safe_sound( player, "zaisland_splash_screen" );
 	}
 	player openMenuNoMouse( "intro_splash" );
 	player.za_intro_splash_open = true;
@@ -397,6 +405,11 @@ show_wave_banner( isStart )
 	players = za_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
+		if ( isStart )
+		{
+			za_safe_sound( players[ i ], "alarm_01" );
+			za_safe_sound( players[ i ], "zm_swarm_start" );
+		}
 		players[ i ] thread wave_banner_for_player( shader, label );
 	}
 }
@@ -444,6 +457,139 @@ wave_banner_for_player( shader, label )
 	}
 }
 
+show_event_banner( title, desc )
+{
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] thread event_banner_for_player( title, desc );
+	}
+}
+
+event_banner_for_player( title, desc )
+{
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+	tHud = create_event_text_elem( self, -96, 1.05, title );
+	dHud = undefined;
+	if ( isDefined( desc ) )
+	{
+		dHud = create_event_text_elem( self, -72, 0.75, desc );
+	}
+	wait( 3.6 );
+	if ( isDefined( tHud ) )
+	{
+		tHud fadeOverTime( 0.6 );
+		tHud.alpha = 0;
+	}
+	if ( isDefined( dHud ) )
+	{
+		dHud fadeOverTime( 0.6 );
+		dHud.alpha = 0;
+	}
+	wait( 0.65 );
+	if ( isDefined( tHud ) ) tHud destroy();
+	if ( isDefined( dHud ) ) dHud destroy();
+}
+
+create_event_text_elem( player, yOff, scale, label )
+{
+	hud = newClientHudElem( player );
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center_adjustable";
+	hud.vertAlign = "middle";
+	hud.x = 0;
+	hud.y = yOff;
+	hud.sort = 90;
+	hud.font = "hudbig";
+	hud.fontScale = scale;
+	hud.color = ( 0.32, 0.84, 1.0 );
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud setText( label );
+	hud.alpha = 1;
+	return hud;
+}
+
+precache_tip_assets()
+{
+	precacheString( &"MP_WAITING_FOR_MORE_PLAYERS" );
+	precacheString( &"MP_MATCH_STARTING_IN" );
+	precacheString( &"ZARENA_HINT" );
+	precacheString( &"ZARENA_LOADOUT_CHANGE" );
+}
+
+show_loadout_change_tip()
+{
+	level endon( "zarena_end_game" );
+	wait( 2.5 );
+	if ( level.game_ended )
+	{
+		return;
+	}
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( !isDefined( p ) )
+		{
+			continue;
+		}
+		if ( soundExists( "mp_bonus_start" ) )
+		{
+			p playLocalSound( "mp_bonus_start" );
+		}
+		else
+		{
+			za_safe_sound( p, "mp_hit_kill" );
+		}
+		p thread loadout_tip_for_player();
+	}
+}
+
+loadout_tip_for_player()
+{
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+	head = create_tip_elem( self, -178, 0.85, ( 0.35, 0.80, 1.0 ), &"ZARENA_HINT" );
+	body = create_tip_elem( self, -152, 0.72, ( 1.0, 1.0, 1.0 ), &"ZARENA_LOADOUT_CHANGE" );
+	wait( 5.5 );
+	if ( isDefined( head ) )
+	{
+		head fadeOverTime( 0.55 );
+		head.alpha = 0;
+	}
+	if ( isDefined( body ) )
+	{
+		body fadeOverTime( 0.55 );
+		body.alpha = 0;
+	}
+	wait( 0.6 );
+	if ( isDefined( head ) ) head destroy();
+	if ( isDefined( body ) ) body destroy();
+}
+
+create_tip_elem( player, yOff, scale, color, label )
+{
+	hud = newClientHudElem( player );
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center_adjustable";
+	hud.vertAlign = "middle";
+	hud.x = 0;
+	hud.y = yOff;
+	hud.sort = 85;
+	hud.font = "hudbig";
+	hud.fontScale = scale;
+	hud.color = color;
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud setText( label );
+	hud.alpha = 1;
+	return hud;
+}
+
 register_heavy_health_bar( actor, maxhp )
 {
 	if ( !isDefined( level.za_heavy_bars ) )
@@ -475,11 +621,10 @@ create_heavy_bar_elem( alignX, color, shader, width, height )
 
 heavy_bar_watch( rec )
 {
-	level endon( "zarena_end_game" );
 	bg = create_heavy_bar_elem( "center", ( 0.08, 0.08, 0.08 ), "progress_bar_bg", 68, 8 );
 	fill = create_heavy_bar_elem( "left", ( 0.95, 0.25, 0.15 ), "progress_bar_fill", 64, 4 );
 	tick = 0;
-	while ( isDefined( rec.actor ) && isAlive( rec.actor ) )
+	while ( !level.game_ended && isDefined( rec.actor ) && isAlive( rec.actor ) )
 	{
 		pct = rec.actor.health / ( rec.maxhp * 1.0 );
 		if ( pct < 0 ) pct = 0;
@@ -535,7 +680,7 @@ heavy_bar_visible( actor )
 play_skill_fx( origin )
 {
 	za_log( "skill effect at " + origin );
-	if ( isDefined( level._effect[ "za_transform" ] ) )
+	if ( isDefined( level._effect[ "za_transform" ] ) && level._effect[ "za_transform" ] > 0 )
 	{
 		playFX( level._effect[ "za_transform" ], origin );
 	}

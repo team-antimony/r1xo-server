@@ -236,7 +236,7 @@ zarena_menu_response_watch()
 		{
 			self handle_backpack_response( menu, response );
 		}
-		else if ( menu == "zombiearena_levelup" )
+		else if ( menu == "zombiearena_levelup" || menu == "35" )
 		{
 			self handle_levelup_response( response );
 		}
@@ -480,7 +480,8 @@ zarena_health_regen()
 	level endon( "zarena_end_game" );
 	self endon( "death" );
 	self endon( "disconnect" );
-	self endon( "player_downed" );
+	self notify( "za_health_regen_restart" );
+	self endon( "za_health_regen_restart" );
 	for ( ;; )
 	{
 		wait( 0.1 );
@@ -552,19 +553,24 @@ zarena_melee_blade_watch()
 	level endon( "zarena_end_game" );
 	self endon( "death" );
 	self endon( "disconnect" );
-	held = 0.0;
+	self notify( "za_melee_watch_restart" );
+	self endon( "za_melee_watch_restart" );
+	holdStart = 0;
 	for ( ;; )
 	{
 		wait( 0.05 );
 		if ( !za_player_valid( self ) || !self meleeButtonPressed() )
 		{
-			held = 0.0;
+			holdStart = 0;
 			continue;
 		}
-		held = held + 0.05;
-		if ( held >= 0.5 )
+		if ( holdStart == 0 )
 		{
-			held = 0.0;
+			holdStart = getTime();
+		}
+		if ( getTime() - holdStart >= 500 )
+		{
+			holdStart = 0;
 			self try_switch_melee_blade();
 			wait( 0.5 );
 		}
@@ -607,7 +613,7 @@ player_damage_blocked( eAttacker, sMeansOfDeath )
 	{
 		return true;
 	}
-	return sMeansOfDeath != "MOD_GRENADE_SPLASH" && sMeansOfDeath != "MOD_GRENADE" && sMeansOfDeath != "MOD_EXPLOSIVE" && sMeansOfDeath != "MOD_PROJECTILE" && sMeansOfDeath != "MOD_PROJECTILE_SPLASH" && sMeansOfDeath != "MOD_BURNED" && sMeansOfDeath != "MOD_SUICIDE";
+	return sMeansOfDeath != "MOD_GRENADE_SPLASH" && sMeansOfDeath != "MOD_GRENADE" && sMeansOfDeath != "MOD_EXPLOSIVE" && sMeansOfDeath != "MOD_PROJECTILE" && sMeansOfDeath != "MOD_PROJECTILE_SPLASH" && sMeansOfDeath != "MOD_SUICIDE";
 }
 
 player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset )
@@ -624,7 +630,7 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 	{
 		return;
 	}
-	if ( sMeansOfDeath == "MOD_GRENADE_SPLASH" && self has_skill( 407 ) )
+	if ( ( sMeansOfDeath == "MOD_GRENADE_SPLASH" || sMeansOfDeath == "MOD_PROJECTILE_SPLASH" || sMeansOfDeath == "MOD_EXPLOSIVE" ) && self has_skill( 407 ) )
 	{
 		return;
 	}
@@ -772,6 +778,25 @@ add_points( player, points )
 	player za_score_popup( points );
 }
 
+za_spend_points( player, cost )
+{
+	if ( !isDefined( player ) || !isPlayer( player ) || !isDefined( cost ) || cost <= 0 )
+	{
+		return false;
+	}
+	if ( !isDefined( player.za_points ) || player.za_points < cost )
+	{
+		return false;
+	}
+	player.za_points = player.za_points - cost;
+	player.score = player.za_points;
+	if ( isDefined( player.pers ) )
+	{
+		player.pers[ "score" ] = player.score;
+	}
+	return true;
+}
+
 wave_loop()
 {
 	level endon( "zarena_end_game" );
@@ -828,11 +853,10 @@ zarena_wait_wave_ready( wave )
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3440", deadline );
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3441", level.zarena_current_wave );
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
-	maps\mp\gametypes\_zarena_waves::set_dvar( "3454", 1 );
 	za_log( "wave " + wave + " ready in " + ready + "s" );
 	for ( left = ready; left > 0; left-- )
 	{
-		if ( left <= 5 )
+		if ( left >= 1 && left <= 5 )
 		{
 			maps\mp\gametypes\_zarena_hud::announce_countdown( left );
 		}
@@ -849,7 +873,6 @@ zarena_start_wave( wave )
 {
 	maps\mp\gametypes\_zarena_intro::set_match_state( "wave_active" );
 	maps\mp\gametypes\_zarena_scoreboard::set_scoreboard_wave( wave );
-	maps\mp\gametypes\_zarena_waves::set_dvar( "3454", 0 );
 	level.zarena_current_wave = wave;
 	level.zarena_wave_remaining = wave_spawn_total( level.zarena_difficulty, wave );
 	level.za_hide_remaining = timed_spawn_window_seconds( level.zarena_difficulty, wave ) > 0;
@@ -863,6 +886,7 @@ zarena_start_wave( wave )
 		maps\mp\gametypes\_zarena_waves::set_dvar( "3444", level.zarena_wave_remaining );
 	}
 	maps\mp\gametypes\_zarena_hud::show_wave_banner( true );
+	maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_match_start4", true, 2500 );
 	maps\mp\gametypes\_zarena_events::start_wave_random_event( wave, level.zarena_region );
 	za_log( "wave " + wave + " start" );
 }
@@ -876,6 +900,10 @@ zarena_finish_wave( wave )
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
 	maps\mp\gametypes\_zarena_hud::present_wave_summary( wave );
 	award_wave_skills( wave );
+	if ( wave < level.zarena_total_waves )
+	{
+		level thread maps\mp\gametypes\_zarena_hud::show_loadout_change_tip();
+	}
 	if ( is_skill_wave( wave ) && !( isDefined( level.zarena_skill_hint ) && level.zarena_skill_hint ) )
 	{
 		level.zarena_skill_hint = 1;
@@ -910,6 +938,7 @@ transition_region( wave, region )
 	for ( i = 0; i < players.size; i++ )
 	{
 		p = players[ i ];
+		p maps\mp\gametypes\_zarena_skill_procs::remove_gambler_loan_gun( false );
 		org = za_safe_ground( starts[ randomInt( starts.size ) ] + ( 0, 0, 16 ) );
 		p forceTeleport( org, ( 0, 180, 0 ) );
 		p setClientDvar( "ui_zarena_region", region );

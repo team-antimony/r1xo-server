@@ -582,6 +582,13 @@ zombie_update_target()
 	{
 		return;
 	}
+	attractor = maps\mp\gametypes\_zm_equipment::get_active_attractor( self.origin );
+	if ( isDefined( attractor ) && isDefined( attractor.origin ) )
+	{
+		self.goalradius = 32;
+		self setGoalPos( attractor.origin );
+		return;
+	}
 	p = zm_get_closest_player( self.origin );
 	if ( !isDefined( p ) )
 	{
@@ -629,7 +636,7 @@ zombie_think()
 		exempt = ( isDefined( self.ignoreall ) && self.ignoreall ) ||
 			( isDefined( self.trap_frozen ) && self.trap_frozen ) ||
 			( isDefined( self.zm_smoke_suppressed ) && self.zm_smoke_suppressed ) ||
-			( isDefined( self.zm_special_kind ) && self.zm_special_kind != "" );
+			( isDefined( self.zm_special_kind ) && self.zm_special_kind != "" && self.zm_special_kind != "zombie" );
 		if ( exempt )
 		{
 			self.zm_failsafe_time = now;
@@ -810,34 +817,7 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	}
 	if ( isPlayer( attacker ) )
 	{
-		pts = int( zm_get_var( "zombie_score_kill_1player", 50 ) );
-		if ( sMeansOfDeath == "MOD_MELEE" )
-		{
-			pts = pts + int( zm_get_var( "zombie_score_bonus_melee", 80 ) );
-		}
-		else if ( sHitLoc == "head" || sHitLoc == "helmet" )
-		{
-			pts = pts + int( zm_get_var( "zombie_score_bonus_head", 50 ) );
-			attacker.headshots = attacker.headshots + 1;
-		}
-		else if ( sHitLoc == "neck" )
-		{
-			pts = pts + int( zm_get_var( "zombie_score_bonus_neck", 20 ) );
-		}
-		attacker maps\mp\gametypes\_zm_score::add_points( pts );
-		attacker maps\mp\gametypes\_zm_score::add_kill_energy( sWeapon, sMeansOfDeath );
-		attacker show_hitmarker( true, sHitLoc == "head" || sHitLoc == "helmet" );
-		attacker maps\mp\gametypes\_zm_score::show_score_popup( pts );
-		if ( !isDefined( attacker.kills ) )
-		{
-			attacker.kills = 0;
-		}
-		attacker.kills = attacker.kills + 1;
-		if ( isDefined( attacker.pers ) )
-		{
-			attacker.pers[ "kills" ] = attacker.kills;
-			attacker.pers[ "score" ] = attacker.score;
-		}
+		zm_reward_zombie_kill( attacker, sMeansOfDeath, sWeapon, sHitLoc );
 	}
 	if ( isDefined( self.zm_special_kind ) && self.zm_special_kind == "dog" )
 	{
@@ -850,15 +830,52 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	level notify( "zombie_killed", self, attacker );
 }
 
+zm_reward_zombie_kill( attacker, sMeansOfDeath, sWeapon, sHitLoc )
+{
+	pts = int( zm_get_var( "zombie_score_kill_1player", 50 ) );
+	if ( sMeansOfDeath == "MOD_MELEE" )
+	{
+		pts = pts + int( zm_get_var( "zombie_score_bonus_melee", 80 ) );
+	}
+	else if ( sHitLoc == "head" || sHitLoc == "helmet" )
+	{
+		pts = pts + int( zm_get_var( "zombie_score_bonus_head", 50 ) );
+		if ( !isDefined( attacker.headshots ) )
+		{
+			attacker.headshots = 0;
+		}
+		attacker.headshots = attacker.headshots + 1;
+	}
+	else if ( sHitLoc == "neck" )
+	{
+		pts = pts + int( zm_get_var( "zombie_score_bonus_neck", 20 ) );
+	}
+	awarded = attacker maps\mp\gametypes\_zm_score::add_points( pts );
+	attacker maps\mp\gametypes\_zm_score::add_kill_energy( sWeapon, sMeansOfDeath );
+	attacker show_hitmarker( true, sHitLoc == "head" || sHitLoc == "helmet" );
+	attacker maps\mp\gametypes\_zm_score::show_score_popup( awarded );
+	if ( !isDefined( attacker.kills ) )
+	{
+		attacker.kills = 0;
+	}
+	attacker.kills = attacker.kills + 1;
+	if ( isDefined( attacker.pers ) )
+	{
+		attacker.pers[ "kills" ] = attacker.kills;
+		attacker.pers[ "score" ] = attacker.score;
+	}
+}
+
 clear_zombies()
 {
 	if ( !isDefined( level.zm_zombies ) )
 	{
 		return;
 	}
-	for ( i = 0; i < level.zm_zombies.size; i++ )
+	snap = maps\mp\gametypes\_zm_equipment::zm_copy_array( level.zm_zombies );
+	for ( i = 0; i < snap.size; i++ )
 	{
-		z = level.zm_zombies[ i ];
+		z = snap[ i ];
 		if ( isDefined( z ) && isAlive( z ) )
 		{
 			z.zm_bookkeeping_death = true;

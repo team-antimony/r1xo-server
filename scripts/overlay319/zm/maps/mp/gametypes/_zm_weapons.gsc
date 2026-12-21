@@ -372,24 +372,28 @@ give_box_reward( player, name )
 	{
 		return false;
 	}
-	primaries = player getWeaponsListPrimaries();
-	if ( isDefined( primaries ) && primaries.size >= 2 )
+	isPrimary = isWeaponPrimary( name );
+	if ( isPrimary )
 	{
-		current = player getCurrentWeapon();
-		if ( isDefined( current ) )
+		primaries = player getWeaponsListPrimaries();
+		if ( isDefined( primaries ) && primaries.size >= 2 )
 		{
-			player takeWeapon( current );
+			current = player getCurrentWeapon();
+			if ( isDefined( current ) && isWeaponPrimary( current ) )
+			{
+				player takeWeapon( current );
+			}
 		}
 	}
 	player giveWeapon( name );
 	player giveMaxAmmo( name );
 	player switchToWeapon( name );
-	label = name;
 	rec = weapon_record( name );
 	if ( isDefined( rec ) && isDefined( rec.hint ) && rec.hint != "" )
 	{
-		label = rec.hint;
+		player iprintlnbold( rec.hint );
+		return true;
 	}
-	player iprintlnbold( "Mystery Box: " + label );
+	player iprintlnbold( name );
 	return true;
 }

@@ -69,7 +69,23 @@ bleedout_watch( delay )
 	self endon( "disconnect" );
 	level endon( "zarena_end_game" );
 
-	wait( delay * 1.0 );
+	deadline = getTime() + int( delay * 1000 );
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		if ( !( isDefined( self.za_downed ) && self.za_downed ) )
+		{
+			return;
+		}
+		wait( 0.25 );
+	}
+	while ( ( isDefined( self.za_being_revived ) && self.za_being_revived ) || ( isDefined( self.za_coin_pending ) && self.za_coin_pending ) )
+	{
+		if ( !( isDefined( self.za_downed ) && self.za_downed ) || level.game_ended )
+		{
+			return;
+		}
+		wait( 0.1 );
+	}
 	if ( !( isDefined( self.za_downed ) && self.za_downed ) )
 	{
 		return;
@@ -79,10 +95,12 @@ bleedout_watch( delay )
 
 finish_bleedout()
 {
+	self notify( "za_downed_over" );
 	self notify( "bled_out" );
 	self.za_downed = false;
 	self.laststand = false;
 	self.zm_bled_out = true;
+	self.za_saved_inv = undefined;
 	self.ignoreme = false;
 	self setDontTarget( false );
 	self destroy_downed_waypoint();
@@ -116,10 +134,14 @@ teammate_revive_watch()
 	self endon( "disconnect" );
 	level endon( "zarena_end_game" );
 
-	progress = 0.0;
+	progressMs = 0;
+	lastMs = getTime();
 	for ( ;; )
 	{
 		wait( 0.1 );
+		now = getTime();
+		dt = now - lastMs;
+		lastMs = now;
 		if ( !( isDefined( self.za_downed ) && self.za_downed ) )
 		{
 			return;
@@ -128,7 +150,7 @@ teammate_revive_watch()
 		if ( !isDefined( reviver ) )
 		{
 			self.za_being_revived = false;
-			progress = 0.0;
+			progressMs = 0;
 			continue;
 		}
 		self.za_being_revived = true;
@@ -142,8 +164,8 @@ teammate_revive_watch()
 			self revive_success( reviver, 0 );
 			return;
 		}
-		progress = progress + 0.1 * rate;
-		if ( progress >= 3.0 )
+		progressMs = progressMs + int( dt * rate );
+		if ( progressMs >= 3000 )
 		{
 			self revive_success( reviver, 0 );
 			return;
@@ -231,6 +253,7 @@ sync_downed_waypoints( shader, color )
 			wp.z = self.origin[ 2 ] + 48;
 			wp.alpha = 0.92;
 			wp.archived = true;
+			wp.hidewheninmenu = true;
 			wp setWaypoint( true, true );
 			self.za_revive_waypoints[ ent ] = wp;
 		}
@@ -291,8 +314,8 @@ revive_coin_watch()
 
 	push_revive_token_ui( self );
 	self openMenuNoMouse( "respawnpopupmenurevive" );
-	holdUse = 0.0;
-	holdRamp = 0.0;
+	holdUseStart = 0;
+	holdRampStart = 0;
 	for ( ;; )
 	{
 		wait( 0.05 );
@@ -302,28 +325,51 @@ revive_coin_watch()
 		}
 		if ( self useButtonPressed() )
 		{
-			holdUse = holdUse + 0.05;
-			holdRamp = 0.0;
-			if ( holdUse >= 0.65 )
+			holdRampStart = 0;
+			if ( holdUseStart == 0 )
 			{
-				self try_spend_revive_coin( 50000, 5.0 );
+				holdUseStart = getTime();
+			}
+			if ( self maybe_trigger_coin_hold( holdUseStart, 50000, 5.0 ) )
+			{
 				return;
+			}
+			if ( getTime() - holdUseStart >= 650 )
+			{
+				holdUseStart = 0;
+				wait( 0.35 );
 			}
 			continue;
 		}
-		holdUse = 0.0;
+		holdUseStart = 0;
 		if ( self fragButtonPressed() || self secondaryOffhandButtonPressed() )
 		{
-			holdRamp = holdRamp + 0.05;
-			if ( holdRamp >= 0.65 )
+			if ( holdRampStart == 0 )
 			{
-				self try_spend_revive_coin( 50001, 15.0 );
+				holdRampStart = getTime();
+			}
+			if ( self maybe_trigger_coin_hold( holdRampStart, 50001, 15.0 ) )
+			{
 				return;
+			}
+			if ( getTime() - holdRampStart >= 650 )
+			{
+				holdRampStart = 0;
+				wait( 0.35 );
 			}
 			continue;
 		}
-		holdRamp = 0.0;
+		holdRampStart = 0;
 	}
+}
+
+maybe_trigger_coin_hold( startMs, itemId, immunitySec )
+{
+	if ( getTime() - startMs < 650 )
+	{
+		return false;
+	}
+	return self try_spend_revive_coin( itemId, immunitySec );
 }
 
 try_spend_revive_coin( itemId, immunitySec )
@@ -332,20 +378,21 @@ try_spend_revive_coin( itemId, immunitySec )
 	if ( !isDefined( count ) || count <= 0 )
 	{
 		self iprintlnbold( "No Revive Coin available." );
-		return;
+		return false;
 	}
 	if ( isDefined( self.za_coin_pending ) && self.za_coin_pending )
 	{
-		return;
+		return true;
 	}
 	self.za_coin_pending = true;
 	reqId = self codol_consumeToken( itemId, 1, "za_revive_coin" );
 	if ( !isDefined( reqId ) || reqId <= 0 )
 	{
 		self.za_coin_pending = false;
-		return;
+		return false;
 	}
 	self thread await_token_reply( reqId, immunitySec );
+	return true;
 }
 
 await_token_reply( reqId, immunitySec )
@@ -425,12 +472,13 @@ dismiss_revive_menu()
 {
 	self endon( "disconnect" );
 	self setClientDvar( "ui_tok_info", "0,0,0,0,0,0,0" );
+	self setClientDvar( "ui_allow_ingamepurchase", "0" );
 	self closePopupMenu();
-	self closeMenu();
+	self closeMenu( "respawnpopupmenurevive" );
 	self closeInGameMenu();
 	wait( 0.1 );
 	self closePopupMenu();
-	self closeMenu();
+	self closeMenu( "respawnpopupmenurevive" );
 }
 
 start_team_wipe_window()

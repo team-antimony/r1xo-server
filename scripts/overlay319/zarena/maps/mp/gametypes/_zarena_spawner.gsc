@@ -33,6 +33,16 @@ precache_pve_assets()
 	models[ 1 ] = "za_island_goliath_cannon_pirate";
 	models[ 2 ] = "za_island_powderkeg_pirate_fullbody";
 	models[ 3 ] = "za_island_zombieboss_kaiju";
+	models[ 4 ] = "za_island_pirateboss";
+	models[ 5 ] = "za_island_crab_crawler";
+	models[ 6 ] = "zombie_exo_fullbody";
+	models[ 7 ] = "c_zom_goliath_melee";
+	models[ 8 ] = "c_zom_quad_body";
+	models[ 9 ] = "c_zom_sprinter_body";
+	models[ 10 ] = "zombie_smoke_hazmat_fullbody";
+	models[ 11 ] = "zombie_dog_arena";
+	models[ 12 ] = "c_zom_chomper";
+	models[ 13 ] = "zombie_dog_dlc";
 	for ( i = 0; i < models.size; i++ )
 	{
 		if ( codol_isModelMounted( models[ i ] ) )
@@ -84,10 +94,6 @@ coliseum_spawn_points()
 publish_region( wave )
 {
 	region = maps\mp\gametypes\_zarena_waves::region_for_wave( wave );
-	if ( za_is_coliseum() )
-	{
-		region = "beach";
-	}
 	if ( isDefined( level.zarena_region ) && level.zarena_region == region )
 	{
 		return;
@@ -505,10 +511,10 @@ configure_zarena_enemy( ai, health, species, speed )
 	ai.allowdeath = true;
 	ai.ignoreall = false;
 	ai.ignoreme = false;
-	ai.meleeattackdist = 64;
-	ai.pathEnemyFightDist = 64;
+	ai.meleeattackdist = 58;
+	ai.pathEnemyFightDist = 58;
 	ai.goalradius = 32;
-	ai.goalheight = 96;
+	ai.goalheight = 128;
 	ai.stopanimdistsq = 3600;
 	ai.safetochangescript = true;
 	ai.zarena_species = species;
@@ -642,9 +648,13 @@ run_wave( wave, target_total )
 	level.zarena_special_index = 0;
 	level.zarena_grunt_index = 0;
 	baseHealth = maps\mp\gametypes\_zarena_waves::wave_health_total( level.zarena_difficulty, wave );
-	spawnGap = 0.7;
+	spawnGap = 0.5;
 	concurrency = maps\mp\gametypes\_zarena_waves::alive_ai_cap( wave );
-	if ( wave >= 14 && wave <= 16 )
+	if ( wave >= 9 && wave <= 13 )
+	{
+		spawnGap = 0.35;
+	}
+	else if ( wave >= 14 && wave <= 16 )
 	{
 		spawnGap = 0.25;
 	}
@@ -770,9 +780,10 @@ za_wave_wait_clear( wave )
 
 cull_enemies()
 {
-	for ( i = 0; i < level.zarena_enemies.size; i++ )
+	snap = za_copy_array( level.zarena_enemies );
+	for ( i = 0; i < snap.size; i++ )
 	{
-		ai = level.zarena_enemies[ i ];
+		ai = snap[ i ];
 		if ( isDefined( ai ) && isAlive( ai ) )
 		{
 			ai.za_bookkeeping_death = true;
@@ -841,7 +852,6 @@ actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, v
 	dmg = hookDmg;
 	if ( isPlayer( attacker ) && !( isDefined( self.za_bookkeeping_death ) && self.za_bookkeeping_death ) )
 	{
-		maps\mp\gametypes\_zarena::add_points( attacker, 10 );
 		attacker show_hitmarker( false, headshot );
 		attacker za_damage_number( dmg, headshot );
 	}
@@ -911,15 +921,7 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 
 za_award_kill( attacker, sMeansOfDeath, sHitLoc )
 {
-	fallback = 100;
-	if ( sMeansOfDeath == "MOD_MELEE" )
-	{
-		fallback = 130;
-	}
-	else if ( sHitLoc == "head" || sHitLoc == "helmet" )
-	{
-		fallback = 120;
-	}
+	fallback = 25;
 	maps\mp\gametypes\_zarena_events::award_event_score( attacker, "kill_zombie", fallback );
 	headshot = sHitLoc == "head" || sHitLoc == "helmet" || sMeansOfDeath == "MOD_HEAD_SHOT";
 	attacker show_hitmarker( true, headshot );
@@ -943,7 +945,7 @@ za_keggernaut_explode( actor )
 	{
 		if ( distanceSquared( players[ i ].origin, origin ) < 22500 )
 		{
-			players[ i ] doDamage( 60, origin, actor, actor, "MOD_GRENADE_SPLASH", "none" );
+			players[ i ] doDamage( 60, origin, actor, actor, 0, "MOD_GRENADE_SPLASH" );
 		}
 	}
 }
