@@ -669,8 +669,8 @@ int main(void) {
     /* 06 (retail): requesting the gun being put away again raises it (state 1,
      * raise time; retail's own sub_425EE0 then restarts the idle anim 1 on
      * every hand). (legacy): it is the MW2 double-tap cancel - every hand ready
-     * at once with 3.19's instant-cut force-idle anim 2 (0.0 s blend in
-     * sub_58DC50, matching IW3/IW4 WEAP_ANIM_FORCE_IDLE). */
+     * at once, idle anim 1 (0.5 s smooth blend back to idle in sub_58DC50,
+     * matching IW4 sub_578BC0 -> sub_5754E0(1)). */
     errs += run_scenario("06_doubletap_sw", W_CHEYTAC, W_TMP, mode, 5, NULL,
                          w_doubletap, NULL, NULL, &fin);
     if (!mode) {
@@ -683,7 +683,7 @@ int main(void) {
       }
     } else if (fin.ps.weapState[0].weaponState != 0 ||
                fin.ps.weapState[0].weaponTime != 0 ||
-               (fin.ps.weapState[0].weapAnim & 0x3FF) != 2) {
+               (fin.ps.weapState[0].weapAnim & 0x3FF) != 1) {
       printf("FAIL: 06_doubletap_sw (legacy) st=%d time=%d anim=%d\n",
              fin.ps.weapState[0].weaponState, fin.ps.weapState[0].weaponTime,
              fin.ps.weapState[0].weapAnim);
