@@ -64,6 +64,8 @@ start_game()
 	init_events();
 	maps\mp\gametypes\_zarena_island::init_island_mechanics();
 	maps\mp\gametypes\_zarena_coliseum::init_coliseum_mechanics();
+	maps\mp\gametypes\_zarena_intro::init_launch_system();
+	maps\mp\gametypes\_zarena_scoreboard::init_scoreboard_world();
 	maps\mp\gametypes\_zarena_hud::init_boss_hud();
 	setDvar( "codol_zarenaSplash", 0 );
 	level thread wait_for_first_player();
@@ -76,6 +78,11 @@ wait_for_first_player()
 	{
 		wait( 0.25 );
 	}
+	if ( level.game_ended )
+	{
+		return;
+	}
+	maps\mp\gametypes\_zarena_intro::run_match_intro_and_launch();
 	if ( level.game_ended )
 	{
 		return;
@@ -412,6 +419,8 @@ equip_loadout( primary, secondary )
 
 player_disconnect()
 {
+	self cameraUnlink();
+	self unlink();
 	self notify( "disconnect" );
 }
 
@@ -868,6 +877,7 @@ wave_loop()
 		zarena_start_wave( wave );
 		if ( wave == 17 )
 		{
+			maps\mp\gametypes\_zarena_intro::run_boss_camera_intro( "boss" );
 			run_boss_wave( wave, "kraken" );
 		}
 		else
@@ -891,6 +901,7 @@ wave_loop()
 
 zarena_wait_wave_ready( wave )
 {
+	maps\mp\gametypes\_zarena_intro::set_match_state( "wave_countdown" );
 	ready = maps\mp\gametypes\_zarena_waves::ready_seconds( wave );
 	deadline = getTime() + ready * 1000;
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3440", deadline );
@@ -915,6 +926,8 @@ zarena_wait_wave_ready( wave )
 
 zarena_start_wave( wave )
 {
+	maps\mp\gametypes\_zarena_intro::set_match_state( "wave_active" );
+	maps\mp\gametypes\_zarena_scoreboard::set_scoreboard_wave( wave );
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3454", 0 );
 	level.zarena_current_wave = wave;
 	level.zarena_wave_remaining = maps\mp\gametypes\_zarena_waves::wave_spawn_total( level.zarena_difficulty, wave );
@@ -925,6 +938,7 @@ zarena_start_wave( wave )
 
 zarena_finish_wave( wave )
 {
+	maps\mp\gametypes\_zarena_intro::set_match_state( "wave_summary" );
 	level.zarena_wave_remaining = 0;
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
 	maps\mp\gametypes\_zarena_hud::present_wave_summary( wave );
@@ -971,6 +985,7 @@ transition_region( wave, region )
 		p iprintlnbold( "Entering " + region );
 	}
 	maps\mp\gametypes\_zarena_island::on_island_region_warp( wave, region );
+	maps\mp\gametypes\_zarena_intro::run_region_warp_intro( wave, region );
 	za_log( "team transferred to " + region + " for wave " + wave );
 }
 
@@ -987,6 +1002,16 @@ finish_match( win, reason )
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3454", 0 );
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3440", 0 );
 	maps\mp\gametypes\_zarena_hud::update_boss_hud( 0, 1 );
+	if ( win )
+	{
+		maps\mp\gametypes\_zarena_intro::set_match_state( "victory" );
+		maps\mp\gametypes\_zarena_hud::announce( "za_m1_victory_hero1" );
+	}
+	else
+	{
+		maps\mp\gametypes\_zarena_intro::set_match_state( "defeat" );
+		maps\mp\gametypes\_zarena_hud::announce( "za_m1_defeat1" );
+	}
 	players = za_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{

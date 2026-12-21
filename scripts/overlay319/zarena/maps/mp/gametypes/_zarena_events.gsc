@@ -38,6 +38,7 @@ gambler_think()
 			continue;
 		}
 		player.za_points = player.za_points - cost;
+		maps\mp\gametypes\_zarena_scoreboard::show_info_card( "luckyevent" );
 		maps\mp\gametypes\_zarena_hud::announce( "za_m1_gambler_chosen" );
 		roll = randomInt( 3 );
 		if ( roll == 0 )
