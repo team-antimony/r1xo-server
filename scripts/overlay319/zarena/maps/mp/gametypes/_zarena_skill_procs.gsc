@@ -421,6 +421,23 @@ gambler_gun_loan_loop()
 {
 	self endon( "disconnect" );
 	level endon( "zarena_end_game" );
+	self notify( "za_gambler_loan_restart" );
+	self endon( "za_gambler_loan_restart" );
+	pool = gambler_gun_pool();
+	for ( ;; )
+	{
+		wait( 30.0 );
+		if ( !za_player_valid( self ) )
+		{
+			self remove_gambler_loan_gun( false );
+			continue;
+		}
+		self swap_gambler_loan_gun( pool );
+	}
+}
+
+gambler_gun_pool()
+{
 	pool = [];
 	pool[ 0 ] = "m4_mp";
 	pool[ 1 ] = "ak47_mp";
@@ -428,19 +445,89 @@ gambler_gun_loan_loop()
 	pool[ 3 ] = "scar_mp";
 	pool[ 4 ] = "m1014_mp";
 	pool[ 5 ] = "rpd_mp";
-	for ( ;; )
+	return pool;
+}
+
+swap_gambler_loan_gun( pool )
+{
+	last = self.za_gambler_gun;
+	self remove_gambler_loan_gun( true );
+	candidates = [];
+	for ( i = 0; i < pool.size; i++ )
 	{
-		wait( 30.0 );
-		if ( !za_player_valid( self ) )
+		g = pool[ i ];
+		if ( za_safe_weapon( g ) && !self hasWeapon( g ) )
 		{
-			continue;
+			candidates[ candidates.size ] = g;
 		}
-		gun = pool[ randomInt( pool.size ) ];
-		if ( za_safe_weapon( gun ) )
+	}
+	if ( candidates.size == 0 )
+	{
+		return;
+	}
+	gun = pick_non_repeating_gun( candidates, last );
+	before = self getCurrentWeapon();
+	self giveWeapon( gun );
+	if ( !self hasWeapon( gun ) )
+	{
+		return;
+	}
+	self setWeaponAmmoClip( gun, weaponClipSize( gun ) );
+	self giveStartAmmo( gun );
+	self.za_gambler_gun = gun;
+	self.za_gambler_before_gun = before;
+	self switchToWeapon( gun );
+}
+
+pick_non_repeating_gun( candidates, last )
+{
+	if ( !isDefined( last ) || candidates.size <= 1 )
+	{
+		return candidates[ randomInt( candidates.size ) ];
+	}
+	filtered = [];
+	for ( i = 0; i < candidates.size; i++ )
+	{
+		if ( candidates[ i ] != last )
 		{
-			self giveWeapon( gun );
-			self giveStartAmmo( gun );
-			self switchToWeapon( gun );
+			filtered[ filtered.size ] = candidates[ i ];
 		}
+	}
+	if ( filtered.size == 0 )
+	{
+		return candidates[ randomInt( candidates.size ) ];
+	}
+	return filtered[ randomInt( filtered.size ) ];
+}
+
+remove_gambler_loan_gun( restore )
+{
+	if ( !isDefined( self.za_gambler_gun ) )
+	{
+		return;
+	}
+	gun = self.za_gambler_gun;
+	before = self.za_gambler_before_gun;
+	self.za_gambler_gun = undefined;
+	self.za_gambler_before_gun = undefined;
+	if ( !self hasWeapon( gun ) )
+	{
+		return;
+	}
+	wasHolding = self getCurrentWeapon() == gun;
+	self takeWeapon( gun );
+	if ( !restore || !wasHolding )
+	{
+		return;
+	}
+	if ( isDefined( before ) && before != "none" && self hasWeapon( before ) )
+	{
+		self switchToWeapon( before );
+		return;
+	}
+	weps = self getWeaponsListPrimaries();
+	if ( weps.size > 0 )
+	{
+		self switchToWeapon( weps[ 0 ] );
 	}
 }

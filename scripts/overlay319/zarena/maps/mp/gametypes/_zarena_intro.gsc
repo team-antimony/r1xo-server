@@ -234,7 +234,8 @@ raise_pillars( duration )
 		rec = level.za_pillars[ i ];
 		if ( isDefined( rec ) && isDefined( rec.ent ) )
 		{
-			rec.ent moveTo( rec.up_pos, duration, duration * 0.15, duration * 0.2 );
+			// Linear motion keeps the moving coliseum pillar locked to the player's climb.
+			rec.ent moveTo( rec.up_pos, duration );
 		}
 	}
 	level.za_pillars_lowered = false;
@@ -404,34 +405,60 @@ climb_player_smooth( player, node, duration, leadFlashSec )
 	player endon( "disconnect" );
 	level endon( "zarena_end_game" );
 	player.za_seat_hold = false;
-	steps = int( duration * 20.0 + 0.5 );
-	if ( steps < 10 )
-	{
-		steps = 10;
-	}
-	flashLead = int( leadFlashSec * 20.0 + 0.5 );
-	flashStep = steps - flashLead;
-	dz = ( node.exit_origin[ 2 ] - node.origin[ 2 ] ) / steps;
-	stepWait = duration / steps;
+	player.za_climb_done = false;
+	startMs = getTime();
+	durMs = duration * 1000.0;
+	flashMs = ( duration - leadFlashSec ) * 1000.0;
+	totalDz = node.exit_origin[ 2 ] - node.origin[ 2 ];
 	play_tube_start_audio( player );
-	for ( step = 1; step <= steps; step++ )
+	for ( ;; )
 	{
 		if ( !isAlive( player ) )
 		{
+			player.za_climb_done = true;
 			return;
 		}
-		player setOrigin( ( node.origin[ 0 ], node.origin[ 1 ], node.origin[ 2 ] + dz * step ) );
-		if ( step == flashStep && !isDefined( player.za_arrival_flash ) )
+		elapsed = getTime() - startMs;
+		if ( elapsed >= flashMs && !isDefined( player.za_arrival_flash ) )
 		{
 			create_arrival_flash_elem( player );
 		}
-		wait( stepWait );
+		frac = elapsed / durMs;
+		if ( frac >= 1.0 )
+		{
+			break;
+		}
+		player setOrigin( ( node.origin[ 0 ], node.origin[ 1 ], node.origin[ 2 ] + totalDz * frac ) );
+		wait( 0.05 );
 	}
 	player setOrigin( node.exit_origin );
 	play_tube_end_audio( player );
 	wait( 0.1 );
 	fade_arrival_flash( player, 0.6, true );
 	player.za_in_launch_tube = false;
+	player.za_climb_done = true;
+}
+
+wait_players_climb_done( players, maxSec )
+{
+	deadline = getTime() + int( maxSec * 1000.0 );
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		stillRiding = false;
+		for ( i = 0; i < players.size; i++ )
+		{
+			p = players[ i ];
+			if ( isDefined( p ) && isAlive( p ) && isDefined( p.za_climb_done ) && !p.za_climb_done )
+			{
+				stillRiding = true;
+			}
+		}
+		if ( !stillRiding )
+		{
+			return;
+		}
+		wait( 0.05 );
+	}
 }
 
 create_camera_carrier( origin, angles )
@@ -599,18 +626,18 @@ run_match_intro_and_launch()
 	}
 	level.za_intro_running = true;
 	set_match_state( "prematch_intro" );
-	close_trapdoors( 0.1 );
-	lower_pillars( 0.1 );
 	if ( za_is_coliseum() )
 	{
+		close_trapdoors( 0.1 );
+		lower_pillars( 0.1 );
 		run_coliseum_intro_flow();
+		close_trapdoors( 0.8 );
 	}
 	else
 	{
 		run_island_intro_flow();
 	}
 	release_players_from_tubes();
-	close_trapdoors( 0.8 );
 	setDvar( "codol_zarenaSplash", 0 );
 	level.za_intro_running = false;
 	level.za_intro_complete = true;
@@ -627,8 +654,7 @@ run_island_intro_flow()
 	}
 	wait( 4.85 );
 	set_match_state( "launch_intermission" );
-	open_trapdoors( 0.8 );
-	raise_pillars( 5.0 );
+	// Old za_island intro rides inside the stationary shaft without racing zarena_pillar.
 	for ( j = 0; j < players.size; j++ )
 	{
 		if ( isDefined( players[ j ] ) )
@@ -637,10 +663,10 @@ run_island_intro_flow()
 			level thread climb_player_smooth( players[ j ], level.za_intro_nodes[ slot ], 5.0, 1.0 );
 		}
 	}
-	wait( 5.8 );
+	wait( 0.1 );
+	wait_players_climb_done( players, 7.0 );
 	present_splash_and_camera( "beach", 1, 3.0 );
 	release_players_from_tubes();
-	close_trapdoors( 0.8 );
 	play_island_opening_monologue();
 }
 
@@ -696,7 +722,7 @@ run_coliseum_intro_flow()
 	}
 	wait( 3.85 );
 	open_trapdoors( 0.5 );
-	wait( 2.45 );
+	wait_players_climb_done( players, 4.0 );
 	present_splash_and_camera( "coliseum", 1, 6.8 );
 	release_players_from_tubes();
 	close_trapdoors( 0.8 );
@@ -818,5 +844,8 @@ cleanup_intro_on_end()
 		}
 		level.za_active_cameras = [];
 	}
-	close_trapdoors( 0.5 );
+	if ( za_is_coliseum() )
+	{
+		close_trapdoors( 0.5 );
+	}
 }

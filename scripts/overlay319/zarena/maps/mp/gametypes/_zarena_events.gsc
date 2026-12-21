@@ -332,7 +332,7 @@ gambler_volume_think( cfg )
 			p.za_gambler_unlocked = true;
 		}
 		clear_player_gambler_hint( p );
-		p iPrintLn( &"ZARENA_GAMBLER_ACTIVATED" );
+		p showHudSplash( "za_gambler_activated", 0 );
 		execute_gambler_roll( p, cfg );
 		wait( 2.0 );
 	}
@@ -455,6 +455,7 @@ gambler_think()
 			continue;
 		}
 		player.za_points = player.za_points - cost;
+		player showHudSplash( "za_gambler_activated", 0 );
 		execute_gambler_roll( player, level.za_gambler_cfg );
 		wait( 1.5 );
 	}
