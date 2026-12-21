@@ -34,8 +34,11 @@ init_zarena_fx()
 	level._effect[ "za_fire" ] = loadfx( "zombie/arena/fire_sparkler" );
 	level._effect[ "za_fire_body" ] = loadfx( "zombie/td/fx_tower_zombie_on_fire01" );
 	level._effect[ "za_fire_torso" ] = loadfx( "env/fire/fx_fire_player_torso" );
-	level._effect[ "za_transform" ] = loadfx( "zombie/fx_kingpin_transform" );
-	level._effect[ "za_boss_death" ] = loadfx( "zombie/fx_zm_kingpin_death" );
+	level._effect[ "za_transform" ] = loadfx( "misc/fx_zombie_powerup_grab" );
+	level._effect[ "za_boss_death" ] = loadfx( "explosions/zm_exploder_death_explosion" );
+	level._effect[ "za_pwup_on" ] = loadfx( "misc/fx_zombie_powerup_on" );
+	level._effect[ "za_pwup_grab" ] = loadfx( "misc/fx_zombie_powerup_grab" );
+	level._effect[ "za_pwup_wave" ] = loadfx( "misc/fx_zombie_powerup_wave" );
 	level._effect[ "za_explosion" ] = loadfx( "explosions/zm_exploder_death_explosion" );
 	level._effect[ "za_aerial_exp" ] = loadfx( "explosions/aerial_explosion_large" );
 	level._effect[ "za_nova_cloud" ] = loadfx( "weapon/thunder_gun/fx_thundergun_smoke_cloud" );
@@ -677,7 +680,7 @@ heavy_bar_visible( actor )
 play_skill_fx( origin )
 {
 	za_log( "skill effect at " + origin );
-	if ( isDefined( level._effect[ "za_transform" ] ) )
+	if ( isDefined( level._effect[ "za_transform" ] ) && level._effect[ "za_transform" ] > 0 )
 	{
 		playFX( level._effect[ "za_transform" ], origin );
 	}

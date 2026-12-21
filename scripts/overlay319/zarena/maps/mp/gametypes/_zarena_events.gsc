@@ -535,6 +535,7 @@ precache_pickup_assets()
 	models[ 2 ] = "zombie_ammocan";
 	models[ 3 ] = "zombie_charge";
 	models[ 4 ] = "zombie_z_money_icon";
+	models[ 5 ] = "codo_coin_01_silver";
 	for ( i = 0; i < models.size; i++ )
 	{
 		if ( za_safe_model( models[ i ] ) )
@@ -626,11 +627,28 @@ pick_orb_kind()
 
 orb_model_for_kind( kind )
 {
-	if ( kind == "double" ) return "zombie_x2_icon";
-	if ( kind == "instant" ) return "zombie_skull";
-	if ( kind == "ammo" ) return "zombie_ammocan";
-	if ( kind == "ultimate" ) return "zombie_charge";
-	return "zombie_z_money_icon";
+	if ( kind == "double" ) return pick_safe_model( "zombie_x2_icon", "codo_coin_01_silver" );
+	if ( kind == "instant" ) return pick_safe_model( "zombie_skull", "codo_coin_01_silver" );
+	if ( kind == "ammo" ) return pick_safe_model( "zombie_ammocan", "codo_coin_01_silver" );
+	if ( kind == "ultimate" ) return pick_safe_model( "zombie_charge", "codo_coin_01_silver" );
+	return pick_safe_model( "zombie_z_money_icon", "codo_coin_01_silver" );
+}
+
+pick_safe_model( primary, fallback )
+{
+	if ( za_safe_model( primary ) )
+	{
+		return primary;
+	}
+	if ( za_safe_model( fallback ) )
+	{
+		return fallback;
+	}
+	if ( za_safe_model( "zombie_ammocan" ) )
+	{
+		return "zombie_ammocan";
+	}
+	return "tag_origin";
 }
 
 spawn_pickup_orb( origin, kind )
@@ -642,12 +660,10 @@ spawn_pickup_orb( origin, kind )
 	{
 		ent setModel( model );
 	}
-	else if ( za_safe_model( "tag_origin" ) )
-	{
-		ent setModel( "tag_origin" );
-	}
 	ent notSolid();
 	level.za_active_pickups[ level.za_active_pickups.size ] = ent;
+	za_log( "pickup orb spawned kind=" + kind + " model=" + model );
+	ent thread attach_pickup_glow( ent );
 	ttl = level.za_pickup_cfg.ttl;
 	endMs = getTime() + int( ttl * 1000 );
 	blinkStart = endMs - 5000;
@@ -657,28 +673,51 @@ spawn_pickup_orb( origin, kind )
 		taker = find_orb_taker( ent.origin );
 		if ( isDefined( taker ) )
 		{
-			apply_pickup_orb( taker, kind );
+			apply_pickup_orb( taker, kind, ent.origin );
 			break;
 		}
 		if ( getTime() >= blinkStart )
 		{
 			shown = !shown;
-			if ( shown )
-			{
-				ent show();
-			}
-			else
-			{
-				ent hide();
-			}
+			toggle_pickup_vis( ent, shown );
 		}
-		wait( 0.25 );
+		wait( 0.2 );
 	}
-	level.za_active_pickups = za_remove_item( level.za_active_pickups, ent );
-	if ( isDefined( ent ) )
+	cleanup_pickup_orb( ent );
+}
+
+attach_pickup_glow( ent )
+{
+	level endon( "zarena_end_game" );
+	wait( 0.05 );
+	if ( isDefined( ent ) && isDefined( level._effect[ "za_pwup_on" ] ) && level._effect[ "za_pwup_on" ] > 0 )
 	{
-		ent delete();
+		playFxOnTag( level._effect[ "za_pwup_on" ], ent, "tag_origin" );
 	}
+}
+
+toggle_pickup_vis( ent, shown )
+{
+	if ( shown )
+	{
+		ent show();
+		return;
+	}
+	ent hide();
+}
+
+cleanup_pickup_orb( ent )
+{
+	level.za_active_pickups = za_remove_item( level.za_active_pickups, ent );
+	if ( !isDefined( ent ) )
+	{
+		return;
+	}
+	if ( isDefined( level._effect[ "za_pwup_on" ] ) && level._effect[ "za_pwup_on" ] > 0 )
+	{
+		stopFxOnTag( level._effect[ "za_pwup_on" ], ent, "tag_origin" );
+	}
+	ent delete();
 }
 
 find_orb_taker( origin )
@@ -686,7 +725,7 @@ find_orb_taker( origin )
 	players = za_get_alive_players();
 	for ( i = 0; i < players.size; i++ )
 	{
-		if ( distanceSquared( players[ i ].origin, origin ) <= 4096 )
+		if ( distanceSquared( players[ i ].origin, origin ) <= 6400 )
 		{
 			return players[ i ];
 		}
@@ -694,8 +733,16 @@ find_orb_taker( origin )
 	return undefined;
 }
 
-apply_pickup_orb( player, kind )
+apply_pickup_orb( player, kind, origin )
 {
+	if ( isDefined( level._effect[ "za_pwup_grab" ] ) && level._effect[ "za_pwup_grab" ] > 0 )
+	{
+		playFX( level._effect[ "za_pwup_grab" ], origin );
+	}
+	if ( isDefined( level._effect[ "za_pwup_wave" ] ) && level._effect[ "za_pwup_wave" ] > 0 )
+	{
+		playFX( level._effect[ "za_pwup_wave" ], origin );
+	}
 	if ( kind == "double" )
 	{
 		level.za_double_points_until = getTime() + 30000;

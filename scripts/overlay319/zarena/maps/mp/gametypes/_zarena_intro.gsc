@@ -575,20 +575,20 @@ island_camera_spec( region )
 	spec.tilt_pitch = 0;
 	if ( region == "jungle" )
 	{
-		spec.start_pos = ( -5644, 644, 740 );
-		spec.end_pos = ( -6000, 520, 690 );
+		spec.start_pos = ( -5480, 780, 840 );
+		spec.end_pos = ( -5720, 660, 790 );
 		spec.focus = ( -6152, 8, 596 );
 	}
 	else if ( region == "cavern" )
 	{
-		spec.start_pos = ( -4056, 292, 796 );
-		spec.end_pos = ( -3900, 120, 740 );
+		spec.start_pos = ( -4200, 420, 880 );
+		spec.end_pos = ( -4040, 260, 830 );
 		spec.focus = ( -3752, -200, 596 );
 	}
 	else if ( region == "fortress" )
 	{
-		spec.start_pos = ( 716, 464, 996 );
-		spec.end_pos = ( 240, 180, 920 );
+		spec.start_pos = ( 920, 620, 1120 );
+		spec.end_pos = ( 620, 420, 1050 );
 		spec.focus = ( -872, -832, 796 );
 	}
 	else if ( region == "boss" )
@@ -605,9 +605,9 @@ island_camera_spec( region )
 	}
 	else
 	{
-		// Start slightly higher/wider behind beach_intro_camera and swoop down toward the launch tubes.
-		spec.start_pos = ( -9480, -1060, 620 );
-		spec.end_pos = ( -8980, -560, 340 );
+		// Pull back and higher behind beach_intro_camera for a wider sweep over the tubes.
+		spec.start_pos = ( -9640, -1220, 700 );
+		spec.end_pos = ( -9340, -960, 560 );
 		spec.focus = ( -8705, -129.15, 135.5 );
 		spec.hold_static = false;
 	}
@@ -616,7 +616,7 @@ island_camera_spec( region )
 
 run_island_intro_tour( duration )
 {
-	cam = create_camera_carrier( ( -9480, -1060, 620 ), vectortoangles( ( -8705, -129.15, 135.5 ) - ( -9480, -1060, 620 ) ) );
+	cam = create_camera_carrier( ( -9640, -1220, 700 ), vectortoangles( ( -8705, -129.15, 135.5 ) - ( -9640, -1220, 700 ) ) );
 	if ( !isDefined( cam ) )
 	{
 		return;
