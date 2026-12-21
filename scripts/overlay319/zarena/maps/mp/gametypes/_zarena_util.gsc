@@ -337,6 +337,8 @@ za_restore_inventory( player, snap )
 	{
 		return;
 	}
+	// Clear the temporary downed pistol before restoring saved weapons so downs never stack inventory.
+	player takeAllWeapons();
 	for ( i = 0; i < snap.items.size; i++ )
 	{
 		rec = snap.items[ i ];
@@ -344,10 +346,7 @@ za_restore_inventory( player, snap )
 		{
 			continue;
 		}
-		if ( !player hasWeapon( rec.name ) )
-		{
-			player giveWeapon( rec.name );
-		}
+		player giveWeapon( rec.name );
 		player setWeaponAmmoClip( rec.name, rec.clip );
 		if ( isDefined( rec.left ) && rec.left >= 0 )
 		{

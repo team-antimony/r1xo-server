@@ -314,6 +314,7 @@ laststand_die()
 	self.laststand = false;
 	self zm_clear_downed_vision();
 	self laststandrevive();
+	self thread zm_dismiss_revive_menu();
 
 	// Penalize the remaining team for losing a player.
 	players = zm_get_players();
@@ -426,9 +427,12 @@ revive_success( reviver )
 	self setDontTarget( false );
 	self zm_clear_downed_vision();
 	self laststandrevive();
+	self thread zm_dismiss_revive_menu();
 	self.health = self.maxhealth;
 	if ( isDefined( self.zm_laststand_weapons ) )
 	{
+		// Remove the temporary downed pistol before restoring saved weapons so downs never stack inventory.
+		self takeAllWeapons();
 		for ( i = 0; i < self.zm_laststand_weapons.size; i++ )
 		{
 			w = self.zm_laststand_weapons[ i ];
@@ -466,6 +470,18 @@ revive_success( reviver )
 	}
 	self notify( "player_revived", reviver );
 	self notify( "laststand_over" );
+}
+
+zm_dismiss_revive_menu()
+{
+	self endon( "disconnect" );
+	self setClientDvar( "ui_tok_info", "0,0,0,0,0,0,0" );
+	self closePopupMenu();
+	self closeMenu();
+	self closeInGameMenu();
+	wait( 0.1 );
+	self closePopupMenu();
+	self closeMenu();
 }
 
 clear_laststand_perks()

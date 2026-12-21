@@ -87,6 +87,7 @@ finish_bleedout()
 	self setDontTarget( false );
 	self destroy_downed_waypoint();
 	self laststand_engine_cleanup();
+	self thread dismiss_revive_menu();
 	za_log( "player bled out " + self.name );
 	if ( !maps\mp\gametypes\_zarena::check_team_alive() )
 	{
@@ -392,9 +393,9 @@ revive_success( reviver, immunitySec )
 	self allowAds( true );
 	self setStance( "stand" );
 	self.health = self.maxhealth;
-	self closeMenu( "respawnpopupmenurevive" );
 	self destroy_downed_waypoint();
 	self laststand_engine_cleanup();
+	self thread dismiss_revive_menu();
 	if ( isDefined( self.za_saved_inv ) )
 	{
 		za_restore_inventory( self, self.za_saved_inv );
@@ -418,6 +419,18 @@ revive_success( reviver, immunitySec )
 		reviver iprintlnbold( "Revived " + self.name );
 	}
 	self iprintlnbold( "You are back up!" );
+}
+
+dismiss_revive_menu()
+{
+	self endon( "disconnect" );
+	self setClientDvar( "ui_tok_info", "0,0,0,0,0,0,0" );
+	self closePopupMenu();
+	self closeMenu();
+	self closeInGameMenu();
+	wait( 0.1 );
+	self closePopupMenu();
+	self closeMenu();
 }
 
 start_team_wipe_window()
