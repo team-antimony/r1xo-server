@@ -18,6 +18,7 @@ init_player_score()
 	self.score_total = start;
 	self.old_score = start;
 	self.kills = 0;
+	self.headshots = 0;
 	self.deaths = 0;
 	self.downs = 0;
 	self.revives = 0;
@@ -33,10 +34,12 @@ init_player_score()
 	self.pers[ "score" ] = start;
 
 	hud = newClientHudElem( self );
+	hud.alignX = "center";
+	hud.alignY = "middle";
 	hud.horzAlign = "center";
 	hud.vertAlign = "middle";
-	hud.x = -12;
-	hud.y = -12;
+	hud.x = 0;
+	hud.y = 0;
 	hud.alpha = 0;
 	hud.archived = true;
 	hud.hidewheninmenu = false;
@@ -118,17 +121,17 @@ show_hitmarker( isKill, isHeadshot )
 		self.zm_hitmarker.color = ( 1.0, 1.0, 1.0 );
 	}
 	self.zm_hitmarker.alpha = 1.0;
-	self.zm_hitmarker fadeOverTime( 1.0 );
+	self.zm_hitmarker fadeOverTime( 0.45 );
 	self.zm_hitmarker.alpha = 0;
-	if ( isKill && head )
+	if ( isKill && head && soundExists( "mp_headshot" ) )
 	{
 		self playLocalSound( "mp_headshot" );
 	}
-	else if ( isKill )
+	else if ( isKill && soundExists( "mp_hit_kill" ) )
 	{
 		self playLocalSound( "mp_hit_kill" );
 	}
-	else
+	else if ( soundExists( "MP_hit_alert" ) )
 	{
 		self playLocalSound( "MP_hit_alert" );
 	}
@@ -155,7 +158,7 @@ show_score_popup( amount )
 		hud.horzAlign = "center";
 		hud.vertAlign = "middle";
 		hud.font = "big";
-		hud.fontScale = 1.4;
+		hud.fontScale = 1.2;
 		hud.color = ( 0.25, 0.72, 1.0 );
 		hud.glowColor = ( 0, 0, 0 );
 		hud.glowAlpha = 0;
@@ -166,12 +169,10 @@ show_score_popup( amount )
 		self.zm_score_popups[ idx ] = hud;
 	}
 	hud = self.zm_score_popups[ idx ];
-	hud.x = 24;
-	hud.y = -32 - idx * 14;
+	hud.x = 29;
+	hud.y = -45 - idx * 14;
 	hud.alpha = 1;
 	hud setText( &"MP_PLUS", amount );
-	hud moveOverTime( 0.65 );
-	hud.y = hud.y - 24;
 	hud fadeOverTime( 0.65 );
 	hud.alpha = 0;
 }
@@ -199,6 +200,11 @@ add_points( amount )
 	self.score = self.score + delta;
 	self.score_total = self.score_total + delta;
 	self.old_score = self.score;
+	if ( !isDefined( level.zm_score_since_drop ) )
+	{
+		level.zm_score_since_drop = 0;
+	}
+	level.zm_score_since_drop = level.zm_score_since_drop + delta;
 	if ( isDefined( self.pers ) )
 	{
 		self.pers[ "score" ] = self.score;

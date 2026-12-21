@@ -236,7 +236,7 @@ encode_skill_stream( player )
 	for ( i = 0; i < player.za_skills.size; i++ )
 	{
 		id = player.za_skills[ i ];
-		if ( isDefined( id ) && id > 0 && id != 408 )
+		if ( isDefined( id ) && id > 0 )
 		{
 			hundreds = int( id / 100 );
 			stream = stream + hundreds + ( id - hundreds * 100 );
@@ -330,56 +330,66 @@ grant_rank_for_bag( rank )
 	{
 		return;
 	}
-	bag = 0;
-	if ( isDefined( self.zarena_backpack_bag ) )
-	{
-		bag = self.zarena_backpack_bag;
-	}
-	if ( bag == 4 )
-	{
-		bag = randomInt( 4 );
-	}
-	id = branch_base_id( bag ) + rank + 1;
+	self.za_pending_skill_rank = rank;
 	self.za_skill_level = rank + 1;
-	self grant_skill( rank, id, skill_label_for_id( id ) );
+	if ( isDefined( self.isbot ) && self.isbot )
+	{
+		bag = 0;
+		if ( isDefined( self.zarena_backpack_bag ) )
+		{
+			bag = self.zarena_backpack_bag;
+		}
+		id = branch_base_id( bag % 4 ) + rank + 1;
+		self grant_skill( rank, id, skill_label_for_id( id ) );
+		return;
+	}
 	self openMenuNoMouse( "zombiearena_levelup" );
 }
 
 handle_levelup_response( response )
 {
 	rank = self.za_skill_level - 1;
+	if ( isDefined( self.za_pending_skill_rank ) )
+	{
+		rank = self.za_pending_skill_rank;
+	}
 	if ( rank < 0 || rank >= 7 )
 	{
 		return;
 	}
-	branch = 0;
-	if ( response == "tank" || response == "0" )
+	numId = int( response );
+	if ( numId >= 1 && numId <= 408 && "" + numId == response )
 	{
-		branch = 0;
+		self.za_pending_skill_rank = undefined;
+		self grant_skill( rank, numId, skill_label_for_id( numId ) );
+		self closeMenu( "zombiearena_levelup" );
+		return;
 	}
-	else if ( response == "support" || response == "1" )
-	{
-		branch = 1;
-	}
-	else if ( response == "sniper" || response == "2" )
-	{
-		branch = 2;
-	}
-	else if ( response == "rampager" || response == "3" )
-	{
-		branch = 3;
-	}
-	else if ( response == "35" )
-	{
-		branch = self.zarena_backpack_bag % 4;
-	}
-	else
+	branch = resolve_branch_from_response( response );
+	if ( branch < 0 )
 	{
 		return;
 	}
 	id = branch_base_id( branch ) + rank + 1;
+	self.za_pending_skill_rank = undefined;
 	self grant_skill( rank, id, skill_label_for_id( id ) );
 	self closeMenu( "zombiearena_levelup" );
+}
+
+resolve_branch_from_response( response )
+{
+	if ( response == "tank" || response == "0" ) return 0;
+	if ( response == "support" || response == "1" ) return 1;
+	if ( response == "sniper" || response == "2" ) return 2;
+	if ( response == "rampager" || response == "3" ) return 3;
+	if ( response == "35" ) return int_or_zero_local( self.zarena_backpack_bag ) % 4;
+	return -1;
+}
+
+int_or_zero_local( val )
+{
+	if ( !isDefined( val ) ) return 0;
+	return int( val );
 }
 
 print_talent_summary( player, target )

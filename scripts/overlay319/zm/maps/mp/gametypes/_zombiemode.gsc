@@ -376,13 +376,18 @@ ceiling_drip_wet_eyes_watch()
 		return;
 	}
 	self.zm_wet_eyes_watching = true;
+	self thread reset_wet_eyes_on_death();
 	wet = false;
 	for ( ;; )
 	{
 		wait( 0.25 );
 		if ( isDefined( self.laststand ) && self.laststand )
 		{
-			wet = false;
+			if ( wet )
+			{
+				wet = false;
+				self clear_wet_eyes_overlay();
+			}
 			continue;
 		}
 		under = is_under_ceiling_drip( self.origin );
@@ -526,6 +531,11 @@ giveStartingLoadout()
 	}
 	self.zombie_start_weapon = selected;
 	self.zm_start_weapon = selected;
+	self.zm_starting_pistol = secondary;
+	if ( !isDefined( self.zm_starting_pistol ) || !codol_isWeaponMounted( self.zm_starting_pistol ) )
+	{
+		self.zm_starting_pistol = "m9_mp";
+	}
 	self setSpawnWeapon( selected );
 	self switchToWeapon( selected );
 	if ( isDefined( level.zm_lethal_weapon ) && codol_isWeaponMounted( level.zm_lethal_weapon ) )
@@ -595,7 +605,6 @@ zm_player_health_regen()
 	level endon( "end_game" );
 	self endon( "death" );
 	self endon( "disconnect" );
-	self endon( "player_downed" );
 	self endon( "zm_regen_restart" );
 	delay = int( zm_get_var( "player_health_regen_delay", 5000 ) );
 	for ( ;; )
@@ -614,6 +623,27 @@ zm_player_health_regen()
 		{
 			self.health = self.maxhealth;
 		}
+	}
+}
+
+clear_wet_eyes_overlay()
+{
+	self setBlurForPlayer( 0, 0.2 );
+	if ( isDefined( self.zm_wet_overlay ) )
+	{
+		self.zm_wet_overlay fadeOverTime( 0.2 );
+		self.zm_wet_overlay.alpha = 0;
+	}
+}
+
+reset_wet_eyes_on_death()
+{
+	self endon( "disconnect" );
+	self waittill( "death" );
+	self.zm_wet_eyes_watching = false;
+	if ( isDefined( self.zm_wet_overlay ) )
+	{
+		self.zm_wet_overlay.alpha = 0;
 	}
 }
 

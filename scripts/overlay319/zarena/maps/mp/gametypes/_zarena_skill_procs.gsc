@@ -90,8 +90,23 @@ activate_sniper_ultimate()
 	maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_ultimate_sniper", false, 1000 );
 	self codol_zarenaQuad( true );
 	self.za_quad_until = getTime() + 10000;
+	self thread expire_quad_damage( 10.0 );
 	self thread ultimate_flash_tint( ( 1.0, 0.25, 0.90 ) );
 	self iprintlnbold( "Quad Damage Active (10s)!" );
+}
+
+expire_quad_damage( delaySec )
+{
+	self notify( "za_quad_expire_restart" );
+	self endon( "za_quad_expire_restart" );
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+	wait( delaySec );
+	if ( isDefined( self ) )
+	{
+		self codol_zarenaQuad( false );
+		self.za_quad_until = undefined;
+	}
 }
 
 activate_rampager_ultimate()
@@ -133,7 +148,13 @@ ultimate_flash_tint( color )
 	hud.alpha = 0.26;
 	hud fadeOverTime( 0.95 );
 	hud.alpha = 0;
-	wait( 1.0 );
+	self thread destroy_hud_after( hud, 1.0 );
+}
+
+destroy_hud_after( hud, delaySec )
+{
+	self endon( "disconnect" );
+	wait( delaySec );
 	if ( isDefined( hud ) )
 	{
 		hud destroy();
@@ -216,13 +237,22 @@ on_enemy_kill_procs( attacker, victim )
 	{
 		heal_allies_in_radius( attacker.origin, 160000, 15 );
 	}
+	now = getTime();
 	if ( attacker maps\mp\gametypes\_zarena_skills::has_skill( 306 ) )
 	{
-		damage_enemies_in_radius( victim.origin, 25600, 45, 4, attacker, "MOD_EXPLOSIVE" );
+		if ( !isDefined( attacker.za_next_306_ms ) || now >= attacker.za_next_306_ms )
+		{
+			attacker.za_next_306_ms = now + 250;
+			damage_enemies_in_radius( victim.origin, 25600, 45, 4, attacker, "MOD_EXPLOSIVE" );
+		}
 	}
 	if ( attacker maps\mp\gametypes\_zarena_skills::has_skill( 404 ) )
 	{
-		damage_enemies_in_radius( victim.origin, 36864, 35, 3, attacker, "MOD_UNKNOWN" );
+		if ( !isDefined( attacker.za_next_404_ms ) || now >= attacker.za_next_404_ms )
+		{
+			attacker.za_next_404_ms = now + 1200;
+			damage_enemies_in_radius( victim.origin, 36864, 35, 3, attacker, "MOD_UNKNOWN" );
+		}
 	}
 }
 
@@ -277,7 +307,7 @@ melee_burn_dot( attacker )
 		{
 			playFX( level._effect[ "za_fire_torso" ], self.origin + ( 0, 0, 32 ) );
 		}
-		self doDamage( 12, self.origin, attacker, attacker, "MOD_BURNED", "none" );
+		self doDamage( 12, self.origin, attacker, attacker, 0, "MOD_UNKNOWN" );
 	}
 }
 
@@ -287,17 +317,18 @@ damage_enemies_in_radius( center, radSq, dmg, maxHits, attacker, mod )
 	{
 		return;
 	}
+	snap = za_copy_array( level.zarena_enemies );
 	hits = 0;
-	for ( i = 0; i < level.zarena_enemies.size; i++ )
+	for ( i = 0; i < snap.size; i++ )
 	{
-		ai = level.zarena_enemies[ i ];
+		ai = snap[ i ];
 		if ( !isDefined( ai ) || !isAlive( ai ) )
 		{
 			continue;
 		}
 		if ( distanceSquared( ai.origin, center ) <= radSq )
 		{
-			ai doDamage( dmg, center, attacker, attacker, mod, "none" );
+			ai doDamage( dmg, center, attacker, attacker, 0, mod );
 			hits = hits + 1;
 			if ( hits >= maxHits )
 			{
@@ -333,7 +364,7 @@ redirect_tank_absorb( victim, attacker, dmg )
 		p = players[ i ];
 		if ( p != victim && isDefined( p.za_absorb_until ) && now < p.za_absorb_until && distanceSquared( p.origin, victim.origin ) <= 360000 )
 		{
-			p doDamage( dmg, p.origin, attacker, attacker, "MOD_MELEE", "none" );
+			p doDamage( dmg, p.origin, attacker, attacker, 0, "MOD_MELEE" );
 			return true;
 		}
 	}
@@ -376,6 +407,9 @@ resupply_offhand_loop( slot, interval )
 {
 	self endon( "disconnect" );
 	level endon( "zarena_end_game" );
+	key = "za_resupply_restart_" + slot;
+	self notify( key );
+	self endon( key );
 	for ( ;; )
 	{
 		wait( interval );
@@ -388,7 +422,12 @@ resupply_offhand_loop( slot, interval )
 		{
 			w = offhands[ slot ];
 			clip = self getWeaponAmmoClip( w );
-			if ( isDefined( clip ) )
+			maxCap = weaponMaxAmmo( w );
+			if ( !isDefined( maxCap ) || maxCap <= 0 )
+			{
+				maxCap = 2;
+			}
+			if ( isDefined( clip ) && clip < maxCap )
 			{
 				self setWeaponAmmoClip( w, clip + 1 );
 			}
@@ -400,6 +439,8 @@ gambler_sprint_knockback_loop()
 {
 	self endon( "disconnect" );
 	level endon( "zarena_end_game" );
+	self notify( "za_gambler_sprint_restart" );
+	self endon( "za_gambler_sprint_restart" );
 	for ( ;; )
 	{
 		wait( 0.2 );
@@ -450,13 +491,22 @@ gambler_gun_pool()
 
 swap_gambler_loan_gun( pool )
 {
+	if ( self hasWeapon( "supercutlass_mp" ) )
+	{
+		return;
+	}
 	last = self.za_gambler_gun;
 	self remove_gambler_loan_gun( true );
 	candidates = [];
 	for ( i = 0; i < pool.size; i++ )
 	{
 		g = pool[ i ];
-		if ( za_safe_weapon( g ) && !self hasWeapon( g ) )
+		composed = codol_getActorWeaponRecipe( g );
+		if ( isDefined( composed ) && composed != "" && composed != "none" && composed != g )
+		{
+			g = composed;
+		}
+		if ( za_safe_weapon( g ) && codol_isWeaponPublished( g ) && !self hasWeapon( g ) )
 		{
 			candidates[ candidates.size ] = g;
 		}
@@ -473,7 +523,11 @@ swap_gambler_loan_gun( pool )
 		return;
 	}
 	self setWeaponAmmoClip( gun, weaponClipSize( gun ) );
-	self giveStartAmmo( gun );
+	if ( self getWeaponAmmoClip( gun ) <= 0 )
+	{
+		self takeWeapon( gun );
+		return;
+	}
 	self.za_gambler_gun = gun;
 	self.za_gambler_before_gun = before;
 	self switchToWeapon( gun );

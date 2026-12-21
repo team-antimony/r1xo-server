@@ -23,7 +23,23 @@ init_coliseum_mechanics()
 	precacheString( &"ZARENA_TRAP_COOLDOWN" );
 	init_coliseum_pulse_cannons();
 	init_coliseum_door_flames();
+	level thread clear_coliseum_hints_on_end();
 	za_log( "za_coliseum mechanics initialized (6 pulse cannons + door flames)" );
+}
+
+clear_coliseum_hints_on_end()
+{
+	level waittill( "zarena_end_game" );
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( isDefined( p ) && isDefined( p.za_hint_owner ) )
+		{
+			p forceUseHintOff();
+			p.za_hint_owner = undefined;
+		}
+	}
 }
 
 coliseum_turret_positions()
@@ -70,13 +86,12 @@ coliseum_pulse_cannon_think()
 		{
 			continue;
 		}
-		if ( !isDefined( shooter.za_points ) || shooter.za_points < 250 )
+		if ( !maps\mp\gametypes\_zarena::za_spend_points( shooter, 250 ) )
 		{
 			shooter iprintln( "Need 250 points to fire Pulse Cannon." );
 			cooldownUntil = getTime() + 1000;
 			continue;
 		}
-		shooter.za_points = shooter.za_points - 250;
 		fire_pulse_cannon( self.za_cannon_origin, shooter, self.za_cannon_id );
 		cooldownUntil = getTime() + 6000;
 	}
@@ -150,10 +165,11 @@ fire_pulse_cannon( origin, attacker, cannonId )
 	{
 		return;
 	}
+	snap = za_copy_array( level.zarena_enemies );
 	hits = 0;
-	for ( i = 0; i < level.zarena_enemies.size; i++ )
+	for ( i = 0; i < snap.size; i++ )
 	{
-		ai = level.zarena_enemies[ i ];
+		ai = snap[ i ];
 		if ( !isDefined( ai ) || !isAlive( ai ) )
 		{
 			continue;
@@ -164,7 +180,7 @@ fire_pulse_cannon( origin, attacker, cannonId )
 			{
 				playFX( level._effect[ "za_shock" ], ai.origin + ( 0, 0, 36 ) );
 			}
-			ai doDamage( 600, origin, attacker, attacker, "MOD_EXPLOSIVE", "none" );
+			ai doDamage( 600, origin, attacker, attacker, 0, "MOD_EXPLOSIVE" );
 			hits = hits + 1;
 		}
 	}
@@ -195,7 +211,7 @@ door_flame_hazard_think()
 		{
 			if ( players[ i ] isTouching( self ) )
 			{
-				players[ i ] doDamage( 12, self.origin, self, self, "MOD_BURNED", "none" );
+				players[ i ] doDamage( 12, self.origin, self, self, 0, "MOD_UNKNOWN" );
 			}
 		}
 	}
@@ -356,7 +372,7 @@ configure_coliseum_species( ai, species )
 	{
 		ai.za_flier = true;
 		ai setModelScale( 0.78 );
-		maps\mp\gametypes\_zarena_hud::announce( "za_m1_transform_flier" );
+		maps\mp\gametypes\_zarena_hud::announce_species_once( "flier" );
 		ai thread flier_hover_loop();
 	}
 	else if ( species == "devil" )
@@ -409,7 +425,7 @@ col_fire_dog_spit_loop()
 		{
 			playFX( level._effect[ "za_fire_torso" ], target.origin + ( 0, 0, 24 ) );
 		}
-		target doDamage( 12, self.origin, self, self, "MOD_BURNED", "none" );
+		target doDamage( 12, self.origin, self, self, 0, "MOD_UNKNOWN" );
 	}
 }
 
@@ -431,7 +447,7 @@ flier_hover_loop()
 		target = za_get_closest_player( self.origin );
 		if ( isDefined( target ) && distanceSquared( self.origin, target.origin ) < 16384 )
 		{
-			target doDamage( 10, self.origin, self, self, "MOD_MELEE", "none" );
+			target doDamage( 10, self.origin, self, self, 0, "MOD_MELEE" );
 		}
 	}
 }
@@ -457,7 +473,7 @@ devil_scream_explode_loop()
 		if ( !screamed && dSq < 62500 )
 		{
 			screamed = true;
-			maps\mp\gametypes\_zarena_hud::announce( "za_m1_transform_dog" );
+			maps\mp\gametypes\_zarena_hud::announce( "za_m1_zombie_blow_1" );
 		}
 		if ( dSq <= 10000 )
 		{
@@ -489,7 +505,7 @@ devil_detonate()
 	{
 		if ( distanceSquared( players[ i ].origin, origin ) < 25600 )
 		{
-			players[ i ] doDamage( 45, origin, self, self, "MOD_GRENADE_SPLASH", "none" );
+			players[ i ] doDamage( 45, origin, self, self, 0, "MOD_GRENADE_SPLASH" );
 		}
 	}
 }
@@ -524,7 +540,7 @@ spawn_nova_gas_cloud( origin )
 		{
 			if ( distanceSquared( players[ i ].origin, origin ) < 22500 )
 			{
-				players[ i ] doDamage( 8, origin, undefined, undefined, "MOD_GAS", "none" );
+				players[ i ] doDamage( 8, origin, undefined, undefined, 0, "MOD_GAS" );
 			}
 		}
 		wait( 0.8 );
@@ -534,6 +550,7 @@ spawn_nova_gas_cloud( origin )
 setup_hammer_twin( ai )
 {
 	ai.za_hammer_twin = true;
+	ai.zarena_boss_kind = "hammer_twin";
 	ai.za_twin_downed = false;
 	ai.za_twin_maxhp = ai.maxhealth;
 	ai setModelScale( 1.45 );
@@ -695,7 +712,6 @@ run_coliseum_boss_wave( wave )
 
 spawn_exo_ring_entrance_fx()
 {
-	maps\mp\gametypes\_zarena_hud::announce( "za_m1_boss_intro1" );
 	if ( isDefined( level._effect[ "za_transform" ] ) )
 	{
 		playFX( level._effect[ "za_transform" ], ( 0, 0, 191 ) );
@@ -868,7 +884,7 @@ exo_fire_blast( spot, radSq, dmg, attacker )
 	{
 		if ( distanceSquared( players[ i ].origin, spot ) < radSq )
 		{
-			players[ i ] doDamage( dmg, spot, attacker, attacker, "MOD_EXPLOSIVE", "none" );
+			players[ i ] doDamage( dmg, spot, attacker, attacker, 0, "MOD_EXPLOSIVE" );
 		}
 	}
 }
@@ -885,10 +901,9 @@ wait_exo_boss_finish( boss, hp )
 		boss.za_bookkeeping_death = true;
 		boss doDamage( boss.health + 1000, boss.origin );
 	}
+	maps\mp\gametypes\_zarena_spawner::cull_enemies();
 	level.zarena_boss_alive = false;
 	level.zarena_wave_active = false;
-	level.zarena_alive = 0;
-	level.zarena_enemies = [];
 	maps\mp\gametypes\_zarena_waves::set_dvar( "3444", 0 );
 	maps\mp\gametypes\_zarena_hud::update_boss_hud( 0, hp );
 	maps\mp\gametypes\_zarena_spawner::sweep_corpses();

@@ -32,6 +32,11 @@ init_scoreboard_world()
 
 collect_digit_chains()
 {
+	if ( za_is_coliseum() )
+	{
+		collect_coliseum_digit_chains();
+		return;
+	}
 	heads = getEntArray( "digit_0", "script_noteworthy" );
 	for ( i = 0; i < heads.size; i++ )
 	{
@@ -57,6 +62,42 @@ collect_digit_chains()
 		}
 		level.za_digit_chains[ level.za_digit_chains.size ] = rec;
 	}
+}
+
+collect_coliseum_digit_chains()
+{
+	model = "zcol_score_board_numbers";
+	if ( !za_safe_model( model ) )
+	{
+		return;
+	}
+	precacheModel( model );
+	// Addon entities live in zarena_addon_za_coliseum.mapents:3022-3112; reuse or spawn.
+	level.za_digit_chains[ level.za_digit_chains.size ] = build_coliseum_face( model, ( -206.2, -44, 965 ), ( 0, 84, 0 ), 270, "kills" );
+	level.za_digit_chains[ level.za_digit_chains.size ] = build_coliseum_face( model, ( 206.2, 44, 965 ), ( 0, -84, 0 ), 90, "kills" );
+	level.za_digit_chains[ level.za_digit_chains.size ] = build_coliseum_face( model, ( 44, -206.2, 965 ), ( -84, 0, 0 ), 0, "round" );
+	level.za_digit_chains[ level.za_digit_chains.size ] = build_coliseum_face( model, ( -44, 206.2, 965 ), ( 84, 0, 0 ), 180, "round" );
+}
+
+build_coliseum_face( model, origin, step, yaw, kind )
+{
+	rec = spawnStruct();
+	rec.planes = [];
+	rec.kind = kind;
+	angles = ( 0, yaw, 15 );
+	for ( d = 0; d < 3; d++ )
+	{
+		pos = origin + step * d;
+		ent = spawn( "script_model", pos );
+		if ( isDefined( ent ) )
+		{
+			ent.angles = angles;
+			ent setModel( model );
+			ent notSolid();
+			rec.planes[ d ] = ent;
+		}
+	}
+	return rec;
 }
 
 probe_digit_bone_support()
@@ -89,22 +130,42 @@ set_plane_digit( ent, digit )
 	{
 		return;
 	}
-	ent showAllParts();
-	for ( d = 0; d <= 9; d++ )
+	if ( !isDefined( ent.za_digit ) )
 	{
-		if ( d != digit )
+		ent showAllParts();
+		for ( d = 0; d <= 9; d++ )
 		{
-			ent hidePart( "zcol_bone_number_" + d );
+			if ( d != digit )
+			{
+				ent hidePart( "zcol_bone_number_" + d );
+			}
 		}
+		ent.za_digit = digit;
+		return;
+	}
+	if ( ent.za_digit != digit )
+	{
+		ent hidePart( "zcol_bone_number_" + ent.za_digit );
+		ent showPart( "zcol_bone_number_" + digit );
+		ent.za_digit = digit;
 	}
 }
 
 raise_billboard_ads()
 {
 	ads = getEntArray( "billboard_ad", "targetname" );
+	targetZ = 651;
+	if ( isDefined( level.za_sb_config ) && isDefined( level.za_sb_config.billboard_z ) )
+	{
+		targetZ = level.za_sb_config.billboard_z;
+	}
 	for ( i = 0; i < ads.size; i++ )
 	{
 		ads[ i ] notSolid();
+		if ( za_is_coliseum() )
+		{
+			ads[ i ].origin = ( ads[ i ].origin[ 0 ], ads[ i ].origin[ 1 ], targetZ );
+		}
 		ads[ i ] show();
 	}
 }
@@ -286,10 +347,18 @@ show_info_card( kind )
 		// Variant-1-only rule: showing variant 2 simultaneously duplicates geometry and z-fights.
 		if ( rec.is_variant1 && rec.name == target )
 		{
+			if ( za_is_coliseum() )
+			{
+				rec.ent moveTo( ( 0, 0, 906 ), 0.35 );
+			}
 			rec.ent show();
 		}
 		else
 		{
+			if ( za_is_coliseum() )
+			{
+				rec.ent moveTo( ( 0, 0, 1242 ), 0.25 );
+			}
 			rec.ent hide();
 		}
 	}
@@ -393,7 +462,7 @@ quicksand_watch()
 		{
 			if ( players[ i ] isTouching( self ) )
 			{
-				players[ i ] doDamage( 4, self.origin, self, self, "MOD_TRIGGER_HURT", "none" );
+				players[ i ] doDamage( 4, self.origin, self, self, 0, "MOD_TRIGGER_HURT" );
 			}
 		}
 	}
@@ -452,6 +521,10 @@ airdrop_crate_watch( crate )
 		maps\mp\gametypes\_zarena::add_points( p, 300 );
 		p iprintlnbold( "Supply Drop: Max Ammo +300 pts!" );
 		show_info_card( "luckyevent" );
+		if ( isDefined( self ) )
+		{
+			self delete();
+		}
 		return;
 	}
 }

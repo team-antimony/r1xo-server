@@ -279,7 +279,6 @@ is_over_shaft( pillarPos, actorPos )
 show_blackout( player, holdSec, fadeSec )
 {
 	player endon( "disconnect" );
-	level endon( "zarena_end_game" );
 	hud = newClientHudElem( player );
 	hud.horzAlign = "fullscreen";
 	hud.vertAlign = "fullscreen";
@@ -288,14 +287,23 @@ show_blackout( player, holdSec, fadeSec )
 	hud.sort = 100;
 	hud setShader( "black", 640, 480 );
 	hud.alpha = 1;
-	wait( holdSec );
-	hud fadeOverTime( fadeSec );
-	hud.alpha = 0;
-	wait( fadeSec + 0.05 );
+	player.za_blackout_hud = hud;
+	deadline = getTime() + int( holdSec * 1000 );
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		wait( 0.05 );
+	}
+	if ( isDefined( hud ) )
+	{
+		hud fadeOverTime( fadeSec );
+		hud.alpha = 0;
+		wait( fadeSec + 0.05 );
+	}
 	if ( isDefined( hud ) )
 	{
 		hud destroy();
 	}
+	player.za_blackout_hud = undefined;
 }
 
 // Reusable fullscreen white arrival flash helper (immediate burst, shellshock fade on landing).
@@ -355,8 +363,8 @@ play_tube_start_audio( player )
 	{
 		return;
 	}
-	player playLocalSound( "zmb_tube_raise_st" );
-	player playLoopSound( "zmb_intro_tube_crowd" );
+	za_safe_sound( player, "zmb_tube_raise_st" );
+	za_safe_loop_sound( player, "zmb_intro_tube_crowd" );
 }
 
 play_tube_end_audio( player )
@@ -366,8 +374,8 @@ play_tube_end_audio( player )
 		return;
 	}
 	player stopLoopSound();
-	player playLocalSound( "zmb_tube_raise_end" );
-	player playLocalSound( "zmb_intro_tube_top_open" );
+	za_safe_sound( player, "zmb_tube_raise_end" );
+	za_safe_sound( player, "zmb_intro_tube_top_open" );
 }
 
 // Two-step seat: spawn() at valid surface origin first, then pin down to shaft bottom.
@@ -567,6 +575,18 @@ island_camera_spec( region )
 		spec.end_pos = ( 240, 180, 920 );
 		spec.focus = ( -872, -832, 796 );
 	}
+	else if ( region == "boss" )
+	{
+		spec.start_pos = ( -9150, -560, 420 );
+		spec.end_pos = ( -9220, -260, 380 );
+		spec.focus = ( -9820, -112, 160 );
+	}
+	else if ( region == "final_beach" )
+	{
+		spec.start_pos = ( -9224, -848, 512 );
+		spec.end_pos = ( -9120, -340, 420 );
+		spec.focus = ( -9500, -112, 120 );
+	}
 	else
 	{
 		spec.start_pos = ( -9224, -848, 512 );
@@ -630,6 +650,7 @@ run_match_intro_and_launch()
 	{
 		close_trapdoors( 0.1 );
 		lower_pillars( 0.1 );
+		wait( 0.15 );
 		run_coliseum_intro_flow();
 		close_trapdoors( 0.8 );
 	}
@@ -764,6 +785,11 @@ release_players_from_tubes()
 			slot = i % level.za_intro_nodes.size;
 			p setOrigin( za_safe_ground( level.za_intro_nodes[ slot ].exit_origin ) );
 			p.za_in_launch_tube = false;
+		}
+		if ( isDefined( p.za_blackout_hud ) )
+		{
+			p.za_blackout_hud destroy();
+			p.za_blackout_hud = undefined;
 		}
 		if ( isDefined( p.za_arrival_flash ) )
 		{

@@ -148,6 +148,44 @@ za_facing_cone( player, targetPos, minDot )
 	return vectorDot( fwd, dir ) >= minDot;
 }
 
+za_copy_array( list )
+{
+	out = [];
+	if ( !isDefined( list ) )
+	{
+		return out;
+	}
+	for ( i = 0; i < list.size; i++ )
+	{
+		out[ i ] = list[ i ];
+	}
+	return out;
+}
+
+za_safe_sound( player, alias )
+{
+	if ( !isDefined( player ) || !isDefined( alias ) || alias == "" )
+	{
+		return;
+	}
+	if ( soundExists( alias ) )
+	{
+		player playLocalSound( alias );
+	}
+}
+
+za_safe_loop_sound( player, alias )
+{
+	if ( !isDefined( player ) || !isDefined( alias ) || alias == "" )
+	{
+		return;
+	}
+	if ( soundExists( alias ) )
+	{
+		player playLoopSound( alias );
+	}
+}
+
 za_remove_item( list, item )
 {
 	out = [];
@@ -316,6 +354,7 @@ za_save_inventory( player )
 {
 	snap = spawnStruct();
 	snap.items = [];
+	snap.offhands = [];
 	snap.active = player getCurrentWeapon();
 	primaries = player getWeaponsListPrimaries();
 	for ( i = 0; i < primaries.size; i++ )
@@ -327,6 +366,15 @@ za_save_inventory( player )
 		rec.left = player getWeaponAmmoClip( w, "left" );
 		rec.stock = player getWeaponAmmoStock( w );
 		snap.items[ snap.items.size ] = rec;
+	}
+	offhands = player getWeaponsListOffhands();
+	for ( j = 0; j < offhands.size; j++ )
+	{
+		ow = offhands[ j ];
+		orec = spawnStruct();
+		orec.name = ow;
+		orec.clip = player getWeaponAmmoClip( ow );
+		snap.offhands[ snap.offhands.size ] = orec;
 	}
 	return snap;
 }
@@ -353,6 +401,18 @@ za_restore_inventory( player, snap )
 			player setWeaponAmmoClip( rec.name, rec.left, "left" );
 		}
 		player setWeaponAmmoStock( rec.name, rec.stock );
+	}
+	if ( isDefined( snap.offhands ) )
+	{
+		for ( j = 0; j < snap.offhands.size; j++ )
+		{
+			orec = snap.offhands[ j ];
+			if ( za_safe_weapon( orec.name ) )
+			{
+				player giveWeapon( orec.name );
+				player setWeaponAmmoClip( orec.name, orec.clip );
+			}
+		}
 	}
 	if ( za_safe_weapon( snap.active ) && player hasWeapon( snap.active ) )
 	{
@@ -458,15 +518,15 @@ za_play_hit_sound( player, isKill, headshot )
 {
 	if ( isDefined( headshot ) && headshot && isKill )
 	{
-		player playLocalSound( "mp_headshot" );
+		za_safe_sound( player, "mp_headshot" );
 	}
 	else if ( isKill )
 	{
-		player playLocalSound( "mp_hit_kill" );
+		za_safe_sound( player, "mp_hit_kill" );
 	}
 	else
 	{
-		player playLocalSound( "MP_hit_alert" );
+		za_safe_sound( player, "MP_hit_alert" );
 	}
 }
 

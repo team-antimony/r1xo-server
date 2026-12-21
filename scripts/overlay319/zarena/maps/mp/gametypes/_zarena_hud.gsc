@@ -288,7 +288,7 @@ announce_priority( alias, force, minMs )
 	players = za_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
-		players[ i ] playLocalSound( alias );
+		za_safe_sound( players[ i ], alias );
 	}
 }
 
@@ -366,7 +366,7 @@ open_intro_splash( player, selector )
 	if ( !za_is_coliseum() && isDefined( selector ) && selector == 1 )
 	{
 		player stopLoopSound();
-		player playLocalSound( "zaisland_splash_screen" );
+		za_safe_sound( player, "zaisland_splash_screen" );
 	}
 	player openMenuNoMouse( "intro_splash" );
 	player.za_intro_splash_open = true;
@@ -397,6 +397,11 @@ show_wave_banner( isStart )
 	players = za_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
+		if ( isStart )
+		{
+			za_safe_sound( players[ i ], "alarm_01" );
+			za_safe_sound( players[ i ], "zm_swarm_start" );
+		}
 		players[ i ] thread wave_banner_for_player( shader, label );
 	}
 }
@@ -475,11 +480,10 @@ create_heavy_bar_elem( alignX, color, shader, width, height )
 
 heavy_bar_watch( rec )
 {
-	level endon( "zarena_end_game" );
 	bg = create_heavy_bar_elem( "center", ( 0.08, 0.08, 0.08 ), "progress_bar_bg", 68, 8 );
 	fill = create_heavy_bar_elem( "left", ( 0.95, 0.25, 0.15 ), "progress_bar_fill", 64, 4 );
 	tick = 0;
-	while ( isDefined( rec.actor ) && isAlive( rec.actor ) )
+	while ( !level.game_ended && isDefined( rec.actor ) && isAlive( rec.actor ) )
 	{
 		pct = rec.actor.health / ( rec.maxhp * 1.0 );
 		if ( pct < 0 ) pct = 0;

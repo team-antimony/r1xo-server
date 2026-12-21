@@ -262,19 +262,19 @@ apply_pickup_orb( player, kind )
 	else if ( kind == "ammo" )
 	{
 		refill_all_players_ammo();
-		player iprintlnbold( "Max Ammo!" );
+		player showHudSplash( "za_pwup_ammo", 0 );
 	}
 	else if ( kind == "ultimate" )
 	{
 		player.za_ult_ready_at = 0;
-		player iprintlnbold( "Ultimate Recharged!" );
+		player showHudSplash( "za_pwup_ult", 0 );
 	}
 	else
 	{
 		maps\mp\gametypes\_zarena::add_points( player, 100 );
-		player iprintlnbold( "Bonus Score +100!" );
+		player showHudSplash( "za_pwup_score", 0 );
 	}
-	player playLocalSound( "zmb_powerup_grabbed" );
+	za_safe_sound( player, "zmb_powerup_grabbed" );
 }
 
 refill_all_players_ammo()
@@ -389,6 +389,10 @@ show_player_gambler_hint( p )
 	{
 		return;
 	}
+	if ( isDefined( p.za_hint_owner ) && p.za_hint_owner != "gambler" )
+	{
+		return;
+	}
 	p forceUseHintOn( &"ZARENA_GAMBLER_HINT" );
 	p.za_gambler_hint_on = true;
 	p.za_hint_owner = "gambler";
@@ -400,12 +404,12 @@ clear_player_gambler_hint( p )
 	{
 		return;
 	}
-	p forceUseHintOff();
-	p.za_gambler_hint_on = false;
 	if ( isDefined( p.za_hint_owner ) && p.za_hint_owner == "gambler" )
 	{
+		p forceUseHintOff();
 		p.za_hint_owner = undefined;
 	}
+	p.za_gambler_hint_on = false;
 }
 
 clear_gambler_hints_on_end()
@@ -448,13 +452,12 @@ gambler_think()
 		{
 			continue;
 		}
-		if ( !isDefined( player.za_points ) || player.za_points < cost )
+		if ( !maps\mp\gametypes\_zarena::za_spend_points( player, cost ) )
 		{
 			player iprintln( "Need " + cost + " points for Gambler." );
 			wait( 0.4 );
 			continue;
 		}
-		player.za_points = player.za_points - cost;
 		player showHudSplash( "za_gambler_activated", 0 );
 		execute_gambler_roll( player, level.za_gambler_cfg );
 		wait( 1.5 );
@@ -465,10 +468,11 @@ execute_gambler_roll( player, cfg )
 {
 	maps\mp\gametypes\_zarena_scoreboard::show_info_card( "luckyevent" );
 	maps\mp\gametypes\_zarena_hud::announce( "za_m1_gambler_chosen" );
-	cardId = 401 + randomInt( 7 );
+	cardId = 401 + randomInt( 8 );
 	if ( isDefined( cfg ) && cfg.ui_mode == "native_dvar" )
 	{
 		maps\mp\gametypes\_zarena_waves::set_dvar( "3452", cardId );
+		player setClientDvar( "3454", "1" );
 	}
 	player grant_gambler_card( cardId );
 }
@@ -501,7 +505,7 @@ chest_think( chestIdx )
 		{
 			continue;
 		}
-		if ( !isDefined( player.za_points ) || player.za_points < cost )
+		if ( !maps\mp\gametypes\_zarena::za_spend_points( player, cost ) )
 		{
 			player iprintln( "Need " + cost + " points for Chest." );
 			wait( 0.4 );
@@ -510,15 +514,15 @@ chest_think( chestIdx )
 		wave = level.zarena_current_wave + 1;
 		if ( !codol_zarenaGoldChestStatus( wave, chestIdx, 0 ) )
 		{
+			maps\mp\gametypes\_zarena::add_points( player, cost );
 			wait( 0.5 );
 			continue;
 		}
-		player.za_points = player.za_points - cost;
 		if ( codol_zarenaGoldChestOutcome( wave, chestIdx, 1 ) )
 		{
-			player.za_points = player.za_points + 500;
+			maps\mp\gametypes\_zarena::add_points( player, 500 );
 			refill_all_players_ammo();
-			player iprintlnbold( "Chest opened! Ammo refilled +500 pts" );
+			player showHudSplash( "za_pwup_ammo", 0 );
 		}
 		wait( 2.0 );
 	}

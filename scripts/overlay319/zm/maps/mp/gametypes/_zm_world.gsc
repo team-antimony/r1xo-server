@@ -151,8 +151,7 @@ power_switch_think()
 	for ( i = 0; i < trigs.size; i++ )
 	{
 		trigs[ i ] setCursorHint( "HINT_NOICON" );
-		trigs[ i ] setHintString( &"ZOMBIE_ELECTRIC_SWITCH" );
-		trigs[ i ] useTriggerRequireLookAt();
+		trigs[ i ] setHintString( &"ZOMBIE_ELECTRIC_SWITCH", "[{+activate}]" );
 	}
 	trig = trigs[ 0 ];
 	for ( ;; )
@@ -215,7 +214,7 @@ power_on_visuals()
 	lever = getEnt( "elec_switch", "targetname" );
 	if ( isDefined( lever ) )
 	{
-		lever rotatePitch( 90, 0.45, 0.1, 0.1 );
+		lever rotateRoll( -90, 0.3, 0.05, 0.05 );
 	}
 	fxStructs = [];
 	fxStructs[ 0 ] = "elec_switch_fx";
@@ -281,7 +280,7 @@ init_doors()
 			}
 		}
 		d setCursorHint( "HINT_NOICON" );
-		d setHintString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000" );
+		d setHintString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000", "[{+activate}]" );
 		if ( isDefined( d.classname ) && d.classname == "trigger_use" )
 		{
 			d useTriggerRequireLookAt();
@@ -303,7 +302,7 @@ door_think()
 		door_activate();
 		return;
 	}
-	self setHintString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000" );
+	self setHintString( &"ZOMBIE_BUTTON_BUY_OPEN_DOOR_1000", "[{+activate}]" );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
@@ -404,7 +403,7 @@ init_debris()
 			zm_flag_init( d.script_flag );
 		}
 		d setCursorHint( "HINT_NOICON" );
-		d setHintString( &"ZOMBIE_BUTTON_BUY_CLEAR_DEBRIS_1000" );
+		d setHintString( &"ZOMBIE_BUTTON_BUY_CLEAR_DEBRIS_1000", "[{+activate}]" );
 		if ( isDefined( d.classname ) && d.classname == "trigger_use" )
 		{
 			d useTriggerRequireLookAt();
@@ -649,27 +648,32 @@ init_perks()
 	zm_log( vending.size + " perk machines" );
 }
 
-set_perk_hint( perk )
+set_perk_hint( perk, player )
 {
+	cost = 2;
+	if ( isDefined( player ) )
+	{
+		cost = perk_cost_batteries( player );
+	}
 	if ( perk == "specialty_armorvest" )
 	{
-		self setHintString( &"ZOMBIE_PERK_JUGGERNAUT", 2, &"ZOMBIE_PERK_JUGGERNAUT_EXP" );
+		self setHintString( &"ZOMBIE_PERK_JUGGERNAUT", cost, &"ZOMBIE_PERK_JUGGERNAUT_EXP" );
 	}
 	else if ( perk == "specialty_fastreload" )
 	{
-		self setHintString( &"ZOMBIE_PERK_FASTRELOAD", 2, &"ZOMBIE_PERK_FASTRELOAD_EXP" );
+		self setHintString( &"ZOMBIE_PERK_FASTRELOAD", cost, &"ZOMBIE_PERK_FASTRELOAD_EXP" );
 	}
 	else if ( perk == "specialty_rof" )
 	{
-		self setHintString( &"ZOMBIE_PERK_DOUBLETAP", 2, &"ZOMBIE_PERK_DOUBLETAP_EXP" );
+		self setHintString( &"ZOMBIE_PERK_DOUBLETAP", cost, &"ZOMBIE_PERK_DOUBLETAP_EXP" );
 	}
 	else if ( perk == "specialty_quickrevive" )
 	{
-		self setHintString( &"ZOMBIE_PERK_QUICKREVIVE", 2, &"ZOMBIE_PERK_QUICKREVIVE_EXP" );
+		self setHintString( &"ZOMBIE_PERK_QUICKREVIVE", cost, &"ZOMBIE_PERK_QUICKREVIVE_EXP" );
 	}
 	else
 	{
-		self setHintString( &"ZOMBIE_PERK_JUGGERNAUT", 2, &"ZOMBIE_PERK_JUGGERNAUT_EXP" );
+		self setHintString( &"ZOMBIE_PERK_JUGGERNAUT", cost, &"ZOMBIE_PERK_JUGGERNAUT_EXP" );
 	}
 }
 
@@ -685,7 +689,7 @@ vending_think()
 	self useTriggerRequireLookAt();
 	level waittill( perk + "_power_on" );
 	label = perk_label( perk );
-	self set_perk_hint( perk );
+	self set_perk_hint( perk, undefined );
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
@@ -701,7 +705,7 @@ vending_think()
 		{
 			continue;
 		}
-		if ( isDefined( player.zm_drinking ) && player.zm_drinking )
+		if ( isDefined( player.is_drinking ) && player.is_drinking )
 		{
 			wait( 0.2 );
 			continue;
@@ -743,13 +747,12 @@ perk_bottle_weapon( perk )
 drink_and_give_perk( perk )
 {
 	self endon( "disconnect" );
-	self endon( "player_downed" );
 	level endon( "game_ended" );
-	if ( isDefined( self.zm_drinking ) && self.zm_drinking )
+	if ( isDefined( self.is_drinking ) && self.is_drinking )
 	{
 		return;
 	}
-	self.zm_drinking = true;
+	self.is_drinking = true;
 	bottle = perk_bottle_weapon( perk );
 	if ( isDefined( bottle ) && codol_isWeaponMounted( bottle ) )
 	{
@@ -768,8 +771,8 @@ drink_and_give_perk( perk )
 			self enableOffhandWeapons();
 		}
 	}
-	self.zm_drinking = false;
-	if ( isDefined( self ) && isAlive( self ) )
+	self.is_drinking = false;
+	if ( isDefined( self ) && isAlive( self ) && !( isDefined( self.laststand ) && self.laststand ) )
 	{
 		give_perk_to_player( self, perk );
 	}
@@ -792,7 +795,7 @@ init_upgrade()
 
 upgrade_think()
 {
-	self waittill( "Pack_A_Punch_on" );
+	level waittill( "Pack_A_Punch_on" );
 	machine = "Pack-a-Punch";
 	self setHintString( &"ZOMBIE_PERK_PACKAPUNCH", 2, &"ZOMBIE_PERK_PACKAPUNCH_EXP" );
 	for ( ;; )
@@ -808,7 +811,7 @@ upgrade_think()
 		}
 		if ( getDvar( "mapname" ) == "zm_factory_sh" && !level.zm_factory_all_linked )
 		{
-			player iprintlnbold( "Link all three teleporter pads first" );
+			player iprintlnbold( &"ZOMBIE_INACTIVE_TPAD" );
 			wait( 0.4 );
 			continue;
 		}
@@ -982,7 +985,7 @@ chest_set_active( chest, active )
 		}
 		chest.trig.origin = chest.orig_origin;
 		chest.trig.zm_trigger_disabled = false;
-		chest.trig setHintString( &"ZOMBIE_RANDOM_WEAPON_950" );
+		chest.trig setHintString( &"ZOMBIE_RANDOM_WEAPON_950", "[{+activate}]" );
 	}
 	else
 	{
@@ -1242,7 +1245,7 @@ chest_run_roll( chest, player )
 	chest_close_lid( chest, modelEnt );
 	if ( chest == level.zm_active_chest )
 	{
-		self setHintString( &"ZOMBIE_RANDOM_WEAPON_950" );
+		self setHintString( &"ZOMBIE_RANDOM_WEAPON_950", "[{+activate}]" );
 	}
 	level.zm_box_busy = false;
 }
@@ -1331,7 +1334,7 @@ wallbuy_think()
 		{
 			if ( !player maps\mp\gametypes\_zm_score::spend_points( cost ) )
 			{
-				player iprintlnbold( "Not enough points" );
+				player iprintlnbold( &"ZHUNT_PURCHASE_INSUFFICIENT" );
 				wait( 0.4 );
 				continue;
 			}
@@ -1351,12 +1354,12 @@ wallbuy_think()
 		}
 		if ( !player maps\mp\gametypes\_zm_score::spend_points( ammoCost ) )
 		{
-			player iprintlnbold( "Not enough points" );
+			player iprintlnbold( &"ZHUNT_PURCHASE_INSUFFICIENT" );
 			wait( 0.4 );
 			continue;
 		}
 		player giveMaxAmmo( name );
-		player iprintlnbold( "Ammo refilled" );
+		player iprintlnbold( &"ZHUNT_AMMO_REFILL" );
 		wait( 0.4 );
 	}
 }
@@ -1378,7 +1381,7 @@ init_ammo_boxes()
 	{
 		box = level.zm_ammo_boxes[ i ];
 		box setCursorHint( "HINT_NOICON" );
-		box setHintString( &"ZOMBIE_CRATE_AMMO_REFILL" );
+		box setHintString( &"ZOMBIE_CRATE_AMMO_REFILL", "[{+activate}]" );
 		if ( isDefined( box.classname ) && box.classname == "trigger_use" )
 		{
 			box useTriggerRequireLookAt();
@@ -1990,7 +1993,11 @@ drop_blue_battery( origin )
 	}
 	org = zm_safe_ground( origin + ( 0, 0, 12 ) ) + ( 0, 0, 32 );
 	ent = spawn( "script_model", org );
-	if ( codol_isModelMounted( "tag_origin" ) )
+	if ( codol_isModelMounted( "zombie_charge" ) )
+	{
+		ent setModel( "zombie_charge" );
+	}
+	else if ( codol_isModelMounted( "tag_origin" ) )
 	{
 		ent setModel( "tag_origin" );
 	}
@@ -2194,9 +2201,10 @@ powerup_nuke( players )
 	{
 		return;
 	}
-	for ( i = 0; i < zombies.size; i++ )
+	snap = maps\mp\gametypes\_zm_equipment::zm_copy_array( zombies );
+	for ( i = 0; i < snap.size; i++ )
 	{
-		z = zombies[ i ];
+		z = snap[ i ];
 		if ( isDefined( z ) && isAlive( z ) )
 		{
 			z.zm_bookkeeping_death = true;
@@ -2229,5 +2237,10 @@ powerup_carpenter( players )
 			chunk solid();
 			chunk.zm_destroyed = false;
 		}
+		if ( isDefined( b.clip ) )
+		{
+			b.clip disconnectpaths();
+		}
+		b.paths_open = false;
 	}
 }

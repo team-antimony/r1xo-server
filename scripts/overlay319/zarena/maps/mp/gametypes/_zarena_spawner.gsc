@@ -33,6 +33,16 @@ precache_pve_assets()
 	models[ 1 ] = "za_island_goliath_cannon_pirate";
 	models[ 2 ] = "za_island_powderkeg_pirate_fullbody";
 	models[ 3 ] = "za_island_zombieboss_kaiju";
+	models[ 4 ] = "za_island_pirateboss";
+	models[ 5 ] = "za_island_crab_crawler";
+	models[ 6 ] = "zombie_exo_fullbody";
+	models[ 7 ] = "c_zom_goliath_melee";
+	models[ 8 ] = "c_zom_quad_body";
+	models[ 9 ] = "c_zom_sprinter_body";
+	models[ 10 ] = "zombie_smoke_hazmat_fullbody";
+	models[ 11 ] = "zombie_dog_arena";
+	models[ 12 ] = "c_zom_chomper";
+	models[ 13 ] = "zombie_dog_dlc";
 	for ( i = 0; i < models.size; i++ )
 	{
 		if ( codol_isModelMounted( models[ i ] ) )
@@ -84,10 +94,6 @@ coliseum_spawn_points()
 publish_region( wave )
 {
 	region = maps\mp\gametypes\_zarena_waves::region_for_wave( wave );
-	if ( za_is_coliseum() )
-	{
-		region = "beach";
-	}
 	if ( isDefined( level.zarena_region ) && level.zarena_region == region )
 	{
 		return;
@@ -770,9 +776,10 @@ za_wave_wait_clear( wave )
 
 cull_enemies()
 {
-	for ( i = 0; i < level.zarena_enemies.size; i++ )
+	snap = za_copy_array( level.zarena_enemies );
+	for ( i = 0; i < snap.size; i++ )
 	{
-		ai = level.zarena_enemies[ i ];
+		ai = snap[ i ];
 		if ( isDefined( ai ) && isAlive( ai ) )
 		{
 			ai.za_bookkeeping_death = true;
@@ -943,7 +950,7 @@ za_keggernaut_explode( actor )
 	{
 		if ( distanceSquared( players[ i ].origin, origin ) < 22500 )
 		{
-			players[ i ] doDamage( 60, origin, actor, actor, "MOD_GRENADE_SPLASH", "none" );
+			players[ i ] doDamage( 60, origin, actor, actor, 0, "MOD_GRENADE_SPLASH" );
 		}
 	}
 }

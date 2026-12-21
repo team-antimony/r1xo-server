@@ -127,7 +127,6 @@ live_zombies()
 
 fire_mine_think( owner, duration, radius )
 {
-	self endon( "death" );
 	level endon( "game_ended" );
 	wait( 1.0 );
 	if ( !isDefined( self ) )
@@ -141,17 +140,32 @@ fire_mine_think( owner, duration, radius )
 	while ( getTime() < endTime )
 	{
 		zombies = live_zombies();
-		for ( i = 0; i < zombies.size; i++ )
+		snap = zm_copy_array( zombies );
+		for ( i = 0; i < snap.size; i++ )
 		{
-			z = zombies[ i ];
+			z = snap[ i ];
 			if ( isDefined( z ) && isAlive( z ) && distanceSquared( z.origin, origin ) <= radSq )
 			{
-				z doDamage( 75, origin, owner, owner, "MOD_BURNED", "trap_fire_zm" );
+				z doDamage( 75, origin, owner, owner, 0, "MOD_UNKNOWN", 0, "trap_fire_zm" );
 			}
 		}
 		wait( 0.4 );
 	}
 	remove_mine_fx( fxEnt );
+}
+
+zm_copy_array( list )
+{
+	out = [];
+	if ( !isDefined( list ) )
+	{
+		return out;
+	}
+	for ( i = 0; i < list.size; i++ )
+	{
+		out[ i ] = list[ i ];
+	}
+	return out;
 }
 
 apply_freeze_to_zombie( z, duration )
@@ -194,7 +208,6 @@ unfreeze_zombie_watch()
 
 ice_mine_think( owner, duration, radius )
 {
-	self endon( "death" );
 	level endon( "game_ended" );
 	wait( 1.0 );
 	if ( !isDefined( self ) )
@@ -223,7 +236,6 @@ ice_mine_think( owner, duration, radius )
 
 shock_mine_think( owner, duration, halfWidth )
 {
-	self endon( "death" );
 	level endon( "game_ended" );
 	wait( 1.0 );
 	if ( !isDefined( self ) )
@@ -249,10 +261,10 @@ shock_mine_think( owner, duration, halfWidth )
 
 shock_mine_pulse( origin, axis, halfWidth, owner )
 {
-	zombies = live_zombies();
-	for ( i = 0; i < zombies.size; i++ )
+	snap = zm_copy_array( live_zombies() );
+	for ( i = 0; i < snap.size; i++ )
 	{
-		z = zombies[ i ];
+		z = snap[ i ];
 		if ( !isDefined( z ) || !isAlive( z ) )
 		{
 			continue;
@@ -266,14 +278,13 @@ shock_mine_pulse( origin, axis, halfWidth, owner )
 			{
 				playFx( level.zm_mine_fx[ "kill" ], z.origin + ( 0, 0, 36 ) );
 			}
-			z doDamage( z.health + 100, origin, owner, owner, "MOD_PROJECTILE_SPLASH", "trap_shock_zm" );
+			z doDamage( z.health + 100, origin, owner, owner, 0, "MOD_PROJECTILE_SPLASH", 0, "trap_shock_zm" );
 		}
 	}
 }
 
 black_hole_mine_think( owner, duration, radius )
 {
-	self endon( "death" );
 	level endon( "game_ended" );
 	wait( 1.0 );
 	if ( !isDefined( self ) )
@@ -299,10 +310,10 @@ black_hole_mine_think( owner, duration, radius )
 
 black_hole_pull_step( point, radSq, owner )
 {
-	zombies = live_zombies();
-	for ( i = 0; i < zombies.size; i++ )
+	snap = zm_copy_array( live_zombies() );
+	for ( i = 0; i < snap.size; i++ )
 	{
-		z = zombies[ i ];
+		z = snap[ i ];
 		if ( !isDefined( z ) || !isAlive( z ) )
 		{
 			continue;
@@ -314,7 +325,7 @@ black_hole_pull_step( point, radSq, owner )
 			{
 				playFx( level.zm_mine_fx[ "kill" ], point );
 			}
-			z doDamage( z.health + 1000, point, owner, owner, "MOD_EXPLOSIVE", "zombie_black_hole_bomb" );
+			z doDamage( z.health + 1000, point, owner, owner, 0, "MOD_EXPLOSIVE", 0, "zombie_black_hole_bomb" );
 		}
 		else if ( dSq <= radSq )
 		{
@@ -354,7 +365,7 @@ unshrink_zombie_watch()
 		{
 			if ( distanceSquared( players[ p ].origin, self.origin ) <= 2304 )
 			{
-				self doDamage( self.health + 100, players[ p ].origin, players[ p ], players[ p ], "MOD_MELEE", "trap_shrink_zm" );
+				self doDamage( self.health + 100, players[ p ].origin, players[ p ], players[ p ], 0, "MOD_MELEE", 0, "trap_shrink_zm" );
 				return;
 			}
 		}
@@ -377,7 +388,6 @@ unshrink_zombie_watch()
 
 shrink_mine_think( owner, duration, radius )
 {
-	self endon( "death" );
 	level endon( "game_ended" );
 	wait( 0.9 );
 	if ( !isDefined( self ) )
@@ -402,7 +412,6 @@ shrink_mine_think( owner, duration, radius )
 
 monkey_attractor_think( owner, duration, radius )
 {
-	self endon( "death" );
 	level endon( "game_ended" );
 	wait( 1.2 );
 	if ( !isDefined( self ) )
@@ -416,7 +425,7 @@ monkey_attractor_think( owner, duration, radius )
 	level.zm_attractors[ level.zm_attractors.size ] = node;
 	wait( duration * 1.0 );
 	level.zm_attractors = zm_load_array_remove( level.zm_attractors, node );
-	codol_radiusdamage( point, 220, 400, 120, owner, "MOD_EXPLOSIVE", "monkeybomb_mp" );
+	codol_radiusdamage( point, 220, 400, 120, owner, "monkeybomb_mp", "MOD_EXPLOSIVE" );
 }
 
 get_active_attractor( origin )
