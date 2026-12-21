@@ -453,6 +453,61 @@ wave_banner_for_player( shader, label )
 	}
 }
 
+show_event_banner( title, desc )
+{
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] thread event_banner_for_player( title, desc );
+	}
+}
+
+event_banner_for_player( title, desc )
+{
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+	tHud = create_event_text_elem( self, -96, 1.05, title );
+	dHud = undefined;
+	if ( isDefined( desc ) )
+	{
+		dHud = create_event_text_elem( self, -72, 0.75, desc );
+	}
+	wait( 3.6 );
+	if ( isDefined( tHud ) )
+	{
+		tHud fadeOverTime( 0.6 );
+		tHud.alpha = 0;
+	}
+	if ( isDefined( dHud ) )
+	{
+		dHud fadeOverTime( 0.6 );
+		dHud.alpha = 0;
+	}
+	wait( 0.65 );
+	if ( isDefined( tHud ) ) tHud destroy();
+	if ( isDefined( dHud ) ) dHud destroy();
+}
+
+create_event_text_elem( player, yOff, scale, label )
+{
+	hud = newClientHudElem( player );
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center_adjustable";
+	hud.vertAlign = "middle";
+	hud.x = 0;
+	hud.y = yOff;
+	hud.sort = 90;
+	hud.font = "hudbig";
+	hud.fontScale = scale;
+	hud.color = ( 0.32, 0.84, 1.0 );
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud setText( label );
+	hud.alpha = 1;
+	return hud;
+}
+
 register_heavy_health_bar( actor, maxhp )
 {
 	if ( !isDefined( level.za_heavy_bars ) )

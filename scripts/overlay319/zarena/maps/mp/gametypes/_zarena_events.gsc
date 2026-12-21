@@ -12,10 +12,76 @@ init_events()
 	level.za_double_points_until = 0;
 	level.za_instakill_until = 0;
 	level.za_active_event = "";
+	level.za_event_seq = 0;
+	level.za_quicksand_zones = [];
+	level.za_water_zones = [];
 	precache_pickup_assets();
+	if ( !za_is_coliseum() )
+	{
+		init_island_event_assets();
+	}
 	init_gambler();
 	init_chests();
 	init_cannons();
+	level thread clear_events_on_end();
+}
+
+init_island_event_assets()
+{
+	level.za_quicksand_zones = getEntArray( "quicksand", "targetname" );
+	level.za_water_zones = getEntArray( "water_trigger", "targetname" );
+	level.za_fx_quicksand = loadfx( "zombie/island/fx_zi_beach_quicksand" );
+	level.za_fx_cave_rocks = loadfx( "zombie/island/fx_zi_cave_cavein_rocks_a" );
+	level.za_fx_cave_impact = loadfx( "zombie/island/fx_zi_cave_cavein_impact_dirt" );
+	level.za_fx_elec_water = loadfx( "zombie/island/fx_zi_cave_electric_river_sparks" );
+	precacheString( &"ZARENA_RANDOM_EVENT_FOG" );
+	precacheString( &"ZARENA_RANDOM_EVENT_FOG_DESC" );
+	precacheString( &"ZARENA_RANDOM_EVENT_QUICKSAND" );
+	precacheString( &"ZARENA_RANDOM_EVENT_QUICKSAND_DESC" );
+	precacheString( &"ZARENA_RANDOM_EVENT_QUICKSAND_HINT" );
+	precacheString( &"ZARENA_RANDOM_EVENT_RAINSTORM" );
+	precacheString( &"ZARENA_RANDOM_EVENT_RAINSTORM_DESC" );
+	precacheString( &"ZARENA_RANDOM_EVENT_ECLIPSE" );
+	precacheString( &"ZARENA_RANDOM_EVENT_ECLIPSE_DESC" );
+	precacheString( &"ZARENA_RANDOM_EVENT_CAVEIN" );
+	precacheString( &"ZARENA_RANDOM_EVENT_CAVEIN_DESC" );
+	precacheString( &"ZARENA_RANDOM_EVENT_ELEC_RIVER" );
+	precacheString( &"ZARENA_RANDOM_EVENT_ELEC_RIVER_DESC" );
+}
+
+clear_events_on_end()
+{
+	level waittill( "zarena_end_game" );
+	clear_wave_random_event();
+}
+
+pick_island_event_kind( wave, region )
+{
+	if ( region == "beach" )
+	{
+		if ( wave == 1 || randomInt( 2 ) == 0 )
+		{
+			return "fog";
+		}
+		return "sand";
+	}
+	if ( region == "jungle" )
+	{
+		if ( randomInt( 2 ) == 0 )
+		{
+			return "rain";
+		}
+		return "eclipse";
+	}
+	if ( region == "cavern" )
+	{
+		if ( randomInt( 2 ) == 0 )
+		{
+			return "fall";
+		}
+		return "electric";
+	}
+	return "";
 }
 
 start_wave_random_event( wave, region )
@@ -24,64 +90,440 @@ start_wave_random_event( wave, region )
 	{
 		return;
 	}
-	level thread run_island_wave_event( wave, region );
+	clear_wave_random_event();
+	kind = pick_island_event_kind( wave, region );
+	if ( kind == "" )
+	{
+		return;
+	}
+	level.za_event_seq = level.za_event_seq + 1;
+	level.za_active_event = kind;
+	level thread run_island_wave_event( level.za_event_seq, kind );
 }
 
-run_island_wave_event( wave, region )
+announce_event_banner_and_voice( seq, kind )
+{
+	title = &"ZARENA_RANDOM_EVENT_FOG";
+	desc = &"ZARENA_RANDOM_EVENT_FOG_DESC";
+	alias = "za_m1_re_fog" + ( 1 + randomInt( 2 ) );
+	if ( kind == "sand" )
+	{
+		title = &"ZARENA_RANDOM_EVENT_QUICKSAND";
+		desc = &"ZARENA_RANDOM_EVENT_QUICKSAND_DESC";
+		alias = "za_m1_re_quicksand";
+	}
+	else if ( kind == "rain" )
+	{
+		title = &"ZARENA_RANDOM_EVENT_RAINSTORM";
+		desc = &"ZARENA_RANDOM_EVENT_RAINSTORM_DESC";
+		alias = "za_m1_re_rain" + ( 1 + randomInt( 3 ) );
+	}
+	else if ( kind == "eclipse" )
+	{
+		title = &"ZARENA_RANDOM_EVENT_ECLIPSE";
+		desc = &"ZARENA_RANDOM_EVENT_ECLIPSE_DESC";
+		alias = "za_m1_re_eclipse" + ( 1 + randomInt( 2 ) );
+	}
+	else if ( kind == "fall" )
+	{
+		title = &"ZARENA_RANDOM_EVENT_CAVEIN";
+		desc = &"ZARENA_RANDOM_EVENT_CAVEIN_DESC";
+		alias = "za_m1_re_cavein" + ( 1 + randomInt( 2 ) );
+	}
+	else if ( kind == "electric" )
+	{
+		title = &"ZARENA_RANDOM_EVENT_ELEC_RIVER";
+		desc = &"ZARENA_RANDOM_EVENT_ELEC_RIVER_DESC";
+		alias = "za_m1_re_elecriver" + ( 1 + randomInt( 2 ) );
+	}
+	maps\mp\gametypes\_zarena_scoreboard::show_info_card( "luckyevent" );
+	maps\mp\gametypes\_zarena_hud::show_event_banner( title, desc );
+	level thread play_event_voice_when_free( seq, alias );
+}
+
+play_event_voice_when_free( seq, alias )
 {
 	level endon( "zarena_end_game" );
-	if ( region == "beach" )
+	deadline = getTime() + 9000;
+	while ( event_is_active( seq ) && getTime() < deadline )
 	{
-		if ( wave == 1 || randomInt( 2 ) == 0 )
+		if ( !isDefined( level.zarena_voice_until ) || getTime() >= level.zarena_voice_until )
 		{
-			level.za_active_event = "fog";
-			maps\mp\gametypes\_zarena_scoreboard::show_info_card( "luckyevent" );
-			setExpFog( 48, 260, 0.45, 0.50, 0.55, 0.65, 1.5 );
-			za_log( "random event active: ghostly fog" );
-			wait( 3.0 );
-			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_fog2", false, 2000 );
+			maps\mp\gametypes\_zarena_hud::announce_priority( alias, true, 1800 );
+			return;
 		}
-		else
+		wait( 0.1 );
+	}
+}
+
+event_is_active( seq )
+{
+	return isDefined( level.za_event_seq ) && level.za_event_seq == seq && level.za_active_event != "" && !level.game_ended;
+}
+
+apply_event_atmosphere( kind )
+{
+	if ( kind == "fog" )
+	{
+		setExpFog( 48, 260, 0.56, 0.62, 0.67, 0.98, 1.0, 1, 0, 90 );
+	}
+	else if ( kind == "eclipse" )
+	{
+		setExpFog( 24, 210, 0.06, 0.07, 0.10, 0.98, 1.0, 1, 0, 90 );
+	}
+	else if ( kind == "rain" )
+	{
+		setExpFog( 96, 540, 0.25, 0.30, 0.37, 0.75, 1.0, 1, 0, 90 );
+	}
+}
+
+run_island_wave_event( seq, kind )
+{
+	level endon( "zarena_end_game" );
+	za_log( "random event active: " + kind );
+	announce_event_banner_and_voice( seq, kind );
+	wait( 3.0 );
+	if ( !event_is_active( seq ) )
+	{
+		return;
+	}
+	apply_event_atmosphere( kind );
+	nextCaveMs = getTime() + 1500;
+	while ( event_is_active( seq ) )
+	{
+		now = getTime();
+		if ( kind == "fall" && now >= nextCaveMs )
 		{
-			level.za_active_event = "sand";
-			setExpFog( 96, 520, 0.72, 0.60, 0.40, 0.50, 1.5 );
-			za_log( "random event active: sandstorm" );
+			nextCaveMs = now + 5500;
+			trigger_cave_in_rockfall( seq );
+		}
+		tick_event_players( kind, now );
+		wait( 0.05 );
+	}
+}
+
+tick_event_players( kind, now )
+{
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( !za_player_valid( p ) )
+		{
+			release_player_sand( p );
+			continue;
+		}
+		if ( kind == "sand" )
+		{
+			p update_player_quicksand( now );
+		}
+		else if ( kind == "rain" )
+		{
+			p update_player_rain_slip();
+		}
+		else if ( kind == "electric" )
+		{
+			p update_player_electric_water( now );
 		}
 	}
-	else if ( region == "jungle" )
+}
+
+player_touches_any( zones )
+{
+	if ( !isDefined( zones ) )
 	{
-		if ( randomInt( 2 ) == 0 )
+		return false;
+	}
+	for ( i = 0; i < zones.size; i++ )
+	{
+		if ( isDefined( zones[ i ] ) && self isTouching( zones[ i ] ) )
 		{
-			level.za_active_event = "rain";
-			setExpFog( 96, 540, 0.35, 0.42, 0.50, 0.60, 1.5 );
-			wait( 3.0 );
-			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_rain2", false, 2000 );
-		}
-		else
-		{
-			level.za_active_event = "eclipse";
-			setExpFog( 24, 210, 0.06, 0.07, 0.12, 0.85, 1.5 );
-			wait( 3.0 );
-			maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_eclipse2", false, 2000 );
+			return true;
 		}
 	}
-	else if ( region == "cavern" )
+	return false;
+}
+
+is_hard_surface( mat )
+{
+	return isSubStr( mat, "wood" ) || isSubStr( mat, "plank" ) || isSubStr( mat, "brick" ) || isSubStr( mat, "stone" ) || isSubStr( mat, "rock" );
+}
+
+player_on_wet_surface()
+{
+	if ( !self isOnGround() )
 	{
-		level.za_active_event = "cave";
-		setExpFog( 64, 340, 0.28, 0.34, 0.30, 0.65, 1.5 );
-		wait( 3.0 );
-		maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_re_cavein1", false, 2000 );
+		return false;
+	}
+	mat = codol_groundMaterial( self.origin );
+	if ( is_hard_surface( mat ) )
+	{
+		return false;
+	}
+	if ( codol_isPointInWater( self.origin + ( 0, 0, 2 ) ) )
+	{
+		return true;
+	}
+	return self player_touches_any( level.za_water_zones ) && isSubStr( mat, "water" );
+}
+
+player_on_sand_surface()
+{
+	if ( !self isOnGround() )
+	{
+		return false;
+	}
+	mat = codol_groundMaterial( self.origin );
+	if ( is_hard_surface( mat ) || isSubStr( mat, "concrete" ) || isSubStr( mat, "metal" ) )
+	{
+		return false;
+	}
+	tr = bulletTrace( self.origin + ( 0, 0, 12 ), self.origin - ( 0, 0, 24 ), false, self );
+	if ( tr[ "fraction" ] >= 1 || !isDefined( tr[ "surfacetype" ] ) )
+	{
+		return false;
+	}
+	if ( tr[ "surfacetype" ] == "sand" || isSubStr( mat, "sand" ) )
+	{
+		return true;
+	}
+	inZone = self player_touches_any( level.za_quicksand_zones );
+	return inZone && ( tr[ "surfacetype" ] == "mud" || tr[ "surfacetype" ] == "dirt" );
+}
+
+player_pressed_escape()
+{
+	return self jumpButtonPressed() || self forwardButtonPressed() || self backButtonPressed() || self moveLeftButtonPressed() || self moveRightButtonPressed();
+}
+
+update_player_quicksand( now )
+{
+	if ( isDefined( self.za_sand_start_ms ) && isDefined( self.za_sand_top ) )
+	{
+		if ( self player_pressed_escape() )
+		{
+			release_player_sand( self );
+			self.za_sand_cool_until = now + 1000;
+			return;
+		}
+		sink = min( 24, ( now - self.za_sand_start_ms ) / 1000.0 * 4.0 );
+		self setOrigin( self.za_sand_top - ( 0, 0, sink ) );
+		if ( now >= self.za_sand_next_ms )
+		{
+			self.za_sand_next_ms = now + 1000;
+			self doDamage( 8, self.za_sand_top );
+		}
+		return;
+	}
+	if ( !self player_on_sand_surface() )
+	{
+		self.za_sand_next_ms = undefined;
+		return;
+	}
+	if ( isDefined( self.za_sand_cool_until ) && now < self.za_sand_cool_until )
+	{
+		return;
+	}
+	if ( !isDefined( self.za_sand_next_ms ) )
+	{
+		self.za_sand_next_ms = now + 2500;
+		return;
+	}
+	if ( now >= self.za_sand_next_ms )
+	{
+		self begin_player_quicksand( now );
+	}
+}
+
+begin_player_quicksand( now )
+{
+	self.za_sand_top = self.origin;
+	self.za_sand_start_ms = now;
+	self.za_sand_next_ms = now + 1000;
+	self iprintlnbold( &"ZARENA_RANDOM_EVENT_QUICKSAND_HINT" );
+	if ( !isDefined( self.za_sand_fx_ent ) )
+	{
+		self thread attach_quicksand_fx( self.origin );
+	}
+	if ( !isDefined( self.za_sand_dc_watch ) )
+	{
+		self.za_sand_dc_watch = true;
+		self thread watch_quicksand_disconnect();
+	}
+}
+
+attach_quicksand_fx( pos )
+{
+	self endon( "disconnect" );
+	if ( !isDefined( level.za_fx_quicksand ) || level.za_fx_quicksand <= 0 )
+	{
+		return;
+	}
+	ent = spawn( "script_model", pos );
+	if ( !isDefined( ent ) )
+	{
+		return;
+	}
+	ent setModel( "tag_origin" );
+	ent notSolid();
+	ent.angles = ( 270, 0, 0 );
+	self.za_sand_fx_ent = ent;
+	wait( 0.05 );
+	if ( !isDefined( self.za_sand_start_ms ) )
+	{
+		stop_quicksand_fx( self );
+		return;
+	}
+	playFxOnTag( level.za_fx_quicksand, ent, "tag_origin" );
+}
+
+stop_quicksand_fx( player )
+{
+	if ( !isDefined( player ) || !isDefined( player.za_sand_fx_ent ) )
+	{
+		return;
+	}
+	if ( isDefined( level.za_fx_quicksand ) && level.za_fx_quicksand > 0 )
+	{
+		stopFxOnTag( level.za_fx_quicksand, player.za_sand_fx_ent, "tag_origin" );
+	}
+	player.za_sand_fx_ent delete();
+	player.za_sand_fx_ent = undefined;
+}
+
+watch_quicksand_disconnect()
+{
+	self waittill( "disconnect" );
+	stop_quicksand_fx( self );
+	self.za_sand_dc_watch = undefined;
+}
+
+release_player_sand( player )
+{
+	if ( !isDefined( player ) )
+	{
+		return;
+	}
+	if ( isDefined( player.za_sand_start_ms ) )
+	{
+		if ( isDefined( player.za_sand_top ) )
+		{
+			player setOrigin( player.za_sand_top );
+		}
+		stop_quicksand_fx( player );
+		player.za_sand_start_ms = undefined;
+		player.za_sand_top = undefined;
+	}
+	player.za_sand_next_ms = undefined;
+}
+
+update_player_rain_slip()
+{
+	vel = self getVelocity();
+	if ( self player_on_wet_surface() )
+	{
+		tr = bulletTrace( self.origin + ( 0, 0, 12 ), self.origin - ( 0, 0, 24 ), false, self );
+		if ( tr[ "fraction" ] < 1 && isDefined( tr[ "normal" ] ) )
+		{
+			n = tr[ "normal" ];
+			flat = sqrt( n[ 0 ] * n[ 0 ] + n[ 1 ] * n[ 1 ] );
+			if ( flat >= 0.05 )
+			{
+				self setVelocity( ( vel[ 0 ] + ( n[ 0 ] / flat ) * 65, vel[ 1 ] + ( n[ 1 ] / flat ) * 65, vel[ 2 ] ) );
+			}
+		}
+		return;
+	}
+	if ( self player_on_sand_surface() && vel[ 0 ] * vel[ 0 ] + vel[ 1 ] * vel[ 1 ] > 10000 )
+	{
+		self setVelocity( ( vel[ 0 ] * 1.07, vel[ 1 ] * 1.07, vel[ 2 ] ) );
+	}
+}
+
+update_player_electric_water( now )
+{
+	if ( !self player_on_wet_surface() )
+	{
+		return;
+	}
+	if ( isDefined( self.za_elec_next_ms ) && now < self.za_elec_next_ms )
+	{
+		return;
+	}
+	self.za_elec_next_ms = now + 1000;
+	if ( isDefined( level.za_fx_elec_water ) && level.za_fx_elec_water > 0 )
+	{
+		playFX( level.za_fx_elec_water, self.origin );
+	}
+	self doDamage( 12, self.origin );
+}
+
+trigger_cave_in_rockfall( seq )
+{
+	players = za_get_alive_players();
+	if ( players.size <= 0 )
+	{
+		return;
+	}
+	target = players[ randomInt( players.size ) ];
+	pt = target.origin;
+	ceil = bulletTrace( pt + ( 0, 0, 44 ), pt + ( 0, 0, 540 ), false, target );
+	if ( ceil[ "fraction" ] >= 1 || ceil[ "normal" ][ 2 ] > -0.35 )
+	{
+		return;
+	}
+	fallPt = pt + ( 0, 0, 44 ) + ( ceil[ "position" ] - ( pt + ( 0, 0, 44 ) ) ) * 0.9;
+	if ( isDefined( level.za_fx_cave_rocks ) && level.za_fx_cave_rocks > 0 )
+	{
+		playFX( level.za_fx_cave_rocks, fallPt );
+	}
+	level thread resolve_cave_in_impact( seq, pt );
+}
+
+resolve_cave_in_impact( seq, pt )
+{
+	level endon( "zarena_end_game" );
+	wait( 1.35 );
+	if ( !event_is_active( seq ) )
+	{
+		return;
+	}
+	if ( isDefined( level.za_fx_cave_impact ) && level.za_fx_cave_impact > 0 )
+	{
+		playFX( level.za_fx_cave_impact, pt );
+	}
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		if ( distanceSquared( players[ i ].origin, pt ) <= 9216 )
+		{
+			players[ i ] doDamage( 28, pt + ( 0, 0, 80 ) );
+		}
 	}
 }
 
 clear_wave_random_event()
 {
-	if ( za_is_coliseum() || !isDefined( level.za_active_event ) || level.za_active_event == "" )
+	if ( za_is_coliseum() )
 	{
 		return;
 	}
+	if ( isDefined( level.za_event_seq ) )
+	{
+		level.za_event_seq = level.za_event_seq + 1;
+	}
+	had = isDefined( level.za_active_event ) && level.za_active_event != "";
 	level.za_active_event = "";
-	setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 1.5 );
+	if ( had )
+	{
+		setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 1.0, 1, 0, 90 );
+	}
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		release_player_sand( players[ i ] );
+		players[ i ].za_elec_next_ms = undefined;
+	}
 }
 
 precache_pickup_assets()
