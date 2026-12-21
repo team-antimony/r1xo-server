@@ -509,6 +509,25 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 	{
 		return;
 	}
+	if ( isDefined( eAttacker ) && isDefined( eAttacker.is_zombie ) && eAttacker.is_zombie )
+	{
+		now = getTime();
+		if ( isDefined( self.ignoreAttacker ) && self.ignoreAttacker == eAttacker )
+		{
+			return;
+		}
+		if ( isDefined( self.za_last_zombie_hit_ms ) && now - self.za_last_zombie_hit_ms < 120 )
+		{
+			return;
+		}
+		self.za_last_zombie_hit_ms = now;
+		self.ignoreAttacker = eAttacker;
+		self thread za_clear_ignore_attacker();
+		if ( sMeansOfDeath == "MOD_MELEE" || sMeansOfDeath == "MOD_PISTOL_BULLET" || sMeansOfDeath == "MOD_RIFLE_BULLET" )
+		{
+			iDamage = clamp_zarena_melee_damage( eAttacker );
+		}
+	}
 	self.zarena_last_damage = getTime();
 	if ( iDamage >= self.health )
 	{
@@ -517,6 +536,42 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 		return;
 	}
 	self finishPlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
+}
+
+clamp_zarena_melee_damage( attacker )
+{
+	// Retail dog_bite/zombie_melee inherit lethal MP melee damage (>=100); tune to fair multi-hit TTK.
+	if ( isDefined( attacker.zarena_boss_kind ) )
+	{
+		return 55;
+	}
+	spec = "";
+	if ( isDefined( attacker.zarena_species ) )
+	{
+		spec = attacker.zarena_species;
+	}
+	if ( spec == "dog" || spec == "fire_dog" )
+	{
+		return 30;
+	}
+	if ( spec == "hammer_twin" )
+	{
+		return 55;
+	}
+	if ( spec == "heavy" || spec == "cannon" || spec == "col_tank" || spec == "stop_sign" || spec == "pirate_wraith" )
+	{
+		return 50;
+	}
+	return 40;
+}
+
+za_clear_ignore_attacker()
+{
+	self notify( "za_new_ignore_attacker" );
+	self endon( "za_new_ignore_attacker" );
+	self endon( "disconnect" );
+	wait( 0.35 );
+	self.ignoreAttacker = undefined;
 }
 
 begin_down()
