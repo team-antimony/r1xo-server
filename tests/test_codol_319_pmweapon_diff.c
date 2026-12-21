@@ -139,8 +139,8 @@ extern unsigned char *BG_WeaponDefMut(int id);
 #endif
 
 static pm319_env_t g_env;
-static pm319_weapdef_t g_synth_defs[18];
-static char g_synth_names[18][64];
+static pm319_weapdef_t g_synth_defs[19];
+static char g_synth_names[19][64];
 
 enum {
   W_RIFLE = 1700,
@@ -160,7 +160,8 @@ enum {
   W_SCOPED = 1714,
   W_OFF_CL11 = 1715,
   W_M1014_NONSEG = 1716,
-  W_M1014_SEG = 1717
+  W_M1014_SEG = 1717,
+  W_USP = 1718
 };
 
 static void setup_synth_def(int id, const char *name, int weap_type,
@@ -252,6 +253,8 @@ static void init_all_defs(void) {
   setup_synth_def(W_CHEYTAC, "cheytac_mp", 0, 3, 1, 5, 30, 400, 2000, 500, 350);
   pm319_wr_i32(g_synth_defs[W_CHEYTAC - W_RIFLE].raw, DEF319_OFF_RECHAMBER_TIME,
                600);
+  pm319_wr_i32(g_synth_defs[W_CHEYTAC - W_RIFLE].raw, 2200, 250); /* quickDropTime */
+  setup_synth_def(W_USP, "usp_mp", 0, 5, 1, 12, 72, 79, 1625, 550, 449);
   setup_synth_def(W_TMP, "tmp_mp", 0, 1, 0, 15, 90, 60, 1200, 250, 200);
   setup_synth_def(W_G18, "g18_mp", 0, 2, 0, 33, 132, 55, 1300, 250, 200);
   setup_synth_def(W_PP2000, "pp2000_mp", 0, 1, 0, 20, 120, 70, 1250, 250, 200);
@@ -664,10 +667,10 @@ int main(void) {
     errs += run_scenario("05_rebolt_reload", W_CHEYTAC, W_TMP, mode, 35,
                          btn_fire_burst, NULL, NULL, NULL, NULL);
     /* 06 (retail): requesting the gun being put away again raises it (state 1,
-     * raise time, raise time; retail's own sub_425EE0 then restarts the idle
-     * anim on every hand). (legacy): it is the MW2 double-tap cancel - every
-     * hand ready at once, idle anim 1. Verified against retail sub_425EE0
-     * (raises via sub_424470) and the MW2 cancel path. */
+     * raise time; retail's own sub_425EE0 then restarts the idle anim 1 on
+     * every hand). (legacy): it is the MW2 double-tap cancel - every hand ready
+     * at once with 3.19's instant-cut force-idle anim 2 (0.0 s blend in
+     * sub_58DC50, matching IW3/IW4 WEAP_ANIM_FORCE_IDLE). */
     errs += run_scenario("06_doubletap_sw", W_CHEYTAC, W_TMP, mode, 5, NULL,
                          w_doubletap, NULL, NULL, &fin);
     if (!mode) {
@@ -680,7 +683,7 @@ int main(void) {
       }
     } else if (fin.ps.weapState[0].weaponState != 0 ||
                fin.ps.weapState[0].weaponTime != 0 ||
-               (fin.ps.weapState[0].weapAnim & 0x3FF) != 1) {
+               (fin.ps.weapState[0].weapAnim & 0x3FF) != 2) {
       printf("FAIL: 06_doubletap_sw (legacy) st=%d time=%d anim=%d\n",
              fin.ps.weapState[0].weaponState, fin.ps.weapState[0].weaponTime,
              fin.ps.weapState[0].weapAnim);
@@ -1179,6 +1182,29 @@ int main(void) {
         (s.ps.weapState[0].weapAnim & 0x3FF) != 0x1B) {
       printf("FAIL: 29c_sprint_swap (%s) st=%d anim=0x%x\n", tag,
              s.ps.weapState[0].weaponState, s.ps.weapState[0].weapAnim);
+      ++errs;
+    }
+
+    /* 29d: CheyTac -> USP quick drop (state 4, anim 22 with ammo / anim 24 empty, quickDropTime=250) */
+    init_sim(&s, W_CHEYTAC, W_USP);
+    errs += step_and_compare("29d_cheytac_usp_quick_drop", 1, &s, &s, 0u, W_USP, 0u);
+    if (s.ps.weapState[0].weaponState != 4 ||
+        (s.ps.weapState[0].weapAnim & 0x3FF) != 22 ||
+        s.ps.weapState[0].weaponTime != 250) {
+      printf("FAIL: 29d_cheytac_usp_quick_drop (%s) st=%d anim=%d time=%d\n", tag,
+             s.ps.weapState[0].weaponState, s.ps.weapState[0].weapAnim & 0x3FF,
+             s.ps.weapState[0].weaponTime);
+      ++errs;
+    }
+    init_sim(&s, W_CHEYTAC, W_USP);
+    s.ps.ammoClip[0].ammo[0] = 0;
+    errs += step_and_compare("29d_cheytac_usp_empty_quick_drop", 1, &s, &s, 0u, W_USP, 0u);
+    if (s.ps.weapState[0].weaponState != 4 ||
+        (s.ps.weapState[0].weapAnim & 0x3FF) != 24 ||
+        s.ps.weapState[0].weaponTime != 250) {
+      printf("FAIL: 29d_cheytac_usp_empty_quick_drop (%s) st=%d anim=%d time=%d\n", tag,
+             s.ps.weapState[0].weaponState, s.ps.weapState[0].weapAnim & 0x3FF,
+             s.ps.weapState[0].weaponTime);
       ++errs;
     }
   }
