@@ -554,15 +554,15 @@ za_score_popup_pulse()
 	hud.label = &"MP_PLUS";
 	hud setValue( self.za_score_popup_total );
 	hud.alpha = 0.9;
-	hud changeFontScaleOverTime( 0.1 );
-	hud.fontScale = 2.6;
-	wait( 0.1 );
-	hud changeFontScaleOverTime( 0.2 );
-	hud.fontScale = 0.75;
+	hud changeFontScaleOverTime( 0.08 );
+	hud.fontScale = 1.6;
+	wait( 0.08 );
+	hud changeFontScaleOverTime( 0.16 );
+	hud.fontScale = 0.65;
 	wait( 1.0 );
-	hud fadeOverTime( 0.5 );
+	hud fadeOverTime( 0.75 );
 	hud.alpha = 0;
-	wait( 0.5 );
+	wait( 0.75 );
 	self.za_score_popup_total = 0;
 }
 
@@ -577,13 +577,13 @@ ensure_score_popup_hud()
 	hud.alignY = "middle";
 	hud.horzAlign = "center";
 	hud.vertAlign = "middle";
-	hud.x = 0;
-	hud.y = -40;
+	hud.x = 29;
+	hud.y = -45;
 	hud.font = "hudbig";
-	hud.fontScale = 0.75;
-	hud.color = ( 0.25, 0.72, 1.0 );
-	hud.glowColor = ( 0.25, 0.72, 1.0 );
-	hud.glowAlpha = 0.2;
+	hud.fontScale = 0.65;
+	hud.color = ( 0.16, 0.65, 1.0 );
+	hud.glowColor = ( 0.0, 0.08, 0.22 );
+	hud.glowAlpha = 0.9;
 	hud.sort = 10000;
 	hud.archived = false;
 	hud.foreground = true;

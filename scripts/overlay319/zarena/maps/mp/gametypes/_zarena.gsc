@@ -856,8 +856,11 @@ zarena_wait_wave_ready( wave )
 	za_log( "wave " + wave + " ready in " + ready + "s" );
 	for ( left = ready; left > 0; left-- )
 	{
-		// Countdown clips run 2.3-3.0s each; fire at 5s and 2s so they never stack or bleed into wave start.
-		if ( left == 5 || left == 2 )
+		if ( left == ready && wave >= 2 )
+		{
+			maps\mp\gametypes\_zarena_hud::announce_countdown( 1 + ( wave % 5 ) );
+		}
+		else if ( left == 5 || left == 2 )
 		{
 			maps\mp\gametypes\_zarena_hud::announce_countdown( left );
 		}
@@ -887,6 +890,7 @@ zarena_start_wave( wave )
 		maps\mp\gametypes\_zarena_waves::set_dvar( "3444", level.zarena_wave_remaining );
 	}
 	maps\mp\gametypes\_zarena_hud::show_wave_banner( true );
+	maps\mp\gametypes\_zarena_hud::announce_priority( "za_m1_match_start4", true, 2500 );
 	maps\mp\gametypes\_zarena_events::start_wave_random_event( wave, level.zarena_region );
 	za_log( "wave " + wave + " start" );
 }

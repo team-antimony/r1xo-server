@@ -605,13 +605,58 @@ island_camera_spec( region )
 	}
 	else
 	{
-		// Start at beach_intro_camera (-9224,-848,512) and gently descend/pan toward the tubes over 10s.
-		spec.start_pos = ( -9224, -848, 512 );
-		spec.end_pos = ( -9140, -760, 448 );
+		// Start slightly higher/wider behind beach_intro_camera and swoop down toward the launch tubes.
+		spec.start_pos = ( -9480, -1060, 620 );
+		spec.end_pos = ( -8980, -560, 340 );
 		spec.focus = ( -8705, -129.15, 135.5 );
 		spec.hold_static = false;
 	}
 	return spec;
+}
+
+run_island_intro_tour( duration )
+{
+	cam = create_camera_carrier( ( -9480, -1060, 620 ), vectortoangles( ( -8705, -129.15, 135.5 ) - ( -9480, -1060, 620 ) ) );
+	if ( !isDefined( cam ) )
+	{
+		return;
+	}
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		players[ i ] cameraLinkTo( cam, "tag_origin" );
+	}
+	pan_camera_beat( cam, "beach", 4.0 );
+	if ( !level.game_ended )
+	{
+		pan_camera_beat( cam, "jungle", 2.0 );
+	}
+	if ( !level.game_ended )
+	{
+		pan_camera_beat( cam, "cavern", 2.0 );
+	}
+	if ( !level.game_ended )
+	{
+		pan_camera_beat( cam, "fortress", 2.0 );
+	}
+	release_camera_carrier( cam, players );
+}
+
+pan_camera_beat( cam, region, beatSec )
+{
+	if ( !isDefined( cam ) || level.game_ended )
+	{
+		return;
+	}
+	spec = island_camera_spec( region );
+	startAng = vectortoangles( spec.focus - spec.start_pos );
+	endAng = vectortoangles( spec.focus - spec.end_pos );
+	cam.origin = spec.start_pos;
+	cam.angles = startAng;
+	wait( 0.05 );
+	cam moveTo( spec.end_pos, beatSec, beatSec * 0.15, beatSec * 0.15 );
+	cam rotateTo( endAng, beatSec, beatSec * 0.15, beatSec * 0.15 );
+	wait( beatSec );
 }
 
 run_players_camera_pan( region, duration )
@@ -768,6 +813,8 @@ wait_in_tubes_countdown( seconds )
 	level endon( "zarena_end_game" );
 	deadline = getTime() + int( seconds * 1000 );
 	lastShown = -1;
+	level.za_wait_color_restored = false;
+	visionSetNaked( "mpIntro", 0 );
 	hud = create_waiting_countdown_hud();
 	za_log( "waiting for players in launch tubes: " + seconds + "s" );
 	while ( getTime() < deadline && !level.game_ended )
@@ -781,19 +828,34 @@ wait_in_tubes_countdown( seconds )
 		if ( left != lastShown )
 		{
 			lastShown = left;
-			if ( isDefined( level.za_wait_label_hud ) && left <= 5 )
-			{
-				level.za_wait_label_hud setText( &"MP_MATCH_STARTING_IN" );
-			}
-			if ( isDefined( hud ) )
-			{
-				hud setValue( left );
-				level thread pulse_wait_timer_hud( hud );
-			}
+			update_wait_countdown_tick( hud, left );
 		}
 		wait( 0.1 );
 	}
+	if ( !level.za_wait_color_restored )
+	{
+		visionSetNaked( getDvar( "mapname" ), 1.0 );
+	}
 	destroy_waiting_countdown_hud( hud );
+}
+
+update_wait_countdown_tick( hud, left )
+{
+	if ( left <= 5 && !level.za_wait_color_restored )
+	{
+		level.za_wait_color_restored = true;
+		visionSetNaked( getDvar( "mapname" ), 2.0 );
+		if ( isDefined( level.za_wait_label_hud ) )
+		{
+			level.za_wait_label_hud setText( &"MP_MATCH_STARTING_IN" );
+		}
+		maps\mp\gametypes\_zarena_hud::announce_countdown( 5 );
+	}
+	if ( isDefined( hud ) )
+	{
+		hud setValue( left );
+		level thread pulse_wait_timer_hud( hud );
+	}
 }
 
 pulse_wait_timer_hud( hud )
@@ -948,7 +1010,14 @@ present_splash_and_camera( region, selector, duration )
 	{
 		maps\mp\gametypes\_zarena_hud::open_intro_splash( players[ i ], selector );
 	}
-	run_players_camera_pan( region, duration );
+	if ( !za_is_coliseum() && region == "beach" && duration >= 8.0 )
+	{
+		run_island_intro_tour( duration );
+	}
+	else
+	{
+		run_players_camera_pan( region, duration );
+	}
 	for ( j = 0; j < players.size; j++ )
 	{
 		maps\mp\gametypes\_zarena_hud::close_intro_splash( players[ j ] );
@@ -1042,6 +1111,7 @@ run_boss_camera_intro( kind )
 cleanup_intro_on_end()
 {
 	level waittill( "zarena_end_game" );
+	visionSetNaked( getDvar( "mapname" ), 0.5 );
 	release_players_from_tubes();
 	if ( isDefined( level.za_active_cameras ) )
 	{
