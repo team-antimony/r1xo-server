@@ -810,6 +810,7 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	if ( isPlayer( attacker ) && !bookkeeping )
 	{
 		za_award_kill( attacker, sMeansOfDeath, sHitLoc );
+		maps\mp\gametypes\_zarena_scoreboard::add_scoreboard_kill();
 	}
 	self.ignoreme = true;
 	if ( isDefined( self.zarena_keggernaut ) && self.zarena_keggernaut )
