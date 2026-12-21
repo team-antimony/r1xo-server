@@ -25,7 +25,7 @@ main()
 
 	self.animplaybackrate = 0.9 + randomFloat( 0.2 );
 	self.moveplaybackrate = self.animplaybackrate;
-	self.meleeattackdist = 48;
+	self.meleeattackdist = 72;
 	self.stopanimdistsq = 1024;
 	self.safetochangescript = true;
 

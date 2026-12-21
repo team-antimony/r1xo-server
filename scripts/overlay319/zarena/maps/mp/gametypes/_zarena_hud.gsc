@@ -512,6 +512,7 @@ create_event_text_elem( player, yOff, scale, label )
 precache_tip_assets()
 {
 	precacheString( &"MP_WAITING_FOR_MORE_PLAYERS" );
+	precacheString( &"MP_MATCH_STARTING_IN" );
 	precacheString( &"ZARENA_HINT" );
 	precacheString( &"ZARENA_LOADOUT_CHANGE" );
 }

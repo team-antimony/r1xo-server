@@ -181,13 +181,14 @@ run_island_wave_event( seq, kind )
 {
 	level endon( "zarena_end_game" );
 	za_log( "random event active: " + kind );
-	announce_event_banner_and_voice( seq, kind );
-	wait( 3.0 );
+	apply_event_atmosphere( kind );
+	// Let the wave-start banner (2.5s + 0.5s fade) clear before drawing the event banner.
+	wait( 3.2 );
 	if ( !event_is_active( seq ) )
 	{
 		return;
 	}
-	apply_event_atmosphere( kind );
+	announce_event_banner_and_voice( seq, kind );
 	nextCaveMs = getTime() + 1500;
 	while ( event_is_active( seq ) )
 	{

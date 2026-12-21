@@ -511,10 +511,10 @@ configure_zarena_enemy( ai, health, species, speed )
 	ai.allowdeath = true;
 	ai.ignoreall = false;
 	ai.ignoreme = false;
-	ai.meleeattackdist = 64;
-	ai.pathEnemyFightDist = 64;
+	ai.meleeattackdist = 72;
+	ai.pathEnemyFightDist = 72;
 	ai.goalradius = 32;
-	ai.goalheight = 96;
+	ai.goalheight = 128;
 	ai.stopanimdistsq = 3600;
 	ai.safetochangescript = true;
 	ai.zarena_species = species;

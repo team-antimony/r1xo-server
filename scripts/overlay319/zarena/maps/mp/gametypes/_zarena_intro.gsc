@@ -379,35 +379,39 @@ play_tube_end_audio( player )
 	za_safe_sound( player, "zmb_intro_tube_top_open" );
 }
 
-// Two-step seat: spawn() at valid surface origin first, then pin down to shaft bottom.
-// Keep controls unfrozen so players can look around (free POV) while waiting and rising.
+// Two-step seat: spawn() at valid surface origin first, then attach to a tube mover.
+// linkTo keeps gravity prediction off (zero bouncing) while allowing free POV look.
 seat_player_two_step( player, node )
 {
 	player unlink();
+	destroy_player_tube_mover( player );
 	player spawn( node.exit_origin, node.angles );
 	player maps\mp\gametypes\_zarena::reapply_loadout_and_perks();
 	player freezeControls( false );
 	player allowJump( false );
 	player disableOffhandWeapons();
+	mover = spawn( "script_model", node.origin );
+	if ( za_safe_model( "tag_origin" ) )
+	{
+		mover setModel( "tag_origin" );
+	}
+	mover notSolid();
+	mover.angles = node.angles;
+	player.za_tube_mover = mover;
 	player.za_in_launch_tube = true;
 	player.za_seat_pos = node.origin;
 	player.za_seat_hold = true;
-	player thread pin_player_seat();
 	player setOrigin( node.origin );
+	player linkTo( mover );
 }
 
-pin_player_seat()
+destroy_player_tube_mover( player )
 {
-	self endon( "disconnect" );
-	level endon( "zarena_end_game" );
-	while ( isDefined( self.za_seat_hold ) && self.za_seat_hold )
+	if ( isDefined( player ) && isDefined( player.za_tube_mover ) )
 	{
-		if ( !isAlive( self ) )
-		{
-			return;
-		}
-		self setOrigin( self.za_seat_pos );
-		wait( 0.05 );
+		player unlink();
+		player.za_tube_mover delete();
+		player.za_tube_mover = undefined;
 	}
 }
 
@@ -419,10 +423,13 @@ climb_player_smooth( player, node, duration, leadFlashSec )
 	player.za_climb_done = false;
 	player.za_climb_frac = 0.0;
 	player freezeControls( false );
+	if ( isDefined( player.za_tube_mover ) )
+	{
+		player.za_tube_mover moveTo( node.exit_origin, duration );
+	}
 	startMs = getTime();
 	durMs = duration * 1000.0;
 	flashMs = ( duration - leadFlashSec ) * 1000.0;
-	totalDz = node.exit_origin[ 2 ] - node.origin[ 2 ];
 	play_tube_start_audio( player );
 	for ( ;; )
 	{
@@ -442,9 +449,9 @@ climb_player_smooth( player, node, duration, leadFlashSec )
 		{
 			break;
 		}
-		player setOrigin( ( node.origin[ 0 ], node.origin[ 1 ], node.origin[ 2 ] + totalDz * frac ) );
 		wait( 0.05 );
 	}
+	destroy_player_tube_mover( player );
 	player setOrigin( node.exit_origin );
 	player.za_climb_frac = 1.0;
 	play_tube_end_audio( player );
@@ -720,7 +727,7 @@ release_players_for_flyover()
 	{
 		p = players[ i ];
 		p.za_seat_hold = false;
-		p unlink();
+		destroy_player_tube_mover( p );
 		if ( isDefined( p.za_in_launch_tube ) && p.za_in_launch_tube )
 		{
 			slot = i % level.za_intro_nodes.size;
@@ -774,9 +781,14 @@ wait_in_tubes_countdown( seconds )
 		if ( left != lastShown )
 		{
 			lastShown = left;
+			if ( isDefined( level.za_wait_label_hud ) && left <= 5 )
+			{
+				level.za_wait_label_hud setText( &"MP_MATCH_STARTING_IN" );
+			}
 			if ( isDefined( hud ) )
 			{
 				hud setValue( left );
+				level thread pulse_wait_timer_hud( hud );
 			}
 		}
 		wait( 0.1 );
@@ -784,38 +796,52 @@ wait_in_tubes_countdown( seconds )
 	destroy_waiting_countdown_hud( hud );
 }
 
+pulse_wait_timer_hud( hud )
+{
+	level notify( "za_wait_timer_pulse" );
+	level endon( "za_wait_timer_pulse" );
+	level endon( "zarena_end_game" );
+	if ( !isDefined( hud ) ) return;
+	hud changeFontScaleOverTime( 0.1 );
+	hud.fontScale = 2.3;
+	wait( 0.1 );
+	if ( !isDefined( hud ) ) return;
+	hud changeFontScaleOverTime( 0.2 );
+	hud.fontScale = 1.15;
+}
+
 create_waiting_countdown_hud()
 {
 	txt = newHudElem();
 	txt.alignX = "center";
-	txt.alignY = "top";
+	txt.alignY = "middle";
 	txt.horzAlign = "center";
-	txt.vertAlign = "top";
+	txt.vertAlign = "middle";
 	txt.x = 0;
-	txt.y = 44;
-	txt.sort = 95;
-	txt.font = "hudbig";
-	txt.fontScale = 0.85;
-	txt.color = ( 1.0, 0.92, 0.45 );
+	txt.y = -8;
+	txt.sort = 1001;
+	txt.font = "objective";
+	txt.fontScale = 1.4;
+	txt.color = ( 1.0, 1.0, 1.0 );
 	txt.alpha = 1;
-	txt.foreground = true;
+	txt.foreground = false;
 	txt.hidewheninmenu = true;
 	txt setText( &"MP_WAITING_FOR_MORE_PLAYERS" );
 	level.za_wait_label_hud = txt;
 
 	num = newHudElem();
 	num.alignX = "center";
-	num.alignY = "top";
+	num.alignY = "middle";
 	num.horzAlign = "center";
-	num.vertAlign = "top";
+	num.vertAlign = "middle";
 	num.x = 0;
-	num.y = 70;
-	num.sort = 95;
+	num.y = 26;
+	num.sort = 1001;
 	num.font = "hudbig";
-	num.fontScale = 1.25;
-	num.color = ( 1.0, 1.0, 1.0 );
+	num.fontScale = 1.15;
+	num.color = ( 0.28, 0.65, 1.0 );
 	num.alpha = 1;
-	num.foreground = true;
+	num.foreground = false;
 	num.hidewheninmenu = true;
 	return num;
 }
@@ -937,7 +963,7 @@ release_players_from_tubes()
 		p = players[ i ];
 		p.za_seat_hold = false;
 		p cameraUnlink();
-		p unlink();
+		destroy_player_tube_mover( p );
 		if ( isDefined( p.za_in_launch_tube ) && p.za_in_launch_tube )
 		{
 			slot = i % level.za_intro_nodes.size;

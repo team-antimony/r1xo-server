@@ -536,43 +536,60 @@ za_score_popup( amount )
 	{
 		return;
 	}
-	if ( !isDefined( self.za_score_popups ) )
+	if ( !isDefined( self.za_score_popup_total ) )
 	{
-		self.za_score_popups = [];
-		self.za_score_popup_idx = 0;
+		self.za_score_popup_total = 0;
 	}
-	idx = self.za_score_popup_idx % 5;
-	self.za_score_popup_idx = self.za_score_popup_idx + 1;
-	hud = self ensure_score_popup_slot( idx );
-	hud.x = 29;
-	hud.y = -45 - idx * 14;
-	hud.alpha = 1;
-	hud setText( &"MP_PLUS", amount );
-	hud fadeOverTime( 0.65 );
-	hud.alpha = 0;
+	self.za_score_popup_total = self.za_score_popup_total + amount;
+	self thread za_score_popup_pulse();
 }
 
-ensure_score_popup_slot( idx )
+za_score_popup_pulse()
 {
-	if ( isDefined( self.za_score_popups[ idx ] ) )
+	self notify( "za_score_popup_pulse" );
+	self endon( "za_score_popup_pulse" );
+	self endon( "disconnect" );
+	level endon( "zarena_end_game" );
+	hud = self ensure_score_popup_hud();
+	hud.label = &"MP_PLUS";
+	hud setValue( self.za_score_popup_total );
+	hud.alpha = 0.9;
+	hud changeFontScaleOverTime( 0.1 );
+	hud.fontScale = 2.6;
+	wait( 0.1 );
+	hud changeFontScaleOverTime( 0.2 );
+	hud.fontScale = 0.75;
+	wait( 1.0 );
+	hud fadeOverTime( 0.5 );
+	hud.alpha = 0;
+	wait( 0.5 );
+	self.za_score_popup_total = 0;
+}
+
+ensure_score_popup_hud()
+{
+	if ( isDefined( self.za_score_popup_hud ) )
 	{
-		return self.za_score_popups[ idx ];
+		return self.za_score_popup_hud;
 	}
 	hud = newClientHudElem( self );
 	hud.alignX = "center";
 	hud.alignY = "middle";
 	hud.horzAlign = "center";
 	hud.vertAlign = "middle";
+	hud.x = 0;
+	hud.y = -40;
 	hud.font = "hudbig";
-	hud.fontScale = 1.2;
+	hud.fontScale = 0.75;
 	hud.color = ( 0.25, 0.72, 1.0 );
-	hud.glowColor = ( 0, 0, 0 );
-	hud.glowAlpha = 0;
-	hud.archived = true;
+	hud.glowColor = ( 0.25, 0.72, 1.0 );
+	hud.glowAlpha = 0.2;
+	hud.sort = 10000;
+	hud.archived = false;
 	hud.foreground = true;
 	hud.hidewheninmenu = true;
 	hud.alpha = 0;
-	self.za_score_popups[ idx ] = hud;
+	self.za_score_popup_hud = hud;
 	return hud;
 }
 
@@ -637,16 +654,10 @@ za_destroy_player_huds( player )
 		player.za_hitmarker destroy();
 		player.za_hitmarker = undefined;
 	}
-	if ( isDefined( player.za_score_popups ) )
+	if ( isDefined( player.za_score_popup_hud ) )
 	{
-		for ( i = 0; i < player.za_score_popups.size; i++ )
-		{
-			if ( isDefined( player.za_score_popups[ i ] ) )
-			{
-				player.za_score_popups[ i ] destroy();
-			}
-		}
-		player.za_score_popups = undefined;
+		player.za_score_popup_hud destroy();
+		player.za_score_popup_hud = undefined;
 	}
 	if ( isDefined( player.za_dmg_nums ) )
 	{

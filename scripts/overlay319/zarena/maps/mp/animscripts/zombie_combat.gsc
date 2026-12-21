@@ -98,5 +98,16 @@ zombie_try_hit()
 	{
 		return;
 	}
-	self melee();
+	hit = self melee();
+	if ( isDefined( hit ) || !isPlayer( self.enemy ) )
+	{
+		return;
+	}
+	dx = self.enemy.origin[ 0 ] - self.origin[ 0 ];
+	dy = self.enemy.origin[ 1 ] - self.origin[ 1 ];
+	dz = abs( self.enemy.origin[ 2 ] - self.origin[ 2 ] );
+	if ( dx * dx + dy * dy <= 6084 && dz <= 72 && sightTracePassed( self.origin + ( 0, 0, 48 ), self.enemy getEye(), false, self ) )
+	{
+		self.enemy doDamage( 25, self.origin, self, self, 0, "MOD_MELEE" );
+	}
 }
