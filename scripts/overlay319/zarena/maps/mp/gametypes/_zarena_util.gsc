@@ -488,8 +488,6 @@ za_score_popup( amount )
 	hud.y = -45 - idx * 14;
 	hud.alpha = 1;
 	hud setText( &"MP_PLUS", amount );
-	hud moveOverTime( 0.65 );
-	hud.y = hud.y - 24;
 	hud fadeOverTime( 0.65 );
 	hud.alpha = 0;
 }

@@ -19,6 +19,8 @@ init_coliseum_mechanics()
 	{
 		precacheItem( "warhammer_mp" );
 	}
+	precacheString( &"ZARENA_TRAP_ACTIVATE" );
+	precacheString( &"ZARENA_TRAP_COOLDOWN" );
 	init_coliseum_pulse_cannons();
 	init_coliseum_door_flames();
 	za_log( "za_coliseum mechanics initialized (6 pulse cannons + door flames)" );
@@ -53,12 +55,13 @@ init_coliseum_pulse_cannons()
 coliseum_pulse_cannon_think()
 {
 	level endon( "zarena_end_game" );
-	za_set_hint( self, "Hold Use to fire Pulse Cannon (250 pts)" );
 	cooldownUntil = 0;
 	for ( ;; )
 	{
 		wait( 0.2 );
-		if ( getTime() < cooldownUntil )
+		ready = getTime() >= cooldownUntil;
+		update_cannon_prompts( self.origin, self.za_cannon_id, ready );
+		if ( !ready )
 		{
 			continue;
 		}
@@ -77,6 +80,45 @@ coliseum_pulse_cannon_think()
 		fire_pulse_cannon( self.za_cannon_origin, shooter, self.za_cannon_id );
 		cooldownUntil = getTime() + 6000;
 	}
+}
+
+update_cannon_prompts( origin, cannonId, ready )
+{
+	ownerTag = "cannon_" + cannonId;
+	players = za_get_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		near = za_player_valid( p ) && distanceSquared( p.origin, origin ) <= 10000;
+		if ( near && ( !isDefined( p.za_hint_owner ) || p.za_hint_owner == ownerTag ) )
+		{
+			show_cannon_hint( p, ownerTag, ready );
+		}
+		else if ( isDefined( p.za_hint_owner ) && p.za_hint_owner == ownerTag )
+		{
+			p forceUseHintOff();
+			p.za_hint_owner = undefined;
+			p.za_cannon_hint_ready = undefined;
+		}
+	}
+}
+
+show_cannon_hint( p, ownerTag, ready )
+{
+	if ( isDefined( p.za_hint_owner ) && p.za_hint_owner == ownerTag && isDefined( p.za_cannon_hint_ready ) && p.za_cannon_hint_ready == ready )
+	{
+		return;
+	}
+	if ( ready )
+	{
+		p forceUseHintOn( &"ZARENA_TRAP_ACTIVATE" );
+	}
+	else
+	{
+		p forceUseHintOn( &"ZARENA_TRAP_COOLDOWN" );
+	}
+	p.za_hint_owner = ownerTag;
+	p.za_cannon_hint_ready = ready;
 }
 
 find_cannon_user( origin )
