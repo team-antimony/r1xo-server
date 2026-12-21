@@ -98,16 +98,39 @@ zombie_try_hit()
 	{
 		return;
 	}
-	hit = self melee();
-	if ( isDefined( hit ) || !isPlayer( self.enemy ) )
+	self thread zombie_delayed_hit( self.enemy );
+}
+
+zombie_delayed_hit( enemy )
+{
+	self endon( "death" );
+	self endon( "killanimscript" );
+	// Brief evasion window so sprinting past a zombie lets you dodge the swipe.
+	wait( 0.14 );
+	if ( !isDefined( enemy ) || !isAlive( enemy ) || !isPlayer( enemy ) )
 	{
 		return;
 	}
-	dx = self.enemy.origin[ 0 ] - self.origin[ 0 ];
-	dy = self.enemy.origin[ 1 ] - self.origin[ 1 ];
-	dz = abs( self.enemy.origin[ 2 ] - self.origin[ 2 ] );
-	if ( dx * dx + dy * dy <= 6084 && dz <= 72 && sightTracePassed( self.origin + ( 0, 0, 48 ), self.enemy getEye(), false, self ) )
+	dx = enemy.origin[ 0 ] - self.origin[ 0 ];
+	dy = enemy.origin[ 1 ] - self.origin[ 1 ];
+	dz = abs( enemy.origin[ 2 ] - self.origin[ 2 ] );
+	distSq = dx * dx + dy * dy;
+	if ( distSq > 3844 || dz > 64 )
 	{
-		self.enemy doDamage( 25, self.origin, self, self, 0, "MOD_MELEE" );
+		return;
+	}
+	if ( distSq > 1 )
+	{
+		dir = vectorNormalize( ( dx, dy, 0 ) );
+		fwd = anglesToForward( ( 0, self.angles[ 1 ], 0 ) );
+		if ( vectorDot( fwd, dir ) < 0.30 )
+		{
+			return;
+		}
+	}
+	hit = self melee();
+	if ( !isDefined( hit ) && sightTracePassed( self.origin + ( 0, 0, 48 ), enemy getEye(), false, self ) )
+	{
+		enemy doDamage( 25, self.origin, self, self, 0, "MOD_MELEE" );
 	}
 }
