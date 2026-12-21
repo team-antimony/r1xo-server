@@ -12,7 +12,7 @@ init_audio_fx()
 	level.zm_fx[ "tesla_impact" ] = safe_load_fx( "maps/zombie/fx_tesla_impact_axis" );
 	level.zm_fx[ "monkey_light" ] = safe_load_fx( "maps/zombie/fx_zombie_monkey_light" );
 	level.zm_fx[ "brute_death" ] = safe_load_fx( "zombie/fx_zm_kingpin_death" );
-	level.zm_fx[ "blue_glow" ] = safe_load_fx( "misc/aircraft_light_cockpit_blue" );
+	level.zm_fx[ "blue_glow" ] = safe_load_fx( "misc/fx_zombie_powerup_on" );
 	level.zm_fx[ "blue_burst" ] = safe_load_fx( "weapon/irradiated/irradiated_death_blue_exp" );
 	level.zm_fx[ "elec_shock" ] = safe_load_fx( "weapon/famasss/fx_wpn_electric_shock" );
 	level.zm_fx[ "elec_bolt" ] = safe_load_fx( "zombie/ship/lightning_bolt" );

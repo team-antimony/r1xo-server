@@ -106,9 +106,66 @@ default_max_zombie_func( maxNum, roundNum )
 	return maxNum;
 }
 
+compute_active_ai_limit( roundNum )
+{
+	maxAi = int( zm_get_var( "zombie_max_ai", 24 ) );
+	if ( maxAi > 24 )
+	{
+		maxAi = 24;
+	}
+	diff = 0;
+	if ( isDefined( level.zm_difficulty ) )
+	{
+		diff = level.zm_difficulty;
+	}
+	if ( diff >= 2 )
+	{
+		lim = default_max_zombie_func( maxAi, roundNum );
+		if ( lim < 4 )
+		{
+			lim = 4;
+		}
+		return lim;
+	}
+	playerCount = zm_get_players().size;
+	if ( playerCount < 1 )
+	{
+		playerCount = 1;
+	}
+	baseCap = 4 + ( roundNum - 1 ) * 2;
+	if ( diff == 1 )
+	{
+		baseCap = baseCap + 2;
+	}
+	limit = baseCap + ( playerCount - 1 ) * 2;
+	ceiling = 18;
+	if ( diff == 1 )
+	{
+		ceiling = 20;
+	}
+	ceiling = ceiling + ( playerCount - 1 ) * 2;
+	if ( ceiling > maxAi )
+	{
+		ceiling = maxAi;
+	}
+	if ( limit > ceiling )
+	{
+		limit = ceiling;
+	}
+	if ( limit < 4 )
+	{
+		limit = 4;
+	}
+	return limit;
+}
+
 compute_round_total( roundNum )
 {
 	max = int( zm_get_var( "zombie_max_ai", 24 ) );
+	if ( max > 24 )
+	{
+		max = 24;
+	}
 	perPlayer = int( zm_get_var( "zombie_ai_per_player", 6 ) );
 	multiplier = int( roundNum / 5 );
 	if ( multiplier < 1 )
@@ -173,6 +230,10 @@ bocw_spawn_delay( roundNum )
 		level.zm_spawn_delay_base = base;
 	}
 	base = level.zm_spawn_delay_base;
+	if ( isDefined( level.zm_difficulty ) && level.zm_difficulty == 0 && base < 2.0 )
+	{
+		base = 2.0;
+	}
 	pCount = zm_get_players().size;
 	mult = 1.0;
 	if ( pCount == 2 )
@@ -493,7 +554,7 @@ run_round_spawning( roundNum )
 	budget = compute_round_total( roundNum );
 	level.zm_round_budget = budget;
 	level.zombie_total = budget;
-	level.zombie_ai_limit = int( zm_get_var( "zombie_max_ai", 24 ) );
+	level.zombie_ai_limit = compute_active_ai_limit( roundNum );
 	if ( !zm_wait_for_round_spawners( roundNum ) )
 	{
 		level.zm_round_spawner_finished = true;
@@ -501,7 +562,7 @@ run_round_spawning( roundNum )
 	}
 	spawnDelay = bocw_spawn_delay( roundNum );
 	zm_set_var( "zombie_spawn_delay", spawnDelay );
-	zm_log( "round " + roundNum + " start: budget=" + budget + " health=" + level.zombie_health + " delay=" + spawnDelay );
+	zm_log( "round " + roundNum + " start: budget=" + budget + " max_alive=" + level.zombie_ai_limit + " health=" + level.zombie_health + " delay=" + spawnDelay );
 	zm_spawn_round_loop( roundNum, spawnDelay );
 	level.zm_round_spawner_finished = true;
 	zm_log( "round " + roundNum + " spawner finished: spawned=" + level.zm_round_spawned );

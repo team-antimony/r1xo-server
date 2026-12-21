@@ -71,6 +71,7 @@ precache_powerup_and_perk_assets()
 	models[ 4 ] = "zombie_carpenter";
 	models[ 5 ] = "zombie_teddybear";
 	models[ 6 ] = "zombie_pickup_perk_bottle";
+	models[ 7 ] = "zombie_charge";
 	for ( i = 0; i < models.size; i++ )
 	{
 		if ( codol_isModelMounted( models[ i ] ) )
@@ -252,7 +253,7 @@ power_trap_lights_loop()
 			st = common_scripts\utility::getstruct( lNames[ i ], "targetname" );
 			if ( isDefined( st ) )
 			{
-				maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_glow", st.origin );
+				maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_spark", st.origin );
 			}
 		}
 		wait( 1.5 );
@@ -1013,34 +1014,29 @@ chest_set_active( chest, active )
 	}
 }
 
+chest_shuffle( list )
+{
+	if ( !isDefined( list ) || list.size < 2 )
+	{
+		return list;
+	}
+	for ( i = list.size - 1; i > 0; i-- )
+	{
+		j = randomInt( i + 1 );
+		tmp = list[ i ];
+		list[ i ] = list[ j ];
+		list[ j ] = tmp;
+	}
+	return list;
+}
+
 chest_pick_initial()
 {
 	if ( level.zm_chests.size < 1 )
 	{
 		return undefined;
 	}
-	mapname = getDvar( "mapname" );
-	preferred = "start_chest";
-	// On zm_asylum_sh (Verruckt), start_chest is upstairs behind locked doors while
-	// initial_spawn_points are all downstairs near opened_chest.
-	if ( mapname == "zm_asylum_sh" )
-	{
-		preferred = "opened_chest";
-	}
-	for ( i = 0; i < level.zm_chests.size; i++ )
-	{
-		if ( level.zm_chests[ i ].name == preferred )
-		{
-			return level.zm_chests[ i ];
-		}
-	}
-	for ( i = 0; i < level.zm_chests.size; i++ )
-	{
-		if ( level.zm_chests[ i ].name == "start_chest" )
-		{
-			return level.zm_chests[ i ];
-		}
-	}
+	level.zm_chest_index = 0;
 	return level.zm_chests[ 0 ];
 }
 
@@ -1048,6 +1044,8 @@ init_chests()
 {
 	level.zm_chests = [];
 	level.zm_box_busy = false;
+	level.zm_chest_moves = 0;
+	level.zm_chest_index = 0;
 	trigs = getEntArray( "treasure_chest_use", "targetname" );
 	if ( trigs.size < 1 )
 	{
@@ -1058,6 +1056,10 @@ init_chests()
 	{
 		chest = chest_build( trigs[ i ] );
 		level.zm_chests[ level.zm_chests.size ] = chest;
+	}
+	if ( level.zm_chests.size > 1 )
+	{
+		level.zm_chests = chest_shuffle( level.zm_chests );
 	}
 	active = chest_pick_initial();
 	level.zm_active_chest = active;
@@ -1090,6 +1092,10 @@ chest_should_move( chest )
 	{
 		return randomInt( 100 ) < 15;
 	}
+	if ( !isDefined( level.zm_chest_moves ) || level.zm_chest_moves == 0 )
+	{
+		return true;
+	}
 	if ( uses < 13 )
 	{
 		return randomInt( 100 ) < 30;
@@ -1099,24 +1105,33 @@ chest_should_move( chest )
 
 chest_relocate( oldChest )
 {
-	pool = [];
-	for ( i = 0; i < level.zm_chests.size; i++ )
-	{
-		if ( level.zm_chests[ i ] != oldChest )
-		{
-			pool[ pool.size ] = level.zm_chests[ i ];
-		}
-	}
-	if ( pool.size < 1 )
+	if ( level.zm_chests.size < 2 )
 	{
 		return;
 	}
-	next = pool[ randomInt( pool.size ) ];
+	level.zm_chest_index = level.zm_chest_index + 1;
+	if ( level.zm_chest_index >= level.zm_chests.size )
+	{
+		level.zm_chests = chest_shuffle( level.zm_chests );
+		level.zm_chest_index = 0;
+		if ( level.zm_chests[ 0 ] == oldChest )
+		{
+			level.zm_chest_index = 1;
+		}
+	}
+	next = level.zm_chests[ level.zm_chest_index ];
+	if ( next == oldChest )
+	{
+		return;
+	}
+	level.zm_chest_moves = level.zm_chest_moves + 1;
 	oldChest.use_count = 0;
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_wave", oldChest.weapon_origin + ( 0, 0, 20 ) );
 	chest_set_active( oldChest, false );
 	level.zm_active_chest = next;
 	chest_set_active( next, true );
-	zm_log( "mystery box moved to " + next.name );
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_wave", next.weapon_origin + ( 0, 0, 20 ) );
+	zm_log( "mystery box moved to " + next.name + " (move " + level.zm_chest_moves + ")" );
 }
 
 chest_weapon_display_model( name )
@@ -1842,10 +1857,29 @@ intel_connect_watch()
 	for ( ;; )
 	{
 		level waittill( "connected", player );
-		if ( isDefined( player ) && isPlayer( player ) && !player.isbot )
+		if ( isDefined( player ) && isPlayer( player ) && !( isDefined( player.isbot ) && player.isbot ) )
 		{
 			player intel_init_player();
+			player thread intel_refresh_after_spawn();
 		}
+	}
+}
+
+intel_refresh_after_spawn()
+{
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	self waittill( "zm_spawned" );
+	wait( 0.5 );
+	self setClientDvar( "max_intel", 4 );
+	if ( !isDefined( level.zm_intel_items ) || level.zm_intel_items.size != 4 )
+	{
+		return;
+	}
+	for ( i = 0; i < level.zm_intel_items.size; i++ )
+	{
+		item = level.zm_intel_items[ i ];
+		codol_setObjectiveInfo( i, i + 1, item.zm_intel_row );
 	}
 }
 
@@ -1906,7 +1940,7 @@ intel_think()
 		for ( i = 0; i < players.size; i++ )
 		{
 			member = players[ i ];
-			if ( member.isbot )
+			if ( isDefined( member.isbot ) && member.isbot )
 			{
 				continue;
 			}
@@ -1997,6 +2031,10 @@ drop_blue_battery( origin )
 	{
 		ent setModel( "zombie_charge" );
 	}
+	else if ( codol_isModelMounted( "zombie_pickup_perk_bottle" ) )
+	{
+		ent setModel( "zombie_pickup_perk_bottle" );
+	}
 	else if ( codol_isModelMounted( "tag_origin" ) )
 	{
 		ent setModel( "tag_origin" );
@@ -2005,7 +2043,7 @@ drop_blue_battery( origin )
 	ent.zm_powerup_expire = getTime() + 25000;
 	maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_burst", org );
 	ent thread powerup_spin_bob( org );
-	ent thread powerup_glow_loop( "blue_glow", 0.35 );
+	ent thread powerup_glow_loop( "blue_glow", 1.8 );
 	ent thread powerup_glow_loop( "elec_shock", 0.85 );
 	ent thread blue_battery_think();
 	level notify( "powerup_dropped", ent, "blue_battery" );

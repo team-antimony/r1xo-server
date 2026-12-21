@@ -234,7 +234,11 @@ static void push_secure_profiles(int force)
             s->uid = attached_uid;
             s->next_time = svs.time;
         }
-        if (!push_enabled->boolean || client->state != CS_ACTIVE || !client->gamestateSent)
+        char gt[32];
+        int is_zm;
+        Cvar_VariableStringBuffer("g_gametype", gt, sizeof(gt));
+        is_zm = !Q_stricmp(gt, "zm");
+        if ((!push_enabled->boolean && !is_zm) || client->state != CS_ACTIVE || !client->gamestateSent)
             continue;
         /* XP moves on every kill; batch at a quarter second. */
         if (!force && svs.time - s->next_time < 0) continue;
