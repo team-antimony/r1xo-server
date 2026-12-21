@@ -856,11 +856,7 @@ zarena_wait_wave_ready( wave )
 	za_log( "wave " + wave + " ready in " + ready + "s" );
 	for ( left = ready; left > 0; left-- )
 	{
-		if ( left == ready && wave >= 2 )
-		{
-			maps\mp\gametypes\_zarena_hud::announce_countdown( 1 + ( wave % 5 ) );
-		}
-		else if ( left == 5 || left == 2 )
+		if ( left >= 1 && left <= 5 )
 		{
 			maps\mp\gametypes\_zarena_hud::announce_countdown( left );
 		}
