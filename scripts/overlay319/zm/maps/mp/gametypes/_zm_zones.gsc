@@ -236,12 +236,14 @@ init_zone_volumes()
 
 enable_initial_zones( initialZoneName )
 {
+	anyEnabled = false;
 	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
 	{
 		zone = level.zm_spawn_zones[ i ];
 		if ( zm_zone_unlocked_by_flags( zone.name ) )
 		{
 			zone.enabled = true;
+			anyEnabled = true;
 		}
 	}
 	if ( isDefined( initialZoneName ) )
@@ -250,9 +252,10 @@ enable_initial_zones( initialZoneName )
 		if ( isDefined( zone ) )
 		{
 			zone.enabled = true;
+			anyEnabled = true;
 		}
 	}
-	if ( level.zm_spawn_zones.size > 0 && !isDefined( initialZoneName ) )
+	if ( level.zm_spawn_zones.size > 0 && !anyEnabled )
 	{
 		level.zm_spawn_zones[ 0 ].enabled = true;
 	}
@@ -264,6 +267,15 @@ enable_initial_zones( initialZoneName )
 			zm_log( "zone " + zone.name + " enabled spawners=" + zone.spawners.size );
 		}
 	}
+}
+
+zm_zone_short_spawner_name( zoneName )
+{
+	if ( zoneName.size > 5 && getSubStr( zoneName, zoneName.size - 5, zoneName.size ) == "_zone" )
+	{
+		return getSubStr( zoneName, 0, zoneName.size - 5 ) + "_spawners";
+	}
+	return undefined;
 }
 
 bind_zone_spawners()
@@ -287,10 +299,15 @@ bind_zone_spawners()
 	{
 		zone = level.zm_spawn_zones[ i ];
 		expected = zone.name + "_spawners";
+		alt = zm_zone_short_spawner_name( zone.name );
 		for ( j = 0; j < allSpawners.size; j++ )
 		{
 			sp = allSpawners[ j ];
-			if ( isDefined( sp.targetname ) && ( sp.targetname == expected || strStartsWith( sp.targetname, zone.name ) ) )
+			if ( !isDefined( sp.targetname ) )
+			{
+				continue;
+			}
+			if ( sp.targetname == expected || ( isDefined( alt ) && sp.targetname == alt ) )
 			{
 				zone.spawners[ zone.spawners.size ] = sp;
 			}

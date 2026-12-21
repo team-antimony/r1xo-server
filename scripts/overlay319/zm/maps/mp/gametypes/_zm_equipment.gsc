@@ -1,4 +1,4 @@
-// Clean-room ZM wonder weapons, tacticals, and equipment hooks for r1xo-server 3.19.
+// Clean-room ZM elemental mine bombs (fire, ice, electric, black hole, shrink) and tesla chain.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zm_util;
@@ -7,9 +7,34 @@
 init_equipment()
 {
 	level.zm_tesla_max_arcs = int( zm_get_var( "tesla_max_arcs", 5 ) );
-	level.zm_tesla_radius_sq = 62500; // 250 units
+	level.zm_tesla_radius_sq = 62500;
 	level.zm_attractors = [];
+	level.zm_active_mines = [];
+	level.zm_mine_fx = [];
+	level.zm_mine_fx[ "fire" ] = loadFx( "env/fire/fx_fire_player_md" );
+	level.zm_mine_fx[ "ice" ] = loadFx( "weapon/freeze_gun/fx_freezegun_crumple_ice" );
+	level.zm_mine_fx[ "shock" ] = loadFx( "weapon/famasss/fx_wpn_electric_shock" );
+	level.zm_mine_fx[ "vortex" ] = loadFx( "zombie/fx_kingpin_transform" );
+	level.zm_mine_fx[ "shrink" ] = loadFx( "misc/fx_zombie_powerup_wave" );
+	level.zm_mine_fx[ "kill" ] = loadFx( "weapon/tesla/fx_tesla_death" );
 	level thread watch_player_grenades();
+	level thread cleanup_mines_on_end();
+}
+
+cleanup_mines_on_end()
+{
+	level waittill( "game_ended" );
+	if ( isDefined( level.zm_active_mines ) )
+	{
+		for ( i = 0; i < level.zm_active_mines.size; i++ )
+		{
+			if ( isDefined( level.zm_active_mines[ i ] ) )
+			{
+				level.zm_active_mines[ i ] delete();
+			}
+		}
+		level.zm_active_mines = [];
+	}
 }
 
 watch_player_grenades()
@@ -33,71 +58,353 @@ player_grenade_watch()
 		{
 			continue;
 		}
-		if ( weaponName == "zombie_cymbal_monkey" || weaponName == "monkeybomb_mp" )
-		{
-			grenade thread attractor_think( self, 8.0, 480, false );
-		}
-		else if ( weaponName == "zombie_black_hole_bomb" )
-		{
-			grenade thread attractor_think( self, 7.0, 520, true );
-		}
-		else if ( weaponName == "zombie_teleporter_zm" || weaponName == "zm_teleporter_grenade" )
-		{
-			grenade thread teleporter_grenade_think( self );
-		}
-		else if ( weaponName == "zombie_eel_zm" || weaponName == "zm_eel_bomb" )
-		{
-			grenade thread eel_shock_think( self );
-		}
+		self dispatch_mine_behavior( grenade, weaponName );
 	}
 }
 
-teleporter_grenade_think( owner )
+dispatch_mine_behavior( grenade, weaponName )
 {
-	self endon( "death" );
-	level endon( "game_ended" );
-	wait 1.2;
-	if ( !isDefined( self ) || !isDefined( owner ) || !isAlive( owner ) )
+	if ( weaponName == "trap_fire_zm" )
+	{
+		grenade thread fire_mine_think( self, 12.0, 140 );
+	}
+	else if ( weaponName == "trap_freeze_zm" )
+	{
+		grenade thread ice_mine_think( self, 8.0, 160 );
+	}
+	else if ( weaponName == "trap_shock_zm" )
+	{
+		grenade thread shock_mine_think( self, 10.0, 140 );
+	}
+	else if ( weaponName == "zombie_black_hole_bomb" )
+	{
+		grenade thread black_hole_mine_think( self, 7.0, 520 );
+	}
+	else if ( weaponName == "trap_shrink_zm" )
+	{
+		grenade thread shrink_mine_think( self, 6.0, 180 );
+	}
+	else if ( weaponName == "zombie_cymbal_monkey" || weaponName == "monkeybomb_mp" )
+	{
+		grenade thread monkey_attractor_think( self, 8.0, 480 );
+	}
+}
+
+register_mine_fx( fxKey, origin, yaw )
+{
+	if ( !isDefined( level.zm_mine_fx ) || !isDefined( level.zm_mine_fx[ fxKey ] ) )
+	{
+		return undefined;
+	}
+	forward = anglesToForward( ( 0, yaw, 0 ) );
+	ent = spawnFx( level.zm_mine_fx[ fxKey ], origin, forward, ( 0, 0, 1 ) );
+	if ( isDefined( ent ) )
+	{
+		triggerFx( ent );
+		level.zm_active_mines[ level.zm_active_mines.size ] = ent;
+	}
+	return ent;
+}
+
+remove_mine_fx( ent )
+{
+	if ( !isDefined( ent ) )
 	{
 		return;
 	}
-	dest = zm_safe_ground( self.origin ) + ( 0, 0, 12 );
-	maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_wave", dest );
-	owner setOrigin( dest );
-	owner iprintln( "Teleported!" );
+	level.zm_active_mines = zm_load_array_remove( level.zm_active_mines, ent );
+	ent delete();
 }
 
-eel_shock_think( owner )
+live_zombies()
+{
+	if ( isDefined( level.zm_zombies ) )
+	{
+		return level.zm_zombies;
+	}
+	return [];
+}
+
+fire_mine_think( owner, duration, radius )
 {
 	self endon( "death" );
 	level endon( "game_ended" );
-	wait 1.0;
+	wait( 1.0 );
 	if ( !isDefined( self ) )
 	{
 		return;
 	}
-	origin = self.origin;
-	maps\mp\gametypes\_zm_audio::zm_play_fx( "tesla_impact", origin );
-	endTime = getTime() + 5000;
+	origin = zm_safe_ground( self.origin ) + ( 0, 0, 8 );
+	fxEnt = register_mine_fx( "fire", origin, 0 );
+	endTime = getTime() + int( duration * 1000 );
+	radSq = radius * radius;
 	while ( getTime() < endTime )
 	{
-		for ( i = 0; i < level.zm_active_zombies.size; i++ )
+		zombies = live_zombies();
+		for ( i = 0; i < zombies.size; i++ )
 		{
-			z = level.zm_active_zombies[ i ];
-			if ( isDefined( z ) && isAlive( z ) && distanceSquared( z.origin, origin ) <= 40000 )
+			z = zombies[ i ];
+			if ( isDefined( z ) && isAlive( z ) && distanceSquared( z.origin, origin ) <= radSq )
 			{
-				z doDamage( 60, origin, owner, owner, "MOD_PROJECTILE_SPLASH", "zombie_eel_zm" );
+				z doDamage( 75, origin, owner, owner, "MOD_BURNED", "trap_fire_zm" );
 			}
 		}
-		wait 0.5;
+		wait( 0.4 );
 	}
+	remove_mine_fx( fxEnt );
 }
 
-attractor_think( owner, duration, radius, pullKill )
+apply_freeze_to_zombie( z, duration )
+{
+	if ( isDefined( z.zm_frozen ) && z.zm_frozen )
+	{
+		z.zm_frozen_until = getTime() + int( duration * 1000 );
+		return;
+	}
+	z.zm_frozen = true;
+	z.zm_saved_move_rate = z.moveplaybackrate;
+	z.zm_saved_anim_rate = z.animplaybackrate;
+	z.zm_frozen_until = getTime() + int( duration * 1000 );
+	z.moveplaybackrate = 0.2;
+	z.animplaybackrate = 0.2;
+	z thread unfreeze_zombie_watch();
+}
+
+unfreeze_zombie_watch()
 {
 	self endon( "death" );
 	level endon( "game_ended" );
-	wait 1.2;
+	while ( isDefined( self ) && isAlive( self ) && getTime() < self.zm_frozen_until )
+	{
+		wait( 0.2 );
+	}
+	if ( isDefined( self ) && isAlive( self ) )
+	{
+		if ( isDefined( self.zm_saved_move_rate ) )
+		{
+			self.moveplaybackrate = self.zm_saved_move_rate;
+		}
+		if ( isDefined( self.zm_saved_anim_rate ) )
+		{
+			self.animplaybackrate = self.zm_saved_anim_rate;
+		}
+		self.zm_frozen = false;
+	}
+}
+
+ice_mine_think( owner, duration, radius )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	wait( 1.0 );
+	if ( !isDefined( self ) )
+	{
+		return;
+	}
+	origin = zm_safe_ground( self.origin ) + ( 0, 0, 8 );
+	fxEnt = register_mine_fx( "ice", origin, 0 );
+	endTime = getTime() + int( duration * 1000 );
+	radSq = radius * radius;
+	while ( getTime() < endTime )
+	{
+		zombies = live_zombies();
+		for ( i = 0; i < zombies.size; i++ )
+		{
+			z = zombies[ i ];
+			if ( isDefined( z ) && isAlive( z ) && distanceSquared( z.origin, origin ) <= radSq )
+			{
+				apply_freeze_to_zombie( z, 4.0 );
+			}
+		}
+		wait( 0.35 );
+	}
+	remove_mine_fx( fxEnt );
+}
+
+shock_mine_think( owner, duration, halfWidth )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	wait( 1.0 );
+	if ( !isDefined( self ) )
+	{
+		return;
+	}
+	yaw = 0;
+	if ( isDefined( owner ) && isPlayer( owner ) )
+	{
+		yaw = owner getPlayerAngles()[ 1 ] + 90;
+	}
+	origin = zm_safe_ground( self.origin ) + ( 0, 0, 24 );
+	axis = anglesToForward( ( 0, yaw, 0 ) );
+	fxEnt = register_mine_fx( "shock", origin, yaw );
+	endTime = getTime() + int( duration * 1000 );
+	while ( getTime() < endTime )
+	{
+		shock_mine_pulse( origin, axis, halfWidth, owner );
+		wait( 0.25 );
+	}
+	remove_mine_fx( fxEnt );
+}
+
+shock_mine_pulse( origin, axis, halfWidth, owner )
+{
+	zombies = live_zombies();
+	for ( i = 0; i < zombies.size; i++ )
+	{
+		z = zombies[ i ];
+		if ( !isDefined( z ) || !isAlive( z ) )
+		{
+			continue;
+		}
+		rel = z.origin - origin;
+		along = rel[ 0 ] * axis[ 0 ] + rel[ 1 ] * axis[ 1 ];
+		perp = rel[ 0 ] * ( 0 - axis[ 1 ] ) + rel[ 1 ] * axis[ 0 ];
+		if ( abs( along ) <= halfWidth && abs( perp ) <= 42 && abs( rel[ 2 ] ) <= 64 )
+		{
+			if ( isDefined( level.zm_mine_fx[ "kill" ] ) )
+			{
+				playFx( level.zm_mine_fx[ "kill" ], z.origin + ( 0, 0, 36 ) );
+			}
+			z doDamage( z.health + 100, origin, owner, owner, "MOD_PROJECTILE_SPLASH", "trap_shock_zm" );
+		}
+	}
+}
+
+black_hole_mine_think( owner, duration, radius )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	wait( 1.0 );
+	if ( !isDefined( self ) )
+	{
+		return;
+	}
+	origin = zm_safe_ground( self.origin ) + ( 0, 0, 32 );
+	fxEnt = register_mine_fx( "vortex", origin, 0 );
+	node = spawnStruct();
+	node.origin = origin;
+	node.owner = owner;
+	level.zm_attractors[ level.zm_attractors.size ] = node;
+	endTime = getTime() + int( duration * 1000 );
+	radSq = radius * radius;
+	while ( getTime() < endTime )
+	{
+		black_hole_pull_step( origin, radSq, owner );
+		wait( 0.2 );
+	}
+	level.zm_attractors = zm_load_array_remove( level.zm_attractors, node );
+	remove_mine_fx( fxEnt );
+}
+
+black_hole_pull_step( point, radSq, owner )
+{
+	zombies = live_zombies();
+	for ( i = 0; i < zombies.size; i++ )
+	{
+		z = zombies[ i ];
+		if ( !isDefined( z ) || !isAlive( z ) )
+		{
+			continue;
+		}
+		dSq = distanceSquared( z.origin, point );
+		if ( dSq <= 4900 )
+		{
+			if ( isDefined( level.zm_mine_fx[ "kill" ] ) )
+			{
+				playFx( level.zm_mine_fx[ "kill" ], point );
+			}
+			z doDamage( z.health + 1000, point, owner, owner, "MOD_EXPLOSIVE", "zombie_black_hole_bomb" );
+		}
+		else if ( dSq <= radSq )
+		{
+			dir = vectorNormalize( point - z.origin );
+			step = z.origin + ( dir[ 0 ] * 28, dir[ 1 ] * 28, 0 );
+			z forceTeleport( zm_safe_ground( step ), z.angles );
+			z setGoalPos( point );
+		}
+	}
+}
+
+apply_shrink_to_zombie( z, duration )
+{
+	if ( isDefined( z.zm_shrunk ) && z.zm_shrunk )
+	{
+		z.zm_shrink_until = getTime() + int( duration * 1000 );
+		return;
+	}
+	z.zm_shrunk = true;
+	z.zm_saved_shrink_hp = z.health;
+	z.zm_saved_shrink_rate = z.moveplaybackrate;
+	z.zm_shrink_until = getTime() + int( duration * 1000 );
+	z setModelScale( 0.4 );
+	z.health = 1;
+	z.moveplaybackrate = 0.5;
+	z thread unshrink_zombie_watch();
+}
+
+unshrink_zombie_watch()
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	while ( isDefined( self ) && isAlive( self ) && getTime() < self.zm_shrink_until )
+	{
+		players = zm_get_valid_players();
+		for ( p = 0; p < players.size; p++ )
+		{
+			if ( distanceSquared( players[ p ].origin, self.origin ) <= 2304 )
+			{
+				self doDamage( self.health + 100, players[ p ].origin, players[ p ], players[ p ], "MOD_MELEE", "trap_shrink_zm" );
+				return;
+			}
+		}
+		wait( 0.15 );
+	}
+	if ( isDefined( self ) && isAlive( self ) )
+	{
+		self setModelScale( 1.0 );
+		if ( isDefined( self.zm_saved_shrink_hp ) && self.zm_saved_shrink_hp > 0 )
+		{
+			self.health = self.zm_saved_shrink_hp;
+		}
+		if ( isDefined( self.zm_saved_shrink_rate ) )
+		{
+			self.moveplaybackrate = self.zm_saved_shrink_rate;
+		}
+		self.zm_shrunk = false;
+	}
+}
+
+shrink_mine_think( owner, duration, radius )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	wait( 0.9 );
+	if ( !isDefined( self ) )
+	{
+		return;
+	}
+	origin = zm_safe_ground( self.origin ) + ( 0, 0, 12 );
+	fxEnt = register_mine_fx( "shrink", origin, 0 );
+	radSq = radius * radius;
+	zombies = live_zombies();
+	for ( i = 0; i < zombies.size; i++ )
+	{
+		z = zombies[ i ];
+		if ( isDefined( z ) && isAlive( z ) && distanceSquared( z.origin, origin ) <= radSq )
+		{
+			apply_shrink_to_zombie( z, duration );
+		}
+	}
+	wait( 1.5 );
+	remove_mine_fx( fxEnt );
+}
+
+monkey_attractor_think( owner, duration, radius )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	wait( 1.2 );
 	if ( !isDefined( self ) )
 	{
 		return;
@@ -107,48 +414,9 @@ attractor_think( owner, duration, radius, pullKill )
 	node.origin = point;
 	node.owner = owner;
 	level.zm_attractors[ level.zm_attractors.size ] = node;
-
-	endTime = getTime() + int( duration * 1000 );
-	radSq = radius * radius;
-	while ( getTime() < endTime )
-	{
-		if ( pullKill )
-		{
-			black_hole_pull_step( point, radSq, owner );
-		}
-		wait 0.25;
-	}
-
+	wait( duration * 1.0 );
 	level.zm_attractors = zm_load_array_remove( level.zm_attractors, node );
-	if ( !pullKill )
-	{
-		codol_radiusdamage( point, 220, 400, 120, owner, "MOD_EXPLOSIVE", "monkeybomb_mp" );
-	}
-}
-
-black_hole_pull_step( point, radSq, owner )
-{
-	if ( !isDefined( level.zm_active_zombies ) )
-	{
-		return;
-	}
-	for ( i = 0; i < level.zm_active_zombies.size; i++ )
-	{
-		z = level.zm_active_zombies[ i ];
-		if ( !isDefined( z ) || !isAlive( z ) )
-		{
-			continue;
-		}
-		dSq = distanceSquared( z.origin, point );
-		if ( dSq <= 4900 )
-		{
-			z doDamage( z.health + 1000, point, owner, owner, "MOD_EXPLOSIVE", "zombie_black_hole_bomb" );
-		}
-		else if ( dSq <= radSq )
-		{
-			z setGoalPos( point );
-		}
-	}
+	codol_radiusdamage( point, 220, 400, 120, owner, "MOD_EXPLOSIVE", "monkeybomb_mp" );
 }
 
 get_active_attractor( origin )
@@ -158,58 +426,4 @@ get_active_attractor( origin )
 		return undefined;
 	}
 	return zm_get_closest_struct( origin, level.zm_attractors );
-}
-
-maybe_chain_tesla( startEnt, attacker, weaponName )
-{
-	if ( !isDefined( weaponName ) || !isDefined( attacker ) )
-	{
-		return;
-	}
-	if ( weaponName != "scarsaprtesla_mp" && weaponName != "tesla_gun_zm" && weaponName != "tesla_gun_upgraded" )
-	{
-		return;
-	}
-	if ( !isDefined( startEnt ) || !isDefined( level.zm_active_zombies ) )
-	{
-		return;
-	}
-	hit = [];
-	hit[ hit.size ] = startEnt;
-	cur = startEnt.origin;
-	for ( arc = 0; arc < level.zm_tesla_max_arcs; arc++ )
-	{
-		next = find_nearest_unhit_zombie( cur, hit, level.zm_tesla_radius_sq );
-		if ( !isDefined( next ) )
-		{
-			return;
-		}
-		hit[ hit.size ] = next;
-		cur = next.origin;
-		maps\mp\gametypes\_zm_audio::zm_play_fx( "tesla_impact", cur );
-		next doDamage( next.health + 200, cur, attacker, attacker, "MOD_PROJECTILE_SPLASH", weaponName );
-		maps\mp\gametypes\_zm_audio::zm_play_fx( "tesla_death", cur );
-		attacker add_points( 40 );
-	}
-}
-
-find_nearest_unhit_zombie( origin, hitList, maxDistSq )
-{
-	best = undefined;
-	bestDistSq = maxDistSq;
-	for ( i = 0; i < level.zm_active_zombies.size; i++ )
-	{
-		z = level.zm_active_zombies[ i ];
-		if ( !isDefined( z ) || !isAlive( z ) || zm_array_contains( hitList, z ) )
-		{
-			continue;
-		}
-		dSq = distanceSquared( origin, z.origin );
-		if ( dSq < bestDistSq )
-		{
-			bestDistSq = dSq;
-			best = z;
-		}
-	}
-	return best;
 }

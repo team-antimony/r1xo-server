@@ -12,6 +12,14 @@ init_audio_fx()
 	level.zm_fx[ "tesla_impact" ] = safe_load_fx( "maps/zombie/fx_tesla_impact_axis" );
 	level.zm_fx[ "monkey_light" ] = safe_load_fx( "maps/zombie/fx_zombie_monkey_light" );
 	level.zm_fx[ "brute_death" ] = safe_load_fx( "zombie/fx_zm_kingpin_death" );
+	level.zm_fx[ "blue_glow" ] = safe_load_fx( "misc/aircraft_light_cockpit_blue" );
+	level.zm_fx[ "blue_burst" ] = safe_load_fx( "weapon/irradiated/irradiated_death_blue_exp" );
+	level.zm_fx[ "elec_shock" ] = safe_load_fx( "weapon/famasss/fx_wpn_electric_shock" );
+	level.zm_fx[ "elec_bolt" ] = safe_load_fx( "zombie/ship/lightning_bolt" );
+	level.zm_fx[ "elec_spark" ] = safe_load_fx( "env/electrical/fx_elec_sparking_oneshot" );
+	level.zm_fx[ "sparks" ] = safe_load_fx( "explosions/sparks_a" );
+	level.zm_fx[ "debris_dust" ] = safe_load_fx( "dust/bouncing_betty_swirl" );
+	level.zm_fx[ "debris_brown" ] = safe_load_fx( "treadfx/tread_dust_brown" );
 }
 
 safe_load_fx( path )
@@ -48,6 +56,27 @@ zm_play_global_sound( alias )
 	}
 }
 
+intro_alias_for_map( mapname )
+{
+	if ( mapname == "zm_asylum_sh" )
+	{
+		return "crtx_zm_asylum_sh_intro_0" + ( 1 + randomInt( 3 ) );
+	}
+	if ( mapname == "zm_factory_sh" )
+	{
+		return "crtx_zm_factory_sh_intro_0" + ( 1 + randomInt( 2 ) );
+	}
+	if ( mapname == "zm_prototype_sh" )
+	{
+		return "crtx_zm_prototype_sh_intro_0" + ( 1 + randomInt( 3 ) );
+	}
+	if ( mapname == "zm_sumpf_sh" )
+	{
+		return "crtx_zm_sumpf_sh_intro_0" + ( 1 + randomInt( 3 ) );
+	}
+	return undefined;
+}
+
 start_player_voice()
 {
 	if ( isDefined( self.zm_voice_started ) || ( isDefined( self.isbot ) && self.isbot ) )
@@ -59,13 +88,11 @@ start_player_voice()
 	self endon( "disconnect" );
 	level endon( "end_game" );
 
-	mapname = getDvar( "mapname" );
-	if ( mapname == "zm_asylum_sh" || mapname == "zm_factory_sh" ||
-	     mapname == "zm_prototype_sh" || mapname == "zm_sumpf_sh" )
+	intro = intro_alias_for_map( getDvar( "mapname" ) );
+	if ( isDefined( intro ) )
 	{
 		wait( 1.0 );
-		idx = 1 + randomInt( 3 );
-		self play_voice( "crtx_" + mapname + "_intro_0" + idx );
+		self play_voice( intro );
 	}
 	for ( ;; )
 	{
@@ -125,8 +152,8 @@ play_voice( alias )
 	{
 		return;
 	}
-	msec = int( tableLookup( "sound/soundlength.csv", 0, alias, 1 ) );
-	if ( msec <= 0 )
+	msec = codol_soundlength( alias );
+	if ( !isDefined( msec ) || msec <= 0 )
 	{
 		msec = 2500;
 	}
@@ -135,6 +162,19 @@ play_voice( alias )
 	self playLocalSound( alias );
 	wait( msec / 1000.0 + 0.1 );
 	self.zm_voice_current = undefined;
+}
+
+zm_notify_warning_all( label )
+{
+	players = getEntArray( "player", "classname" );
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( isDefined( p ) && isPlayer( p ) && ( !isDefined( p.isbot ) || !p.isbot ) )
+		{
+			p iprintlnbold( label );
+		}
+	}
 }
 
 announce_special( kind, roundNum )
@@ -146,6 +186,7 @@ announce_special( kind, roundNum )
 			return;
 		}
 		level.zm_dog_voice_round = roundNum;
+		zm_notify_warning_all( &"ZOMBIE_WARNING_DOG_ARRIVED" );
 		play_voice_all( "fx_zm_gen_dog_spawn" );
 	}
 	else if ( kind == "heavy" || kind == "heavy_armed" )
@@ -155,6 +196,7 @@ announce_special( kind, roundNum )
 			return;
 		}
 		level.zm_heavy_voice_round = roundNum;
+		zm_notify_warning_all( &"ZOMBIE_WARNING_JUGGERNAUT_ARRIVED" );
 		play_voice_all( "fx_zm_gen_jugg_spawn" );
 	}
 }

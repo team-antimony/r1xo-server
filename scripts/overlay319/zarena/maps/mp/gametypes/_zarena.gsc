@@ -62,6 +62,8 @@ start_game()
 	init_spawner();
 	init_announcer();
 	init_events();
+	maps\mp\gametypes\_zarena_island::init_island_mechanics();
+	maps\mp\gametypes\_zarena_coliseum::init_coliseum_mechanics();
 	maps\mp\gametypes\_zarena_hud::init_boss_hud();
 	setDvar( "codol_zarenaSplash", 0 );
 	level thread wait_for_first_player();
@@ -968,6 +970,7 @@ transition_region( wave, region )
 		p setClientDvar( "ui_zarena_region", region );
 		p iprintlnbold( "Entering " + region );
 	}
+	maps\mp\gametypes\_zarena_island::on_island_region_warp( wave, region );
 	za_log( "team transferred to " + region + " for wave " + wave );
 }
 

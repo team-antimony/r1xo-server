@@ -135,6 +135,10 @@ region_for_wave( wave )
 
 wave_specials( wave )
 {
+	if ( getDvar( "mapname" ) == "za_coliseum" )
+	{
+		return maps\mp\gametypes\_zarena_coliseum::coliseum_wave_specials( wave );
+	}
 	if ( wave <= 8 )
 	{
 		return wave_specials_early( wave );
@@ -152,36 +156,44 @@ wave_specials_early( wave )
 	if ( wave == 2 )
 	{
 		specials[ 0 ] = "Crab";
+		specials[ 1 ] = "Bugger";
 	}
 	else if ( wave == 3 )
 	{
 		specials[ 0 ] = "Crab";
 		specials[ 1 ] = "Crab";
 		specials[ 2 ] = "Heavy";
+		specials[ 3 ] = "StopSign";
 	}
 	else if ( wave == 4 )
 	{
 		specials[ 0 ] = "Crab";
 		specials[ 1 ] = "Crab";
-		specials[ 2 ] = "Crab";
-		specials[ 3 ] = "Heavy";
-		specials[ 4 ] = "Heavy";
+		specials[ 2 ] = "Heavy";
+		specials[ 3 ] = "Cannoneer";
+		specials[ 4 ] = "Teleporter";
 	}
 	else if ( wave == 5 )
 	{
-		specials[ 0 ] = "Heavy";
+		// First warp wave (beach -> jungle): pirate wraiths lead the assault.
+		specials[ 0 ] = "PirateWraith";
+		specials[ 1 ] = "PirateWraith";
+		specials[ 2 ] = "PirateWraith";
+		specials[ 3 ] = "Heavy";
 	}
 	else if ( wave == 6 )
 	{
 		specials[ 0 ] = "Dog";
 		specials[ 1 ] = "Dog";
+		specials[ 2 ] = "Bugger";
+		specials[ 3 ] = "StopSign";
 	}
 	else if ( wave == 7 )
 	{
 		specials[ 0 ] = "Dog";
 		specials[ 1 ] = "Dog";
-		specials[ 2 ] = "Dog";
-		specials[ 3 ] = "Heavy";
+		specials[ 2 ] = "Cannoneer";
+		specials[ 3 ] = "Teleporter";
 		specials[ 4 ] = "Heavy";
 	}
 	else if ( wave == 8 )
@@ -189,10 +201,9 @@ wave_specials_early( wave )
 		specials[ 0 ] = "Dog";
 		specials[ 1 ] = "Dog";
 		specials[ 2 ] = "Dog";
-		specials[ 3 ] = "Dog";
-		specials[ 4 ] = "Heavy";
+		specials[ 3 ] = "PirateWraith";
+		specials[ 4 ] = "Cannoneer";
 		specials[ 5 ] = "Heavy";
-		specials[ 6 ] = "Heavy";
 	}
 	return specials;
 }
@@ -204,6 +215,8 @@ wave_specials_mid( wave )
 	{
 		specials[ 0 ] = "Crab";
 		specials[ 1 ] = "Bugger";
+		specials[ 2 ] = "Bugger";
+		specials[ 3 ] = "Teleporter";
 	}
 	else if ( wave == 11 )
 	{
@@ -212,15 +225,16 @@ wave_specials_mid( wave )
 		specials[ 2 ] = "Bugger";
 		specials[ 3 ] = "Bugger";
 		specials[ 4 ] = "Dog";
-		specials[ 5 ] = "Dog";
+		specials[ 5 ] = "StopSign";
 	}
 	else if ( wave == 12 )
 	{
 		specials[ 0 ] = "Crab";
 		specials[ 1 ] = "Bugger";
 		specials[ 2 ] = "Keggernaut";
-		specials[ 3 ] = "Dog";
-		specials[ 4 ] = "Heavy";
+		specials[ 3 ] = "Cannoneer";
+		specials[ 4 ] = "Teleporter";
+		specials[ 5 ] = "Heavy";
 	}
 	return specials;
 }
@@ -230,31 +244,36 @@ wave_specials_final( wave )
 	specials = [];
 	if ( wave == 13 )
 	{
-		specials[ 0 ] = "Heavy";
+		specials[ 0 ] = "PirateWraith";
+		specials[ 1 ] = "Cannoneer";
+		specials[ 2 ] = "Heavy";
 	}
 	else if ( wave == 14 )
 	{
 		specials[ 0 ] = "Dog";
 		specials[ 1 ] = "Dog";
 		specials[ 2 ] = "Keggernaut";
+		specials[ 3 ] = "StopSign";
+		specials[ 4 ] = "Teleporter";
 	}
 	else if ( wave == 15 )
 	{
-		specials[ 0 ] = "Heavy";
-		specials[ 1 ] = "Heavy";
+		specials[ 0 ] = "Cannoneer";
+		specials[ 1 ] = "Cannoneer";
 		specials[ 2 ] = "Heavy";
 		specials[ 3 ] = "Dog";
 		specials[ 4 ] = "Dog";
-		specials[ 5 ] = "Dog";
-		specials[ 6 ] = "Dog";
+		specials[ 5 ] = "Teleporter";
 	}
 	else if ( wave >= 16 )
 	{
 		specials[ 0 ] = "Crab";
 		specials[ 1 ] = "Bugger";
 		specials[ 2 ] = "Keggernaut";
-		specials[ 3 ] = "Dog";
-		specials[ 4 ] = "Heavy";
+		specials[ 3 ] = "Cannoneer";
+		specials[ 4 ] = "PirateWraith";
+		specials[ 5 ] = "Dog";
+		specials[ 6 ] = "Heavy";
 	}
 	return specials;
 }

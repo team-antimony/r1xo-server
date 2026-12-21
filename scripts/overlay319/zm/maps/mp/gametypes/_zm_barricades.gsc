@@ -24,6 +24,25 @@ init_barricades()
 	zm_log( "barricades initialized: " + level.zm_barriers.size );
 }
 
+zm_barrier_inward( bar )
+{
+	inward = anglesToForward( bar.angles );
+	inward = ( inward[ 0 ], inward[ 1 ], 0 );
+	if ( isDefined( bar.clip ) )
+	{
+		delta = ( bar.clip.origin[ 0 ] - bar.origin[ 0 ], bar.clip.origin[ 1 ] - bar.origin[ 1 ], 0 );
+		if ( lengthSquared( delta ) > 4 )
+		{
+			return vectorNormalize( delta );
+		}
+	}
+	if ( lengthSquared( inward ) > 0.001 )
+	{
+		return vectorNormalize( inward );
+	}
+	return ( 1, 0, 0 );
+}
+
 zm_build_barrier( goal )
 {
 	if ( !isDefined( goal.target ) || goal.target == "" )
@@ -37,13 +56,10 @@ zm_build_barrier( goal )
 	}
 	bar = spawnStruct();
 	bar.origin = goal.origin;
+	bar.angles = ( 0, 0, 0 );
 	if ( isDefined( goal.angles ) )
 	{
 		bar.angles = goal.angles;
-	}
-	else
-	{
-		bar.angles = ( 0, 0, 0 );
 	}
 	bar.chunks = [];
 	bar.clip = undefined;
@@ -70,8 +86,10 @@ zm_build_barrier( goal )
 	{
 		bar.clip disconnectpaths();
 	}
-	bar.attack_origin = zm_safe_ground( bar.origin + anglesToForward( bar.angles ) * 48 );
-	bar.inside_point = zm_safe_ground( bar.origin - anglesToForward( bar.angles ) * 72 );
+	// Retail 3.19 exterior_goal structs sit outside the window facing inward toward the clip brush.
+	bar.inward = zm_barrier_inward( bar );
+	bar.attack_origin = zm_safe_ground( bar.origin );
+	bar.inside_point = zm_safe_ground( bar.origin + bar.inward * 80 );
 	return bar;
 }
 
@@ -192,59 +210,109 @@ release_to_hunt()
 	}
 }
 
+zm_resolve_spawn_target( spawnPoint )
+{
+	desired = spawnPoint.origin;
+	if ( !isDefined( spawnPoint.target ) || spawnPoint.target == "" )
+	{
+		return desired;
+	}
+	ent = getEnt( spawnPoint.target, "targetname" );
+	if ( isDefined( ent ) )
+	{
+		return ent.origin;
+	}
+	node = getNode( spawnPoint.target, "targetname" );
+	if ( isDefined( node ) )
+	{
+		return node.origin;
+	}
+	st = common_scripts\utility::getstruct( spawnPoint.target, "targetname" );
+	if ( isDefined( st ) )
+	{
+		return st.origin;
+	}
+	return desired;
+}
+
+zombie_player_within( distSq )
+{
+	near = zm_get_closest_player( self.origin );
+	return isDefined( near ) && distanceSquared( self.origin, near.origin ) <= distSq;
+}
+
+zombie_walk_to_barrier( barrier )
+{
+	self.goalradius = 64;
+	self setGoalPos( barrier.attack_origin );
+	start = getTime();
+	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.attack_origin ) > 14400 && getTime() - start < 12000 )
+	{
+		if ( self zombie_player_within( 25600 ) )
+		{
+			return false;
+		}
+		wait( 0.25 );
+	}
+	return isDefined( self ) && isAlive( self );
+}
+
+zombie_tear_barrier( barrier )
+{
+	while ( barrier.intact > 0 )
+	{
+		if ( !isDefined( self ) || !isAlive( self ) )
+		{
+			return false;
+		}
+		if ( self zombie_player_within( 14400 ) )
+		{
+			return false;
+		}
+		zm_tear_one( barrier );
+		wait( 0.75 );
+	}
+	return isDefined( self ) && isAlive( self );
+}
+
 zombie_enter( spawnPoint )
 {
 	level endon( "game_ended" );
 	self endon( "death" );
 
 	self.ignoreall = true;
-	desired = spawnPoint.origin;
-	if ( isDefined( spawnPoint.target ) && spawnPoint.target != "" )
-	{
-		ent = getEnt( spawnPoint.target, "targetname" );
-		if ( isDefined( ent ) )
-		{
-			desired = ent.origin;
-		}
-	}
+	desired = zm_resolve_spawn_target( spawnPoint );
 	barrier = zm_closest_barrier( desired );
-	if ( !isDefined( barrier ) )
+	if ( !isDefined( barrier ) || self zombie_player_within( 25600 ) )
 	{
 		self release_to_hunt();
 		return;
 	}
-
-	self.goalradius = 64;
-	self setGoalPos( barrier.attack_origin );
-	start = getTime();
-	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.attack_origin ) > 14400 && getTime() - start < 20000 )
+	if ( barrier.intact > 0 )
 	{
-		near = zm_get_closest_player( self.origin );
-		if ( isDefined( near ) && distanceSquared( self.origin, near.origin ) <= 10000 )
+		if ( !self zombie_walk_to_barrier( barrier ) )
 		{
-			self release_to_hunt();
+			if ( isDefined( self ) && isAlive( self ) )
+			{
+				self release_to_hunt();
+			}
 			return;
 		}
-		wait( 0.25 );
-	}
-	if ( !isDefined( self ) || !isAlive( self ) )
-	{
-		return;
-	}
-
-	while ( barrier.intact > 0 )
-	{
-		if ( !isDefined( self ) || !isAlive( self ) )
+		if ( !self zombie_tear_barrier( barrier ) )
 		{
+			if ( isDefined( self ) && isAlive( self ) )
+			{
+				self release_to_hunt();
+			}
 			return;
 		}
-		zm_tear_one( barrier );
-		wait( 0.75 );
 	}
-
 	if ( isDefined( self ) && isAlive( self ) )
 	{
-		self forceTeleport( barrier.inside_point, ( 0, self.angles[ 1 ], 0 ) );
+		if ( !self zombie_player_within( 16384 ) )
+		{
+			self forceTeleport( barrier.inside_point, ( 0, self.angles[ 1 ], 0 ) );
+		}
 		self release_to_hunt();
 	}
 }

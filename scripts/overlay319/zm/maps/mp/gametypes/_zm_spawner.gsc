@@ -164,6 +164,63 @@ zombie_count()
 	return get_alive_zombie_count();
 }
 
+// BO:CW pacing curve (zm_round_logic.gsc): player-count multipliers + 0.95^round decay, floor 0.1s.
+bocw_spawn_delay( roundNum )
+{
+	base = zm_get_var( "zombie_spawn_delay_base", zm_get_var( "zombie_spawn_delay", 2.0 ) );
+	if ( !isDefined( level.zm_spawn_delay_base ) )
+	{
+		level.zm_spawn_delay_base = base;
+	}
+	base = level.zm_spawn_delay_base;
+	pCount = zm_get_players().size;
+	mult = 1.0;
+	if ( pCount == 2 )
+	{
+		mult = 0.75;
+	}
+	else if ( pCount == 3 )
+	{
+		mult = 0.445;
+	}
+	else if ( pCount == 4 )
+	{
+		mult = 0.335;
+	}
+	else if ( pCount >= 5 )
+	{
+		mult = 0.275;
+	}
+	delay = base * mult;
+	for ( r = 1; r < roundNum; r++ )
+	{
+		delay = delay * 0.95;
+		if ( delay <= 0.1 )
+		{
+			return 0.1;
+		}
+	}
+	return delay;
+}
+
+zm_min_barrier_dist( origin )
+{
+	if ( !isDefined( level.zm_barriers ) || level.zm_barriers.size < 1 )
+	{
+		return 9999;
+	}
+	bestSq = 999999999;
+	for ( i = 0; i < level.zm_barriers.size; i++ )
+	{
+		dSq = distanceSquared( origin, level.zm_barriers[ i ].origin );
+		if ( dSq < bestSq )
+		{
+			bestSq = dSq;
+		}
+	}
+	return sqrt( bestSq );
+}
+
 pick_spawn_point()
 {
 	points = get_active_spawner_points();
@@ -176,28 +233,41 @@ pick_spawn_point()
 	{
 		return undefined;
 	}
-	pick = zm_pick_spawn_near_players( points );
+	// Prefer outer retail 3.19 spawners well back from exterior_goal windows (>= 250u).
+	outer = [];
+	for ( i = 0; i < points.size; i++ )
+	{
+		if ( zm_min_barrier_dist( points[ i ].origin ) >= 250 )
+		{
+			outer[ outer.size ] = points[ i ];
+		}
+	}
+	pool = points;
+	if ( outer.size > 0 )
+	{
+		pool = outer;
+	}
+	pick = zm_pick_spawn_far_from_windows( pool );
 	if ( !isDefined( pick ) )
 	{
-		pick = points[ randomInt( points.size ) ];
+		pick = pool[ randomInt( pool.size ) ];
 	}
-	if ( isDefined( level.zm_last_spawn_point ) && points.size > 1 && pick == level.zm_last_spawn_point )
+	if ( isDefined( level.zm_last_spawn_point ) && pool.size > 1 && pick == level.zm_last_spawn_point )
 	{
-		pick = points[ randomInt( points.size ) ];
+		pick = pool[ randomInt( pool.size ) ];
 	}
 	level.zm_last_spawn_point = pick;
 	return pick;
 }
 
-zm_pick_spawn_near_players( points )
+zm_pick_spawn_far_from_windows( points )
 {
 	players = zm_get_valid_players();
 	if ( players.size < 1 )
 	{
-		return undefined;
+		return points[ randomInt( points.size ) ];
 	}
-	dists = [];
-	minDist = undefined;
+	candidates = [];
 	for ( i = 0; i < points.size; i++ )
 	{
 		pt = points[ i ];
@@ -205,31 +275,16 @@ zm_pick_spawn_near_players( points )
 		{
 			continue;
 		}
-		d = distanceSquared( pt.origin, players[ 0 ].origin );
-		dists[ i ] = d;
-		if ( !isDefined( minDist ) || d < minDist )
+		if ( distanceSquared( pt.origin, players[ 0 ].origin ) >= 160000 )
 		{
-			minDist = d;
+			candidates[ candidates.size ] = pt;
 		}
 	}
-	if ( !isDefined( minDist ) )
+	if ( candidates.size > 0 )
 	{
-		return undefined;
+		return candidates[ randomInt( candidates.size ) ];
 	}
-	candidates = [];
-	limit = minDist + 160000;
-	for ( i = 0; i < points.size; i++ )
-	{
-		if ( isDefined( dists[ i ] ) && dists[ i ] <= limit )
-		{
-			candidates[ candidates.size ] = points[ i ];
-		}
-	}
-	if ( candidates.size < 1 )
-	{
-		return undefined;
-	}
-	return candidates[ randomInt( candidates.size ) ];
+	return points[ randomInt( points.size ) ];
 }
 
 pick_speed_bucket()
@@ -362,6 +417,7 @@ zm_configure_actor_identity( ai, spawnPoint, roundNum, hp, special )
 	ai.allowpain = true;
 	ai.ignoreall = !special;
 	ai.ignoreme = false;
+	ai.goalradius = 32;
 	ai.meleeattackdist = 64;
 	ai.pathEnemyFightDist = 64;
 	ai.stopanimdistsq = 1024;
@@ -392,7 +448,7 @@ zm_configure_zombie( ai, spawnPoint, kind, roundNum )
 	{
 		ai.aiweapon = level.zm_melee_weapon;
 	}
-	if ( kind == "dog" && getWeaponIndexFromName( "dog_bite_zm" ) > 0 )
+	if ( kind == "dog" && codol_isWeaponMounted( "dog_bite_zm" ) )
 	{
 		ai.aiweapon = "dog_bite_zm";
 	}
@@ -443,7 +499,8 @@ run_round_spawning( roundNum )
 		level.zm_round_spawner_finished = true;
 		return;
 	}
-	spawnDelay = zm_get_var( "zombie_spawn_delay", 2.0 );
+	spawnDelay = bocw_spawn_delay( roundNum );
+	zm_set_var( "zombie_spawn_delay", spawnDelay );
 	zm_log( "round " + roundNum + " start: budget=" + budget + " health=" + level.zombie_health + " delay=" + spawnDelay );
 	zm_spawn_round_loop( roundNum, spawnDelay );
 	level.zm_round_spawner_finished = true;
@@ -521,14 +578,19 @@ zombie_update_target()
 		self.ignoreall = false;
 		self.ignoreme = false;
 	}
-	if ( !isDefined( self.enemy ) && ( !isDefined( self.ignoreall ) || !self.ignoreall ) )
+	if ( isDefined( self.ignoreall ) && self.ignoreall )
 	{
-		p = zm_get_closest_player( self.origin );
-		if ( isDefined( p ) )
-		{
-			self.goalradius = 32;
-			self setGoalPos( p.origin );
-		}
+		return;
+	}
+	p = zm_get_closest_player( self.origin );
+	if ( !isDefined( p ) )
+	{
+		return;
+	}
+	if ( !isDefined( self.enemy ) || distanceSquared( self.origin, p.origin ) <= 10000 )
+	{
+		self.goalradius = 32;
+		self setGoalPos( p.origin );
 	}
 }
 
@@ -777,7 +839,14 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 			attacker.pers[ "score" ] = attacker.score;
 		}
 	}
-	maps\mp\gametypes\_zm_world::maybe_drop_powerup( self.origin );
+	if ( isDefined( self.zm_special_kind ) && self.zm_special_kind == "dog" )
+	{
+		maps\mp\gametypes\_zm_world::drop_blue_battery( self.origin );
+	}
+	else
+	{
+		maps\mp\gametypes\_zm_world::maybe_drop_powerup( self.origin );
+	}
 	level notify( "zombie_killed", self, attacker );
 }
 
