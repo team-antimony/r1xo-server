@@ -21,6 +21,7 @@ init_launch_system()
 	collect_trapdoors();
 	collect_pillars();
 	collect_intro_nodes();
+	precacheShellShock( "flashbang_mp" );
 	level thread cleanup_intro_on_end();
 	za_log( "launch system ready doorsL=" + level.za_doors_left.size + " doorsR=" + level.za_doors_right.size + " pillars=" + level.za_pillars.size + " nodes=" + level.za_intro_nodes.size );
 }
