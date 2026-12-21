@@ -1,22 +1,287 @@
-// Clean-room Zarena economy, gambler, treasure chests, and cannon capture events.
+// Clean-room Zarena economy (xp_event_table), gambler crystal, optional pickups, scavenger, chests, cannons.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zarena_util;
 
 init_events()
 {
+	level.za_pickup_cfg = maps\mp\gametypes\_zarena_hooks::hook_pickup_config();
+	level.za_gambler_cfg = maps\mp\gametypes\_zarena_hooks::hook_gambler_config();
+	level.za_active_pickups = [];
+	level.za_last_pickup_ms = 0;
+	level.za_double_points_until = 0;
+	level.za_instakill_until = 0;
+	precache_pickup_assets();
 	init_gambler();
 	init_chests();
 	init_cannons();
 }
 
+precache_pickup_assets()
+{
+	models = [];
+	models[ 0 ] = "zombie_x2_icon";
+	models[ 1 ] = "zombie_skull";
+	models[ 2 ] = "zombie_ammocan";
+	models[ 3 ] = "zombie_charge";
+	models[ 4 ] = "zombie_z_money_icon";
+	for ( i = 0; i < models.size; i++ )
+	{
+		if ( za_safe_model( models[ i ] ) )
+		{
+			precacheModel( models[ i ] );
+		}
+	}
+}
+
+award_event_score( player, eventKey, fallbackPts )
+{
+	if ( !isDefined( player ) || !isPlayer( player ) )
+	{
+		return 0;
+	}
+	pts = za_csv_int( "mp/xp_event_table.csv", 0, eventKey, 38, fallbackPts );
+	if ( isDefined( level.za_double_points_until ) && getTime() < level.za_double_points_until )
+	{
+		// Double Points doubles SCORE only (bonus XP waves double XP separately).
+		pts = pts * 2;
+	}
+	maps\mp\gametypes\_zarena::add_points( player, pts );
+	return pts;
+}
+
+is_instakill_active()
+{
+	return isDefined( level.za_instakill_until ) && getTime() < level.za_instakill_until;
+}
+
+maybe_drop_scavenger( attacker, origin )
+{
+	if ( !isDefined( level.za_pickup_cfg ) || !level.za_pickup_cfg.scavenger_enabled )
+	{
+		return;
+	}
+	if ( !isDefined( attacker ) || !isPlayer( attacker ) )
+	{
+		return;
+	}
+	if ( !attacker hasAbilityModifier( "modScavenger" ) )
+	{
+		return;
+	}
+	if ( za_safe_weapon( "scavenger_bag_mp" ) )
+	{
+		attacker dropScavengerBag( "scavenger_bag_mp" );
+	}
+}
+
+maybe_drop_pickup( origin, isElite )
+{
+	if ( !isDefined( level.za_pickup_cfg ) || !level.za_pickup_cfg.enabled )
+	{
+		return;
+	}
+	if ( level.za_active_pickups.size >= level.za_pickup_cfg.max_active )
+	{
+		return;
+	}
+	now = getTime();
+	if ( now - level.za_last_pickup_ms < int( level.za_pickup_cfg.cooldown * 1000 ) )
+	{
+		return;
+	}
+	chance = 12;
+	if ( isDefined( isElite ) && isElite )
+	{
+		chance = 44;
+	}
+	if ( randomInt( 100 ) >= chance )
+	{
+		return;
+	}
+	level.za_last_pickup_ms = now;
+	kind = pick_orb_kind();
+	level thread spawn_pickup_orb( za_safe_ground( origin + ( 0, 0, 12 ) ), kind );
+}
+
+pick_orb_kind()
+{
+	roll = randomInt( 5 );
+	if ( roll == 0 ) return "double";
+	if ( roll == 1 ) return "instant";
+	if ( roll == 2 ) return "ammo";
+	if ( roll == 3 ) return "ultimate";
+	return "score";
+}
+
+orb_model_for_kind( kind )
+{
+	if ( kind == "double" ) return "zombie_x2_icon";
+	if ( kind == "instant" ) return "zombie_skull";
+	if ( kind == "ammo" ) return "zombie_ammocan";
+	if ( kind == "ultimate" ) return "zombie_charge";
+	return "zombie_z_money_icon";
+}
+
+spawn_pickup_orb( origin, kind )
+{
+	level endon( "zarena_end_game" );
+	ent = spawn( "script_model", origin + ( 0, 0, 24 ) );
+	model = orb_model_for_kind( kind );
+	if ( za_safe_model( model ) )
+	{
+		ent setModel( model );
+	}
+	else if ( za_safe_model( "tag_origin" ) )
+	{
+		ent setModel( "tag_origin" );
+	}
+	ent notSolid();
+	level.za_active_pickups[ level.za_active_pickups.size ] = ent;
+	ttl = level.za_pickup_cfg.ttl;
+	endMs = getTime() + int( ttl * 1000 );
+	blinkStart = endMs - 5000;
+	shown = true;
+	while ( isDefined( ent ) && getTime() < endMs && !level.game_ended )
+	{
+		taker = find_orb_taker( ent.origin );
+		if ( isDefined( taker ) )
+		{
+			apply_pickup_orb( taker, kind );
+			break;
+		}
+		if ( getTime() >= blinkStart )
+		{
+			shown = !shown;
+			if ( shown )
+			{
+				ent show();
+			}
+			else
+			{
+				ent hide();
+			}
+		}
+		wait( 0.25 );
+	}
+	level.za_active_pickups = za_remove_item( level.za_active_pickups, ent );
+	if ( isDefined( ent ) )
+	{
+		ent delete();
+	}
+}
+
+find_orb_taker( origin )
+{
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		if ( distanceSquared( players[ i ].origin, origin ) <= 4096 )
+		{
+			return players[ i ];
+		}
+	}
+	return undefined;
+}
+
+apply_pickup_orb( player, kind )
+{
+	if ( kind == "double" )
+	{
+		level.za_double_points_until = getTime() + 30000;
+		player iprintlnbold( "Double Points (30s)!" );
+	}
+	else if ( kind == "instant" )
+	{
+		level.za_instakill_until = getTime() + 20000;
+		player iprintlnbold( "Insta-Kill (20s)!" );
+	}
+	else if ( kind == "ammo" )
+	{
+		refill_all_players_ammo();
+		player iprintlnbold( "Max Ammo!" );
+	}
+	else if ( kind == "ultimate" )
+	{
+		player.za_ult_ready_at = 0;
+		player iprintlnbold( "Ultimate Recharged!" );
+	}
+	else
+	{
+		maps\mp\gametypes\_zarena::add_points( player, 100 );
+		player iprintlnbold( "Bonus Score +100!" );
+	}
+	player playLocalSound( "zmb_powerup_grabbed" );
+}
+
+refill_all_players_ammo()
+{
+	players = za_get_alive_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		weps = players[ i ] getWeaponsListPrimaries();
+		for ( w = 0; w < weps.size; w++ )
+		{
+			players[ i ] giveMaxAmmo( weps[ w ] );
+		}
+	}
+}
+
 init_gambler()
 {
 	trigs = getEntArray( "gambler_trigger", "targetname" );
-	for ( i = 0; i < trigs.size; i++ )
+	if ( trigs.size > 0 )
 	{
-		trigs[ i ] thread gambler_think();
+		for ( i = 0; i < trigs.size; i++ )
+		{
+			trigs[ i ] thread gambler_think();
+		}
+		return;
 	}
+	cfg = level.za_gambler_cfg;
+	trig = spawn( "trigger_radius", cfg.origin, 0, cfg.radius, cfg.z_half * 2 );
+	trig thread gambler_volume_think( cfg );
+}
+
+gambler_volume_think( cfg )
+{
+	level endon( "zarena_end_game" );
+	za_log( "gambler fallback volume ready at " + cfg.origin );
+	for ( ;; )
+	{
+		wait( 0.25 );
+		if ( level.zarena_current_wave > cfg.max_wave && !cfg.free_per_wave )
+		{
+			continue;
+		}
+		p = find_gambler_user( cfg );
+		if ( !isDefined( p ) )
+		{
+			continue;
+		}
+		execute_gambler_roll( p, cfg );
+		wait( 2.0 );
+	}
+}
+
+find_gambler_user( cfg )
+{
+	players = za_get_alive_players();
+	rSq = cfg.radius * cfg.radius;
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		dz = p.origin[ 2 ] - cfg.origin[ 2 ];
+		if ( dz < 0 )
+		{
+			dz = 0 - dz;
+		}
+		if ( dz <= cfg.z_half && distanceSquared( p.origin, cfg.origin ) <= rSq && p useButtonPressed() )
+		{
+			return p;
+		}
+	}
+	return undefined;
 }
 
 gambler_think()
@@ -34,34 +299,32 @@ gambler_think()
 		if ( !isDefined( player.za_points ) || player.za_points < cost )
 		{
 			player iprintln( "Need " + cost + " points for Gambler." );
-			wait 0.4;
+			wait( 0.4 );
 			continue;
 		}
 		player.za_points = player.za_points - cost;
-		maps\mp\gametypes\_zarena_scoreboard::show_info_card( "luckyevent" );
-		maps\mp\gametypes\_zarena_hud::announce( "za_m1_gambler_chosen" );
-		roll = randomInt( 3 );
-		if ( roll == 0 )
-		{
-			player.za_points = player.za_points + 1500;
-			player iprintlnbold( "Gambler: +1500 bonus points!" );
-		}
-		else if ( roll == 1 )
-		{
-			player.health = player.maxhealth;
-			player iprintlnbold( "Gambler: Full health restored!" );
-		}
-		else
-		{
-			weps = player getWeaponsListPrimaries();
-			for ( w = 0; w < weps.size; w++ )
-			{
-				player giveMaxAmmo( weps[ w ] );
-			}
-			player iprintlnbold( "Gambler: Max Ammo!" );
-		}
-		wait 1.5;
+		execute_gambler_roll( player, level.za_gambler_cfg );
+		wait( 1.5 );
 	}
+}
+
+execute_gambler_roll( player, cfg )
+{
+	maps\mp\gametypes\_zarena_scoreboard::show_info_card( "luckyevent" );
+	maps\mp\gametypes\_zarena_hud::announce( "za_m1_gambler_chosen" );
+	cardId = 401 + randomInt( 7 );
+	if ( isDefined( cfg ) && cfg.ui_mode == "native_dvar" )
+	{
+		maps\mp\gametypes\_zarena_waves::set_dvar( "3452", cardId );
+	}
+	player grant_gambler_card( cardId );
+}
+
+grant_gambler_card( cardId )
+{
+	slot = 6;
+	label = maps\mp\gametypes\_zarena_skills::skill_label_for_id( cardId );
+	self maps\mp\gametypes\_zarena_skills::grant_skill( slot, cardId, label );
 }
 
 init_chests()
@@ -88,27 +351,23 @@ chest_think( chestIdx )
 		if ( !isDefined( player.za_points ) || player.za_points < cost )
 		{
 			player iprintln( "Need " + cost + " points for Chest." );
-			wait 0.4;
+			wait( 0.4 );
 			continue;
 		}
 		wave = level.zarena_current_wave + 1;
 		if ( !codol_zarenaGoldChestStatus( wave, chestIdx, 0 ) )
 		{
-			wait 0.5;
+			wait( 0.5 );
 			continue;
 		}
 		player.za_points = player.za_points - cost;
 		if ( codol_zarenaGoldChestOutcome( wave, chestIdx, 1 ) )
 		{
 			player.za_points = player.za_points + 500;
-			weps = player getWeaponsListPrimaries();
-			for ( w = 0; w < weps.size; w++ )
-			{
-				player giveMaxAmmo( weps[ w ] );
-			}
+			refill_all_players_ammo();
 			player iprintlnbold( "Chest opened! Ammo refilled +500 pts" );
 		}
-		wait 2.0;
+		wait( 2.0 );
 	}
 }
 
@@ -132,7 +391,7 @@ cannon_flag_think()
 	progress = 0;
 	for ( ;; )
 	{
-		wait 0.5;
+		wait( 0.5 );
 		players = za_get_alive_players();
 		inside = false;
 		for ( i = 0; i < players.size; i++ )
@@ -155,7 +414,7 @@ cannon_flag_think()
 			for ( i = 0; i < players.size; i++ )
 			{
 				players[ i ] iprintlnbold( "Cannon captured: " + side );
-				players[ i ].za_points = players[ i ].za_points + 400;
+				maps\mp\gametypes\_zarena::add_points( players[ i ], 400 );
 			}
 			return;
 		}

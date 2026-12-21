@@ -1,4 +1,4 @@
-// Clean-room Zarena 7-slot skill wire integration and wave milestone upgrades.
+// Clean-room Zarena 5-branch skill ladders, profile perks, levelup UI, and wire sync.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zarena_util;
@@ -16,6 +16,144 @@ init_player_skills()
 		self setZarenaSkill( 0, slot, 0 );
 	}
 	self.za_skill_level = 0;
+	self.za_armor = 0;
+	self.za_ult_ready_at = 0;
+	self.za_owned_skill_ids = [];
+}
+
+has_skill( skillId )
+{
+	if ( !isDefined( self.za_owned_skill_ids ) )
+	{
+		return false;
+	}
+	return isDefined( self.za_owned_skill_ids[ "" + skillId ] ) && self.za_owned_skill_ids[ "" + skillId ];
+}
+
+// Re-applies all owned skill modifiers and profile perks after ClientSpawn clears them.
+reapply_skills_and_perks()
+{
+	self maps\mp\gametypes\_zarena_laststand::grant_downed_ability( self );
+	self apply_profile_perks();
+	if ( !isDefined( self.za_skills ) )
+	{
+		return;
+	}
+	for ( i = 0; i < self.za_skills.size; i++ )
+	{
+		id = self.za_skills[ i ];
+		if ( isDefined( id ) && id > 0 )
+		{
+			self setZarenaSkill( id, i, 0 );
+			self apply_skill_stat_effect( id );
+		}
+	}
+	self publish_skill_slots();
+}
+
+apply_profile_perks()
+{
+	self.za_revive_rate = 1.0;
+	if ( isDefined( self.isbot ) && self.isbot )
+	{
+		return;
+	}
+	bag = 0;
+	if ( isDefined( self.zarena_backpack_bag ) )
+	{
+		bag = self.zarena_backpack_bag;
+	}
+	for ( slot = 0; slot < 6; slot++ )
+	{
+		perkName = self codol_getLoadoutPerk( bag, slot );
+		if ( !isDefined( perkName ) || perkName == "" || perkName == "none" || perkName == "specialty_pistoldeath" )
+		{
+			continue;
+		}
+		self setPerk( perkName );
+		proName = tableLookup( "mp/coPerkStatsTable.csv", 1, perkName, 6 );
+		if ( isDefined( proName ) && proName != "" && proName != "none" && proName != "specialty_pistoldeath" )
+		{
+			self setPerk( proName );
+		}
+	}
+	reviveVal = self getSelectedPerkModifierValue( "modReviveRate" );
+	if ( isDefined( reviveVal ) && reviveVal > 0 )
+	{
+		self.za_revive_rate = reviveVal;
+	}
+}
+
+branch_base_id( branch )
+{
+	if ( branch == 1 )
+	{
+		return 100;
+	}
+	if ( branch == 2 )
+	{
+		return 200;
+	}
+	if ( branch == 3 )
+	{
+		return 300;
+	}
+	if ( branch == 4 )
+	{
+		return 400;
+	}
+	return 0;
+}
+
+skill_label_for_id( id )
+{
+	if ( id == 1 ) return "Reactive Armor";
+	if ( id == 2 ) return "Heavy Strikes";
+	if ( id == 3 ) return "Shock Aura";
+	if ( id == 4 ) return "Taunt Presence";
+	if ( id == 5 ) return "Tactical Supply";
+	if ( id == 6 ) return "Elite Guard";
+	if ( id == 7 ) return "Aegis Shield (Ult)";
+	if ( id == 101 ) return "Combat Medic";
+	if ( id == 102 ) return "Squad Inspire";
+	if ( id == 103 ) return "Suppressing Aura";
+	if ( id == 104 ) return "Fleet Footwork";
+	if ( id == 105 ) return "Rapid Recovery";
+	if ( id == 106 ) return "Instant Revive";
+	if ( id == 107 ) return "Mass Revival (Ult)";
+	return skill_label_offense( id );
+}
+
+skill_label_offense( id )
+{
+	if ( id == 201 ) return "Precision Eye";
+	if ( id == 202 ) return "Piercing Round";
+	if ( id == 203 ) return "Steady Hands";
+	if ( id == 204 ) return "Fast Handling";
+	if ( id == 205 ) return "Marksman Edge";
+	if ( id == 206 ) return "Critical Focus";
+	if ( id == 207 ) return "Quad Damage (Ult)";
+	if ( id == 301 ) return "Concussive Shot";
+	if ( id == 302 ) return "Blast Stockpile";
+	if ( id == 303 ) return "Frag Resupply";
+	if ( id == 304 ) return "Shrapnel Rounds";
+	if ( id == 305 ) return "Heavy Ordnance";
+	if ( id == 306 ) return "Chain Detonation";
+	if ( id == 307 ) return "Carpet Barrage (Ult)";
+	return skill_label_gambler( id );
+}
+
+skill_label_gambler( id )
+{
+	if ( id == 401 ) return "Ramming Sprint";
+	if ( id == 402 ) return "Flaming Melee";
+	if ( id == 403 ) return "Lucky Draw";
+	if ( id == 404 ) return "Static Finisher";
+	if ( id == 405 ) return "Blinding Counter";
+	if ( id == 406 ) return "Gun Loan";
+	if ( id == 407 ) return "BlastWard";
+	if ( id == 408 ) return "Frost Immunity";
+	return "Talent " + id;
 }
 
 grant_skill( slot, skillId, label )
@@ -24,21 +162,62 @@ grant_skill( slot, skillId, label )
 	{
 		return;
 	}
-	if ( !isDefined( self.za_skills ) )
-	{
-		self.za_skills = [];
-		for ( i = 0; i < 7; i++ )
-		{
-			self.za_skills[ i ] = 0;
-		}
-	}
+	self init_player_skills();
 	self.za_skills[ slot ] = skillId;
+	self.za_owned_skill_ids[ "" + skillId ] = true;
 	self setZarenaSkill( skillId, slot, 0 );
+	self apply_skill_stat_effect( skillId );
 	self publish_skill_slots();
 	maps\mp\gametypes\_zarena_hud::play_skill_fx( self.origin );
 	if ( isDefined( label ) && label != "" )
 	{
 		self iprintlnbold( "Skill Unlocked: " + label );
+	}
+}
+
+apply_skill_stat_effect( id )
+{
+	if ( id == 104 )
+	{
+		self.za_speed_scale = 1.10;
+		if ( za_is_coliseum() )
+		{
+			self.za_speed_scale = 1.30;
+		}
+		self setMoveSpeedScale( self.za_speed_scale );
+	}
+	else if ( id == 106 )
+	{
+		self.za_instant_revive = true;
+	}
+	else if ( id == 203 )
+	{
+		scale = 80;
+		if ( za_is_coliseum() )
+		{
+			scale = 60;
+		}
+		self player_recoilScaleOn( scale );
+	}
+	else if ( id == 3 )
+	{
+		self thread maps\mp\gametypes\_zarena_skill_procs::tank_aura_loop();
+	}
+	else if ( id == 5 )
+	{
+		self thread maps\mp\gametypes\_zarena_skill_procs::resupply_offhand_loop( 2, 12.0 );
+	}
+	else if ( id == 303 )
+	{
+		self thread maps\mp\gametypes\_zarena_skill_procs::resupply_offhand_loop( 0, 20.0 );
+	}
+	else if ( id == 401 )
+	{
+		self thread maps\mp\gametypes\_zarena_skill_procs::gambler_sprint_knockback_loop();
+	}
+	else if ( id == 406 )
+	{
+		self thread maps\mp\gametypes\_zarena_skill_procs::gambler_gun_loan_loop();
 	}
 }
 
@@ -57,7 +236,7 @@ encode_skill_stream( player )
 	for ( i = 0; i < player.za_skills.size; i++ )
 	{
 		id = player.za_skills[ i ];
-		if ( isDefined( id ) && id > 0 )
+		if ( isDefined( id ) && id > 0 && id != 408 )
 		{
 			hundreds = int( id / 100 );
 			stream = stream + hundreds + ( id - hundreds * 100 );
@@ -88,108 +267,145 @@ publish_skill_slots()
 	}
 	for ( slot = 1; slot <= 4; slot++ )
 	{
-		taken = false;
-		for ( j = 0; j < used.size; j++ )
-		{
-			if ( used[ j ] == slot )
-			{
-				taken = true;
-			}
-		}
-		if ( !taken )
+		if ( !list_contains_int( used, slot ) )
 		{
 			maps\mp\gametypes\_zarena_waves::set_dvar( "ui_zarena_skill_list_" + slot, "" );
 		}
 	}
 }
 
-award_wave_skills( clearedWave )
+list_contains_int( list, value )
 {
-	players = za_get_players();
-	for ( i = 0; i < players.size; i++ )
+	for ( i = 0; i < list.size; i++ )
 	{
-		p = players[ i ];
-		p init_skill_award( clearedWave );
+		if ( list[ i ] == value )
+		{
+			return true;
+		}
 	}
+	return false;
 }
 
-init_skill_award( clearedWave )
+is_skill_wave( clearedWave )
 {
-	if ( !isDefined( self.za_skill_level ) )
+	waves = maps\mp\gametypes\_zarena_hooks::hook_skill_waves();
+	return list_contains_int( waves, clearedWave );
+}
+
+rank_for_skill_wave( clearedWave )
+{
+	waves = maps\mp\gametypes\_zarena_hooks::hook_skill_waves();
+	for ( i = 0; i < waves.size; i++ )
 	{
-		self.za_skill_level = 0;
+		if ( waves[ i ] == clearedWave )
+		{
+			return i;
+		}
 	}
-	if ( clearedWave <= self.za_skill_level )
+	return -1;
+}
+
+award_wave_skills( clearedWave )
+{
+	rank = rank_for_skill_wave( clearedWave );
+	if ( rank < 0 )
 	{
 		return;
 	}
-	self.za_skill_level = clearedWave;
-	if ( clearedWave == 1 )
-	{
-		self grant_skill( 0, 101, "Vitality Boost" );
-		self.maxhealth = 150;
-		self.health = self.maxhealth;
-	}
-	else if ( clearedWave == 2 )
-	{
-		self grant_skill( 1, 102, "Rapid Reload" );
-		self setAbilityModifier( "modReloadSpeedScale" );
-		self setAbilityModifierValue( "modReloadSpeedScale", 2 );
-	}
-	else if ( clearedWave == 3 )
-	{
-		self grant_skill( 2, 103, "Heavy Rounds" );
-	}
-	else if ( clearedWave == 4 )
-	{
-		self grant_skill( 3, 104, "Combat Mobility" );
-	}
-	else if ( clearedWave == 5 )
-	{
-		self grant_skill( 4, 105, "Team Field Medic" );
-		self thread team_heal_aura();
-	}
-	else if ( clearedWave == 6 )
-	{
-		self grant_skill( 5, 106, "Squad Overdrive" );
-		self setAbilityModifier( "modRateOfFire" );
-		self setAbilityModifierValue( "modRateOfFire", 1.33 );
-		self grant_skill( 6, 107, "Apex Survivor" );
-		self.maxhealth = 200;
-		self.health = self.maxhealth;
-	}
-}
-
-team_heal_aura()
-{
-	self endon( "disconnect" );
-	level endon( "zarena_end_game" );
-	for ( ;; )
-	{
-		wait( 4.0 );
-		if ( !isAlive( self ) || ( isDefined( self.za_downed ) && self.za_downed ) )
-		{
-			continue;
-		}
-		self heal_nearby_allies();
-	}
-}
-
-heal_nearby_allies()
-{
-	players = za_get_alive_players();
+	players = za_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
-		t = players[ i ];
-		if ( distanceSquared( self.origin, t.origin ) > 90000 || t.health >= t.maxhealth )
-		{
-			continue;
-		}
-		newHp = t.health + 10;
-		if ( newHp > t.maxhealth )
-		{
-			newHp = t.maxhealth;
-		}
-		t.health = newHp;
+		players[ i ] grant_rank_for_bag( rank );
 	}
+}
+
+grant_rank_for_bag( rank )
+{
+	if ( rank < 0 || rank >= 7 )
+	{
+		return;
+	}
+	self init_player_skills();
+	if ( isDefined( self.za_skills[ rank ] ) && self.za_skills[ rank ] > 0 )
+	{
+		return;
+	}
+	bag = 0;
+	if ( isDefined( self.zarena_backpack_bag ) )
+	{
+		bag = self.zarena_backpack_bag;
+	}
+	if ( bag == 4 )
+	{
+		bag = randomInt( 4 );
+	}
+	id = branch_base_id( bag ) + rank + 1;
+	self.za_skill_level = rank + 1;
+	self grant_skill( rank, id, skill_label_for_id( id ) );
+	self openMenuNoMouse( "zombiearena_levelup" );
+}
+
+handle_levelup_response( response )
+{
+	rank = self.za_skill_level - 1;
+	if ( rank < 0 || rank >= 7 )
+	{
+		return;
+	}
+	branch = 0;
+	if ( response == "tank" || response == "0" )
+	{
+		branch = 0;
+	}
+	else if ( response == "support" || response == "1" )
+	{
+		branch = 1;
+	}
+	else if ( response == "sniper" || response == "2" )
+	{
+		branch = 2;
+	}
+	else if ( response == "rampager" || response == "3" )
+	{
+		branch = 3;
+	}
+	else if ( response == "35" )
+	{
+		branch = self.zarena_backpack_bag % 4;
+	}
+	else
+	{
+		return;
+	}
+	id = branch_base_id( branch ) + rank + 1;
+	self grant_skill( rank, id, skill_label_for_id( id ) );
+	self closeMenu( "zombiearena_levelup" );
+}
+
+print_talent_summary( player, target )
+{
+	if ( !isDefined( target ) || !isDefined( target.za_skills ) )
+	{
+		return;
+	}
+	line = target.name + ": ";
+	count = 0;
+	for ( i = 0; i < target.za_skills.size; i++ )
+	{
+		id = target.za_skills[ i ];
+		if ( isDefined( id ) && id > 0 )
+		{
+			if ( count > 0 )
+			{
+				line = line + ", ";
+			}
+			line = line + skill_label_for_id( id );
+			count = count + 1;
+		}
+	}
+	if ( count == 0 )
+	{
+		line = line + "none";
+	}
+	player iprintln( line );
 }

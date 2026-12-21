@@ -1,4 +1,4 @@
-// Clean-room Zarena overhead 3D scoreboard, advert ring, info cards, and island env triggers.
+// Clean-room Zarena 3D scoreboard bone-masking driver, variant-1 info cards, advert ring, and island env.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zarena_util;
@@ -12,18 +12,22 @@ init_scoreboard_world()
 	level.za_sb_ready = true;
 	level.za_total_kills = 0;
 	level.za_scoreboard_wave = 0;
+	level.za_sb_config = maps\mp\gametypes\_zarena_hooks::hook_scoreboard_config();
 	level.za_digit_chains = [];
+	level.za_digit_bones_ok = false;
 	level.za_info_cards = [];
 	level.za_advert_rings = [];
 
 	collect_digit_chains();
+	probe_digit_bone_support();
+	raise_billboard_ads();
 	collect_info_cards();
 	init_advert_rings();
 	init_pillar_fx_loop();
 	init_island_env_triggers();
 	update_scoreboard_display( 0, 0 );
 	show_info_card( "welcome" );
-	za_log( "scoreboard ready digits=" + level.za_digit_chains.size + " rings=" + level.za_advert_rings.size + " cards=" + level.za_info_cards.size );
+	za_log( "scoreboard ready digits=" + level.za_digit_chains.size + " bone_swap=" + level.za_digit_bones_ok + " rings=" + level.za_advert_rings.size + " cards=" + level.za_info_cards.size );
 }
 
 collect_digit_chains()
@@ -55,6 +59,56 @@ collect_digit_chains()
 	}
 }
 
+probe_digit_bone_support()
+{
+	if ( !level.za_sb_config.digits_enabled || level.za_digit_chains.size <= 0 )
+	{
+		level.za_digit_bones_ok = false;
+		return;
+	}
+	sample = level.za_digit_chains[ 0 ].planes[ 0 ];
+	if ( !isDefined( sample ) )
+	{
+		level.za_digit_bones_ok = false;
+		return;
+	}
+	for ( d = 0; d <= 9; d++ )
+	{
+		if ( !za_has_part( sample, "zcol_bone_number_" + d ) )
+		{
+			level.za_digit_bones_ok = false;
+			return;
+		}
+	}
+	level.za_digit_bones_ok = true;
+}
+
+set_plane_digit( ent, digit )
+{
+	if ( !isDefined( ent ) )
+	{
+		return;
+	}
+	ent showAllParts();
+	for ( d = 0; d <= 9; d++ )
+	{
+		if ( d != digit )
+		{
+			ent hidePart( "zcol_bone_number_" + d );
+		}
+	}
+}
+
+raise_billboard_ads()
+{
+	ads = getEntArray( "billboard_ad", "targetname" );
+	for ( i = 0; i < ads.size; i++ )
+	{
+		ads[ i ] notSolid();
+		ads[ i ] show();
+	}
+}
+
 add_scoreboard_kill()
 {
 	if ( !isDefined( level.za_total_kills ) )
@@ -77,32 +131,44 @@ update_scoreboard_display( kills, wave )
 	{
 		return;
 	}
-	// Note: retail number planes carry no mounted *_0..9 swap models or verified tag names,
-	// so toggle leading-zero plane visibility cleanly without calling failing tag lookups.
-	killDigits = digit_count( kills );
-	waveDigits = digit_count( wave );
 	for ( i = 0; i < level.za_digit_chains.size; i++ )
 	{
 		rec = level.za_digit_chains[ i ];
-		needed = killDigits;
+		val = kills;
 		if ( rec.kind == "round" )
 		{
-			needed = waveDigits;
+			val = wave;
 		}
-		for ( d = 0; d < rec.planes.size; d++ )
+		update_digit_chain( rec, int( val ) );
+	}
+}
+
+update_digit_chain( rec, val )
+{
+	if ( val < 0 )
+	{
+		val = 0;
+	}
+	needed = digit_count( val );
+	rem = val;
+	for ( d = 0; d < rec.planes.size; d++ )
+	{
+		ent = rec.planes[ d ];
+		if ( !isDefined( ent ) )
 		{
-			if ( !isDefined( rec.planes[ d ] ) )
-			{
-				continue;
-			}
-			if ( d < needed )
-			{
-				rec.planes[ d ] show();
-			}
-			else
-			{
-				rec.planes[ d ] hide();
-			}
+			continue;
+		}
+		if ( d >= needed )
+		{
+			ent hide();
+			continue;
+		}
+		ent show();
+		if ( isDefined( level.za_digit_bones_ok ) && level.za_digit_bones_ok )
+		{
+			digit = rem % 10;
+			rem = int( rem / 10 );
+			set_plane_digit( ent, digit );
 		}
 	}
 }
@@ -128,13 +194,18 @@ init_advert_rings()
 {
 	rings = getEntArray( "scoreboard_rotate", "targetname" );
 	level.za_advert_rings = rings;
+	period = 240.0;
+	if ( isDefined( level.za_sb_config ) && isDefined( level.za_sb_config.ring_period ) )
+	{
+		period = level.za_sb_config.ring_period;
+	}
 	for ( i = 0; i < rings.size; i++ )
 	{
-		rings[ i ] thread advert_ring_spin_loop();
+		rings[ i ] thread advert_ring_spin_loop( period );
 	}
 }
 
-advert_ring_spin_loop()
+advert_ring_spin_loop( period )
 {
 	level endon( "zarena_end_game" );
 	for ( ;; )
@@ -143,8 +214,8 @@ advert_ring_spin_loop()
 		{
 			return;
 		}
-		self rotateYaw( 360, 14.0 );
-		wait( 14.0 );
+		self rotateYaw( 360, period );
+		wait( period );
 	}
 }
 
@@ -159,10 +230,21 @@ collect_info_cards()
 			rec = spawnStruct();
 			rec.name = names[ i ];
 			rec.ent = ents[ j ];
+			rec.is_variant1 = is_variant_one( names[ i ] );
 			ents[ j ] hide();
 			level.za_info_cards[ level.za_info_cards.size ] = rec;
 		}
 	}
+}
+
+is_variant_one( name )
+{
+	len = name.size;
+	if ( len <= 0 )
+	{
+		return false;
+	}
+	return getSubStr( name, len - 1, len ) == "1";
 }
 
 info_card_names()
@@ -193,7 +275,7 @@ show_info_card( kind )
 		return;
 	}
 	level.za_active_card = kind;
-	prefix = "info_card_" + kind;
+	target = "info_card_" + kind + "1";
 	for ( i = 0; i < level.za_info_cards.size; i++ )
 	{
 		rec = level.za_info_cards[ i ];
@@ -201,7 +283,8 @@ show_info_card( kind )
 		{
 			continue;
 		}
-		if ( isSubStr( rec.name, prefix ) )
+		// Variant-1-only rule: showing variant 2 simultaneously duplicates geometry and z-fights.
+		if ( rec.is_variant1 && rec.name == target )
 		{
 			rec.ent show();
 		}
@@ -331,12 +414,9 @@ slide_trigger_watch()
 	for ( ;; )
 	{
 		self waittill( "trigger", player );
-		if ( isDefined( player ) && isPlayer( player ) )
+		if ( isDefined( player ) && isPlayer( player ) && isDefined( level._effect[ "za_sparks" ] ) )
 		{
-			if ( isDefined( level._effect[ "za_sparks" ] ) )
-			{
-				playFX( level._effect[ "za_sparks" ], player.origin );
-			}
+			playFX( level._effect[ "za_sparks" ], player.origin );
 		}
 		wait( 0.5 );
 	}

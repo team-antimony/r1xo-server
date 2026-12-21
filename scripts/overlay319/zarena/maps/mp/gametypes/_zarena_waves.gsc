@@ -1,5 +1,7 @@
-// Clean-room Zarena 17-wave campaign tables, regions, and wave HUD dvar sync.
+// Clean-room Zarena wave metadata loader (Recruit/Veteran/Hero/Unlimited) and dvar sync.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+
+#include maps\mp\gametypes\_zarena_util;
 
 set_dvar( name, value )
 {
@@ -18,9 +20,58 @@ set_dvar( name, value )
 	}
 }
 
+is_unlimited_mode()
+{
+	return getDvar( "zarena_round_table" ) == "unlimited";
+}
+
 total_waves( difficulty )
 {
+	if ( za_is_coliseum() )
+	{
+		if ( is_unlimited_mode() )
+		{
+			return 999;
+		}
+		if ( difficulty == 2 )
+		{
+			return 15;
+		}
+		if ( difficulty == 1 )
+		{
+			return 12;
+		}
+		return 10;
+	}
+	if ( difficulty == 2 )
+	{
+		return 999;
+	}
 	return 17;
+}
+
+seat_scale_factor( numPlayers )
+{
+	if ( numPlayers <= 1 )
+	{
+		return 0.70;
+	}
+	if ( numPlayers >= 4 )
+	{
+		return 1.00;
+	}
+	return 0.70 + ( numPlayers - 1 ) * 0.10;
+}
+
+alive_ai_cap( wave )
+{
+	// Native server holds 24 AI slots total; reserve 4 for summons and atomic swaps.
+	cap = 8 + int( wave / 2 );
+	if ( cap > 20 )
+	{
+		cap = 20;
+	}
+	return cap;
 }
 
 table( difficulty )
@@ -77,21 +128,55 @@ wave_healths()
 wave_spawn_total( difficulty, wave )
 {
 	totals = wave_totals();
-	if ( wave < 1 || wave > totals.size )
+	idx = wave - 1;
+	if ( idx < 0 )
 	{
-		return totals[ totals.size - 1 ];
+		idx = 0;
 	}
-	return totals[ wave - 1 ];
+	if ( idx >= totals.size )
+	{
+		idx = totals.size - 1;
+	}
+	base = totals[ idx ];
+	players = za_get_players();
+	scaled = int( base * seat_scale_factor( players.size ) );
+	if ( scaled < 6 )
+	{
+		scaled = 6;
+	}
+	return scaled;
 }
 
 wave_health_total( difficulty, wave )
 {
 	healths = wave_healths();
-	if ( wave < 1 || wave > healths.size )
+	idx = wave - 1;
+	if ( idx < 0 )
 	{
-		return healths[ healths.size - 1 ];
+		idx = 0;
 	}
-	return healths[ wave - 1 ];
+	if ( idx >= healths.size )
+	{
+		idx = healths.size - 1;
+	}
+	hp = healths[ idx ];
+	if ( difficulty == 1 )
+	{
+		hp = int( hp * 1.25 );
+	}
+	else if ( difficulty >= 2 )
+	{
+		hp = int( hp * 1.40 );
+	}
+	if ( wave > 17 )
+	{
+		hp = hp + ( wave - 17 ) * 25;
+	}
+	if ( hp > 2400 )
+	{
+		hp = 2400;
+	}
+	return hp;
 }
 
 spawn_interval_total( difficulty, wave )
@@ -105,15 +190,58 @@ spawn_interval_total( difficulty, wave )
 
 ready_seconds( wave )
 {
-	if ( wave == 1 )
+	if ( wave <= 1 )
 	{
 		return 6;
 	}
 	return 15;
 }
 
+is_bonus_xp_wave( difficulty, wave )
+{
+	if ( za_is_coliseum() && difficulty == 2 )
+	{
+		return wave == 8 || wave == 9 || wave == 11 || wave == 13;
+	}
+	return false;
+}
+
+is_boss_wave( difficulty, wave )
+{
+	if ( za_is_coliseum() )
+	{
+		if ( is_unlimited_mode() )
+		{
+			return wave > 0 && wave % 15 == 0;
+		}
+		if ( difficulty == 2 )
+		{
+			return wave == 15;
+		}
+		if ( difficulty == 1 )
+		{
+			return wave == 12;
+		}
+		return wave == 10;
+	}
+	return wave == 17;
+}
+
+timed_spawn_window_seconds( difficulty, wave )
+{
+	if ( za_is_coliseum() && difficulty == 2 && ( wave == 8 || wave == 11 ) )
+	{
+		return 45;
+	}
+	return 0;
+}
+
 region_for_wave( wave )
 {
+	if ( za_is_coliseum() )
+	{
+		return "coliseum";
+	}
 	if ( wave <= 4 )
 	{
 		return "beach";
@@ -135,10 +263,11 @@ region_for_wave( wave )
 
 wave_specials( wave )
 {
-	if ( getDvar( "mapname" ) == "za_coliseum" )
-	{
-		return maps\mp\gametypes\_zarena_coliseum::coliseum_wave_specials( wave );
-	}
+	return maps\mp\gametypes\_zarena_hooks::hook_wave_specials( wave );
+}
+
+island_wave_specials( wave )
+{
 	if ( wave <= 8 )
 	{
 		return wave_specials_early( wave );
@@ -175,7 +304,6 @@ wave_specials_early( wave )
 	}
 	else if ( wave == 5 )
 	{
-		// First warp wave (beach -> jungle): pirate wraiths lead the assault.
 		specials[ 0 ] = "PirateWraith";
 		specials[ 1 ] = "PirateWraith";
 		specials[ 2 ] = "PirateWraith";
