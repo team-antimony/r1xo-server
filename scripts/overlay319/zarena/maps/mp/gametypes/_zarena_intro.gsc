@@ -587,8 +587,8 @@ island_camera_spec( region )
 	}
 	else if ( region == "fortress" )
 	{
-		spec.start_pos = ( 920, 620, 1120 );
-		spec.end_pos = ( 620, 420, 1050 );
+		spec.start_pos = ( 220, 180, 920 );
+		spec.end_pos = ( -120, -40, 860 );
 		spec.focus = ( -872, -832, 796 );
 	}
 	else if ( region == "boss" )
