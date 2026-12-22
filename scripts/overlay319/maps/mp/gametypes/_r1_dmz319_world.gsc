@@ -218,6 +218,7 @@ dmzw_runDayCycle()
 	level.dmzDayIndex = 1;
 	level thread dmzw_openingAudio();
 	level thread dmzw_fogDriftLoop();
+	level thread dmzw_watchTriggerEvent();
 	dmzw_setDvarAll( "3494", "1" );
 	for ( day = 1; ; day++ )
 	{
@@ -269,13 +270,29 @@ dmzw_pickWorldEvent()
 	return events[ randomInt( events.size ) ];
 }
 
-dmzw_triggerWorldEvent()
+dmzw_watchTriggerEvent()
+{
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		wait 0.5;
+		req = getDvar( "scr_dmz_trigger_event" );
+		if ( req == "" )
+			continue;
+		setDvar( "scr_dmz_trigger_event", "" );
+		level thread dmzw_triggerWorldEvent( req );
+	}
+}
+
+dmzw_triggerWorldEvent( forcedKind )
 {
 	level endon( "game_ended" );
 	if ( level.dmzEventActive )
 		return;
 	level.dmzEventActive = true;
-	kind = dmzw_pickWorldEvent();
+	kind = forcedKind;
+	if ( !isDefined( kind ) || kind == "" )
+		kind = dmzw_pickWorldEvent();
 	if ( kind == "downpour" )
 		dmzw_eventDownpour();
 	else if ( kind == "emp" )
