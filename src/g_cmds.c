@@ -36,6 +36,7 @@ terms, you may contact in writing id Software LLC, c/o ZeniMax Media Inc., Suite
 #include "bg_public.h"
 #include "g_shared.h"
 #ifdef CODOL_SERVER
+#include "codol_319_csmap.h"
 #include "codol_killcam_state.h"
 #include "codol_qa_csmap.h"
 #include "codol_qa_gamestate.h"
@@ -686,18 +687,24 @@ void __cdecl Cmd_MenuResponse_f(gentity_t *pEnt) {
     }
     SV_Cmd_ArgvBuffer(2, szMenuName, 1024);
     iMenuIndex = atoi(szMenuName);
-    if (iMenuIndex >= 0 && iMenuIndex < 32) {
+    if (iMenuIndex >= 0 && iMenuIndex < 64) {
 #ifdef CODOL_SERVER
-      /* Resolve the same slot that precachemenu/q/u/v publish to C1. The
-       * retained1970 bank is not populated by the native CoDOL menu producer.
-       */
-      /* a QA client names menus by its own slot (configstring 4291+n) */
-      const char *name = CODOL_QAGamestateProbeEnabled()
-                             ? CODOL_QAMenuName((unsigned)iMenuIndex)
-                             : CODOL_ServerMenuName((unsigned)iMenuIndex);
-      Q_strncpyz(szMenuName, name ? name : "", sizeof(szMenuName));
+      /* Resolve 3.19's 64-slot NCS menu bank (CS 4808..4871, including
+       * dmz_loadout_drag at slot >= 32) first, falling back to QA/server menu
+       * slots for 0..31. */
+      const char *name = CODOL_319MenuName((unsigned)iMenuIndex);
+      if (!name && iMenuIndex < 32) {
+        name = CODOL_QAGamestateProbeEnabled()
+                   ? CODOL_QAMenuName((unsigned)iMenuIndex)
+                   : CODOL_ServerMenuName((unsigned)iMenuIndex);
+      }
+      if (name)
+        Q_strncpyz(szMenuName, name, sizeof(szMenuName));
+      else if (iMenuIndex < 32)
+        szMenuName[0] = '\0';
 #else
-      SV_GetConfigstring(iMenuIndex + 1970, szMenuName, 1024);
+      if (iMenuIndex < 32)
+        SV_GetConfigstring(iMenuIndex + 1970, szMenuName, 1024);
 #endif
     }
     SV_Cmd_ArgvBuffer(3, szResponse, 1024);

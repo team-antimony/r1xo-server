@@ -31,8 +31,9 @@ int CODOL_319ConfigstringIndex(unsigned qa);
 /* The 3.19 index without the net-const check (for diagnostics). */
 int CODOL_319ConfigstringSlot(unsigned qa);
 /* 3.19's number n (slot 4808 + n) of the menu called name, from r1-mod_ncs319.tsv next to codol_319TypesPath;
- * -1 when 3.19 has no such menu. */
+ * -1 when 3.19 has no such menu; and reverse lookup for 0..63. */
 int CODOL_319MenuSlot(const char *name);
+const char *CODOL_319MenuName(unsigned slot);
 /* 3.19's weapon number (configstring 5960 + n) for a weapon name, 0 when 3.19 has none; and back. */
 int CODOL_319WeaponId(const char *name);
 const char *CODOL_319WeaponName(unsigned id);

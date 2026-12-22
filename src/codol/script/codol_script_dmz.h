@@ -34,6 +34,12 @@ void CODOL_Scr_DmzSetMatchStat(void);
 /* <player> codol_dmzsetbagslot( <slot 11..14>, <value> ): update per-client
  * DMZ gate-12 bag slots (11..13=attachments 5/6/7, 14=healing 4; 0 clears). */
 void CODOL_Scr_DmzSetBagSlot(scr_entref_t ref);
+/* <player> codol_dmzsetweaponattach( <slot 0|1>, <weaponName>, <tokens> ):
+ * resolve space-separated DMZ attachment tokens (silencer, flashhider, eotech,
+ * rmr, acog, thermal, xmags, fastmags) against 3.19's mounted weapon parts,
+ * precompose the resulting weapon, and bind it to the player's slot. Returns
+ * the number of mounted parts (0 when clearing or incompatible). */
+void CODOL_Scr_DmzSetWeaponAttach(scr_entref_t ref);
 /* Per-client DMZ armor store (wired to codol_setarmor/codol_getarmor and
  * published in 3.19 playerState stats[4] at ps+436). */
 void CODOL_DmzSetArmor(int client, int amount);

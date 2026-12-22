@@ -15,6 +15,8 @@
 #include "codol_configstrings.h"
 #include "codol_sv_state.h"
 #include "codol_weapon_bits.h"
+#include "codol_qa_loadout.h"
+#include "v461_attach.h"
 #include "codol_script_dmz.h"
 #include <math.h>
 #include <stdio.h>
@@ -22,6 +24,9 @@
 
 extern void __cdecl G_AddEvent(gentity_t *ent, int event, int eventParm);
 extern int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part);
+extern int CODOL_319PrecomposeGunEx(const char *gun, const char *const *attach_names,
+                                    unsigned nattach, unsigned camo,
+                                    const char *akimbo_part);
 
 static int16_t dmz_client_armor[MAX_CLIENTS];
 static uint16_t dmz_gate12_global[8];
@@ -213,7 +218,112 @@ void CODOL_DmzResetClient(int client)
         dmz_client_armor[client] = 0;
         memset(dmz_gate12_bag[client], 0, sizeof(dmz_gate12_bag[client]));
         dmz_gate12_bag_mask[client] = 0;
+        CODOL_QASetPlayerAttachments((unsigned)client, 0, NULL, NULL, 0, 0);
+        CODOL_QASetPlayerAttachments((unsigned)client, 1, NULL, NULL, 0, 0);
     }
+}
+
+static const char *dmz_resolve_weapon_part(const char *weapon, const char *token)
+{
+    static const struct {
+        const char *tok;
+        const char *p1;
+        const char *p2;
+    } map[] = {
+        { "silencer",   "muz_slnc",     NULL },
+        { "flashhider", "muz_fh",       "muz_comp" },
+        { "eotech",     "eot_",         NULL },
+        { "rmr",        "red_rmr",      "red_reflex" },
+        { "acog",       "aco_",         NULL },
+        { "thermal",    "the_",         NULL },
+        { "xmags",      "mag_extclip",  NULL },
+        { "fastmags",   "mag_fast",     NULL }
+    };
+    const char *p1 = NULL, *p2 = NULL, *fallback = NULL;
+    unsigned i, n, total;
+    size_t l1 = 0, l2 = 0;
+    if (!weapon || !weapon[0] || !token || !token[0]) return NULL;
+    for (i = 0; i < sizeof(map) / sizeof(map[0]); ++i) {
+        if (!Q_stricmp(token, map[i].tok)) {
+            p1 = map[i].p1;
+            p2 = map[i].p2;
+            break;
+        }
+    }
+    if (!p1) return NULL;
+    if (!(V461_AttachIsLoaded() || V461_AttachBuild())) return NULL;
+    l1 = strlen(p1);
+    l2 = p2 ? strlen(p2) : 0;
+    total = V461_AttachWeaponPartRowCount();
+    for (n = 0; n < total; ++n) {
+        const char *w = NULL, *item = NULL, *tag = NULL;
+        if (!V461_AttachWeaponPartRowAt(n, &w, &item, &tag)) continue;
+        if (!w || !item || Q_stricmp(w, weapon)) continue;
+        if (!Q_stricmpn(item, p1, (int)l1)) return item;
+        if (!fallback && p2 && !Q_stricmpn(item, p2, (int)l2)) fallback = item;
+    }
+    return fallback;
+}
+
+void CODOL_Scr_DmzSetWeaponAttach(scr_entref_t ref)
+{
+    int slot;
+    const char *weapon, *tok_str;
+    char buf[256];
+    const char *parts[CODOL_LOADOUT_ATTACHMENTS];
+    unsigned nparts = 0;
+    char *p;
+
+    if (ref.classnum || ref.entnum >= MAX_CLIENTS ||
+        (int)ref.entnum >= level.maxclients || !g_entities[ref.entnum].client) {
+        Scr_ObjectError("codol_dmzsetweaponattach requires a player entity");
+        return;
+    }
+    if (Scr_GetNumParam() != 3) {
+        Scr_Error("Usage: <player> codol_dmzsetweaponattach( <slot 0|1>, <weapon>, <tokens> )");
+        return;
+    }
+    slot = Scr_GetInt(0);
+    weapon = Scr_GetString(1);
+    tok_str = Scr_GetString(2);
+    if (slot < 0 || slot > 1) {
+        Scr_Error("codol_dmzsetweaponattach: slot must be 0 or 1");
+        return;
+    }
+    if (!weapon || !weapon[0] || !tok_str || !tok_str[0]) {
+        CODOL_QASetPlayerAttachments((unsigned)ref.entnum, (unsigned)slot,
+                                     weapon && weapon[0] ? weapon : NULL, NULL, 0, 0);
+        Scr_AddInt(0);
+        return;
+    }
+    Q_strncpyz(buf, tok_str, sizeof(buf));
+    p = buf;
+    while (*p && nparts < CODOL_LOADOUT_ATTACHMENTS) {
+        char *start;
+        const char *part;
+        while (*p == ' ' || *p == '\t' || *p == ',') ++p;
+        if (!*p) break;
+        start = p;
+        while (*p && *p != ' ' && *p != '\t' && *p != ',') ++p;
+        if (*p) *p++ = '\0';
+        part = dmz_resolve_weapon_part(weapon, start);
+        if (part) {
+            unsigned k, dup = 0;
+            for (k = 0; k < nparts; ++k) {
+                if (!Q_stricmp(parts[k], part)) { dup = 1; break; }
+            }
+            if (!dup) parts[nparts++] = part;
+        }
+    }
+    if (nparts > 0) {
+        CODOL_319PrecomposeGunEx(weapon, parts, nparts, 0, NULL);
+        CODOL_QASetPlayerAttachments((unsigned)ref.entnum, (unsigned)slot,
+                                     weapon, parts, nparts, 0);
+    } else {
+        CODOL_QASetPlayerAttachments((unsigned)ref.entnum, (unsigned)slot,
+                                     weapon, NULL, 0, 0);
+    }
+    Scr_AddInt((int)nparts);
 }
 
 void CODOL_DmzResetAll(void)
@@ -348,7 +458,7 @@ void CODOL_DmzFillPlayerStats(int client, const struct playerState_s *ps,
     const codol_engine_table_t *table = NULL;
     unsigned char seen_ammo[128];
     int ammo_pool[4] = {0, 0, 0, 0};
-    int slot1 = 0, slot2 = 0, held_row = 0;
+    int slot1 = 0, slot2 = 0;
     int num_weapons, w;
 
     if (!ps || !stats || !stats_mask || client < 0 || client >= MAX_CLIENTS) return;
@@ -375,14 +485,9 @@ void CODOL_DmzFillPlayerStats(int client, const struct playerState_s *ps,
             if (reserve > 0) ammo_pool[bucket] += reserve;
         }
         if (row > 0) {
-            if ((int)ps->weapon == w) held_row = row;
             if (!slot1) slot1 = row;
             else if (!slot2 && row != slot1) slot2 = row;
         }
-    }
-    if (held_row > 0 && held_row != slot1) {
-        slot2 = slot1;
-        slot1 = held_row;
     }
 
     stats[4] = dmz_client_armor[client];
