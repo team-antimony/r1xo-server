@@ -2119,9 +2119,23 @@ maybe_drop_powerup( origin )
 	powerup.zm_powerup_kind = kind;
 	powerup.zm_powerup_expire = getTime() + 25000;
 	powerup thread powerup_spin_bob( org );
-	powerup thread powerup_glow_loop( "powerup_on", 1.8 );
+	if ( isDefined( level.zm_fx ) && isDefined( level.zm_fx[ "powerup_on" ] ) )
+	{
+		fxEnt = spawnFx( level.zm_fx[ "powerup_on" ], org );
+		triggerFx( fxEnt );
+		powerup.zm_fx_ent = fxEnt;
+	}
 	powerup thread powerup_think();
 	level notify( "powerup_dropped", powerup, kind );
+}
+
+powerup_cleanup_fx()
+{
+	if ( isDefined( self.zm_fx_ent ) )
+	{
+		self.zm_fx_ent delete();
+		self.zm_fx_ent = undefined;
+	}
 }
 
 powerup_think()
@@ -2131,6 +2145,7 @@ powerup_think()
 	{
 		if ( getTime() > self.zm_powerup_expire )
 		{
+			self powerup_cleanup_fx();
 			self delete();
 			return;
 		}
@@ -2143,6 +2158,7 @@ powerup_think()
 				kind = self.zm_powerup_kind;
 				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_grab", self.origin );
 				level notify( "powerup_grabbed", kind, p );
+				self powerup_cleanup_fx();
 				self delete();
 				level thread maps\mp\gametypes\_zm_world::apply_powerup( p, kind );
 				return;

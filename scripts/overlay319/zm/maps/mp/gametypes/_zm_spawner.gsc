@@ -41,6 +41,11 @@ init_spawner()
 	level.zm_round_spawner_finished = false;
 	level.zm_last_spawn_point = undefined;
 	level.zm_sever_fx = loadFx( "misc/fx_zombie_bloodspurt_codo" );
+	level.zm_eye_fx = [];
+	level.zm_eye_fx[ "blue" ] = loadFx( "maps/zombie/zm_eye_lensflare_blue" );
+	level.zm_eye_fx[ "yellow" ] = loadFx( "maps/zombie/zm_eye_lensflare_yellow" );
+	level.zm_eye_fx[ "orange" ] = loadFx( "maps/zombie/zm_eye_lensflare_orange" );
+	level.zm_eye_fx[ "red" ] = loadFx( "maps/zombie/zm_eye_lensflare_red" );
 	maps\mp\gametypes\_zombie_anims::zombie_anims_init();
 
 	if ( !isDefined( level.zm_melee_weapon ) )
@@ -521,6 +526,82 @@ zm_configure_zombie( ai, spawnPoint, kind, roundNum )
 	apply_speed( ai, pick_speed_bucket() );
 	ai.zombie_picked_round = roundNum;
 	ai show();
+	if ( !special )
+	{
+		ai thread zombie_eye_glow_start();
+	}
+}
+
+zombie_eye_glow_color()
+{
+	if ( isDefined( self.zm_eye_variant ) )
+	{
+		if ( self.zm_eye_variant == "c_zom_ger_body_YEL" )
+		{
+			return "yellow";
+		}
+		if ( self.zm_eye_variant == "c_zom_ger_body_ORANGE" )
+		{
+			return "orange";
+		}
+		if ( self.zm_eye_variant == "c_zom_ger_body_RED" )
+		{
+			return "red";
+		}
+	}
+	if ( isDefined( level.round_number ) && level.round_number >= 10 )
+	{
+		return "red";
+	}
+	if ( isDefined( level.round_number ) && level.round_number >= 6 )
+	{
+		return "orange";
+	}
+	if ( isDefined( level.zm_difficulty ) && level.zm_difficulty >= 2 )
+	{
+		return "yellow";
+	}
+	return "blue";
+}
+
+zombie_eye_glow_start()
+{
+	self endon( "death" );
+	wait( 0.05 );
+	if ( !isDefined( self ) || !isAlive( self ) || !isDefined( level.zm_eye_fx ) )
+	{
+		return;
+	}
+	if ( isDefined( self.zm_spray_head ) && self.zm_spray_head )
+	{
+		return;
+	}
+	color = self zombie_eye_glow_color();
+	fx = level.zm_eye_fx[ color ];
+	if ( !isDefined( fx ) )
+	{
+		fx = level.zm_eye_fx[ "blue" ];
+	}
+	if ( !isDefined( fx ) || !isDefined( self.headModel ) || self.headModel == "" )
+	{
+		return;
+	}
+	self zombie_eye_glow_stop();
+	playFxOnTag( fx, self, "j_eyeball_le" );
+	self.zm_eye_glow_fx = fx;
+}
+
+zombie_eye_glow_stop()
+{
+	if ( !isDefined( self ) || !isDefined( self.zm_eye_glow_fx ) )
+	{
+		return;
+	}
+	if ( isDefined( self.headModel ) && self.headModel != "" )
+	{
+		stopFxOnTag( self.zm_eye_glow_fx, self, "j_eyeball_le" );
+	}
+	self.zm_eye_glow_fx = undefined;
 }
 
 zm_apply_heavy_model( ai, kind )
@@ -697,18 +778,46 @@ zombie_think()
 		exempt = ( isDefined( self.ignoreall ) && self.ignoreall ) ||
 			( isDefined( self.trap_frozen ) && self.trap_frozen ) ||
 			( isDefined( self.zm_smoke_suppressed ) && self.zm_smoke_suppressed ) ||
-			( isDefined( self.zm_special_kind ) && self.zm_special_kind != "" && self.zm_special_kind != "zombie" );
+			( isDefined( self.zm_special_kind ) && self.zm_special_kind != "" && self.zm_special_kind != "zombie" ) ||
+			self zm_any_player_near_or_all_down( 262144 );
 		if ( exempt )
 		{
 			self.zm_failsafe_time = now;
 			continue;
 		}
-		if ( now - self.zm_failsafe_time >= 18000 )
+		if ( now - self.zm_failsafe_time >= 30000 )
 		{
 			self zm_recycle_zombie();
 			return;
 		}
 	}
+}
+
+zm_any_player_near_or_all_down( distSq )
+{
+	players = getEntArray( "player", "classname" );
+	if ( !isDefined( players ) || players.size < 1 )
+	{
+		return true;
+	}
+	standing = 0;
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( !isDefined( p ) || !isAlive( p ) )
+		{
+			continue;
+		}
+		if ( distanceSquared( self.origin, p.origin ) <= distSq )
+		{
+			return true;
+		}
+		if ( !( isDefined( p.laststand ) && p.laststand ) )
+		{
+			standing = standing + 1;
+		}
+	}
+	return standing == 0;
 }
 
 zm_recycle_zombie()
@@ -865,6 +974,7 @@ zm_damage_spray( amount, mod, weapon, location )
 		if ( !( isDefined( self.zm_spray_head ) && self.zm_spray_head ) )
 		{
 			self.zm_spray_head = true;
+			self zombie_eye_glow_stop();
 			self zm_spray_at( "j_neck" );
 		}
 		return;
@@ -885,6 +995,7 @@ zm_damage_spray( amount, mod, weapon, location )
 
 actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset )
 {
+	self zombie_eye_glow_stop();
 	if ( isDefined( self.zm_recycled ) && self.zm_recycled )
 	{
 		level.zm_zombies = zm_load_array_remove( level.zm_zombies, self );

@@ -7,6 +7,7 @@ init_hud()
 {
 	precacheString( &"ZOMBIE_ROUNDS_REMAINING" );
 	precacheString( &"ZOMBIE_INTEL_ITEMS_TO_GO" );
+	precacheShader( "white" );
 	level.zm_round_hud_ready = true;
 	level thread cleanup_round_notice_on_end();
 }

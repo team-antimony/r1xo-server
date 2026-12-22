@@ -268,17 +268,13 @@ zm_point_clear_for_zombie( selfEnt, pos )
 zombie_walk_to_barrier( barrier )
 {
 	self.zm_walk_failed = false;
-	self.goalradius = 64;
+	self.goalradius = 24;
 	self setGoalPos( barrier.attack_origin );
 	start = getTime();
 	bestDist = distance( self.origin, barrier.attack_origin );
 	lastProgress = start;
-	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.attack_origin ) > 14400 )
+	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.attack_origin ) > 3136 )
 	{
-		if ( self zombie_player_within( 25600 ) )
-		{
-			return false;
-		}
 		now = getTime();
 		curDist = distance( self.origin, barrier.attack_origin );
 		if ( curDist < bestDist - 24 )
@@ -297,7 +293,7 @@ zombie_walk_to_barrier( barrier )
 	{
 		return false;
 	}
-	if ( distanceSquared( self.origin, barrier.attack_origin ) > 14400 )
+	if ( distanceSquared( self.origin, barrier.attack_origin ) > 3136 )
 	{
 		self.zm_walk_failed = true;
 		return false;
@@ -313,16 +309,18 @@ zombie_tear_barrier( barrier )
 		{
 			return false;
 		}
-		if ( self zombie_player_within( 14400 ) )
+		if ( distanceSquared( self.origin, barrier.attack_origin ) > 4900 )
 		{
 			return false;
 		}
-		if ( distanceSquared( self.origin, barrier.attack_origin ) > 32400 )
+		self maps\mp\animscripts\zombie_shared::zombie_play_tear_anim( barrier.origin );
+		wait( 0.35 );
+		if ( !isDefined( self ) || !isAlive( self ) || barrier.intact <= 0 )
 		{
-			return false;
+			break;
 		}
 		zm_tear_one( barrier );
-		wait( 0.75 );
+		wait( 0.55 );
 	}
 	return isDefined( self ) && isAlive( self );
 }
@@ -335,7 +333,7 @@ zombie_enter( spawnPoint )
 	self.ignoreall = true;
 	desired = zm_resolve_spawn_target( spawnPoint );
 	barrier = zm_closest_barrier( desired );
-	if ( !isDefined( barrier ) || self zombie_player_within( 25600 ) )
+	if ( !isDefined( barrier ) )
 	{
 		self release_to_hunt();
 		return;
@@ -368,7 +366,7 @@ zombie_enter( spawnPoint )
 	{
 		return;
 	}
-	if ( distanceSquared( self.origin, barrier.attack_origin ) <= 22500 )
+	if ( distanceSquared( self.origin, barrier.attack_origin ) <= 3136 )
 	{
 		dest = zm_safe_ground( barrier.inside_point + ( 0, 0, 16 ) );
 		if ( zm_point_clear_for_zombie( self, dest ) )

@@ -7,6 +7,7 @@
 init_laststand()
 {
 	precacheString( &"MPUI_BLEEDING_OUT" );
+	precacheMenu( "respawnpopupmenurevive" );
 	level.zm_laststand_ready = true;
 }
 

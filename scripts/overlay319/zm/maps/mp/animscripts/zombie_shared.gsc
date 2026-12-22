@@ -1,6 +1,35 @@
 // Clean-room zombie animation notetrack helpers.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#using_animtree( "generic_human" );
+
+zombie_play_tear_anim( barrierOrigin )
+{
+	if ( !isDefined( self ) || !isAlive( self ) )
+	{
+		return;
+	}
+	if ( isDefined( barrierOrigin ) )
+	{
+		delta = barrierOrigin - self.origin;
+		if ( lengthSquared( ( delta[ 0 ], delta[ 1 ], 0 ) ) > 4 )
+		{
+			self orientmode( "face angle", vectorToAngles( delta )[ 1 ], 1 );
+		}
+	}
+	clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "attack_stand" );
+	if ( !isDefined( clip ) )
+	{
+		return;
+	}
+	rate = 1.0;
+	if ( isDefined( self.animplaybackrate ) )
+	{
+		rate = self.animplaybackrate;
+	}
+	self setFlaggedAnimKnobAllRestart( "tearanim", clip, %body, 1, 0.15, rate );
+}
+
 zombie_note_init()
 {
 	if ( isDefined( level.zombie_note_ready ) )
