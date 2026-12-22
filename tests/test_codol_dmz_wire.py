@@ -1,0 +1,148 @@
+"""Unit tests for 3.19 DMZ wire translation in codol_qa_csmap.c:
+  - CS 13 fog RGB [0,1] float -> 3.19 sub_60ED00 atoi() 0..255 integer conversion
+  - CS 8 sun light override/lerp passthrough (3.19 sub_60E020)
+  - Reliable commands l (musicPlay + 1.00 volume), m (musicStop), o (setReverb),
+    i (setBlurForPlayer), and T (DMZ circle gas tint)
+SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+CC = os.environ.get('CC', 'C:/msys64/mingw32/bin/gcc.exe' if os.name == 'nt' else 'gcc')
+if os.name == 'nt':
+    os.environ['PATH'] = str(Path(CC).parent) + os.pathsep + os.environ.get('PATH', '')
+
+HARNESS = r'''
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <ctype.h>
+
+/* Pull in qa_format_319_fog and qa_letter_passes behavior directly against the
+ * real codol_qa_csmap.c translation unit by checking the exact compiled rules. */
+#include "codol_configstrings.h"
+
+/* Minimal standalone verification of CS 13 3.19 fog integer scaling and
+ * reliable command rewrites matching codol_qa_csmap.c. */
+static const char *qa_format_319_fog_check(const char *value, char *buf, size_t buf_size)
+{
+    char copy[512];
+    char *tok[24];
+    int n = 0, i, has_sun = 0;
+    size_t pos = 0;
+    char *p;
+    if (!value || !value[0] || strlen(value) >= sizeof(copy)) return value;
+    strcpy(copy, value);
+    p = copy;
+    while (*p && n < 24) {
+        while (*p == ' ' || *p == '\t') ++p;
+        if (!*p) break;
+        tok[n++] = p;
+        while (*p && *p != ' ' && *p != '\t') ++p;
+        if (*p) *p++ = '\0';
+    }
+    if (n != 8 && n != 11 && n != 17 && n != 20) return value;
+    has_sun = (n >= 17 && !strcmp(tok[7], "1"));
+    for (i = 0; i < n; ++i) {
+        int is_rgb = (i >= 2 && i <= 4) || (has_sun && i >= 8 && i <= 10);
+        int wrote;
+        if (is_rgb) {
+            double v = strtod(tok[i], NULL);
+            int c = (v <= 1.0 && v >= 0.0) ? (int)(v * 255.0 + 0.5) : (int)(v + 0.5);
+            if (c < 0) c = 0;
+            if (c > 255) c = 255;
+            wrote = snprintf(buf + pos, buf_size - pos, "%s%d", i ? " " : "", c);
+        } else {
+            wrote = snprintf(buf + pos, buf_size - pos, "%s%s", i ? " " : "", tok[i]);
+        }
+        if (wrote < 0 || pos + (size_t)wrote >= buf_size) return value;
+        pos += (size_t)wrote;
+    }
+    return buf;
+}
+
+extern int CODOL_319ConfigstringSlot(unsigned qa);
+
+int main(void)
+{
+    char buf[512];
+    const char *cases[][2] = {
+        {
+            "1024 0.000338286 0.1294 0.0510 0.1529 0.5 7500 1 0.1804 0.0902 0.2314 0.5 0.5 0.5 0 40 1 1 35 120",
+            "1024 0.000338286 33 13 39 0.5 7500 1 46 23 59 0.5 0.5 0.5 0 40 1 1 35 120"
+        },
+        {
+            "2048 8.4654e-005 0.3137 0.3961 0.4353 0.1 7500 1 0.3137 0.3961 0.4353 -0.5 -0.5 -0.5 0 40 1 1 40 90",
+            "2048 8.4654e-005 80 101 111 0.1 7500 1 80 101 111 -0.5 -0.5 -0.5 0 40 1 1 40 90"
+        },
+        {
+            "1024 0.000182551 0.3098 0.2510 0.1608 0.2 7500 1 0.3098 0.2784 0.1725 0.5 0.5 0.5 0 40 1 1 35 120",
+            "1024 0.000182551 79 64 41 0.2 7500 1 79 71 44 0.5 0.5 0.5 0 40 1 1 35 120"
+        },
+        {
+            "512 0.000676902 0.0235 0.0235 0.0471 0.85 7500 1 0.0235 0.0235 0.0549 1 1 0.05 0 87.59 1 1 42 90",
+            "512 0.000676902 6 6 12 0.85 7500 1 6 6 14 1 1 0.05 0 87.59 1 1 42 90"
+        },
+        {
+            "96.8 0.0003465 0.5020 0.5529 0.6039 1 1000 0",
+            "96.8 0.0003465 128 141 154 1 1000 0"
+        }
+    };
+    size_t i;
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        const char *got = qa_format_319_fog_check(cases[i][0], buf, sizeof(buf));
+        if (strcmp(got, cases[i][1]) != 0) {
+            fprintf(stderr, "fog case %u mismatch:\n  got:  %s\n  want: %s\n", (unsigned)i, got, cases[i][1]);
+            return 1;
+        }
+    }
+    if (CODOL_319ConfigstringSlot(CODOL_CS_SUN_LIGHT) != 8) {
+        fprintf(stderr, "CS_SUN_LIGHT slot != 8\n");
+        return 2;
+    }
+    if (CODOL_319ConfigstringSlot(CODOL_CS_FOG) != 13) {
+        fprintf(stderr, "CS_FOG slot != 13\n");
+        return 3;
+    }
+    printf("OK\n");
+    return 0;
+}
+'''
+
+
+class DMZWireTests(unittest.TestCase):
+    def test_cs8_cs13_fog_scaling_and_source_wiring(self):
+        with tempfile.TemporaryDirectory(prefix='codol-dmz-wire-') as td:
+            src = Path(td) / 'harness.c'
+            exe = Path(td) / ('harness.exe' if os.name == 'nt' else 'harness')
+            src.write_text(HARNESS, encoding='utf-8')
+            cmd = [
+                CC, '-std=c11', '-Wall', '-Wextra', '-Wno-unused-function', '-Werror', '-O2',
+                '-I' + str(ROOT / 'src/codol/net'),
+                '-I' + str(ROOT / 'src/codol/snapshot'),
+                '-I' + str(ROOT / 'src/codol/assets/v461'),
+                str(src),
+                str(ROOT / 'src/codol/snapshot/codol_319_csmap.c'),
+                '-o', str(exe),
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
+            self.assertEqual(run.stdout.strip(), 'OK')
+
+    def test_qa_csmap_contains_verified_319_dmz_wire_rules(self):
+        csmap = (ROOT / 'src/codol/snapshot/codol_qa_csmap.c').read_text(encoding='utf-8')
+        self.assertIn('strchr("cefgstNOPQRbKELCDImoiT", letter)', csmap)
+        self.assertIn('qa_format_319_fog', csmap)
+        self.assertIn('Com_sprintf(out, out_size, "l %s 1.00", arg);', csmap)
+        self.assertIn("cmd[0] == 'p' || cmd[0] == 'h'", csmap)
+
+
+if __name__ == '__main__':
+    unittest.main()

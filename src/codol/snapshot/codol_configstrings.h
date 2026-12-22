@@ -19,6 +19,9 @@
  * (allies), matching the C/D pairing in PlayerCmd_UpdateScores. */
 #define CODOL_CS_TEAM_SCORE1 5
 #define CODOL_CS_TEAM_SCORE2 6
+/* 3.19 CG_ParseSunLight (0x60E020): empty resets, 3 floats set RGB, or 6
+ * floats + startMs/endMs lerp sun RGB (DMZ dawn/day/dusk/night schedule). */
+#define CODOL_CS_SUN_LIGHT 8
 #define CODOL_CS_FOG 13
 #define CODOL_CS_AMBIENT 1300
 #define CODOL_CS_AC130_AMBIENT 1301

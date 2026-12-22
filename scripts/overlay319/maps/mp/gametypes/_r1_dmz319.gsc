@@ -1,42 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Shared core of dmz.gsc (3.19 row 39, free-for-all, one life) and tdmz.gsc (row 37, teams, safe-zone scored).
+// Clean-room implementation matching the 11 retail 2020-2021 CoDOL 3.19 DMZ demo captures + 3.19 stringtables.
+
 #include maps\mp\_utility;
 #include common_scripts\utility;
 #include maps\mp\gametypes\_hud_util;
 #include maps\mp\gametypes\_r1_modes319;
-/*
-	Shared core of dmz.gsc (3.19 row 39, free-for-all, one life) and tdmz.gsc (row 37, teams, scored by safe zone).
-
-	3.19 data used (common_gametype_dmz, read with the pooled-table decoder, all cells resolved):
-	- mp/dmzLoot.csv: item, category, rarity, ..., id. The weapon rows, parts after '|' dropped:
-	    pistol usp magnumncm deserteagle m93 g18 tmp fa1911ncm pp2000; smg vector ump45 aks74u miniuzi skorpion p90
-	    tommygun mp5sdplus mp5kdystopic; shotgun aa12 gpas12career m1014 striker spas12 csg12 model1887; rifle famas m16
-	    m4a1techcommon acr g36c m4 type95 spbc scar akbp tar21 tar21tech fn2000 fn2000tech ak47 type95tech an94 arx51
-	    m14ebr scarsapr m1garand ff58 ak104manowar ak47wrath; lmg l86 m240 aug ariar mg4dystopian rpdpaladin; sniper
-	    bow rsrt3 wa2000 m21ebr cheytacseeker msrmw; launcher crossbow m79 rpg at4.
-	  3 a category are drawn per match (every precache takes one of the server's 128 native ammo entries).
-	- mp/dmzLootSpawn_military.csv: category weights pistol 5, smg 30, shotgun 20, rifle 50, sniper 15, lmg 25,
-	  launcher 10, health 5, armor 10 (lethal/tactical/gear/ammo/attachment not ported).
-	- mp/dmzCircleDamage.csv: per circle stage 3, 5, 7.5, 11, 24.5, 49.5, 99 damage (used as damage a second outside).
-	- mp/dmzHealthPackTable.csv: health_1..5 (a health item heals to full here).
-	Not in 3.19's data and therefore this file's choice: the loot points (3.19 maps carry no loot entities, so the
-	points are the map's own spawn points of every mode, each used once), the circle timing (a stage every
-	scr_<gt>_circleTime 45 s plus scr_<gt>_circleShrinkTime 15 s, radius shrinking from the map's spawn spread to
-	scr_<gt>_circleMin 400) and the start weapon (usp_mp, the lowest loot row). Airdrops (dmzAirdropTable) and the
-	reversed circle are not ported. Loot uses the mounted DMZ pickup model when the client has a 3.19 model number
-	for it, else a common_mp crate/bag/weapon prop (the old fixed com_plasticcase_friendly is outside the 283-model
-	DMZ NCS table and made 3.19 draw its red FX placeholder).
-*/
+#include maps\mp\gametypes\_r1_dmz319_world;
 
 dmz_main( teamBased )
 {
-	if ( getdvar( "mapname" ) == "mp_background" )
+	if ( getDvar( "mapname" ) == "mp_background" )
 		return;
 
-	if ( !teamBased )
-	{
-		// DMZ FFA is a loot/exploration round, not a last-man-standing arena: PvP training bots
-		// otherwise wipe each other out and end the round after about a minute.
+	if ( !teamBased && getDvarInt( "scr_dmz_allow_bots" ) != 1 )
 		setDvar( "scr_codol_bots", 0 );
-	}
 
 	maps\mp\gametypes\_globallogic::init();
 	maps\mp\gametypes\_callbacksetup::SetupCallbacks();
@@ -44,12 +22,18 @@ dmz_main( teamBased )
 	dmz_register_dvars( teamBased );
 	level.teamBased = teamBased;
 	level.killstreakRewards = false;
+	level.dmzPeakAlive = 0;
+	level.dmzFirstBloodDone = false;
+	level.dmzHalfDeadDone = false;
+	level.dmzFinalThreeDone = false;
+	level.dmzFinalTwoDone = false;
 	dmz_read_circle_dvars();
-	dmz_apply_atmosphere();
 	dmz_lootTables();
 	level.dmzStart = "usp_mp";
 	precacheItem( level.dmzStart );
 	dmz_resolve_loot_models();
+	dmzw_precache();
+	r1m_wrapDamage( ::dmz_filterDamage );
 	dmz_set_callbacks( teamBased );
 }
 
@@ -57,16 +41,13 @@ dmz_register_dvars( teamBased )
 {
 	if ( teamBased )
 	{
-		// 3.19 default_mp_gamesettings.cfg scr_tdmz_*: score 5000, no time limit, one life. The match ends when a team
-		// is wiped out (the circle forces the fight) or reaches 5000 zone points. The old 100 points were reached by
-		// a team of four in 25 s, before the first circle closed.
 		registerTimeLimitDvar( level.gameType, 0, 0, 1440 );
 		registerScoreLimitDvar( level.gameType, 5000, 0, 50000 );
 		registerNumLivesDvar( level.gameType, 1, 0, 10 );
 	}
 	else
 	{
-		registerTimeLimitDvar( level.gameType, 10, 0, 1440 );
+		registerTimeLimitDvar( level.gameType, 15, 0, 1440 );
 		registerScoreLimitDvar( level.gameType, 0, 0, 5000 );
 		registerNumLivesDvar( level.gameType, 1, 0, 10 );
 	}
@@ -77,34 +58,26 @@ dmz_register_dvars( teamBased )
 
 dmz_read_circle_dvars()
 {
-	level.dmzCircleTime = r1m_dvarInt( "scr_" + level.gameType + "_circleTime", 45 );
-	if ( level.dmzCircleTime < 5 )
-		level.dmzCircleTime = 5;
-	level.dmzCircleMin = r1m_dvarInt( "scr_" + level.gameType + "_circleMin", 400 );
+	level.dmzFirstHoldTime = r1m_dvarInt( "scr_" + level.gameType + "_firstCircleTime", 92 );
+	if ( level.dmzFirstHoldTime < 10 )
+		level.dmzFirstHoldTime = 10;
+	level.dmzCircleTime = r1m_dvarInt( "scr_" + level.gameType + "_circleTime", 60 );
+	if ( level.dmzCircleTime < 10 )
+		level.dmzCircleTime = 10;
+	level.dmzCircleMin = r1m_dvarInt( "scr_" + level.gameType + "_circleMin", 600 );
 	if ( level.dmzCircleMin < 100 )
 		level.dmzCircleMin = 100;
-	level.dmzCircleShrinkTime = r1m_dvarInt( "scr_" + level.gameType + "_circleShrinkTime", 15 );
+	level.dmzCircleShrinkTime = r1m_dvarInt( "scr_" + level.gameType + "_circleShrinkTime", 45 );
 	if ( level.dmzCircleShrinkTime < 5 )
 		level.dmzCircleShrinkTime = 5;
 }
 
-dmz_apply_atmosphere()
-{
-	// 3.19 Battle City PvP baseline atmosphere (official map entry values).
-	level.tweakfile = true;
-	setDevDvar( "scr_fog_disable", "0" );
-	if ( getDvar( "mapname" ) == "mp_battlecity_mountains" )
-		setExpFog( 2048, 18432, 0.54, 0.58, 0.64, 0.22, 0, 1, 0, 90 );
-	else
-		setExpFog( 2048, 16384, 0.52, 0.56, 0.62, 0.25, 0, 1, 0, 90 );
-}
-
 dmz_resolve_loot_models()
 {
-	level.dmzModelWeapon = dmz_resolveModel( "dmz_pickups_weapon codo_lacquerbox_red weapon_oma_pack weapon_stow_crossbow grenade_bag" );
-	level.dmzModelArmor = dmz_resolveModel( "dmz_pickups_armor codo_lacquerbox_red weapon_oma_pack grenade_bag weapon_stow_mid" );
-	level.dmzModelAmmo = dmz_resolveModel( "dmz_pickups_ammo_large grenade_bag weapon_oma_pack weapon_stow_crossbow" );
-	level.dmzModelHealth = dmz_resolveModel( "dmz_pickups_armor grenade_bag weapon_stow_mid weapon_oma_pack" );
+	level.dmzModelWeapon = dmz_resolveModel( "bc_pickups_mountains_ammo_weapon_sh dmz_pickups_weapon codo_lacquerbox_red weapon_oma_pack grenade_bag" );
+	level.dmzModelArmor = dmz_resolveModel( "dmz_pickups_armor codo_lacquerbox_red weapon_oma_pack grenade_bag" );
+	level.dmzModelAmmo = dmz_resolveModel( "bc_pickups_mountains_ammo_pistol_sh dmz_pickups_ammo_large grenade_bag weapon_oma_pack" );
+	level.dmzModelHealth = dmz_resolveModel( "bc_pickups_mountains_recover_sh dmz_pickups_armor grenade_bag weapon_oma_pack" );
 	if ( level.dmzModelWeapon == "" )
 		level.dmzModelWeapon = level.dmzModelArmor;
 	if ( level.dmzModelWeapon == "" )
@@ -118,10 +91,11 @@ dmz_set_callbacks( teamBased )
 	level.onStartGameType = ::dmz_onStartGameType;
 	level.getSpawnPoint = ::dmz_getSpawnPoint;
 	level.onTimeLimit = ::dmz_onTimeLimit;
+	level.onPlayerKilled = ::dmz_onPlayerKilled;
+	level.onSpawnPlayer = ::dmz_onSpawnPlayer;
 	if ( teamBased )
 	{
 		game["dialog"]["gametype"] = "tm_death";
-		level.onSpawnPlayer = ::dmz_onSpawnPlayer;
 		return;
 	}
 	game["dialog"]["gametype"] = "freeforall";
@@ -135,8 +109,13 @@ dmz_set_callbacks( teamBased )
 
 dmz_onOneLeftEvent( team )
 {
-	// DMZ is not last-man-standing; keep the match alive after bots/other players are gone.
-	return false;
+	if ( level.dmzPeakAlive < 2 )
+		return false;
+	lastPlayer = getLastLivingPlayer();
+	if ( !isDefined( lastPlayer ) )
+		return false;
+	thread maps\mp\gametypes\_gamelogic::endGame( lastPlayer, &"DMZ_HUNGER_LAST_SURVIVOR" );
+	return true;
 }
 
 dmz_resolveModel( names )
@@ -177,7 +156,6 @@ dmz_lootTables()
 	all["sniper"] = strTok( "bow_mp rsrt3_mp wa2000_mp m21ebr_mp cheytacseeker_mp msrmw_mp", " " );
 	all["launcher"] = strTok( "crossbow_mp m79_mp rpg_mp at4_mp", " " );
 
-	// drawn once per match so a later round precaches the same items
 	if ( !isDefined( game["dmzLoot"] ) )
 	{
 		game["dmzLoot"] = [];
@@ -187,8 +165,11 @@ dmz_lootTables()
 	level.dmzLoot = [];
 	foreach ( cat in getArrayKeys( game["dmzLoot"] ) )
 		level.dmzLoot[ cat ] = r1m_filterWeapons( game["dmzLoot"][ cat ], 3 );
+	dmz_initLootWeights();
+}
 
-	// mp/dmzLootSpawn_military.csv weights
+dmz_initLootWeights()
+{
 	level.dmzWeights = [];
 	level.dmzWeights["pistol"] = 5;
 	level.dmzWeights["smg"] = 30;
@@ -201,15 +182,13 @@ dmz_lootTables()
 	level.dmzWeights["armor"] = 10;
 	level.dmzWeights["ammo"] = 8;
 
-	// tiered health amounts (health_1..5) clamped to player.maxhealth
 	level.dmzHealthTiers = [];
 	level.dmzHealthTiers[0] = 25;
 	level.dmzHealthTiers[1] = 40;
 	level.dmzHealthTiers[2] = 60;
 	level.dmzHealthTiers[3] = 80;
-	level.dmzHealthTiers[4] = 100;
+	level.dmzHealthTiers[4] = 125;
 
-	// mp/dmzCircleDamage.csv, one value a stage
 	level.dmzStageDamage = [];
 	level.dmzStageDamage[0] = 3;
 	level.dmzStageDamage[1] = 5;
@@ -226,25 +205,7 @@ dmz_onStartGameType()
 	if ( !isDefined( game["switchedsides"] ) )
 		game["switchedsides"] = false;
 
-	if ( level.gameType == "tdmz" )
-	{
-		setObjectiveText( "allies", &"OBJECTIVES_TDMZ" );
-		setObjectiveText( "axis", &"OBJECTIVES_TDMZ" );
-		setObjectiveScoreText( "allies", &"OBJECTIVES_TDMZ" );
-		setObjectiveScoreText( "axis", &"OBJECTIVES_TDMZ" );
-		setObjectiveHintText( "allies", &"OBJECTIVES_TDMZ" );
-		setObjectiveHintText( "axis", &"OBJECTIVES_TDMZ" );
-	}
-	else
-	{
-		setObjectiveText( "allies", &"OBJECTIVES_DMZ" );
-		setObjectiveText( "axis", &"OBJECTIVES_DMZ" );
-		setObjectiveScoreText( "allies", &"OBJECTIVES_DMZ" );
-		setObjectiveScoreText( "axis", &"OBJECTIVES_DMZ" );
-		setObjectiveHintText( "allies", &"OBJECTIVES_DMZ" );
-		setObjectiveHintText( "axis", &"OBJECTIVES_DMZ" );
-	}
-
+	dmz_setObjectiveStrings();
 	if ( level.teamBased )
 	{
 		r1m_setupTDMSpawns();
@@ -262,8 +223,57 @@ dmz_onStartGameType()
 	maps\mp\gametypes\_rank::registerScoreInfo( "assist", 0 );
 	maps\mp\gametypes\_rank::registerScoreInfo( "dmz_zone", 1 );
 
+	dmzw_applyPrematchAtmosphere();
 	level thread dmz_spawnLoot();
 	level thread dmz_circle();
+	level thread dmzw_runDayCycle();
+	level thread dmzw_airdropLoop( ::dmz_takeAirdrop );
+	level thread dmzw_endSequence();
+	level thread dmz_trackPeakAlive();
+}
+
+dmz_setObjectiveStrings()
+{
+	key = &"OBJECTIVES_DMZ";
+	if ( level.gameType == "tdmz" )
+		key = &"OBJECTIVES_TDMZ";
+	setObjectiveText( "allies", key );
+	setObjectiveText( "axis", key );
+	setObjectiveScoreText( "allies", key );
+	setObjectiveScoreText( "axis", key );
+	setObjectiveHintText( "allies", key );
+	setObjectiveHintText( "axis", key );
+}
+
+dmz_trackPeakAlive()
+{
+	level endon( "game_ended" );
+	gameFlagWait( "prematch_done" );
+	foreach ( p in level.players )
+	{
+		if ( !isDefined( p ) || p isBot() )
+			continue;
+		p setBlurForPlayer( 0, 0.3 );
+		p closeMenu();
+	}
+	for ( i = 0; i < 10; i++ )
+	{
+		alive = dmz_countAlive();
+		if ( alive > level.dmzPeakAlive )
+			level.dmzPeakAlive = alive;
+		wait 0.5;
+	}
+}
+
+dmz_countAlive()
+{
+	count = 0;
+	foreach ( p in level.players )
+	{
+		if ( isDefined( p ) && isAlive( p ) && p.sessionstate == "playing" )
+			count++;
+	}
+	return count;
 }
 
 dmz_getSpawnPoint()
@@ -273,14 +283,47 @@ dmz_getSpawnPoint()
 	return r1m_getSpawnPointDM();
 }
 
+dmz_applyClientPresentation()
+{
+	if ( self isBot() )
+		return;
+	map = getDvar( "mapname" );
+	if ( map == "mp_battlecity" )
+	{
+		self setReverb( "snd_enveffectsprio_level", "plain", 1, 0.3, 1.4 );
+		self setClientDvars( "0195", "UK_M2_", "cg_vo_prefix", "UK_M2_" );
+	}
+	else
+	{
+		self setReverb( "snd_enveffectsprio_level", "plain", 1, 0.15, 0.8 );
+		self setClientDvars( "0195", "UK_M1_", "cg_vo_prefix", "UK_M1_" );
+	}
+	self setClientDvars( "ui_DMKillScore", "1", "0201", "1", "605", "0" );
+	if ( !gameFlag( "prematch_done" ) )
+	{
+		self setBlurForPlayer( 4.0, 0.3 );
+		self ShowHudSplash( "round_start", 0 );
+	}
+}
+
 dmz_onSpawnPlayer()
 {
-	self r1m_afterLoadout( ::dmz_giveStart );
+	self.maxhealth = 125;
+	self.health = 125;
+	self.dmzArmor = 0;
+	self codol_setarmor( 0 );
+	self dmz_applyClientPresentation();
+	if ( level.teamBased )
+		self r1m_afterLoadout( ::dmz_giveStart );
+	if ( level.dmzHypoxiaActive )
+		self allowSprint( false );
 }
 
 dmz_giveStart()
 {
 	self r1m_giveOnly( level.dmzStart );
+	self.maxhealth = 125;
+	self.health = 125;
 }
 
 dmz_prepareDeploymentLoadout()
@@ -297,8 +340,6 @@ dmz_deployClient()
 	if ( self isBot() )
 		return false;
 
-	// The shared connect callback runs this after ClientBegin and player bookkeeping.
-	// One-life DMZ admits players during deployment, not after combat starts.
 	if ( gameFlag( "prematch_done" ) )
 	{
 		self maps\mp\gametypes\_menus::addToTeam( "spectator", true );
@@ -308,9 +349,6 @@ dmz_deployClient()
 
 	assignment = self maps\mp\gametypes\_menus::getTeamAssignment();
 	self maps\mp\gametypes\_menus::addToTeam( assignment, true );
-
-	// Keep the shared spawn path's internal class ID; giveSpawnLoadout supplies
-	// the DMZ starter kit without reading multiplayer class tables.
 	self.pers["class"] = "class0";
 	self.class = self.pers["class"];
 	self thread maps\mp\gametypes\_playerlogic::spawnClient();
@@ -350,6 +388,24 @@ dmz_hasDeployedHuman()
 	return false;
 }
 
+dmz_countdownAudio( totalSec )
+{
+	level endon( "game_ended" );
+	level endon( "prematch_done" );
+	dmzw_playLocalAll( "BC_1mc_prepare_yourselves" );
+	musicStop( 0 );
+	musicPlay( "bc_intro_countdown" );
+	if ( totalSec >= 16 )
+	{
+		wait 6.2;
+		dmzw_playLocalAll( "BC_1mc_choose_location" );
+		remain = totalSec - 8.7;
+		if ( remain > 0 )
+			wait remain;
+		dmzw_playLocalAll( "BC_1mc_game_starts" );
+	}
+}
+
 dmz_prematchCountdown()
 {
 	for ( ;; )
@@ -360,9 +416,94 @@ dmz_prematchCountdown()
 
 		level.deferBotSpawn = false;
 		printConsole( "CoDOL DMZ: deployment countdown ", level.dmzCountdown, "s\n" );
+		level thread dmz_countdownAudio( level.dmzCountdown );
 		maps\mp\gametypes\_gamelogic::matchStartTimer( "match_starting_in", level.dmzCountdown );
 		if ( dmz_hasDeployedHuman() )
 			return;
+	}
+}
+
+dmz_filterDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc )
+{
+	if ( !isDefined( self.dmzArmor ) || self.dmzArmor <= 0 )
+		return iDamage;
+	if ( sMeansOfDeath == "MOD_TRIGGER_HURT" || sMeansOfDeath == "MOD_FALLING" )
+		return iDamage;
+	absorbed = int( iDamage * 0.5 );
+	if ( absorbed < 1 )
+		absorbed = 1;
+	if ( absorbed >= self.dmzArmor )
+	{
+		absorbed = self.dmzArmor;
+		self.dmzArmor = 0;
+		self codol_setarmor( 0 );
+		if ( !self isBot() )
+			self playLocalSound( "armor_break" );
+		if ( isDefined( eAttacker ) && isPlayer( eAttacker ) && eAttacker != self && !eAttacker isBot() )
+			eAttacker playLocalSound( "armor_break" );
+	}
+	else
+	{
+		self.dmzArmor -= absorbed;
+		self codol_setarmor( self.dmzArmor );
+	}
+	return iDamage - absorbed;
+}
+
+dmz_onPlayerKilled( eInflictor, attacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, psOffsetTime, deathAnimDuration, lifeId )
+{
+	if ( !self isBot() )
+		self codol_dmzsetgastint( 0, 0 );
+	dmz_handleFirstBlood( attacker );
+	dmz_handleKillVoiceover( attacker, sMeansOfDeath );
+	dmz_checkSurvivorMilestones();
+}
+
+dmz_handleFirstBlood( attacker )
+{
+	if ( level.dmzFirstBloodDone )
+		return;
+	if ( !isDefined( attacker ) || !isPlayer( attacker ) || attacker == self )
+		return;
+	level.dmzFirstBloodDone = true;
+	if ( !attacker isBot() )
+		attacker ShowHudSplash( "dmz_firstblood", 0 );
+	dmzw_splashAll( "callout_dmz_firstblood", 2 );
+	dmzw_playLocalAll( "BC_1mc_first_blood" );
+}
+
+dmz_handleKillVoiceover( attacker, sMeansOfDeath )
+{
+	if ( sMeansOfDeath == "MOD_TRIGGER_HURT" )
+	{
+		dmzw_playLocalAll( "BC_1mc_killed_by_circle" );
+		return;
+	}
+	if ( isDefined( attacker ) && isPlayer( attacker ) && attacker != self )
+		dmzw_playLocalAll( "BC_1mc_contestant_killed" );
+}
+
+dmz_checkSurvivorMilestones()
+{
+	if ( level.teamBased || level.dmzPeakAlive < 4 )
+		return;
+	alive = dmz_countAlive();
+	if ( !level.dmzHalfDeadDone && alive <= int( level.dmzPeakAlive / 2 ) )
+	{
+		level.dmzHalfDeadDone = true;
+		dmzw_playLocalAll( "BC_1mc_half_dead" );
+		return;
+	}
+	if ( !level.dmzFinalThreeDone && alive == 3 )
+	{
+		level.dmzFinalThreeDone = true;
+		dmzw_playLocalAll( "BC_1mc_final_3" );
+		return;
+	}
+	if ( !level.dmzFinalTwoDone && alive == 2 )
+	{
+		level.dmzFinalTwoDone = true;
+		dmzw_playLocalAll( "BC_1mc_2_contestants_left" );
 	}
 }
 
@@ -391,7 +532,6 @@ dmz_pickCategory()
 	return "health";
 }
 
-// every spawn point of every mode on the map is a loot point (3.19 maps carry none of their own)
 dmz_lootPoints()
 {
 	points = [];
@@ -447,49 +587,76 @@ dmz_cleanupOnEnd()
 		level.dmzNextAnchor delete();
 }
 
+dmz_giveLootWeapon( player, cat, weapon )
+{
+	if ( cat != "pistol" )
+	{
+		foreach ( held in player getWeaponsListPrimaries() )
+		{
+			if ( weaponClass( held ) != "pistol" )
+				player takeWeapon( held );
+		}
+	}
+	else if ( player hasWeapon( level.dmzStart ) )
+		player takeWeapon( level.dmzStart );
+	player giveWeapon( weapon );
+	player giveMaxAmmo( weapon );
+	player switchToWeapon( weapon );
+}
+
 dmz_take( player )
 {
 	if ( !isDefined( player ) || !isAlive( player ) )
 		return;
 	if ( self.dmzCat == "health" )
 	{
-		heal = 100;
+		heal = 125;
 		if ( isDefined( self.dmzHeal ) )
 			heal = self.dmzHeal;
 		player.health = min( player.maxhealth, player.health + heal );
 	}
 	else if ( self.dmzCat == "armor" )
+	{
+		player.dmzArmor = 100;
+		player codol_setarmor( 100 );
 		player _setPerk( "specialty_armorvest" );
+	}
 	else if ( self.dmzCat == "ammo" )
 	{
 		foreach ( held in player getWeaponsListPrimaries() )
 			player giveMaxAmmo( held );
 	}
 	else
+		dmz_giveLootWeapon( player, self.dmzCat, self.dmzWeapon );
+	if ( !player isBot() )
+		player playLocalSound( "scavenger_pack_pickup" );
+	self delete();
+}
+
+dmz_takeAirdrop( player )
+{
+	if ( !isDefined( player ) || !isAlive( player ) )
+		return;
+	player.health = player.maxhealth;
+	player.dmzArmor = 100;
+	player codol_setarmor( 100 );
+	player _setPerk( "specialty_armorvest" );
+	hiCats = strTok( "rifle lmg sniper", " " );
+	cat = hiCats[ randomInt( hiCats.size ) ];
+	if ( isDefined( level.dmzLoot[ cat ] ) && level.dmzLoot[ cat ].size )
 	{
-		w = self.dmzWeapon;
-		// a pistol goes with the start weapon, anything else replaces the current primary
-		if ( self.dmzCat != "pistol" )
-		{
-			foreach ( held in player getWeaponsListPrimaries() )
-			{
-				if ( weaponClass( held ) != "pistol" )
-					player takeWeapon( held );
-			}
-		}
-		else if ( player hasWeapon( level.dmzStart ) )
-			player takeWeapon( level.dmzStart );
-		player giveWeapon( w );
-		player giveMaxAmmo( w );
-		player switchToWeapon( w );
+		w = level.dmzLoot[ cat ][ randomInt( level.dmzLoot[ cat ].size ) ];
+		dmz_giveLootWeapon( player, cat, w );
 	}
-	player playLocalSound( "scavenger_pack_pickup" );
+	self playSound( "crate_popped" );
+	if ( !player isBot() )
+		player playLocalSound( "scavenger_pack_pickup" );
 	self delete();
 }
 
 dmz_circleChooseNext( centre, radius )
 {
-	nextRadius = radius * 0.7;
+	nextRadius = radius * 0.62;
 	if ( nextRadius < level.dmzCircleMin )
 		nextRadius = level.dmzCircleMin;
 	nextCentre = centre;
@@ -556,20 +723,20 @@ dmz_circleApply( dmg, centre, radius )
 			continue;
 		inside = distance2D( player.origin, centre ) <= radius;
 		if ( !inside )
-			player thread [[ level.callbackPlayerDamage ]]( player, player, int( dmg + 0.5 ), 0, "MOD_TRIGGER_HURT", "none", player.origin, ( 0, 0, 0 ), "none", 0 );
-		else if ( level.teamBased && isDefined( player.pers["team"] ) && ( player.pers["team"] == "allies" || player.pers["team"] == "axis" ) )
 		{
-			// tdmz: OBJECTIVES_TDMZ "score by safe zone": a point a second for each player inside
-			maps\mp\gametypes\_gamescore::giveTeamScoreForObjective( player.pers["team"], 1 );
+			if ( !player isBot() )
+				player codol_dmzsetgastint( 1, 3000 );
+			player thread [[ level.callbackPlayerDamage ]]( player, player, int( dmg + 0.5 ), 0, "MOD_TRIGGER_HURT", "none", player.origin, ( 0, 0, 0 ), "none", 0 );
 		}
+		else if ( level.teamBased && isDefined( player.pers["team"] ) && ( player.pers["team"] == "allies" || player.pers["team"] == "axis" ) )
+			maps\mp\gametypes\_gamescore::giveTeamScoreForObjective( player.pers["team"], 1 );
 	}
 }
 
 dmz_circleInit()
 {
-	// first circle: the spread of the map's spawn points around its centre
 	centre = level.mapCenter;
-	radius = 0;
+	radius = dmzw_circleDefaultRadius();
 	foreach ( p in dmz_lootPoints() )
 	{
 		d = distance2D( p, centre );
@@ -604,13 +771,19 @@ dmz_circleSetAnchors( centre, radius, nextCentre )
 		level.dmzNextAnchor.origin = nextCentre;
 }
 
-dmz_circleHold( dmg, centre, radius )
+dmz_circleHold( stage, dmg, centre, radius, holdSec )
 {
+	warned = false;
 	nextDamage = getTime();
-	end = getTime() + level.dmzCircleTime * 1000;
+	end = getTime() + holdSec * 1000;
 	while ( getTime() < end )
 	{
 		now = getTime();
+		if ( !warned && ( end - now ) <= 30000 )
+		{
+			warned = true;
+			dmzw_circleWarn( stage );
+		}
 		if ( now >= nextDamage )
 		{
 			dmz_circleApply( dmg, centre, radius );
@@ -654,19 +827,24 @@ dmz_circle()
 	stages = level.dmzStageDamage.size;
 	for ( stage = 0; ; stage++ )
 	{
-		if ( stage >= stages )
-			stage = stages - 1;
-		dmg = level.dmzStageDamage[ stage ];
+		sIdx = stage;
+		if ( sIdx >= stages )
+			sIdx = stages - 1;
+		dmg = level.dmzStageDamage[ sIdx ];
+		holdSec = level.dmzCircleTime;
+		if ( stage == 0 )
+			holdSec = level.dmzFirstHoldTime;
 		centre = level.dmzCentre;
 		radius = level.dmzRadius;
 		nextCentre = level.dmzNextCentre;
 		nextRadius = level.dmzNextRadius;
 		dmz_circleSetAnchors( centre, radius, nextCentre );
-		dmz_circleHold( dmg, centre, radius );
+		dmz_circleHold( stage, dmg, centre, radius, holdSec );
+		dmzw_circleShrinkStartSound( stage );
 		if ( level.dmzCircleShrinkTime > 0 )
 			dmz_circleShrink( dmg, centre, radius, nextCentre, nextRadius );
 		dmz_circleSetState( nextCentre, nextRadius );
-		playSoundOnPlayers( "mp_war_objective_lost" );
+		dmzw_circleShrinkEndSound( stage );
 		dmz_circleChooseNext( nextCentre, nextRadius );
 		if ( isDefined( level.dmzNextAnchor ) )
 			level.dmzNextAnchor.origin = level.dmzNextCentre;

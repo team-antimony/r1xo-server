@@ -15,6 +15,12 @@ void CODOL_Scr_DmzSetBroadcast(scr_entref_t ref);
 void CODOL_Scr_DmzSetCompassDisc(scr_entref_t ref);
 /* <anchor> codol_dmzclearcompassdisc(): remove the disc (event 173). */
 void CODOL_Scr_DmzClearCompassDisc(scr_entref_t ref);
+/* codol_dmzsetsunlight([r, g, b[, r1, g1, b1, durationSec]]): publish CS 8
+ * sun color override / lerp (3.19 sub_60E020). 0 args resets to map default. */
+void CODOL_Scr_DmzSetSunLight(void);
+/* <player> codol_dmzsetgastint( <active>[, <durationMs>] ): send reliable
+ * command 'T' (3.19 sub_6127B0) for DMZ circle gas screen tint. */
+void CODOL_Scr_DmzSetGasTint(scr_entref_t ref);
 #ifdef __cplusplus
 }
 #endif
