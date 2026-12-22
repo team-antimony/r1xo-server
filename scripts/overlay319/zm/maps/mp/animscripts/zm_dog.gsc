@@ -259,3 +259,68 @@ pain()
 	wait( len );
 	self.safetochangescript = true;
 }
+
+pick_dog_jump_clip( begin_origin, end_origin, animscript )
+{
+	if ( isDefined( end_origin ) )
+	{
+		dz = begin_origin[ 2 ] - end_origin[ 2 ];
+		if ( dz >= 160 )
+		{
+			return %zombie_dog_traverse_down_190;
+		}
+		if ( dz >= 110 )
+		{
+			return %zombie_dog_traverse_down_126;
+		}
+		if ( dz >= 70 )
+		{
+			return %zombie_dog_traverse_down_96;
+		}
+		if ( dz >= 30 )
+		{
+			return %zombie_dog_traverse_down_40;
+		}
+		if ( dz <= -60 )
+		{
+			return %zombie_dog_traverse_up_80;
+		}
+		if ( dz <= -28 )
+		{
+			return %zombie_dog_traverse_up_40;
+		}
+	}
+	if ( isDefined( animscript ) && isSubStr( animscript, "mantle" ) )
+	{
+		return %zombie_dog_run_jump_window_40;
+	}
+	return %zombie_dog_run_jump_40;
+}
+
+jump( begin_origin, begin_angles, end_origin, animscript )
+{
+	self endon( "killanimscript" );
+	self endon( "death" );
+	if ( !isDefined( begin_origin ) )
+	{
+		return;
+	}
+	self.allowpain = false;
+	if ( isDefined( begin_angles ) )
+	{
+		self orientmode( "face angle", begin_angles[ 1 ], 1 );
+	}
+	clip = pick_dog_jump_clip( begin_origin, end_origin, animscript );
+	self animmode( "nogravity" );
+	self animmode( "noclip" );
+	self setFlaggedAnimKnobRestart( "dogjump", clip, 1, 0.15, 1 );
+	len = getAnimLength( clip );
+	if ( !isDefined( len ) || len <= 0.1 )
+	{
+		len = 0.8;
+	}
+	wait( len );
+	self animmode( "gravity" );
+	self.allowpain = true;
+	self setFlaggedAnimKnob( "dogrun", %zombie_dog_run, 1, 0.2, 1 );
+}

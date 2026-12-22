@@ -270,10 +270,23 @@ jump( begin_origin, begin_angles, end_origin, animscript )
 {
 	self endon( "killanimscript" );
 	self endon( "death" );
-	clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "traverse_walk" );
+	if ( !isDefined( begin_origin ) )
+	{
+		return;
+	}
+	self.allowpain = false;
+	if ( isDefined( begin_angles ) )
+	{
+		self orientmode( "face angle", begin_angles[ 1 ], 1 );
+	}
+	clip = self maps\mp\animscripts\zombie_jump::pick_traverse_clip( begin_origin, end_origin, animscript );
 	if ( !isDefined( clip ) )
 	{
-		wait( 0.5 );
+		clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "traverse_walk" );
+	}
+	if ( !isDefined( clip ) )
+	{
+		self.allowpain = true;
 		return;
 	}
 	self animmode( "nogravity" );
@@ -286,4 +299,6 @@ jump( begin_origin, begin_angles, end_origin, animscript )
 	}
 	self zombie_note_pump_for_time( len, "traverseanim", undefined );
 	self animmode( "gravity" );
+	self.allowpain = true;
+	self apply_jugg_move_anim();
 }

@@ -424,9 +424,86 @@ apply_speed( actor, speed )
 	actor.moveplaybackrate = base * ( scale / 0.9 ) * 1.5;
 }
 
+pick_dog_spawn_point()
+{
+	points = get_active_dog_spawner_points();
+	if ( points.size < 1 )
+	{
+		refresh_zones();
+		points = get_active_dog_spawner_points();
+	}
+	if ( points.size < 1 )
+	{
+		return pick_spawn_point();
+	}
+	players = zm_get_valid_players();
+	if ( players.size > 0 )
+	{
+		good = [];
+		for ( i = 0; i < points.size; i++ )
+		{
+			pt = points[ i ];
+			if ( !isDefined( pt ) || !isDefined( pt.origin ) )
+			{
+				continue;
+			}
+			dSq = distanceSquared( pt.origin, players[ 0 ].origin );
+			if ( dSq >= 48400 && dSq <= 1440000 )
+			{
+				good[ good.size ] = pt;
+			}
+		}
+		if ( good.size > 0 )
+		{
+			return good[ randomInt( good.size ) ];
+		}
+	}
+	return points[ randomInt( points.size ) ];
+}
+
+zm_spawn_spot_is_clear( pos )
+{
+	trUp = bulletTrace( pos + ( 0, 0, 18 ), pos + ( 0, 0, 62 ), false, undefined );
+	if ( trUp[ "fraction" ] < 1 || ( isDefined( trUp[ "startsolid" ] ) && trUp[ "startsolid" ] ) )
+	{
+		return false;
+	}
+	trCross = bulletTrace( pos + ( -12, 0, 36 ), pos + ( 12, 0, 36 ), false, undefined );
+	if ( trCross[ "fraction" ] < 1 || ( isDefined( trCross[ "startsolid" ] ) && trCross[ "startsolid" ] ) )
+	{
+		return false;
+	}
+	return true;
+}
+
+zm_resolve_safe_spawn_origin( rawOrigin )
+{
+	base = zm_safe_ground( rawOrigin ) + ( 0, 0, 4 );
+	if ( zm_spawn_spot_is_clear( base ) )
+	{
+		return base;
+	}
+	offsets = [];
+	offsets[ 0 ] = ( 24, 0, 0 );
+	offsets[ 1 ] = ( -24, 0, 0 );
+	offsets[ 2 ] = ( 0, 24, 0 );
+	offsets[ 3 ] = ( 0, -24, 0 );
+	for ( i = 0; i < offsets.size; i++ )
+	{
+		cand = zm_safe_ground( rawOrigin + offsets[ i ] ) + ( 0, 0, 4 );
+		if ( zm_spawn_spot_is_clear( cand ) )
+		{
+			return cand;
+		}
+	}
+	return base;
+}
+
 spawn_one_zombie( spawnPoint, kind, roundNum )
 {
-	special = kind == "dog" || kind == "heavy" || kind == "heavy_armed";
+	isDog = kind == "dog";
+	isHeavy = kind == "heavy" || kind == "heavy_armed";
+	special = isDog || isHeavy;
 	spawner = level.zm_spawner_ent;
 	if ( special && isDefined( level.zm_special_spawners ) &&
 	     isDefined( level.zm_special_spawners[ kind ] ) )
@@ -450,12 +527,17 @@ spawn_one_zombie( spawnPoint, kind, roundNum )
 	zm_configure_zombie( ai, spawnPoint, kind, roundNum );
 	level.zm_zombies[ level.zm_zombies.size ] = ai;
 	ai thread zombie_think();
-	if ( special )
+	if ( isDog )
 	{
 		ai zm_init_special_behavior( kind, roundNum );
 	}
 	else
 	{
+		if ( isHeavy )
+		{
+			ai thread maps\mp\animscripts\zm_juggernaut::spawn_roar();
+			maps\mp\gametypes\_zm_audio::announce_special( kind, roundNum );
+		}
 		ai thread maps\mp\gametypes\_zm_barricades::zombie_enter( spawnPoint );
 	}
 	return ai;
@@ -482,17 +564,18 @@ zm_init_special_behavior( kind, roundNum )
 
 spawn_final_enemy( kind )
 {
-	points = get_active_spawner_points();
-	if ( !isDefined( points ) || points.size < 1 )
+	if ( kind == "dog" )
 	{
-		refresh_zones();
-		points = get_active_spawner_points();
+		point = pick_dog_spawn_point();
 	}
-	if ( !isDefined( points ) || points.size < 1 )
+	else
+	{
+		point = pick_spawn_point();
+	}
+	if ( !isDefined( point ) )
 	{
 		return undefined;
 	}
-	point = points[ randomInt( points.size ) ];
 	return spawn_one_zombie( point, kind, level.round_number );
 }
 
@@ -519,7 +602,7 @@ zm_configure_actor_identity( ai, spawnPoint, roundNum, hp, special )
 	ai.dropweapon = false;
 	ai.allowdeath = true;
 	ai.allowpain = true;
-	ai.ignoreall = !special;
+	ai.ignoreall = ( !isDefined( ai.zm_special_kind ) || ai.zm_special_kind != "dog" );
 	ai.ignoreme = false;
 	ai.goalradius = 32;
 	ai.meleeattackdist = 64;
@@ -529,7 +612,7 @@ zm_configure_actor_identity( ai, spawnPoint, roundNum, hp, special )
 
 zm_configure_zombie( ai, spawnPoint, kind, roundNum )
 {
-	origin = spawnPoint.origin;
+	origin = zm_resolve_safe_spawn_origin( spawnPoint.origin );
 	angles = ( 0, 0, 0 );
 	if ( isDefined( spawnPoint.angles ) )
 	{
@@ -834,13 +917,20 @@ zm_spawn_round_loop( roundNum, spawnDelay )
 		{
 			wait( 0.1 );
 		}
-		spawnPoint = pick_spawn_point();
+		kind = maps\mp\gametypes\_zm_special::round_kind( roundNum, level.zm_round_spawned );
+		if ( kind == "dog" )
+		{
+			spawnPoint = pick_dog_spawn_point();
+		}
+		else
+		{
+			spawnPoint = pick_spawn_point();
+		}
 		if ( !isDefined( spawnPoint ) )
 		{
 			wait( 0.5 );
 			continue;
 		}
-		kind = maps\mp\gametypes\_zm_special::round_kind( roundNum, level.zm_round_spawned );
 		ai = spawn_one_zombie( spawnPoint, kind, roundNum );
 		if ( isDefined( ai ) )
 		{
@@ -868,7 +958,7 @@ zm_log_first_spawn( roundNum, ai )
 // BO1-style find_flesh refresh: update favoriteenemy on a 1.5-2.5s cadence instead of stomping CODOL_DogCombatGoal every 0.5s.
 zombie_update_target()
 {
-	if ( isDefined( self.zm_special_kind ) && self.zm_special_kind != "zombie" )
+	if ( isDefined( self.zm_special_kind ) && self.zm_special_kind == "dog" )
 	{
 		self.ignoreall = false;
 		self.ignoreme = false;
