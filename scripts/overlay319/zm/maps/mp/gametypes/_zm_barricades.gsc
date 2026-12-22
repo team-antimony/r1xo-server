@@ -1,12 +1,14 @@
-// Clean-room ZM window barricades, repair, and zombie entrance handling.
+// Clean-room ZM window barricades using engine animScripted + negotiation traversal.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 #include maps\mp\gametypes\_zm_util;
 #include maps\mp\gametypes\_zm_score;
+#using_animtree( "generic_human" );
 
 init_barricades()
 {
 	level.zm_barriers = [];
+	level.zm_woodhit_fx = loadFx( "impacts/fx_large_woodhit" );
 	goals = common_scripts\utility::getstructarray( "exterior_goal", "targetname" );
 	if ( !isDefined( goals ) )
 	{
@@ -43,6 +45,24 @@ zm_barrier_inward( bar )
 	return ( 1, 0, 0 );
 }
 
+zm_build_barrier_spots( bar )
+{
+	right = ( bar.inward[ 1 ], 0 - bar.inward[ 0 ], 0 );
+	bar.attack_spots = [];
+	bar.attack_spots[ 0 ] = bar.attack_origin;
+	bar.attack_spots[ 1 ] = zm_safe_ground( bar.origin - right * 24 );
+	bar.attack_spots[ 2 ] = zm_safe_ground( bar.origin + right * 24 );
+	bar.attack_spots_taken = [];
+	bar.attack_spots_taken[ 0 ] = false;
+	bar.attack_spots_taken[ 1 ] = false;
+	bar.attack_spots_taken[ 2 ] = false;
+	bar.attack_spot_sides = [];
+	bar.attack_spot_sides[ 0 ] = "m";
+	bar.attack_spot_sides[ 1 ] = "l";
+	bar.attack_spot_sides[ 2 ] = "r";
+	bar.face_angles = vectorToAngles( bar.inward );
+}
+
 zm_build_barrier( goal )
 {
 	if ( !isDefined( goal.target ) || goal.target == "" )
@@ -72,6 +92,8 @@ zm_build_barrier( goal )
 			bar.clip = chunk;
 			continue;
 		}
+		chunk.zm_orig_origin = chunk.origin;
+		chunk.zm_orig_angles = chunk.angles;
 		chunk.zm_destroyed = false;
 		chunk show();
 		chunk solid();
@@ -85,11 +107,12 @@ zm_build_barrier( goal )
 	if ( isDefined( bar.clip ) )
 	{
 		bar.clip disconnectpaths();
+		bar.clip.paths_open = false;
 	}
-	// Retail 3.19 exterior_goal structs sit outside the window facing inward toward the clip brush.
 	bar.inward = zm_barrier_inward( bar );
 	bar.attack_origin = zm_safe_ground( bar.origin );
 	bar.inside_point = zm_safe_ground( bar.origin + bar.inward * 80 );
+	zm_build_barrier_spots( bar );
 	return bar;
 }
 
@@ -152,28 +175,60 @@ zm_repair_one( player )
 	idx = self.intact;
 	chunk = self.chunks[ idx ];
 	self.intact = idx + 1;
+	chunk.zm_destroyed = false;
 	chunk show();
 	chunk solid();
-	chunk.zm_destroyed = false;
+	if ( isDefined( chunk.zm_orig_origin ) )
+	{
+		chunk moveTo( chunk.zm_orig_origin, 0.25, 0.05, 0.05 );
+		chunk rotateTo( chunk.zm_orig_angles, 0.25, 0.05, 0.05 );
+	}
 	if ( self.intact >= self.chunks.size && isDefined( self.clip ) )
 	{
 		self.clip disconnectpaths();
 		self.clip.paths_open = false;
 	}
+	zm_reward_barrier_repair( player );
+}
+
+zm_reward_barrier_repair( player )
+{
 	cap = int( zm_get_var( "rebuild_barrier_cap_per_round", 500 ) );
 	if ( !isDefined( player.zm_barrier_reward ) )
 	{
 		player.zm_barrier_reward = 0;
 	}
-	if ( player.zm_barrier_reward < cap )
+	if ( player.zm_barrier_reward >= cap )
 	{
-		reward = 10;
-		if ( cap - player.zm_barrier_reward < reward )
-		{
-			reward = cap - player.zm_barrier_reward;
-		}
-		player.zm_barrier_reward = player.zm_barrier_reward + reward;
-		player maps\mp\gametypes\_zm_score::add_energy( reward );
+		return;
+	}
+	reward = 10;
+	if ( cap - player.zm_barrier_reward < reward )
+	{
+		reward = cap - player.zm_barrier_reward;
+	}
+	player.zm_barrier_reward = player.zm_barrier_reward + reward;
+	player maps\mp\gametypes\_zm_score::add_energy( reward );
+}
+
+zm_animate_plank_pull( chunk, outward )
+{
+	if ( !isDefined( chunk ) )
+	{
+		return;
+	}
+	chunk notSolid();
+	if ( isDefined( level.zm_woodhit_fx ) )
+	{
+		playFx( level.zm_woodhit_fx, chunk.origin );
+	}
+	dest = chunk.origin + outward * 36 + ( 0, 0, -24 );
+	chunk moveTo( dest, 0.35, 0.05, 0.05 );
+	chunk rotateTo( chunk.angles + ( 25, randomInt( 60 ) - 30, 35 ), 0.35 );
+	wait( 0.35 );
+	if ( isDefined( chunk ) && isDefined( chunk.zm_destroyed ) && chunk.zm_destroyed )
+	{
+		chunk hide();
 	}
 }
 
@@ -187,8 +242,8 @@ zm_tear_one( barrier )
 	chunk = barrier.chunks[ idx ];
 	barrier.intact = idx;
 	chunk.zm_destroyed = true;
-	chunk notSolid();
-	chunk hide();
+	outward = ( 0 - barrier.inward[ 0 ], 0 - barrier.inward[ 1 ], 0 );
+	level thread zm_animate_plank_pull( chunk, outward );
 	if ( barrier.intact <= 0 && isDefined( barrier.clip ) )
 	{
 		barrier.clip connectpaths();
@@ -197,8 +252,47 @@ zm_tear_one( barrier )
 	return true;
 }
 
+zm_claim_attack_spot( barrier )
+{
+	for ( i = 0; i < barrier.attack_spots_taken.size; i++ )
+	{
+		if ( !barrier.attack_spots_taken[ i ] )
+		{
+			barrier.attack_spots_taken[ i ] = true;
+			self.zm_claimed_barrier = barrier;
+			self.zm_claimed_spot = i;
+			self thread zm_release_spot_on_death( barrier, i );
+			return i;
+		}
+	}
+	return 0;
+}
+
+zm_release_attack_spot()
+{
+	if ( isDefined( self.zm_claimed_barrier ) && isDefined( self.zm_claimed_spot ) )
+	{
+		self.zm_claimed_barrier.attack_spots_taken[ self.zm_claimed_spot ] = false;
+	}
+	self.zm_claimed_barrier = undefined;
+	self.zm_claimed_spot = undefined;
+}
+
+zm_release_spot_on_death( barrier, slot )
+{
+	self endon( "zm_spot_released" );
+	self waittill( "death" );
+	if ( isDefined( barrier ) && isDefined( barrier.attack_spots_taken ) )
+	{
+		barrier.attack_spots_taken[ slot ] = false;
+	}
+}
+
 release_to_hunt()
 {
+	self notify( "zm_spot_released" );
+	self zm_release_attack_spot();
+	self.allowpain = true;
 	self.goalradius = 32;
 	self.ignoreall = false;
 	self.ignoreme = false;
@@ -206,6 +300,7 @@ release_to_hunt()
 	p = zm_get_closest_player( self.origin );
 	if ( isDefined( p ) )
 	{
+		self.favoriteenemy = p;
 		self setGoalPos( p.origin );
 	}
 }
@@ -235,12 +330,6 @@ zm_resolve_spawn_target( spawnPoint )
 	return desired;
 }
 
-zombie_player_within( distSq )
-{
-	near = zm_get_closest_player( self.origin );
-	return isDefined( near ) && distanceSquared( self.origin, near.origin ) <= distSq;
-}
-
 zm_point_clear_for_zombie( selfEnt, pos )
 {
 	players = zm_get_valid_players();
@@ -265,64 +354,228 @@ zm_point_clear_for_zombie( selfEnt, pos )
 	return true;
 }
 
-zombie_walk_to_barrier( barrier )
+zm_any_player_sees_me()
+{
+	players = zm_get_valid_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		if ( distanceSquared( self.origin, players[ i ].origin ) <= 160000 )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+zombie_walk_to_spot( spot )
 {
 	self.zm_walk_failed = false;
-	self.goalradius = 24;
-	self setGoalPos( barrier.attack_origin );
+	self.goalradius = 12;
+	self setGoalPos( spot );
 	start = getTime();
-	bestDist = distance( self.origin, barrier.attack_origin );
+	bestDist = distance( self.origin, spot );
 	lastProgress = start;
-	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.attack_origin ) > 3136 )
+	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, spot ) > 2304 )
 	{
 		now = getTime();
-		curDist = distance( self.origin, barrier.attack_origin );
-		if ( curDist < bestDist - 24 )
+		curDist = distance( self.origin, spot );
+		if ( curDist < bestDist - 20 )
 		{
 			bestDist = curDist;
 			lastProgress = now;
 		}
-		if ( now - lastProgress >= 12000 || now - start >= 60000 )
+		if ( ( now - lastProgress >= 18000 || now - start >= 60000 ) && !self zm_any_player_sees_me() )
 		{
 			self.zm_walk_failed = true;
 			return false;
 		}
 		wait( 0.25 );
 	}
-	if ( !isDefined( self ) || !isAlive( self ) )
+	return isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, spot ) <= 3600;
+}
+
+zombie_pick_scripted_tear( side )
+{
+	if ( isDefined( self.has_legs ) && !self.has_legs )
+	{
+		return maps\mp\gametypes\_zombie_anims::zombie_random_anim( "boardtear_crawl" );
+	}
+	group = "boardtear_" + side;
+	clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( group );
+	if ( !isDefined( clip ) )
+	{
+		clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "boardtear_m" );
+	}
+	return clip;
+}
+
+zombie_try_window_reach_attack( barrier, spot )
+{
+	near = zm_get_closest_player( barrier.origin );
+	if ( !isDefined( near ) || distanceSquared( near.origin, barrier.origin ) > 8464 )
 	{
 		return false;
 	}
-	if ( distanceSquared( self.origin, barrier.attack_origin ) > 3136 )
+	clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "window_attack" );
+	if ( !isDefined( clip ) )
 	{
-		self.zm_walk_failed = true;
 		return false;
 	}
+	self.allowpain = false;
+	self animscripted( "window_attack", spot, barrier.face_angles, clip, "normal", %body, 1.0, 0.2 );
+	len = getAnimLength( clip );
+	if ( !isDefined( len ) || len <= 0.2 )
+	{
+		len = 1.0;
+	}
+	self zombie_wait_scripted_note( "window_attack", "fire", len, near );
+	self stopanimscripted();
+	self.allowpain = true;
 	return true;
 }
 
-zombie_tear_barrier( barrier )
+zombie_wait_scripted_note( flag, targetNote, maxLen, meleeTarget )
 {
+	state = spawnStruct();
+	state.hit = false;
+	state.done = false;
+	self thread zm_scripted_note_listener( flag, targetNote, state, meleeTarget );
+	self thread zm_scripted_note_timeout( state, maxLen );
+	while ( !state.done && isDefined( self ) && isAlive( self ) )
+	{
+		wait( 0.05 );
+	}
+	state notify( "stop_scripted_wait" );
+	return state.hit;
+}
+
+zm_scripted_note_listener( flag, targetNote, state, meleeTarget )
+{
+	self endon( "death" );
+	state endon( "stop_scripted_wait" );
+	for ( ;; )
+	{
+		self waittill( flag, note );
+		if ( !isDefined( note ) || note == "end" || note == "finish" )
+		{
+			state.done = true;
+			return;
+		}
+		if ( note == targetNote )
+		{
+			state.hit = true;
+			if ( isDefined( meleeTarget ) && isAlive( meleeTarget ) && distanceSquared( self.origin, meleeTarget.origin ) <= 6400 )
+			{
+				meleeTarget doDamage( 50, self.origin, self, self, 0, "MOD_MELEE", 0, "zombie_melee" );
+			}
+			if ( targetNote == "board" )
+			{
+				state.done = true;
+				return;
+			}
+		}
+	}
+}
+
+zm_scripted_note_timeout( state, maxLen )
+{
+	self endon( "death" );
+	state endon( "stop_scripted_wait" );
+	wait( maxLen );
+	state.done = true;
+}
+
+zombie_tear_barrier( barrier, slot )
+{
+	spot = barrier.attack_spots[ slot ];
+	side = barrier.attack_spot_sides[ slot ];
 	while ( barrier.intact > 0 )
 	{
 		if ( !isDefined( self ) || !isAlive( self ) )
 		{
 			return false;
 		}
-		if ( distanceSquared( self.origin, barrier.attack_origin ) > 4900 )
+		if ( distanceSquared( self.origin, spot ) > 4900 )
 		{
 			return false;
 		}
-		self maps\mp\animscripts\zombie_shared::zombie_play_tear_anim( barrier.origin );
-		wait( 0.35 );
-		if ( !isDefined( self ) || !isAlive( self ) || barrier.intact <= 0 )
+		if ( randomInt( 100 ) < 35 && self zombie_try_window_reach_attack( barrier, spot ) )
 		{
-			break;
+			continue;
 		}
-		zm_tear_one( barrier );
-		wait( 0.55 );
+		clip = self zombie_pick_scripted_tear( side );
+		if ( !isDefined( clip ) )
+		{
+			wait( 0.5 );
+			zm_tear_one( barrier );
+			continue;
+		}
+		rate = 1.0;
+		if ( isDefined( self.animplaybackrate ) )
+		{
+			rate = self.animplaybackrate;
+		}
+		len = getAnimLength( clip );
+		if ( !isDefined( len ) || len <= 0.2 )
+		{
+			len = 1.4;
+		}
+		self.allowpain = false;
+		self animscripted( "tear_anim", spot, barrier.face_angles, clip, "normal", %body, rate, 0.2 );
+		self zombie_wait_scripted_note( "tear_anim", "board", len, undefined );
+		if ( isDefined( self ) && isAlive( self ) && barrier.intact > 0 )
+		{
+			zm_tear_one( barrier );
+		}
+		wait( 0.25 );
+		if ( isDefined( self ) && isAlive( self ) )
+		{
+			self stopanimscripted();
+			self.allowpain = true;
+		}
 	}
 	return isDefined( self ) && isAlive( self );
+}
+
+zombie_fallback_climb_in( barrier )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	wait( 5.5 );
+	if ( !isDefined( self ) || !isAlive( self ) )
+	{
+		return;
+	}
+	if ( distanceSquared( self.origin, barrier.attack_origin ) > 3600 )
+	{
+		return;
+	}
+	dest = zm_safe_ground( barrier.inside_point + ( 0, 0, 12 ) );
+	if ( !zm_point_clear_for_zombie( self, dest ) )
+	{
+		return;
+	}
+	clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "traverse_walk" );
+	if ( isDefined( clip ) )
+	{
+		self.allowpain = false;
+		self animscripted( "fallback_climb", barrier.attack_origin, barrier.face_angles, clip, "noclip", %body, 1.0, 0.2 );
+		len = getAnimLength( clip );
+		if ( !isDefined( len ) || len <= 0.2 )
+		{
+			len = 1.1;
+		}
+		wait( len * 0.85 );
+		if ( isDefined( self ) && isAlive( self ) )
+		{
+			self stopanimscripted();
+			self.allowpain = true;
+		}
+	}
+	if ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.inside_point ) > 2304 )
+	{
+		self forceTeleport( dest, ( 0, barrier.face_angles[ 1 ], 0 ) );
+	}
 }
 
 zombie_enter( spawnPoint )
@@ -338,52 +591,37 @@ zombie_enter( spawnPoint )
 		self release_to_hunt();
 		return;
 	}
-	reached = false;
-	if ( barrier.intact > 0 )
+	slot = self zm_claim_attack_spot( barrier );
+	spot = barrier.attack_spots[ slot ];
+	reached = self zombie_walk_to_spot( spot );
+	if ( !reached )
 	{
-		reached = self zombie_walk_to_barrier( barrier );
-		if ( !reached )
-		{
-			self zombie_handle_enter_abort();
-			return;
-		}
-		if ( !self zombie_tear_barrier( barrier ) )
-		{
-			self zombie_handle_enter_abort();
-			return;
-		}
+		self zombie_handle_enter_abort();
+		return;
 	}
-	else
+	if ( barrier.intact > 0 && !self zombie_tear_barrier( barrier, slot ) )
 	{
-		reached = self zombie_walk_to_barrier( barrier );
-		if ( !reached )
-		{
-			self zombie_handle_enter_abort();
-			return;
-		}
+		self zombie_handle_enter_abort();
+		return;
 	}
 	if ( !isDefined( self ) || !isAlive( self ) )
 	{
 		return;
 	}
-	if ( distanceSquared( self.origin, barrier.attack_origin ) <= 3136 )
-	{
-		dest = zm_safe_ground( barrier.inside_point + ( 0, 0, 16 ) );
-		if ( zm_point_clear_for_zombie( self, dest ) )
-		{
-			self forceTeleport( dest, ( 0, self.angles[ 1 ], 0 ) );
-		}
-	}
 	self release_to_hunt();
+	self thread zombie_fallback_climb_in( barrier );
 }
 
 zombie_handle_enter_abort()
 {
+	self notify( "zm_spot_released" );
+	self zm_release_attack_spot();
+	self.allowpain = true;
 	if ( !isDefined( self ) || !isAlive( self ) )
 	{
 		return;
 	}
-	if ( isDefined( self.zm_walk_failed ) && self.zm_walk_failed )
+	if ( isDefined( self.zm_walk_failed ) && self.zm_walk_failed && !self zm_any_player_sees_me() )
 	{
 		self.ignoreall = false;
 		self maps\mp\gametypes\_zm_spawner::zm_recycle_zombie();

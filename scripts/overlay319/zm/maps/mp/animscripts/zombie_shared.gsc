@@ -3,11 +3,35 @@
 
 #using_animtree( "generic_human" );
 
+zombie_pick_tear_clip()
+{
+	if ( isDefined( self.has_legs ) && !self.has_legs )
+	{
+		return maps\mp\gametypes\_zombie_anims::zombie_random_anim( "boardtear_crawl" );
+	}
+	side = randomInt( 3 );
+	group = "boardtear_m";
+	if ( side == 1 )
+	{
+		group = "boardtear_l";
+	}
+	else if ( side == 2 )
+	{
+		group = "boardtear_r";
+	}
+	clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( group );
+	if ( !isDefined( clip ) )
+	{
+		clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "attack_stand" );
+	}
+	return clip;
+}
+
 zombie_play_tear_anim( barrierOrigin )
 {
 	if ( !isDefined( self ) || !isAlive( self ) )
 	{
-		return;
+		return 0.9;
 	}
 	if ( isDefined( barrierOrigin ) )
 	{
@@ -17,17 +41,27 @@ zombie_play_tear_anim( barrierOrigin )
 			self orientmode( "face angle", vectorToAngles( delta )[ 1 ], 1 );
 		}
 	}
-	clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "attack_stand" );
+	clip = self zombie_pick_tear_clip();
 	if ( !isDefined( clip ) )
 	{
-		return;
+		return 0.9;
 	}
 	rate = 1.0;
 	if ( isDefined( self.animplaybackrate ) )
 	{
 		rate = self.animplaybackrate;
 	}
-	self setFlaggedAnimKnobAllRestart( "tearanim", clip, %body, 1, 0.15, rate );
+	self setFlaggedAnimKnobAllRestart( "tearanim", clip, %body, 1, 0.25, rate );
+	len = getAnimLength( clip );
+	if ( !isDefined( len ) || len <= 0.2 )
+	{
+		return 1.2;
+	}
+	if ( len > 2.2 )
+	{
+		len = 2.2;
+	}
+	return len;
 }
 
 zombie_note_init()

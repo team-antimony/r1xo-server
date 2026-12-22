@@ -696,6 +696,7 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 			self thread remove_ignore_attacker();
 		}
 		iDamage = clamp_zombie_melee_damage( eAttacker, eInflictor, sWeapon, iDamage );
+		self thread show_zombie_claw_hit();
 	}
 	if ( iDamage <= 0 )
 	{
@@ -703,6 +704,47 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 	}
 	self.zmLastDamageTime = getTime();
 	self finishPlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
+}
+
+show_zombie_claw_hit()
+{
+	self endon( "disconnect" );
+	if ( isDefined( self.isbot ) && self.isbot )
+	{
+		return;
+	}
+	self shellShock( "pain_zm", 0.5 );
+	shader = "zombie_claw" + ( 1 + randomInt( 4 ) );
+	if ( isDefined( self.zm_claw_hud ) )
+	{
+		self.zm_claw_hud destroy();
+		self.zm_claw_hud = undefined;
+	}
+	hud = newClientHudElem( self );
+	hud.horzAlign = "fullscreen";
+	hud.vertAlign = "fullscreen";
+	hud.x = 0;
+	hud.y = 0;
+	hud.sort = 5;
+	hud.archived = false;
+	hud.alpha = 0.75;
+	hud setShader( shader, 640, 480 );
+	self.zm_claw_hud = hud;
+	wait( 0.25 );
+	if ( isDefined( hud ) )
+	{
+		hud fadeOverTime( 0.45 );
+		hud.alpha = 0;
+		wait( 0.5 );
+	}
+	if ( isDefined( hud ) )
+	{
+		hud destroy();
+	}
+	if ( isDefined( self ) && isDefined( self.zm_claw_hud ) && self.zm_claw_hud == hud )
+	{
+		self.zm_claw_hud = undefined;
+	}
 }
 
 clamp_zombie_melee_damage( attacker, inflictor, sWeapon, rawDamage )
@@ -736,7 +778,7 @@ remove_ignore_attacker()
 	self notify( "new_ignore_attacker" );
 	self endon( "new_ignore_attacker" );
 	self endon( "disconnect" );
-	wait( 0.70 );
+	wait( 0.50 );
 	self.ignoreAttacker = undefined;
 }
 
