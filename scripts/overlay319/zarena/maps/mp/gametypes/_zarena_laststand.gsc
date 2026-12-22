@@ -8,6 +8,67 @@ init_laststand_assets()
 	precacheShader( "waypoint_last_stand_localized" );
 	precacheShader( "waypoint_revive" );
 	precacheMenu( "respawnpopupmenurevive" );
+	precacheString( &"MPUI_BLEEDING_OUT" );
+}
+
+za_apply_downed_vision()
+{
+	self visionSetNakedForPlayer( "cheat_bw", 0.35 );
+	self setBlurForPlayer( 6, 0.35 );
+}
+
+za_clear_downed_vision()
+{
+	restoreVision = getDvar( "mapname" );
+	if ( isDefined( level.za_current_vision ) && level.za_current_vision != "" )
+	{
+		restoreVision = level.za_current_vision;
+	}
+	self visionSetNakedForPlayer( restoreVision, 0.25 );
+	self setBlurForPlayer( 0, 0.25 );
+	self za_destroy_bleedout_hud();
+}
+
+za_destroy_bleedout_hud()
+{
+	if ( isDefined( self.za_bleedout_hud ) )
+	{
+		self.za_bleedout_hud destroy();
+		self.za_bleedout_hud = undefined;
+	}
+}
+
+za_create_bleedout_hud( seconds )
+{
+	self za_destroy_bleedout_hud();
+	hud = newClientHudElem( self );
+	hud.alignX = "center";
+	hud.alignY = "middle";
+	hud.horzAlign = "center";
+	hud.vertAlign = "middle";
+	hud.x = 0;
+	hud.y = -60;
+	hud.font = "big";
+	hud.fontScale = 1.6;
+	hud.color = ( 1.0, 0.88, 0.1 );
+	hud.glowColor = ( 0, 0, 0 );
+	hud.glowAlpha = 0;
+	hud.archived = false;
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud.alpha = 1;
+	hud.label = &"MPUI_BLEEDING_OUT";
+	hud setValue( int( seconds ) );
+	self.za_bleedout_hud = hud;
+}
+
+za_cleanup_vision_on_exit()
+{
+	self endon( "player_revived" );
+	self endon( "za_downed_over" );
+	self endon( "disconnect" );
+	level waittill( "zarena_end_game" );
+	self za_clear_downed_vision();
 }
 
 grant_downed_ability( player )
@@ -37,11 +98,13 @@ begin_down()
 	self disableOffhandWeapons();
 	self allowAds( false );
 	self setStance( "prone" );
+	self za_apply_downed_vision();
 	self notify( "player_downed" );
 	za_log( "player downed " + self.name );
 
 	bleedSec = getDvarInt( "zarena_bleedout_seconds", 45 );
-	self iprintlnbold( "You are down! Hold USE with a revive coin or wait for rescue." );
+	self za_create_bleedout_hud( bleedSec );
+	self thread za_cleanup_vision_on_exit();
 	self thread bleedout_watch( bleedSec );
 	self thread teammate_revive_watch();
 	self thread revive_coin_watch();
@@ -70,11 +133,23 @@ bleedout_watch( delay )
 	level endon( "zarena_end_game" );
 
 	deadline = getTime() + int( delay * 1000 );
+	lastSec = -1;
 	while ( getTime() < deadline && !level.game_ended )
 	{
 		if ( !( isDefined( self.za_downed ) && self.za_downed ) )
 		{
+			self za_clear_downed_vision();
 			return;
+		}
+		rem = int( ( deadline - getTime() + 999 ) / 1000 );
+		if ( rem < 0 )
+		{
+			rem = 0;
+		}
+		if ( rem != lastSec && isDefined( self.za_bleedout_hud ) )
+		{
+			lastSec = rem;
+			self.za_bleedout_hud setValue( rem );
 		}
 		wait( 0.25 );
 	}
@@ -103,6 +178,7 @@ finish_bleedout()
 	self.za_saved_inv = undefined;
 	self.ignoreme = false;
 	self setDontTarget( false );
+	self za_clear_downed_vision();
 	self destroy_downed_waypoint();
 	self laststand_engine_cleanup();
 	self thread dismiss_revive_menu();
@@ -440,6 +516,7 @@ revive_success( reviver, immunitySec )
 	self allowAds( true );
 	self setStance( "stand" );
 	self.health = self.maxhealth;
+	self za_clear_downed_vision();
 	self destroy_downed_waypoint();
 	self laststand_engine_cleanup();
 	self thread dismiss_revive_menu();

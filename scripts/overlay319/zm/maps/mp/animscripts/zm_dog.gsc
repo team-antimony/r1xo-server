@@ -66,16 +66,49 @@ combat()
 		self animmode( "zonly_physics" );
 		self setAnimKnob( %zombie_dog_run_attack, 1, 0.1, 1 );
 		wait( 0.35 );
-		if ( isDefined( self.enemy ) && isAlive( self.enemy ) &&
-		     distanceSquared( self.origin, self.enemy.origin ) <= 10000 &&
-		     isDefined( self.aiweapon ) && self.aiweapon != "" )
+		if ( isDefined( self.enemy ) && isAlive( self.enemy ) && isDefined( self.aiweapon ) && self.aiweapon != "" )
 		{
-			self melee();
+			self thread dog_delayed_bite( self.enemy );
 		}
 		wait( 0.65 );
 		self.safetochangescript = true;
 		self animmode( "normal" );
 	}
+}
+
+dog_delayed_bite( enemy )
+{
+	self endon( "killanimscript" );
+	self endon( "death" );
+	wait( 0.14 );
+	if ( !isDefined( enemy ) || !isAlive( enemy ) )
+	{
+		return;
+	}
+	now = getTime();
+	if ( isDefined( self.zm_last_melee_land ) && now - self.zm_last_melee_land < 900 )
+	{
+		return;
+	}
+	dx = enemy.origin[ 0 ] - self.origin[ 0 ];
+	dy = enemy.origin[ 1 ] - self.origin[ 1 ];
+	dz = abs( enemy.origin[ 2 ] - self.origin[ 2 ] );
+	distSq = dx * dx + dy * dy;
+	if ( distSq > 5184 || dz > 60 )
+	{
+		return;
+	}
+	if ( distSq > 1 )
+	{
+		dir = vectorNormalize( ( dx, dy, 0 ) );
+		fwd = anglesToForward( ( 0, self.angles[ 1 ], 0 ) );
+		if ( vectorDot( fwd, dir ) < 0.35 )
+		{
+			return;
+		}
+	}
+	self.zm_last_melee_land = now;
+	self melee();
 }
 
 death()

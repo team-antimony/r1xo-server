@@ -241,8 +241,33 @@ zombie_player_within( distSq )
 	return isDefined( near ) && distanceSquared( self.origin, near.origin ) <= distSq;
 }
 
+zm_point_clear_for_zombie( selfEnt, pos )
+{
+	players = zm_get_valid_players();
+	for ( i = 0; i < players.size; i++ )
+	{
+		if ( distanceSquared( players[ i ].origin, pos ) < 2304 )
+		{
+			return false;
+		}
+	}
+	if ( isDefined( level.zm_zombies ) )
+	{
+		for ( i = 0; i < level.zm_zombies.size; i++ )
+		{
+			z = level.zm_zombies[ i ];
+			if ( isDefined( z ) && isAlive( z ) && z != selfEnt && distanceSquared( z.origin, pos ) < 1296 )
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
 zombie_walk_to_barrier( barrier )
 {
+	self.zm_walk_failed = false;
 	self.goalradius = 64;
 	self setGoalPos( barrier.attack_origin );
 	start = getTime();
@@ -254,7 +279,16 @@ zombie_walk_to_barrier( barrier )
 		}
 		wait( 0.25 );
 	}
-	return isDefined( self ) && isAlive( self );
+	if ( !isDefined( self ) || !isAlive( self ) )
+	{
+		return false;
+	}
+	if ( distanceSquared( self.origin, barrier.attack_origin ) > 14400 )
+	{
+		self.zm_walk_failed = true;
+		return false;
+	}
+	return true;
 }
 
 zombie_tear_barrier( barrier )
@@ -267,6 +301,11 @@ zombie_tear_barrier( barrier )
 		}
 		if ( self zombie_player_within( 14400 ) )
 		{
+			return false;
+		}
+		if ( distanceSquared( self.origin, barrier.attack_origin ) > 22500 )
+		{
+			self.zm_walk_failed = true;
 			return false;
 		}
 		zm_tear_one( barrier );
@@ -288,31 +327,56 @@ zombie_enter( spawnPoint )
 		self release_to_hunt();
 		return;
 	}
+	reached = false;
 	if ( barrier.intact > 0 )
 	{
-		if ( !self zombie_walk_to_barrier( barrier ) )
+		reached = self zombie_walk_to_barrier( barrier );
+		if ( !reached )
 		{
-			if ( isDefined( self ) && isAlive( self ) )
-			{
-				self release_to_hunt();
-			}
+			self zombie_handle_enter_abort();
 			return;
 		}
 		if ( !self zombie_tear_barrier( barrier ) )
 		{
-			if ( isDefined( self ) && isAlive( self ) )
-			{
-				self release_to_hunt();
-			}
+			self zombie_handle_enter_abort();
 			return;
 		}
 	}
-	if ( isDefined( self ) && isAlive( self ) )
+	else
 	{
-		if ( !self zombie_player_within( 16384 ) )
+		reached = self zombie_walk_to_barrier( barrier );
+		if ( !reached )
 		{
-			self forceTeleport( barrier.inside_point, ( 0, self.angles[ 1 ], 0 ) );
+			self zombie_handle_enter_abort();
+			return;
 		}
-		self release_to_hunt();
 	}
+	if ( !isDefined( self ) || !isAlive( self ) )
+	{
+		return;
+	}
+	if ( distanceSquared( self.origin, barrier.attack_origin ) <= 22500 )
+	{
+		dest = zm_safe_ground( barrier.inside_point + ( 0, 0, 16 ) );
+		if ( zm_point_clear_for_zombie( self, dest ) )
+		{
+			self forceTeleport( dest, ( 0, self.angles[ 1 ], 0 ) );
+		}
+	}
+	self release_to_hunt();
+}
+
+zombie_handle_enter_abort()
+{
+	if ( !isDefined( self ) || !isAlive( self ) )
+	{
+		return;
+	}
+	if ( isDefined( self.zm_walk_failed ) && self.zm_walk_failed )
+	{
+		self.ignoreall = false;
+		self maps\mp\gametypes\_zm_spawner::zm_recycle_zombie();
+		return;
+	}
+	self release_to_hunt();
 }

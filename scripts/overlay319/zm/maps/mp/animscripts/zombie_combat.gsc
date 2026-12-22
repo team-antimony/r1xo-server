@@ -91,7 +91,7 @@ zombie_melee_wait( clip, rate )
 		wait( 0.05 );
 	}
 	state notify( "stop_melee_wait" );
-	// Ensure clips lacking a "fire" notetrack still land point-blank melee hits.
+	// Allow clips without a "fire" notetrack to attempt a delayed, tight-reach hit.
 	if ( !state.hit_done )
 	{
 		self zombie_try_hit();
@@ -149,14 +149,40 @@ zombie_try_hit()
 	{
 		return;
 	}
-	reach = 96;
-	if ( isDefined( self.meleeattackdist ) )
-	{
-		reach = self.meleeattackdist + 32;
-	}
-	if ( distanceSquared( self.origin, self.enemy.origin ) > reach * reach )
+	self thread zombie_delayed_hit( self.enemy );
+}
+
+zombie_delayed_hit( enemy )
+{
+	self endon( "death" );
+	self endon( "killanimscript" );
+	// Brief evasion window so sprinting past a zombie lets you dodge the swipe.
+	wait( 0.14 );
+	if ( !isDefined( enemy ) || !isAlive( enemy ) )
 	{
 		return;
+	}
+	now = getTime();
+	if ( isDefined( self.zm_last_melee_land ) && now - self.zm_last_melee_land < 900 )
+	{
+		return;
+	}
+	dx = enemy.origin[ 0 ] - self.origin[ 0 ];
+	dy = enemy.origin[ 1 ] - self.origin[ 1 ];
+	dz = abs( enemy.origin[ 2 ] - self.origin[ 2 ] );
+	distSq = dx * dx + dy * dy;
+	if ( distSq > 4096 || dz > 64 )
+	{
+		return;
+	}
+	if ( distSq > 1 )
+	{
+		dir = vectorNormalize( ( dx, dy, 0 ) );
+		fwd = anglesToForward( ( 0, self.angles[ 1 ], 0 ) );
+		if ( vectorDot( fwd, dir ) < 0.30 )
+		{
+			return;
+		}
 	}
 	self.zm_last_melee_land = now;
 	self melee();

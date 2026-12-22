@@ -11,6 +11,17 @@ init_special()
 	level.zm_heavy_death_damage = 450;
 	level.zm_heavy_death_damage_max = 5000;
 	level.zm_heavy_death_delay = 2.0;
+	precacheString( &"ZOMBIE_PORTAL_OPEN" );
+	precacheString( &"ZOMBIE_PORTAL_CLOSE" );
+	precacheString( &"ZOMBIE_USE_PORTAL" );
+	level.zm_portal_fx = [];
+	level.zm_portal_fx[ "charge" ] = loadFx( "misc/fx_zombie_portal_off" );
+	level.zm_portal_fx[ "open" ] = loadFx( "misc/fx_zombie_portal" );
+	level.zm_portal_fx[ "close" ] = loadFx( "misc/fx_zombie_portal_close" );
+	level.zm_portal_fx[ "travel" ] = loadFx( "maps/zombie/fx_zombie_spatial_switching" );
+	level.zm_portal_fx[ "flash" ] = loadFx( "maps/zombie/fx_zombie_spatial_switching_flash" );
+	level.zm_portal_fx_ent = undefined;
+	level.zm_portal_hud = undefined;
 	level.zm_heavy_death_fx = loadFx( "weapon/satchel/fx_explosion_satchel_generic" );
 	level.zm_special_spawners = [];
 	level.zm_special_spawners[ "dog" ] = spawnActorSpawner( "actor_zombie_dog", ( 0, 0, 0 ) );
@@ -156,6 +167,103 @@ award_round_milestone( clearedRound )
 	}
 }
 
+portal_cleanup_fx_and_hud()
+{
+	if ( isDefined( level.zm_portal_fx_ent ) )
+	{
+		level.zm_portal_fx_ent delete();
+		level.zm_portal_fx_ent = undefined;
+	}
+	if ( isDefined( level.zm_portal_hud ) )
+	{
+		level.zm_portal_hud destroy();
+		level.zm_portal_hud = undefined;
+	}
+}
+
+portal_set_fx( key )
+{
+	if ( isDefined( level.zm_portal_fx_ent ) )
+	{
+		level.zm_portal_fx_ent delete();
+		level.zm_portal_fx_ent = undefined;
+	}
+	if ( !isDefined( level.zm_final_portal ) || !isDefined( level.zm_portal_fx ) || !isDefined( level.zm_portal_fx[ key ] ) )
+	{
+		return;
+	}
+	fwd = ( 1, 0, 0 );
+	if ( isDefined( level.zm_final_portal.angles ) )
+	{
+		fwd = anglesToForward( level.zm_final_portal.angles );
+	}
+	origin = level.zm_final_portal.origin + ( 0, 0, 55 );
+	ent = spawnFx( level.zm_portal_fx[ key ], origin, fwd, ( 0, 0, 1 ) );
+	if ( isDefined( ent ) )
+	{
+		triggerFx( ent );
+		level.zm_portal_fx_ent = ent;
+	}
+}
+
+portal_show_countdown( label, seconds )
+{
+	if ( isDefined( level.zm_portal_hud ) )
+	{
+		level.zm_portal_hud destroy();
+		level.zm_portal_hud = undefined;
+	}
+	hud = newHudElem();
+	hud.alignX = "center";
+	hud.alignY = "top";
+	hud.horzAlign = "center";
+	hud.vertAlign = "top";
+	hud.x = 0;
+	hud.y = 48;
+	hud.font = "objective";
+	hud.fontScale = 1.4;
+	hud.color = ( 0.45, 0.85, 1.0 );
+	hud.glowColor = ( 0.05, 0.2, 0.4 );
+	hud.glowAlpha = 0.6;
+	hud.archived = true;
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud.alpha = 1;
+	hud.label = label;
+	hud setValue( int( seconds ) );
+	level.zm_portal_hud = hud;
+	level thread portal_countdown_tick( hud, seconds );
+}
+
+portal_countdown_tick( hud, seconds )
+{
+	level endon( "game_ended" );
+	level endon( "zm_portal_timer_stop" );
+	deadline = getTime() + int( seconds * 1000 );
+	lastSec = -1;
+	while ( getTime() < deadline && isDefined( hud ) )
+	{
+		rem = int( ( deadline - getTime() + 999 ) / 1000 );
+		if ( rem < 0 )
+		{
+			rem = 0;
+		}
+		if ( rem != lastSec )
+		{
+			lastSec = rem;
+			hud setValue( rem );
+		}
+		wait( 0.25 );
+	}
+}
+
+portal_watch_cleanup()
+{
+	level waittill( "game_ended" );
+	level notify( "zm_portal_timer_stop" );
+	portal_cleanup_fx_and_hud();
+}
+
 run_final_extraction()
 {
 	if ( level.zm_final_active )
@@ -171,11 +279,14 @@ run_final_extraction()
 	}
 	portal = portals[ randomInt( portals.size ) ];
 	level.zm_final_portal = portal;
-	level.zm_final_exit = spawn( "trigger_radius", portal.origin - ( 0, 0, 224 ), 0, 176, 384 );
+	level.zm_final_exit = spawn( "trigger_radius", portal.origin - ( 0, 0, 128 ), 0, 176, 384 );
 	if ( isDefined( level.zm_final_exit ) )
 	{
 		level.zm_final_exit enableLinkTo();
+		level.zm_final_exit setCursorHint( "HINT_NOICON" );
+		level.zm_final_exit setHintString( &"ZOMBIE_USE_PORTAL" );
 	}
+	level thread portal_watch_cleanup();
 	level thread final_extraction_driver();
 }
 
@@ -218,13 +329,33 @@ final_try_escape_player( player )
 	{
 		return false;
 	}
-	if ( !isDefined( level.zm_final_exit ) || !player isTouching( level.zm_final_exit ) )
+	if ( !isDefined( level.zm_final_portal ) )
+	{
+		return false;
+	}
+	near = isDefined( level.zm_final_exit ) && player isTouching( level.zm_final_exit );
+	if ( !near )
+	{
+		dx = player.origin[ 0 ] - level.zm_final_portal.origin[ 0 ];
+		dy = player.origin[ 1 ] - level.zm_final_portal.origin[ 1 ];
+		dz = abs( player.origin[ 2 ] - level.zm_final_portal.origin[ 2 ] );
+		near = ( dx * dx + dy * dy <= 36864 && dz <= 160 && player jumpButtonPressed() );
+	}
+	if ( !near )
 	{
 		return false;
 	}
 	player.zm_escaped = true;
 	player.ignoreme = true;
 	level.zm_escaped_count = level.zm_escaped_count + 1;
+	if ( isDefined( level.zm_portal_fx[ "travel" ] ) )
+	{
+		playFx( level.zm_portal_fx[ "travel" ], player.origin );
+	}
+	if ( isDefined( level.zm_portal_fx[ "flash" ] ) )
+	{
+		playFx( level.zm_portal_fx[ "flash" ], player.origin );
+	}
 	player notify( "zm_extracted" );
 	return true;
 }
@@ -272,15 +403,22 @@ final_extraction_driver()
 		return;
 	}
 	final_begin_charge();
+	portal_set_fx( "charge" );
+	portal_show_countdown( &"ZOMBIE_PORTAL_OPEN", timing[ 1 ] );
 	maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_portal_timer_start" );
 	wait( timing[ 1 ] * 1.0 );
 	if ( level.game_ended )
 	{
 		return;
 	}
+	level notify( "zm_portal_timer_stop" );
 	level.zm_final_phase = "portal_open";
+	portal_set_fx( "open" );
+	portal_show_countdown( &"ZOMBIE_PORTAL_CLOSE", timing[ 2 ] );
 	maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_portal_opening_01" );
 	final_wait_for_escape( timing[ 2 ] );
+	level notify( "zm_portal_timer_stop" );
+	portal_set_fx( "close" );
 	if ( !level.game_ended )
 	{
 		maps\mp\gametypes\_zombiemode::end_game( "extraction_failed" );

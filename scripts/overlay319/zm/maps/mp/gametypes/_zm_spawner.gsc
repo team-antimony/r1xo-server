@@ -703,14 +703,36 @@ zombie_think()
 			self.zm_failsafe_time = now;
 			continue;
 		}
-		if ( now - self.zm_failsafe_time >= 30000 )
+		if ( now - self.zm_failsafe_time >= 18000 )
 		{
-			self.zm_bookkeeping_death = true;
-			self.no_powerup_drop = true;
-			self doDamage( self.health + 1000, self.origin );
+			self zm_recycle_zombie();
 			return;
 		}
 	}
+}
+
+zm_recycle_zombie()
+{
+	if ( !isDefined( self ) || !isAlive( self ) )
+	{
+		return;
+	}
+	if ( isDefined( self.zm_recycled ) && self.zm_recycled )
+	{
+		return;
+	}
+	self.zm_recycled = true;
+	self.zm_bookkeeping_death = true;
+	self.no_powerup_drop = true;
+	if ( isDefined( level.zombie_total ) )
+	{
+		level.zombie_total = level.zombie_total + 1;
+	}
+	if ( isDefined( level.zm_round_spawned ) && level.zm_round_spawned > 0 )
+	{
+		level.zm_round_spawned = level.zm_round_spawned - 1;
+	}
+	self doDamage( self.health + 1000, self.origin );
 }
 
 actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset )
@@ -858,10 +880,21 @@ zm_damage_spray( amount, mod, weapon, location )
 		return;
 	}
 	self zm_spray_limb( amount, lethal, location );
+	now = getTime();
+	if ( !isDefined( self.zm_last_blood_fx_ms ) || now - self.zm_last_blood_fx_ms >= 180 )
+	{
+		self.zm_last_blood_fx_ms = now;
+		self zm_spray_at( "j_spine4" );
+	}
 }
 
 actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset )
 {
+	if ( isDefined( self.zm_recycled ) && self.zm_recycled )
+	{
+		level.zm_zombies = zm_load_array_remove( level.zm_zombies, self );
+		return;
+	}
 	level.zm_round_killed = level.zm_round_killed + 1;
 	level.zm_zombies = zm_load_array_remove( level.zm_zombies, self );
 	maps\mp\gametypes\_zm_special::on_actor_killed( self );
@@ -870,6 +903,10 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	if ( bookkeeping )
 	{
 		return;
+	}
+	if ( !isDefined( self.zm_special_kind ) || self.zm_special_kind == "" || self.zm_special_kind == "zombie" )
+	{
+		self zm_spray_at( "j_spine4" );
 	}
 	attacker = eAttacker;
 	if ( isDefined( attacker ) && !isPlayer( attacker ) && isDefined( attacker.owner ) && isPlayer( attacker.owner ) )
