@@ -14,13 +14,16 @@ main()
 	self.safetochangescript = true;
 	self.needs_run_update = true;
 	self thread watch_stop_soon();
+	ticks = 0;
 
 	for ( ;; )
 	{
-		if ( !isDefined( self.needs_run_update ) || self.needs_run_update )
+		if ( !isDefined( self.needs_run_update ) || self.needs_run_update || ticks >= 10 )
 		{
 			self apply_run_anim();
+			ticks = 0;
 		}
+		ticks = ticks + 1;
 		wait( 0.1 );
 	}
 }

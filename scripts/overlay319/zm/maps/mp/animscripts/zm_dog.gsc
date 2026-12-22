@@ -55,9 +55,10 @@ move()
 	self orientmode( "face motion" );
 	self.safetochangescript = true;
 	self.needs_run_update = true;
+	ticks = 0;
 	for ( ;; )
 	{
-		if ( !isDefined( self.needs_run_update ) || self.needs_run_update )
+		if ( !isDefined( self.needs_run_update ) || self.needs_run_update || ticks >= 10 )
 		{
 			rate = 1.0;
 			if ( isDefined( self.moveplaybackrate ) )
@@ -65,8 +66,10 @@ move()
 				rate = self.moveplaybackrate;
 			}
 			self.needs_run_update = false;
+			ticks = 0;
 			self setFlaggedAnimKnob( "dogrun", %zombie_dog_run, 1, 0.2, rate );
 		}
+		ticks = ticks + 1;
 		wait( 0.1 );
 	}
 }

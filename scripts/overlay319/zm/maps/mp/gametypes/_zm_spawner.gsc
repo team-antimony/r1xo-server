@@ -563,6 +563,7 @@ zm_configure_zombie( ai, spawnPoint, kind, roundNum )
 	apply_speed( ai, pick_speed_bucket() );
 	ai.zombie_picked_round = roundNum;
 	ai show();
+	ai.needs_run_update = true;
 	if ( !special )
 	{
 		ai thread zombie_glow_lifecycle();
@@ -1207,6 +1208,7 @@ zm_sever_arm( limb )
 		if ( codol_isModelMounted( prefix + bodySuffix ) )
 		{
 			self setModel( prefix + bodySuffix );
+			self.needs_run_update = true;
 		}
 		level thread zm_launch_severed_limb( prefix + spawnSuffix, self.origin + ( 0, 0, 44 ) );
 	}

@@ -98,12 +98,15 @@ move()
 	self orientmode( "face motion" );
 	self.safetochangescript = true;
 	self.needs_run_update = true;
+	ticks = 0;
 	for ( ;; )
 	{
-		if ( !isDefined( self.needs_run_update ) || self.needs_run_update )
+		if ( !isDefined( self.needs_run_update ) || self.needs_run_update || ticks >= 8 )
 		{
 			self apply_jugg_move_anim();
+			ticks = 0;
 		}
+		ticks = ticks + 1;
 		wait( 0.15 );
 	}
 }
