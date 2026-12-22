@@ -517,7 +517,7 @@ clear_wave_random_event()
 	level.za_active_event = "";
 	if ( had )
 	{
-		setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 1.0, 1, 0, 90 );
+		setExpFog( 4000, 20000, 0, 0, 0, 0, 1.0, 1, 0, 90 );
 	}
 	players = za_get_players();
 	for ( i = 0; i < players.size; i++ )

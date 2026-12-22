@@ -4,5 +4,4 @@
 main()
 {
 	maps\mp\gametypes\_zombiemode::levelMain( "zm_asylum_sh" );
-	setExpFog( 128, 2200, 0.48, 0.52, 0.60, 0.35, 0, 0.937, 1, 1, anglesToForward( ( -25, -100, 0 ) ), 0, 90, 1 );
 }
