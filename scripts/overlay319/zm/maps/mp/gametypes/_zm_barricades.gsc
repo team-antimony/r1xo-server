@@ -45,13 +45,43 @@ zm_barrier_inward( bar )
 	return ( 1, 0, 0 );
 }
 
+zm_barrier_attack_center( bar )
+{
+	refOrigin = undefined;
+	if ( isDefined( bar.clip ) )
+	{
+		refOrigin = bar.clip.origin;
+	}
+	else if ( bar.chunks.size > 0 )
+	{
+		refOrigin = bar.chunks[ 0 ].origin;
+	}
+	if ( !isDefined( refOrigin ) )
+	{
+		return bar.origin;
+	}
+	delta = ( refOrigin[ 0 ] - bar.origin[ 0 ], refOrigin[ 1 ] - bar.origin[ 1 ], 0 );
+	shift = length( delta ) - 32;
+	if ( shift < 0 )
+	{
+		shift = 0;
+	}
+	if ( shift > 24 )
+	{
+		shift = 24;
+	}
+	return bar.origin + bar.inward * shift;
+}
+
 zm_build_barrier_spots( bar )
 {
+	center = zm_barrier_attack_center( bar );
 	right = ( bar.inward[ 1 ], 0 - bar.inward[ 0 ], 0 );
+	bar.attack_origin = zm_safe_ground( center );
 	bar.attack_spots = [];
 	bar.attack_spots[ 0 ] = bar.attack_origin;
-	bar.attack_spots[ 1 ] = zm_safe_ground( bar.origin - right * 24 );
-	bar.attack_spots[ 2 ] = zm_safe_ground( bar.origin + right * 24 );
+	bar.attack_spots[ 1 ] = zm_safe_ground( center - right * 22 );
+	bar.attack_spots[ 2 ] = zm_safe_ground( center + right * 22 );
 	bar.attack_spots_taken = [];
 	bar.attack_spots_taken[ 0 ] = false;
 	bar.attack_spots_taken[ 1 ] = false;
@@ -92,6 +122,14 @@ zm_build_barrier( goal )
 			bar.clip = chunk;
 			continue;
 		}
+		if ( isDefined( chunk.script_noteworthy ) && chunk.script_noteworthy == "c4_point" )
+		{
+			continue;
+		}
+		if ( isDefined( chunk.classname ) && chunk.classname == "script_origin" )
+		{
+			continue;
+		}
 		chunk.zm_orig_origin = chunk.origin;
 		chunk.zm_orig_angles = chunk.angles;
 		chunk.zm_destroyed = false;
@@ -110,7 +148,6 @@ zm_build_barrier( goal )
 		bar.clip.paths_open = false;
 	}
 	bar.inward = zm_barrier_inward( bar );
-	bar.attack_origin = zm_safe_ground( bar.origin );
 	bar.inside_point = zm_safe_ground( bar.origin + bar.inward * 80 );
 	zm_build_barrier_spots( bar );
 	return bar;
@@ -370,28 +407,32 @@ zm_any_player_sees_me()
 zombie_walk_to_spot( spot )
 {
 	self.zm_walk_failed = false;
-	self.goalradius = 12;
+	self.goalradius = 8;
 	self setGoalPos( spot );
 	start = getTime();
 	bestDist = distance( self.origin, spot );
 	lastProgress = start;
-	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, spot ) > 2304 )
+	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, spot ) > 196 )
 	{
 		now = getTime();
 		curDist = distance( self.origin, spot );
-		if ( curDist < bestDist - 20 )
+		if ( curDist < bestDist - 8 )
 		{
 			bestDist = curDist;
 			lastProgress = now;
+		}
+		if ( curDist <= 24 && now - lastProgress >= 1200 )
+		{
+			break;
 		}
 		if ( ( now - lastProgress >= 18000 || now - start >= 60000 ) && !self zm_any_player_sees_me() )
 		{
 			self.zm_walk_failed = true;
 			return false;
 		}
-		wait( 0.25 );
+		wait( 0.15 );
 	}
-	return isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, spot ) <= 3600;
+	return isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, spot ) <= 625;
 }
 
 zombie_pick_scripted_tear( side )
@@ -524,7 +565,7 @@ zombie_tear_barrier( barrier, slot )
 		{
 			return false;
 		}
-		if ( distanceSquared( self.origin, spot ) > 4900 )
+		if ( distanceSquared( self.origin, spot ) > 1024 )
 		{
 			self stopanimscripted();
 			self.allowpain = true;
