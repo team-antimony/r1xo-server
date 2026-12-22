@@ -159,9 +159,9 @@ init_vars()
 	zm_set_var( "zombie_health_start", zm_table_health_int( "zombie_health_start", 150 ) );
 	zm_set_var( "zombie_health_increase", zm_table_health_int( "zombie_health_increase", 100 ) );
 	zm_set_var( "zombie_health_increase_multiplier", zm_table_health_float( "zombie_health_increase_multiplier", 0.1 ) );
-	zm_set_var( "zombie_spawn_delay", zm_table_float( "zombie_spawn_delay", 2.0 ) );
-	zm_set_var( "zombie_max_ai", zm_table_int( "zombie_max_ai", 24 ) );
-	zm_set_var( "zombie_ai_per_player", zm_table_int( "zombie_ai_per_player", 6 ) );
+	zm_set_var( "zombie_spawn_delay", zm_table_health_float( "zombie_spawn_delay", 1.4 ) );
+	zm_set_var( "zombie_max_ai", zm_table_health_int( "zombie_max_ai", 30 ) );
+	zm_set_var( "zombie_ai_per_player", zm_table_health_int( "zombie_ai_per_player", 6 ) );
 	zm_set_var( "zombie_move_speed_multiplier", zm_table_int( "zombie_move_speed_multiplier", 8 ) );
 	zm_set_var( "zombie_between_round_time", zm_table_int( "zombie_between_round_time", 10 ) );
 	zm_set_var( "zombie_intermission_time", zm_table_int( "zombie_intermission_time", 1 ) );

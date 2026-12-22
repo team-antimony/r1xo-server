@@ -153,9 +153,9 @@ compute_active_ai_limit( roundNum )
 	if ( diff >= 2 )
 	{
 		lim = default_max_zombie_func( maxAi, roundNum );
-		if ( lim < 4 )
+		if ( lim < 6 )
 		{
-			lim = 4;
+			lim = 6;
 		}
 		return lim;
 	}
@@ -164,16 +164,16 @@ compute_active_ai_limit( roundNum )
 	{
 		playerCount = 1;
 	}
-	baseCap = 4 + ( roundNum - 1 ) * 2;
+	baseCap = 6 + ( roundNum - 1 ) * 2;
 	if ( diff == 1 )
 	{
 		baseCap = baseCap + 2;
 	}
 	limit = baseCap + ( playerCount - 1 ) * 2;
-	ceiling = 18;
+	ceiling = 20;
 	if ( diff == 1 )
 	{
-		ceiling = 20;
+		ceiling = 22;
 	}
 	ceiling = ceiling + ( playerCount - 1 ) * 2;
 	if ( ceiling > maxAi )
@@ -184,43 +184,47 @@ compute_active_ai_limit( roundNum )
 	{
 		limit = ceiling;
 	}
-	if ( limit < 4 )
+	if ( limit < 6 )
 	{
-		limit = 4;
+		limit = 6;
 	}
 	return limit;
 }
 
+// Round kill budget uses the per-map retail CSV zombie_max_ai (unclamped to 24) with BO:CW-style
+// late-round horde scaling; concurrent live actors stay capped <=24 in compute_active_ai_limit().
 compute_round_total( roundNum )
 {
-	max = int( zm_get_var( "zombie_max_ai", 24 ) );
-	if ( max > 24 )
+	max = int( zm_get_var( "zombie_max_ai", 30 ) );
+	if ( max < 24 )
 	{
 		max = 24;
 	}
 	perPlayer = int( zm_get_var( "zombie_ai_per_player", 6 ) );
-	multiplier = int( roundNum / 5 );
-	if ( multiplier < 1 )
+	if ( perPlayer < 6 )
 	{
-		multiplier = 1;
+		perPlayer = 6;
 	}
-	if ( roundNum >= 10 )
+	multiplier = roundNum / 5.0;
+	if ( multiplier < 1.0 )
 	{
-		multiplier = multiplier * ( roundNum * 0.15 );
+		multiplier = 1.0;
+	}
+	if ( roundNum >= 6 )
+	{
+		multiplier = multiplier * ( 1.0 + roundNum * 0.14 );
 	}
 	playerCount = zm_get_players().size;
 	if ( playerCount < 1 )
 	{
 		playerCount = 1;
 	}
-	if ( playerCount == 1 )
+	playerFactor = 1.0;
+	if ( playerCount > 1 )
 	{
-		max = max + int( 0.5 * perPlayer * multiplier );
+		playerFactor = 0.5 + playerCount * 0.5;
 	}
-	else
-	{
-		max = max + int( ( playerCount - 1 ) * perPlayer * multiplier );
-	}
+	max = max + int( playerFactor * perPlayer * multiplier );
 	total = default_max_zombie_func( max, roundNum );
 	if ( total < 1 )
 	{
