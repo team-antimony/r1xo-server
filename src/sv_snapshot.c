@@ -4012,6 +4012,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             {
               int zslot = (int)(cl - svs.clients);
               CODOL_HostGetZarenaSkills(zslot, snap.zarena_skills);
+              CODOL_DmzFillGate12((int)placement.client_num, snap.dmz_gate12,
+                                  &snap.dmz_gate12_mask);
             }
             {
               static const cvar_t *delta_cvar;

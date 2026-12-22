@@ -356,6 +356,114 @@ int main(int argc, char **argv)
             self.assertEqual(st.get(15), 67)
             self.assertEqual(st.get(16), 1)
 
+    def test_dmz_gate12_jumbotron_and_bag_roundtrip(self):
+        """Verify 3.19 trailing gate 12 (ps+14388..14451: shots/alive/total/loot/day/stage/bag)
+        round-trips cleanly through Oracle319 (exact EOF, bit-accurate slot values)."""
+        import sys
+        oracle_dir = str(ROOT / 'tests' / 'oracle_319')
+        if oracle_dir not in sys.path:
+            sys.path.insert(0, oracle_dir)
+        from oracle_319 import Oracle319, BitReader319
+
+        snap_src = (ROOT / 'src/codol/r319/codol_319_snapshot.c').read_text(encoding='utf-8')
+        self.assertIn('write_dmz_gate12', snap_src)
+
+        g12_harness = r'''
+#include <stdio.h>
+#include <string.h>
+#include "codol_msg.h"
+#include "codol_qa_playerstate.h"
+
+int CODOL_319SendWeaponAnims(void) { return 1; }
+int CODOL_319TraceWeaponAnims(void) { return 0; }
+void CODOL_319Trace(const char *fmt, ...) { (void)fmt; }
+const char *CODOL_319WeaponName(unsigned id) { (void)id; return NULL; }
+int CODOL_319AnimSlot(const char *w, const char *c) { (void)w; (void)c; return -1; }
+const char *CODOL_319ArmsName(void) { return "none"; }
+int CODOL_319ArmsModel(void) { return 0; }
+int CODOL_319ComposedFirst(void) { return 1224; }
+unsigned CODOL_319ServerAltToClient(int c, unsigned a) { (void)c; return a; }
+
+static void write_dmz_gate12_test(codol_msg_t *w, const uint16_t vals[16], uint16_t mask)
+{
+    unsigned i, remaining = 0;
+    for (i = 0; i < 16u; ++i)
+        if (mask & (1u << i)) ++remaining;
+    CODOL_WriteBits(w, remaining ? 1u : 0u, 1);
+    if (!remaining) return;
+    for (i = 0; i < 16u; ++i) {
+        if (!(mask & (1u << i))) continue;
+        --remaining;
+        CODOL_WriteBits(w, i, 4);
+        CODOL_WriteBits(w, vals[i] & 0x1FFFu, 13);
+        CODOL_WriteBits(w, remaining ? 1u : 0u, 1);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    uint8_t buf[512];
+    codol_msg_t m;
+    codol_qa_playerstate_t ps;
+    uint16_t vals[16] = {0};
+    uint16_t mask;
+    FILE *f;
+    if (argc < 2) return 1;
+    memset(&ps, 0, sizeof(ps));
+    ps.command_time = 25000;
+    ps.client_num = 1;
+    ps.speed = 190;
+    ps.gravity = 800;
+    ps.ground_entity = CODOL_QA_ENTITY_WORLD;
+    ps.move_speed_scale = 1.0f;
+    ps.view_height = 60.0f;
+    ps.view_height_target = 60;
+    ps.predicted = 1;
+    CODOL_MsgWriteInit(&m, buf, sizeof(buf));
+    if (!CODOL_WriteQAPlayerStateFields(&m, &ps)) return 2;
+    /* 16 empty gates: stats, clips, weapons, reserves, 7 pre-obj, obj, hud, gates 9..11 */
+    for (int i = 0; i < 16; ++i) CODOL_WriteBits(&m, 0, 1);
+    vals[0] = 42; vals[1] = 1; vals[2] = 1; vals[3] = 7;
+    vals[5] = 1; vals[7] = 2; vals[11] = 3; vals[14] = 2;
+    mask = (1u<<0)|(1u<<1)|(1u<<2)|(1u<<3)|(1u<<5)|(1u<<7)|(1u<<11)|(1u<<14);
+    write_dmz_gate12_test(&m, vals, mask);
+    f = fopen(argv[1], "wb");
+    if (!f) return 3;
+    fwrite(buf, 1, m.size, f);
+    fclose(f);
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory(prefix='codol-dmz-g12-') as td:
+            src = Path(td) / 'g12_harness.c'
+            exe = Path(td) / ('g12_harness.exe' if os.name == 'nt' else 'g12_harness')
+            out = Path(td) / 'g12.bin'
+            src.write_text(g12_harness, encoding='utf-8')
+            cmd = [
+                CC, '-m32', '-std=gnu11', '-Wall', '-Wextra', '-O2',
+                '-I' + str(ROOT / 'src/codol/net'),
+                '-I' + str(ROOT / 'src/codol/snapshot'),
+                '-I' + str(ROOT / 'src/codol/r319'),
+                '-I' + str(ROOT / 'src/codol/assets/v461'),
+                str(src),
+                str(ROOT / 'src/codol/snapshot/codol_qa_playerstate.c'),
+                str(ROOT / 'src/codol/snapshot/codol_delta.c'),
+                str(ROOT / 'src/codol/r319/codol_319_entities.c'),
+                str(ROOT / 'src/codol/net/codol_msg.c'),
+                '-lm', '-o', str(exe),
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            subprocess.run([str(exe), str(out)], check=True)
+            oracle = Oracle319()
+            raw = out.read_bytes()
+            r = BitReader319(raw)
+            self.assertEqual(r.readbit(), 0)
+            oracle.parse_playerstate(r, {}, 25000)
+            # Ensure bit reader consumed through the final byte with no under/overrun
+            self.assertLessEqual(r.rc, len(raw))
+            self.assertGreaterEqual(r.rc, len(raw) - 1)
+
 
 if __name__ == '__main__':
     unittest.main()

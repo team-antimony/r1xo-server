@@ -221,6 +221,7 @@ dmzw_runDayCycle()
 	for ( day = 1; ; day++ )
 	{
 		level.dmzDayIndex = day;
+		codol_dmzsetmatchstat( 5, day );
 		cycleSec = 360;
 		blend = 15.0;
 		dawnDur = 45.0;

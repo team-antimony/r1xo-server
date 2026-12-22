@@ -23,11 +23,17 @@ dmz_main( teamBased )
 	level.teamBased = teamBased;
 	level.killstreakRewards = false;
 	level.dmzPeakAlive = 0;
+	level.dmzShotsFired = 0;
+	level.dmzLootCollected = 0;
 	level.dmzDropsFinalized = false;
 	level.dmzFirstBloodDone = false;
 	level.dmzHalfDeadDone = false;
 	level.dmzFinalThreeDone = false;
 	level.dmzFinalTwoDone = false;
+	codol_dmzsetmatchstat( 0, 0 );
+	codol_dmzsetmatchstat( 3, 0 );
+	codol_dmzsetmatchstat( 4, 1 );
+	codol_dmzsetmatchstat( 5, 1 );
 	dmz_read_circle_dvars();
 	dmz_lootTables();
 	level.dmzStart = "usp_mp";
@@ -77,10 +83,17 @@ dmz_read_circle_dvars()
 
 dmz_resolve_loot_models()
 {
-	level.dmzModelWeapon = dmz_resolveModel( "bc_pickups_mountains_ammo_weapon_sh dmz_pickups_weapon codo_lacquerbox_red weapon_oma_pack grenade_bag" );
+	level.dmzModelWeapon = dmz_resolveModel( "dmz_pickups_weapon bc_pickups_mountains_ammo_weapon_sh codo_lacquerbox_red weapon_oma_pack grenade_bag" );
 	level.dmzModelArmor = dmz_resolveModel( "dmz_pickups_armor codo_lacquerbox_red weapon_oma_pack grenade_bag" );
 	level.dmzModelAmmo = dmz_resolveModel( "bc_pickups_mountains_ammo_pistol_sh dmz_pickups_ammo_large grenade_bag weapon_oma_pack" );
+	level.dmzModelAmmoShotgun = dmz_resolveModel( "bc_pickups_mountains_ammo_shotgun_sh bc_pickups_mountains_ammo_pistol_sh grenade_bag" );
+	level.dmzModelAmmoRifle = dmz_resolveModel( "bc_pickups_mountains_ammo_weapon_sh bc_pickups_mountains_ammo_pistol_sh grenade_bag" );
+	level.dmzModelAmmoSniper = dmz_resolveModel( "bc_pickups_mountains_ammo_sniperrifle_sh bc_pickups_mountains_ammo_pistol_sh grenade_bag" );
 	level.dmzModelHealth = dmz_resolveModel( "bc_pickups_mountains_recover_sh dmz_pickups_armor grenade_bag weapon_oma_pack" );
+	level.dmzModelPerk = dmz_resolveModel( "bc_pickups_mountains_perk_sh codo_lacquerbox_red dmz_pickups_armor grenade_bag" );
+	level.dmzModelAttach = dmz_resolveModel( "bc_pickups_mountains_attachment_sh grenade_bag weapon_oma_pack" );
+	level.dmzModelLethal = dmz_resolveModel( "weapon_m67_grenade weapon_semtex_grenade grenade_bag codo_lacquerbox_red" );
+	level.dmzModelTactical = dmz_resolveModel( "weapon_us_smoke_grenade weapon_m84_flashbang_grenade_burnt grenade_bag" );
 	if ( level.dmzModelWeapon == "" )
 		level.dmzModelWeapon = level.dmzModelArmor;
 	if ( level.dmzModelWeapon == "" )
@@ -141,10 +154,32 @@ dmz_lootModel( cat )
 {
 	if ( cat == "armor" && level.dmzModelArmor != "" )
 		return level.dmzModelArmor;
-	if ( cat == "ammo" && level.dmzModelAmmo != "" )
-		return level.dmzModelAmmo;
 	if ( cat == "health" && level.dmzModelHealth != "" )
 		return level.dmzModelHealth;
+	if ( cat == "perk" && level.dmzModelPerk != "" )
+		return level.dmzModelPerk;
+	if ( cat == "attach" && level.dmzModelAttach != "" )
+		return level.dmzModelAttach;
+	if ( cat == "lethal" && level.dmzModelLethal != "" )
+		return level.dmzModelLethal;
+	if ( cat == "tactical" && level.dmzModelTactical != "" )
+		return level.dmzModelTactical;
+	if ( cat == "ammo" )
+		return dmz_ammoModel();
+	return level.dmzModelWeapon;
+}
+
+dmz_ammoModel()
+{
+	r = randomInt( 4 );
+	if ( r == 1 && level.dmzModelAmmoShotgun != "" )
+		return level.dmzModelAmmoShotgun;
+	if ( r == 2 && level.dmzModelAmmoRifle != "" )
+		return level.dmzModelAmmoRifle;
+	if ( r == 3 && level.dmzModelAmmoSniper != "" )
+		return level.dmzModelAmmoSniper;
+	if ( level.dmzModelAmmo != "" )
+		return level.dmzModelAmmo;
 	return level.dmzModelWeapon;
 }
 
@@ -172,22 +207,57 @@ dmz_lootTables()
 		for ( i = 0; i < level.dmzLoot[ cat ].size; i++ )
 			codol_dmzprecomposeweapon( level.dmzLoot[ cat ][ i ] );
 	}
+	dmz_initGearTables();
 	dmz_initLootWeights();
+}
+
+dmz_initGearTables()
+{
+	level.dmzLethals = r1m_filterWeapons( strTok( "frag_grenade_mp semtex_mp c4_mp claymore_mp throwingknife_mp", " " ), 5 );
+	level.dmzTacticals = r1m_filterWeapons( strTok( "smoke_grenade_mp flash_grenade_mp concussion_grenade_mp", " " ), 3 );
+	level.dmzPerks = strTok( "specialty_hardwire specialty_fasthands specialty_coldblooded specialty_dexterity specialty_toughness specialty_engineer specialty_marathon specialty_lightweight specialty_awareness specialty_tactical_mask specialty_heartbreaker specialty_flakjacket", " " );
+	level.dmzArmorTiers = [];
+	level.dmzArmorTiers[0] = 40;
+	level.dmzArmorTiers[1] = 75;
+	level.dmzArmorTiers[2] = 120;
+	level.dmzArmorTiers[3] = 200;
+	level.dmzAttachRows = [];
+	level.dmzAttachRows[0] = 1;
+	level.dmzAttachRows[1] = 2;
+	level.dmzAttachRows[2] = 3;
+	level.dmzAttachRows[3] = 4;
+	level.dmzAttachRows[4] = 7;
+	level.dmzAttachRows[5] = 8;
+	level.dmzAttachRows[6] = 11;
+	level.dmzAttachRows[7] = 16;
+	level.dmzAttachNames = [];
+	level.dmzAttachNames[0] = "Silencer";
+	level.dmzAttachNames[1] = "ACOG Scope";
+	level.dmzAttachNames[2] = "Quickdraw";
+	level.dmzAttachNames[3] = "EOTech Sight";
+	level.dmzAttachNames[4] = "Extended Mags";
+	level.dmzAttachNames[5] = "Fast Mags";
+	level.dmzAttachNames[6] = "RMR Sight";
+	level.dmzAttachNames[7] = "Thermal Scope";
 }
 
 dmz_initLootWeights()
 {
 	level.dmzWeights = [];
-	level.dmzWeights["pistol"] = 5;
-	level.dmzWeights["smg"] = 30;
-	level.dmzWeights["shotgun"] = 20;
-	level.dmzWeights["rifle"] = 50;
-	level.dmzWeights["sniper"] = 15;
-	level.dmzWeights["lmg"] = 25;
-	level.dmzWeights["launcher"] = 10;
-	level.dmzWeights["health"] = 5;
-	level.dmzWeights["armor"] = 10;
-	level.dmzWeights["ammo"] = 8;
+	level.dmzWeights["pistol"] = 4;
+	level.dmzWeights["smg"] = 10;
+	level.dmzWeights["shotgun"] = 8;
+	level.dmzWeights["rifle"] = 16;
+	level.dmzWeights["sniper"] = 6;
+	level.dmzWeights["lmg"] = 7;
+	level.dmzWeights["launcher"] = 3;
+	level.dmzWeights["armor"] = 18;
+	level.dmzWeights["ammo"] = 16;
+	level.dmzWeights["health"] = 14;
+	level.dmzWeights["lethal"] = 12;
+	level.dmzWeights["tactical"] = 10;
+	level.dmzWeights["perk"] = 10;
+	level.dmzWeights["attach"] = 8;
 
 	level.dmzHealthTiers = [];
 	level.dmzHealthTiers[0] = 25;
@@ -312,6 +382,14 @@ dmz_updateGearScore()
 	score = 0;
 	if ( isDefined( self.dmzArmor ) && self.dmzArmor > 0 )
 		score += int( self.dmzArmor * 3 );
+	if ( isDefined( self.dmzPerkCount ) )
+		score += self.dmzPerkCount * 100;
+	if ( isDefined( self.dmzAttachCount ) )
+		score += self.dmzAttachCount * 100;
+	if ( isDefined( self.dmzLethal ) && self.dmzLethal != "none" )
+		score += 75;
+	if ( isDefined( self.dmzTactical ) && self.dmzTactical != "none" )
+		score += 75;
 	foreach ( held in self getWeaponsListPrimaries() )
 	{
 		cls = weaponClass( held );
@@ -325,14 +403,37 @@ dmz_updateGearScore()
 	self codol_setzmscorestat( 3, score );
 }
 
+dmz_trackShots()
+{
+	self endon( "disconnect" );
+	self endon( "death" );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		self waittill( "weapon_fired" );
+		level.dmzShotsFired++;
+		codol_dmzsetmatchstat( 0, level.dmzShotsFired );
+	}
+}
+
 dmz_onSpawnPlayer()
 {
 	self.maxhealth = 125;
 	self.health = 125;
 	self.dmzArmor = 0;
+	self.dmzLethal = "none";
+	self.dmzTactical = "none";
+	self.dmzPerkCount = 0;
+	self.dmzAttachCount = 0;
+	self.dmzHealthPacks = 0;
 	self codol_setarmor( 0 );
+	self codol_dmzsetbagslot( 11, 0 );
+	self codol_dmzsetbagslot( 12, 0 );
+	self codol_dmzsetbagslot( 13, 0 );
+	self codol_dmzsetbagslot( 14, 0 );
 	self dmz_updateGearScore();
 	self dmz_applyClientPresentation();
+	self thread dmz_trackShots();
 	if ( level.teamBased )
 		self r1m_afterLoadout( ::dmz_giveStart );
 	if ( level.dmzHypoxiaActive )
@@ -487,11 +588,11 @@ dmz_dropZoneSelect()
 
 dmz_spawnStarterLootAt( origin )
 {
-	cats = strTok( "rifle smg armor health", " " );
+	cats = strTok( "rifle armor lethal tactical perk health", " " );
 	for ( i = 0; i < cats.size; i++ )
 	{
-		ang = 45 + i * 90;
-		raw = origin + ( cos( ang ) * 150, sin( ang ) * 150, 16 );
+		ang = i * 60;
+		raw = origin + ( cos( ang ) * 160, sin( ang ) * 160, 16 );
 		pt = dmz_groundTrace( raw, undefined );
 		dmz_spawnLootItem( pt, cats[i] );
 	}
@@ -502,6 +603,7 @@ dmz_finalizeDropZones()
 	if ( level.dmzDropsFinalized )
 		return;
 	level.dmzDropsFinalized = true;
+	codol_dmzsetmatchstat( 4, 0 );
 	foreach ( p in level.players )
 	{
 		if ( !isDefined( p ) )
@@ -656,13 +758,24 @@ dmz_checkSurvivorMilestones()
 	}
 }
 
+dmz_catAvailable( cat )
+{
+	if ( cat == "health" || cat == "armor" || cat == "ammo" || cat == "perk" || cat == "attach" )
+		return true;
+	if ( cat == "lethal" )
+		return isDefined( level.dmzLethals ) && level.dmzLethals.size > 0;
+	if ( cat == "tactical" )
+		return isDefined( level.dmzTacticals ) && level.dmzTacticals.size > 0;
+	return isDefined( level.dmzLoot[ cat ] ) && level.dmzLoot[ cat ].size > 0;
+}
+
 dmz_pickCategory()
 {
 	total = 0;
 	keys = getArrayKeys( level.dmzWeights );
 	foreach ( cat in keys )
 	{
-		if ( cat != "health" && cat != "armor" && cat != "ammo" && ( !isDefined( level.dmzLoot[ cat ] ) || !level.dmzLoot[ cat ].size ) )
+		if ( !dmz_catAvailable( cat ) )
 			continue;
 		total += level.dmzWeights[ cat ];
 	}
@@ -671,7 +784,7 @@ dmz_pickCategory()
 	r = randomInt( total );
 	foreach ( cat in keys )
 	{
-		if ( cat != "health" && cat != "armor" && cat != "ammo" && ( !isDefined( level.dmzLoot[ cat ] ) || !level.dmzLoot[ cat ].size ) )
+		if ( !dmz_catAvailable( cat ) )
 			continue;
 		w = level.dmzWeights[ cat ];
 		if ( r < w )
@@ -739,11 +852,8 @@ dmz_spawnLootItem( origin, forcedCat )
 	if ( !isDefined( level.dmzItems ) )
 		level.dmzItems = [];
 	cat = dmz_pickCategory();
-	if ( isDefined( forcedCat ) && forcedCat != "" )
-	{
-		if ( forcedCat == "health" || forcedCat == "armor" || forcedCat == "ammo" || ( isDefined( level.dmzLoot[ forcedCat ] ) && level.dmzLoot[ forcedCat ].size ) )
-			cat = forcedCat;
-	}
+	if ( isDefined( forcedCat ) && forcedCat != "" && dmz_catAvailable( forcedCat ) )
+		cat = forcedCat;
 	item = spawn( "script_model", origin );
 	if ( !isDefined( item ) )
 		return undefined;
@@ -751,13 +861,28 @@ dmz_spawnLootItem( origin, forcedCat )
 	if ( model != "" )
 		item setModel( model );
 	item.dmzCat = cat;
-	if ( cat == "health" )
-		item.dmzHeal = level.dmzHealthTiers[ randomInt( level.dmzHealthTiers.size ) ];
-	else if ( cat != "armor" && cat != "ammo" )
-		item.dmzWeapon = level.dmzLoot[ cat ][ randomInt( level.dmzLoot[ cat ].size ) ];
+	dmz_populateItemPayload( item, cat );
 	item thread r1m_pollPickup( 64, undefined, ::dmz_take, 0 );
 	level.dmzItems[ level.dmzItems.size ] = item;
 	return item;
+}
+
+dmz_populateItemPayload( item, cat )
+{
+	if ( cat == "health" )
+		item.dmzHeal = level.dmzHealthTiers[ randomInt( level.dmzHealthTiers.size ) ];
+	else if ( cat == "armor" )
+		item.dmzArmorTier = level.dmzArmorTiers[ randomInt( level.dmzArmorTiers.size ) ];
+	else if ( cat == "lethal" )
+		item.dmzOffhand = level.dmzLethals[ randomInt( level.dmzLethals.size ) ];
+	else if ( cat == "tactical" )
+		item.dmzOffhand = level.dmzTacticals[ randomInt( level.dmzTacticals.size ) ];
+	else if ( cat == "perk" )
+		item.dmzPerk = level.dmzPerks[ randomInt( level.dmzPerks.size ) ];
+	else if ( cat == "attach" )
+		item.dmzAttachIdx = randomInt( level.dmzAttachRows.size );
+	else if ( cat != "ammo" )
+		item.dmzWeapon = level.dmzLoot[ cat ][ randomInt( level.dmzLoot[ cat ].size ) ];
 }
 
 dmz_spawnLoot()
@@ -803,37 +928,119 @@ dmz_giveLootWeapon( player, cat, weapon )
 	player dmz_updateGearScore();
 }
 
+dmz_recordLootPickup()
+{
+	level.dmzLootCollected++;
+	codol_dmzsetmatchstat( 3, level.dmzLootCollected );
+}
+
+dmz_takeOffhand( player, cat, weapon )
+{
+	if ( !isDefined( weapon ) || weapon == "" )
+		return "";
+	player giveWeapon( weapon );
+	player setWeaponAmmoClip( weapon, 2 );
+	if ( cat == "lethal" )
+		player.dmzLethal = weapon;
+	else
+		player.dmzTactical = weapon;
+	lethal = "none";
+	tactical = "none";
+	if ( isDefined( player.dmzLethal ) && player.dmzLethal != "" )
+		lethal = player.dmzLethal;
+	if ( isDefined( player.dmzTactical ) && player.dmzTactical != "" )
+		tactical = player.dmzTactical;
+	player setOffhandEquipment( lethal, "none", tactical );
+	player dmz_updateGearScore();
+	return "Picked up " + weapon;
+}
+
+dmz_takePerk( player, perk )
+{
+	if ( !isDefined( perk ) || perk == "" )
+		return "";
+	if ( !player hasPerk( perk ) )
+	{
+		player setPerk( perk );
+		if ( !isDefined( player.dmzPerkCount ) )
+			player.dmzPerkCount = 0;
+		player.dmzPerkCount++;
+		player dmz_updateGearScore();
+	}
+	return "Picked up Perk: " + perk;
+}
+
+dmz_takeAttach( player, idx )
+{
+	if ( !isDefined( idx ) || idx < 0 || idx >= level.dmzAttachRows.size )
+		return "";
+	if ( !isDefined( player.dmzAttachCount ) )
+		player.dmzAttachCount = 0;
+	slot = 11 + ( player.dmzAttachCount % 3 );
+	row = level.dmzAttachRows[ idx ];
+	player codol_dmzsetbagslot( slot, ( row * 2 ) + 1 );
+	if ( player.dmzAttachCount < 3 )
+		player.dmzAttachCount++;
+	player dmz_updateGearScore();
+	return "Picked up Attachment: " + level.dmzAttachNames[ idx ];
+}
+
+dmz_takeHealth( player, heal )
+{
+	if ( !isDefined( heal ) )
+		heal = 50;
+	player.health = min( player.maxhealth, player.health + heal );
+	if ( !isDefined( player.dmzHealthPacks ) )
+		player.dmzHealthPacks = 0;
+	if ( player.dmzHealthPacks < 4 )
+		player.dmzHealthPacks++;
+	player codol_dmzsetbagslot( 14, player.dmzHealthPacks );
+	return "Picked up Medkit (+" + heal + " HP)";
+}
+
+dmz_takeArmor( player, tier )
+{
+	if ( !isDefined( tier ) )
+		tier = 100;
+	cur = 0;
+	if ( isDefined( player.dmzArmor ) )
+		cur = player.dmzArmor;
+	next = cur + tier;
+	if ( next > 200 )
+		next = 200;
+	player.dmzArmor = next;
+	player codol_setarmor( next );
+	player dmz_updateGearScore();
+	return "Picked up Body Armor (" + next + "/200)";
+}
+
 dmz_take( player )
 {
 	if ( !isDefined( player ) || !isAlive( player ) )
 		return;
 	msg = "";
 	if ( self.dmzCat == "health" )
-	{
-		heal = 125;
-		if ( isDefined( self.dmzHeal ) )
-			heal = self.dmzHeal;
-		player.health = min( player.maxhealth, player.health + heal );
-		msg = "Picked up Medkit (+" + heal + " HP)";
-	}
+		msg = dmz_takeHealth( player, self.dmzHeal );
 	else if ( self.dmzCat == "armor" )
-	{
-		player.dmzArmor = 100;
-		player codol_setarmor( 100 );
-		player dmz_updateGearScore();
-		msg = "Picked up Body Armor (100)";
-	}
+		msg = dmz_takeArmor( player, self.dmzArmorTier );
 	else if ( self.dmzCat == "ammo" )
 	{
 		foreach ( held in player getWeaponsListPrimaries() )
 			player giveMaxAmmo( held );
 		msg = "Picked up Ammo Pack";
 	}
+	else if ( self.dmzCat == "lethal" || self.dmzCat == "tactical" )
+		msg = dmz_takeOffhand( player, self.dmzCat, self.dmzOffhand );
+	else if ( self.dmzCat == "perk" )
+		msg = dmz_takePerk( player, self.dmzPerk );
+	else if ( self.dmzCat == "attach" )
+		msg = dmz_takeAttach( player, self.dmzAttachIdx );
 	else
 	{
 		dmz_giveLootWeapon( player, self.dmzCat, self.dmzWeapon );
 		msg = "Picked up " + self.dmzWeapon;
 	}
+	dmz_recordLootPickup();
 	if ( !player isBot() )
 	{
 		player playLocalSound( "scavenger_pack_pickup" );
@@ -848,8 +1055,8 @@ dmz_takeAirdrop( player )
 	if ( !isDefined( player ) || !isAlive( player ) )
 		return;
 	player.health = player.maxhealth;
-	player.dmzArmor = 100;
-	player codol_setarmor( 100 );
+	player.dmzArmor = 200;
+	player codol_setarmor( 200 );
 	player dmz_updateGearScore();
 	hiCats = strTok( "rifle lmg sniper", " " );
 	cat = hiCats[ randomInt( hiCats.size ) ];
@@ -858,8 +1065,9 @@ dmz_takeAirdrop( player )
 	{
 		w = level.dmzLoot[ cat ][ randomInt( level.dmzLoot[ cat ].size ) ];
 		dmz_giveLootWeapon( player, cat, w );
-		got = "Airdrop: " + w + " + Full Armor & Health";
+		got = "Airdrop: " + w + " + Full Armor (200/200) & Health";
 	}
+	dmz_recordLootPickup();
 	self playSound( "crate_popped" );
 	if ( !player isBot() )
 	{
@@ -991,6 +1199,7 @@ dmz_circleHold( stage, dmg, centre, radius, holdSec )
 	warned = false;
 	nextDamage = getTime();
 	end = getTime() + holdSec * 1000;
+	codol_dmzsetmatchstat( 7, stage + 1 );
 	while ( getTime() < end )
 	{
 		now = getTime();
@@ -1001,6 +1210,10 @@ dmz_circleHold( stage, dmg, centre, radius, holdSec )
 		}
 		if ( now >= nextDamage )
 		{
+			remain = int( ( end - now ) / 1000 );
+			if ( remain < 0 )
+				remain = 0;
+			codol_dmzsetmatchstat( 6, remain );
 			dmz_circleApply( dmg, centre, radius );
 			nextDamage = now + 1000;
 		}

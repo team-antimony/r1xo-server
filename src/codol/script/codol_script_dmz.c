@@ -24,6 +24,11 @@ extern void __cdecl G_AddEvent(gentity_t *ent, int event, int eventParm);
 extern int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part);
 
 static int16_t dmz_client_armor[MAX_CLIENTS];
+static uint16_t dmz_gate12_global[8];
+static uint8_t dmz_gate12_global_mask;
+static uint16_t dmz_gate12_bag[MAX_CLIENTS][4];
+static uint8_t dmz_gate12_bag_mask[MAX_CLIENTS];
+static int dmz_peak_players;
 
 static gentity_t *dmz_entity(scr_entref_t ref)
 {
@@ -204,12 +209,68 @@ int CODOL_DmzGetArmor(int client)
 
 void CODOL_DmzResetClient(int client)
 {
-    if (client >= 0 && client < MAX_CLIENTS) dmz_client_armor[client] = 0;
+    if (client >= 0 && client < MAX_CLIENTS) {
+        dmz_client_armor[client] = 0;
+        memset(dmz_gate12_bag[client], 0, sizeof(dmz_gate12_bag[client]));
+        dmz_gate12_bag_mask[client] = 0;
+    }
 }
 
 void CODOL_DmzResetAll(void)
 {
     memset(dmz_client_armor, 0, sizeof(dmz_client_armor));
+    memset(dmz_gate12_global, 0, sizeof(dmz_gate12_global));
+    dmz_gate12_global_mask = 0;
+    memset(dmz_gate12_bag, 0, sizeof(dmz_gate12_bag));
+    memset(dmz_gate12_bag_mask, 0, sizeof(dmz_gate12_bag_mask));
+    dmz_peak_players = 0;
+}
+
+void CODOL_Scr_DmzSetMatchStat(void)
+{
+    int slot, val;
+    if (Scr_GetNumParam() != 2) {
+        Scr_Error("Usage: codol_dmzsetmatchstat( <slot 0..7>, <value> )");
+        return;
+    }
+    slot = Scr_GetInt(0);
+    val = Scr_GetInt(1);
+    if (slot < 0 || slot >= 8) {
+        Scr_Error("codol_dmzsetmatchstat: slot must be 0..7");
+        return;
+    }
+    if (val < 0) val = 0;
+    if (val > 0x1FFE) val = 0x1FFE;
+    dmz_gate12_global[slot] = (uint16_t)val;
+    dmz_gate12_global_mask |= (uint8_t)(1u << slot);
+}
+
+void CODOL_Scr_DmzSetBagSlot(scr_entref_t ref)
+{
+    int slot, val, idx;
+    if (ref.classnum || ref.entnum >= MAX_CLIENTS ||
+        (int)ref.entnum >= level.maxclients || !g_entities[ref.entnum].client) {
+        Scr_ObjectError("codol_dmzsetbagslot requires a player entity");
+        return;
+    }
+    if (Scr_GetNumParam() != 2) {
+        Scr_Error("Usage: <player> codol_dmzsetbagslot( <slot 11..14>, <value> )");
+        return;
+    }
+    slot = Scr_GetInt(0);
+    val = Scr_GetInt(1);
+    if (slot < 11 || slot > 14) {
+        Scr_Error("codol_dmzsetbagslot: slot must be 11..14");
+        return;
+    }
+    idx = slot - 11;
+    if (val <= 0) {
+        dmz_gate12_bag[ref.entnum][idx] = 0x1FFFu;
+    } else {
+        if (val > 0x1FFE) val = 0x1FFE;
+        dmz_gate12_bag[ref.entnum][idx] = (uint16_t)val;
+    }
+    dmz_gate12_bag_mask[ref.entnum] |= (uint8_t)(1u << idx);
 }
 
 static int dmz_is_active_gametype(void)
@@ -333,4 +394,58 @@ void CODOL_DmzFillPlayerStats(int client, const struct playerState_s *ps,
     stats[16] = slot2;
     *stats_mask |= (1u << 4) | (1u << 9) | (1u << 10) | (1u << 11) |
                    (1u << 12) | (1u << 15) | (1u << 16);
+}
+
+void CODOL_DmzFillGate12(int client, uint16_t out[16], uint16_t *mask)
+{
+    int i, limit, alive = 0, connected_playing = 0;
+    uint16_t m = 0;
+    if (!out || !mask) return;
+    *mask = 0;
+    if (!dmz_is_active_gametype()) return;
+
+    memset(out, 0, 16u * sizeof(out[0]));
+    /* Live player counts: feed slot 1 (SF_UI_NUM_PLAYERS / In Play numerator)
+     * and slot 2 (total / In Play denominator) automatically every frame. */
+    if (level.clients && sv_maxclients) {
+        limit = sv_maxclients->integer;
+        if (limit > level.maxclients) limit = level.maxclients;
+        if (limit > MAX_CLIENTS) limit = MAX_CLIENTS;
+        for (i = 0; i < limit; ++i) {
+            const gclient_t *cl = &level.clients[i];
+            if (cl->sess.connected != CON_CONNECTED) continue;
+            if (cl->sess.sessionState == SESS_STATE_PLAYING) {
+                ++connected_playing;
+                if (g_entities[i].health > 0 && cl->ps.stats[0] > 0 &&
+                    cl->ps.pm_type < 7)
+                    ++alive;
+            }
+        }
+    }
+    if (connected_playing > dmz_peak_players) dmz_peak_players = connected_playing;
+    if (alive > dmz_peak_players) dmz_peak_players = alive;
+
+    for (i = 0; i < 8; ++i) {
+        if (dmz_gate12_global_mask & (1u << i)) {
+            out[i] = dmz_gate12_global[i];
+            m |= (uint16_t)(1u << i);
+        }
+    }
+    /* Always publish live alive/total player counts on slots 1 & 2, and
+     * default shots (0) & loot (3) to 0 if not yet written so the Jumbotron
+     * binds immediately. */
+    out[1] = (uint16_t)(alive > 0x1FFE ? 0x1FFE : alive);
+    out[2] = (uint16_t)(dmz_peak_players > 0x1FFE ? 0x1FFE : dmz_peak_players);
+    m |= (uint16_t)((1u << 0) | (1u << 1) | (1u << 2) | (1u << 3));
+
+    if (client >= 0 && client < MAX_CLIENTS) {
+        uint8_t bmask = dmz_gate12_bag_mask[client];
+        for (i = 0; i < 4; ++i) {
+            if (bmask & (1u << i)) {
+                out[11 + i] = dmz_gate12_bag[client][i];
+                m |= (uint16_t)(1u << (11 + i));
+            }
+        }
+    }
+    *mask = m;
 }

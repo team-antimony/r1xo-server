@@ -27,6 +27,13 @@ void CODOL_Scr_DmzSetGasTint(scr_entref_t ref);
  * weapon slot before players join so pickup switchToWeapon renders immediately
  * instead of falling back to an invisible plain weapon id. */
 void CODOL_Scr_DmzPrecomposeWeapon(void);
+/* codol_dmzsetmatchstat( <slot 0..7>, <value> ): update global DMZ gate-12
+ * telemetry (0=shots, 1=alive, 2=total, 3=loot, 4=prematch, 5=day,
+ * 6=circle_sec, 7=stage) driving the map Jumbotron and In Play X/Y HUD. */
+void CODOL_Scr_DmzSetMatchStat(void);
+/* <player> codol_dmzsetbagslot( <slot 11..14>, <value> ): update per-client
+ * DMZ gate-12 bag slots (11..13=attachments 5/6/7, 14=healing 4; 0 clears). */
+void CODOL_Scr_DmzSetBagSlot(scr_entref_t ref);
 /* Per-client DMZ armor store (wired to codol_setarmor/codol_getarmor and
  * published in 3.19 playerState stats[4] at ps+436). */
 void CODOL_DmzSetArmor(int client, int amount);
@@ -37,6 +44,8 @@ void CODOL_DmzResetAll(void);
  * pools), and stats[15..16] (mp/dmzLoot.csv weapon slot rows) during dmz/tdmz. */
 void CODOL_DmzFillPlayerStats(int client, const struct playerState_s *ps,
                               int32_t stats[17], unsigned *stats_mask);
+/* Populate 3.19 DMZ trailing gate 12 (ps+14388..14451) during dmz/tdmz. */
+void CODOL_DmzFillGate12(int client, uint16_t out[16], uint16_t *mask);
 #ifdef __cplusplus
 }
 #endif
