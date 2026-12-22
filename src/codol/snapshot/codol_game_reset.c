@@ -19,6 +19,7 @@
 #include "codol_script_vehicle_builtins.h"
 #include "codol_hud_icon_overrides.h"
 #include "codol_player_appearance.h"
+#include "codol_script_dmz.h"
 void CODOL_319ResetClientCard(int slot);   /* sv_snapshot.c, see codol_319_snapshot.h */
 
 void CODOL_ResetGameInput(void)
@@ -29,6 +30,7 @@ void CODOL_ResetGameInput(void)
     CODOL_ResetWeaponStates();
     CODOL_ResetWeaponWireIndexReports();
     CODOL_ResetAllScoreStats();
+    CODOL_DmzResetAll();
     CODOL_ResetAllSpectateDefaults();
     CODOL_ClearCapturedClientAbilities();
     CODOL_ResetClientCharacters();
@@ -47,6 +49,7 @@ void CODOL_ResetClientInput(unsigned client)
     CODOL_ResetClientInputCore(client);
     CODOL_ResetWeaponInput(client);
     CODOL_ResetScoreStats(client);
+    CODOL_DmzResetClient((int)client);
     CODOL_ResetSpectateDefaults(client);
     CODOL_ResetClientWeaponState(client);
     CODOL_ClearPublishedClientAbilities(client);

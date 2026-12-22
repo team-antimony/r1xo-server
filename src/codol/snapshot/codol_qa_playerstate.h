@@ -218,10 +218,15 @@ typedef struct {
     /* HUD elements (section after the objectives gate), already in QA numbering: material in the
      * QA "mat" range (cs 4355+n), label/text in "loc" (952+n). NULL writes the empty gate. */
     const struct codol_hud_state_s *hud;
-    /* stats section after the field list (gate, 4-bit mask, i16 x3, u8): stats[0] is health;
-     * without it the client shows a dying player. stats_mask 0 writes the empty gate. */
+    /* stats section after the field list (3.19 sub_671D80: gate, 17-bit mask,
+     * bits 0..2 i16, bit 3 u8, bits 4..16 i16):
+     *   0 = health, 1 = dead yaw, 2 = max health,
+     *   4 = DMZ armor (0..200),
+     *   9..12 = DMZ reserve ammo (pstsmg, shotgun, arlmg, sniper),
+     *   15..16 = DMZ weapon slot 1 / slot 2 row index in mp/dmzLoot.csv.
+     * stats_mask 0 writes the empty gate. */
     unsigned stats_mask;
-    int32_t stats[4];
+    int32_t stats[17];
     /* field 112 (3.19 ps+1012): the 1-based mp/coKnifeStatsTable.csv row of the combat knife, 0 = the gun's own;
      * 3.19 takes the gun-melee knife model, range and timing from it (CODOL_ServerMeleeRow) */
     uint32_t knife_row;

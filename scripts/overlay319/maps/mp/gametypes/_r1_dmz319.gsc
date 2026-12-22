@@ -32,6 +32,7 @@ dmz_main( teamBased )
 	dmz_lootTables();
 	level.dmzStart = "usp_mp";
 	precacheItem( level.dmzStart );
+	codol_dmzprecomposeweapon( level.dmzStart );
 	precacheLocationSelector( "map_artillery_selector" );
 	dmz_resolve_loot_models();
 	dmzw_precache();
@@ -166,7 +167,11 @@ dmz_lootTables()
 	}
 	level.dmzLoot = [];
 	foreach ( cat in getArrayKeys( game["dmzLoot"] ) )
+	{
 		level.dmzLoot[ cat ] = r1m_filterWeapons( game["dmzLoot"][ cat ], 3 );
+		for ( i = 0; i < level.dmzLoot[ cat ].size; i++ )
+			codol_dmzprecomposeweapon( level.dmzLoot[ cat ][ i ] );
+	}
 	dmz_initLootWeights();
 }
 
@@ -302,12 +307,31 @@ dmz_applyClientPresentation()
 	}
 }
 
+dmz_updateGearScore()
+{
+	score = 0;
+	if ( isDefined( self.dmzArmor ) && self.dmzArmor > 0 )
+		score += int( self.dmzArmor * 3 );
+	foreach ( held in self getWeaponsListPrimaries() )
+	{
+		cls = weaponClass( held );
+		if ( cls == "pistol" )
+			score += 150;
+		else if ( cls == "smg" || cls == "spread" )
+			score += 450;
+		else
+			score += 650;
+	}
+	self codol_setzmscorestat( 3, score );
+}
+
 dmz_onSpawnPlayer()
 {
 	self.maxhealth = 125;
 	self.health = 125;
 	self.dmzArmor = 0;
 	self codol_setarmor( 0 );
+	self dmz_updateGearScore();
 	self dmz_applyClientPresentation();
 	if ( level.teamBased )
 		self r1m_afterLoadout( ::dmz_giveStart );
@@ -322,6 +346,7 @@ dmz_giveStart()
 	self r1m_giveOnly( level.dmzStart );
 	self.maxhealth = 125;
 	self.health = 125;
+	self dmz_updateGearScore();
 }
 
 dmz_prepareDeploymentLoadout()
@@ -559,6 +584,7 @@ dmz_filterDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapo
 		absorbed = self.dmzArmor;
 		self.dmzArmor = 0;
 		self codol_setarmor( 0 );
+		self dmz_updateGearScore();
 		if ( !self isBot() )
 			self playLocalSound( "armor_break" );
 		if ( isDefined( eAttacker ) && isPlayer( eAttacker ) && eAttacker != self && !eAttacker isBot() )
@@ -568,6 +594,7 @@ dmz_filterDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapo
 	{
 		self.dmzArmor -= absorbed;
 		self codol_setarmor( self.dmzArmor );
+		self dmz_updateGearScore();
 	}
 	return iDamage - absorbed;
 }
@@ -773,6 +800,7 @@ dmz_giveLootWeapon( player, cat, weapon )
 	player giveWeapon( weapon );
 	player giveMaxAmmo( weapon );
 	player switchToWeapon( weapon );
+	player dmz_updateGearScore();
 }
 
 dmz_take( player )
@@ -792,6 +820,7 @@ dmz_take( player )
 	{
 		player.dmzArmor = 100;
 		player codol_setarmor( 100 );
+		player dmz_updateGearScore();
 		msg = "Picked up Body Armor (100)";
 	}
 	else if ( self.dmzCat == "ammo" )
@@ -821,6 +850,7 @@ dmz_takeAirdrop( player )
 	player.health = player.maxhealth;
 	player.dmzArmor = 100;
 	player codol_setarmor( 100 );
+	player dmz_updateGearScore();
 	hiCats = strTok( "rifle lmg sniper", " " );
 	cat = hiCats[ randomInt( hiCats.size ) ];
 	got = "Airdrop Crate";

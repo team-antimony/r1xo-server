@@ -237,6 +237,125 @@ int main(int argc, char **argv)
             ps0 = oracle.parse_playerstate(r0, {}, 10500)
             self.assertEqual(ps0.get(636, 0), 0)
 
+    def test_dmz_stats_17bit_roundtrip(self):
+        """Verify 3.19 17-bit stats gate (bits 0..2 health/yaw/maxHealth, bit 4 DMZ armor,
+        bits 9..12 DMZ reserve ammo pools, bits 15..16 DMZ mp/dmzLoot.csv weapon slot rows)
+        round-trips bit-exact through Oracle319."""
+        import sys
+        oracle_dir = str(ROOT / 'tests' / 'oracle_319')
+        if oracle_dir not in sys.path:
+            sys.path.insert(0, oracle_dir)
+        from oracle_319 import Oracle319, BitReader319
+
+        snap_src = (ROOT / 'src/codol/r319/codol_319_snapshot.c').read_text(encoding='utf-8')
+        self.assertIn('ps->stats_mask & 0x1FFFFu', snap_src)
+        self.assertIn('for (i = 4; i < 17; ++i)', snap_src)
+
+        stats_harness = r'''
+#include <stdio.h>
+#include <string.h>
+#include "codol_msg.h"
+#include "codol_qa_playerstate.h"
+
+int CODOL_319SendWeaponAnims(void) { return 1; }
+int CODOL_319TraceWeaponAnims(void) { return 0; }
+void CODOL_319Trace(const char *fmt, ...) { (void)fmt; }
+const char *CODOL_319WeaponName(unsigned id) { (void)id; return NULL; }
+int CODOL_319AnimSlot(const char *w, const char *c) { (void)w; (void)c; return -1; }
+const char *CODOL_319ArmsName(void) { return "none"; }
+int CODOL_319ArmsModel(void) { return 0; }
+int CODOL_319ComposedFirst(void) { return 1224; }
+unsigned CODOL_319ServerAltToClient(int c, unsigned a) { (void)c; return a; }
+
+static void write_stats_319(codol_msg_t *w, const codol_qa_playerstate_t *ps)
+{
+    unsigned i, mask = ps ? (ps->stats_mask & 0x1FFFFu) : 0u;
+    CODOL_WriteBits(w, !!mask, 1);
+    if (!mask) return;
+    CODOL_WriteBits(w, mask, 17);
+    for (i = 0; i < 3; ++i)
+        if (mask & (1u << i)) CODOL_WriteShort(w, (uint32_t)(uint16_t)(int16_t)ps->stats[i]);
+    if (mask & 8u) CODOL_WriteByte(w, (uint32_t)(uint8_t)ps->stats[3]);
+    for (i = 4; i < 17; ++i)
+        if (mask & (1u << i)) CODOL_WriteShort(w, (uint32_t)(uint16_t)(int16_t)ps->stats[i]);
+}
+
+int main(int argc, char **argv)
+{
+    uint8_t buf[512];
+    codol_msg_t m;
+    codol_qa_playerstate_t ps;
+    FILE *f;
+    if (argc < 2) return 1;
+    memset(&ps, 0, sizeof(ps));
+    ps.command_time = 20000;
+    ps.client_num = 1;
+    ps.speed = 190;
+    ps.gravity = 800;
+    ps.ground_entity = CODOL_QA_ENTITY_WORLD;
+    ps.move_speed_scale = 1.0f;
+    ps.view_height = 60.0f;
+    ps.view_height_target = 60;
+    ps.predicted = 1;
+    ps.stats[0] = 125;
+    ps.stats[2] = 125;
+    ps.stats[4] = 100;
+    ps.stats[9] = 50;
+    ps.stats[10] = 8;
+    ps.stats[11] = 90;
+    ps.stats[12] = 12;
+    ps.stats[15] = 67;
+    ps.stats[16] = 1;
+    ps.stats_mask = 0x7u | (1u << 4) | (1u << 9) | (1u << 10) |
+                    (1u << 11) | (1u << 12) | (1u << 15) | (1u << 16);
+    CODOL_MsgWriteInit(&m, buf, sizeof(buf));
+    if (!CODOL_WriteQAPlayerStateFields(&m, &ps)) return 2;
+    write_stats_319(&m, &ps);
+    /* Remaining 16 gates: clips, weapons, reserves, 7 pre-obj, obj, hud, 4 tail */
+    for (int i = 0; i < 16; ++i) CODOL_WriteBits(&m, 0, 1);
+    f = fopen(argv[1], "wb");
+    if (!f) return 3;
+    fwrite(buf, 1, m.size, f);
+    fclose(f);
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory(prefix='codol-dmz-stats-') as td:
+            src = Path(td) / 'stats_harness.c'
+            exe = Path(td) / ('stats_harness.exe' if os.name == 'nt' else 'stats_harness')
+            out = Path(td) / 'stats.bin'
+            src.write_text(stats_harness, encoding='utf-8')
+            cmd = [
+                CC, '-m32', '-std=gnu11', '-Wall', '-Wextra', '-O2',
+                '-I' + str(ROOT / 'src/codol/net'),
+                '-I' + str(ROOT / 'src/codol/snapshot'),
+                '-I' + str(ROOT / 'src/codol/r319'),
+                '-I' + str(ROOT / 'src/codol/assets/v461'),
+                str(src),
+                str(ROOT / 'src/codol/snapshot/codol_qa_playerstate.c'),
+                str(ROOT / 'src/codol/snapshot/codol_delta.c'),
+                str(ROOT / 'src/codol/r319/codol_319_entities.c'),
+                str(ROOT / 'src/codol/net/codol_msg.c'),
+                '-lm', '-o', str(exe),
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            subprocess.run([str(exe), str(out)], check=True)
+            oracle = Oracle319()
+            r = BitReader319(out.read_bytes())
+            self.assertEqual(r.readbit(), 0)
+            parsed = oracle.parse_playerstate(r, {}, 20000)
+            st = parsed.get('_stats', {})
+            self.assertEqual(st.get(0), 125)
+            self.assertEqual(st.get(2), 125)
+            self.assertEqual(st.get(4), 100)
+            self.assertEqual(st.get(9), 50)
+            self.assertEqual(st.get(10), 8)
+            self.assertEqual(st.get(11), 90)
+            self.assertEqual(st.get(12), 12)
+            self.assertEqual(st.get(15), 67)
+            self.assertEqual(st.get(16), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

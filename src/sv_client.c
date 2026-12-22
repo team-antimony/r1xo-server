@@ -376,6 +376,20 @@ __optimize3 __regparm1 void SV_GetChallenge(netadr_t *from) {
 #endif
 }
 
+static int SV_MinClientSlot(void) {
+#ifdef CODOL_SERVER
+  /* CoDOL 3.19 DMZ client (sub_6EE780, sub_6EE5C0, sm_DMZ_DISCONNECTED_PLAYER)
+   * reserves clientNum 0 as its sentinel/no-player slot (all 11 retail
+   * 2020-2021 DMZ demos use slots 1..18 out of 19). Skip slot 0 when
+   * sv_maxclients > 1 so players and bots appear on the DMZ scoreboard. */
+  if (sv_g_gametype && sv_maxclients && sv_maxclients->integer > 1 &&
+      (!Q_stricmp(sv_g_gametype->string, "dmz") ||
+       !Q_stricmp(sv_g_gametype->string, "tdmz")))
+    return 1;
+#endif
+  return 0;
+}
+
 /*
 ==================
 SV_DirectConnect
@@ -631,7 +645,7 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
     PHandler_Event(PLUGINS_ONPLAYERWANTRESERVEDSLOT, from, "", userinfo, 0,
                    &canreserved);
     if (canreserved == qtrue) {
-      for (j = 0; j < sv_privateClients->integer; j++) {
+      for (j = SV_MinClientSlot(); j < sv_privateClients->integer; j++) {
         cl = &svs.clients[j];
         if (cl->state == CS_FREE) {
           newcl = cl;
@@ -695,7 +709,11 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
   }
 
   if (i == 0 && !newcl) {
-    for (j = sv_privateClients->integer; j < sv_maxclients->integer; j++) {
+    int start = sv_privateClients->integer;
+    int min_slot = SV_MinClientSlot();
+    if (start < min_slot)
+      start = min_slot;
+    for (j = start; j < sv_maxclients->integer; j++) {
       cl = &svs.clients[j];
       if (cl->state == CS_FREE) {
         newcl = cl;
@@ -2215,10 +2233,16 @@ gentity_t *SV_AddBotClient(char *requested_name) {
   mvabuf;
 
   // Find a free serverslot for our bot
-  for (i = sv_privateClients->integer; i < sv_maxclients->integer; i++) {
-    cl = &svs.clients[i];
-    if (cl->state == CS_FREE) {
-      break;
+  {
+    int start = sv_privateClients->integer;
+    int min_slot = SV_MinClientSlot();
+    if (start < min_slot)
+      start = min_slot;
+    for (i = start; i < sv_maxclients->integer; i++) {
+      cl = &svs.clients[i];
+      if (cl->state == CS_FREE) {
+        break;
+      }
     }
   }
   if (i == sv_maxclients->integer)

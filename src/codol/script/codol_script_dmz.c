@@ -7,15 +7,23 @@
 #include "scr_vm_functions.h"
 #include "server.h"
 #include "g_public.h"
+#include "g_shared.h"
+#include "bg_public.h"
+#include "cvar.h"
+#include "codol_assets.h"
 #include "codol_events.h"
 #include "codol_configstrings.h"
 #include "codol_sv_state.h"
+#include "codol_weapon_bits.h"
 #include "codol_script_dmz.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 extern void __cdecl G_AddEvent(gentity_t *ent, int event, int eventParm);
+extern int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part);
+
+static int16_t dmz_client_armor[MAX_CLIENTS];
 
 static gentity_t *dmz_entity(scr_entref_t ref)
 {
@@ -161,4 +169,168 @@ void CODOL_Scr_DmzSetGasTint(scr_entref_t ref)
     }
     snprintf(cmd, sizeof(cmd), "T %d %d", active, dur_ms);
     SV_GameSendServerCommand((int)ref.entnum, 1, cmd);
+}
+
+void CODOL_Scr_DmzPrecomposeWeapon(void)
+{
+    const char *name;
+    int slot;
+    if (Scr_GetNumParam() != 1) {
+        Scr_Error("Usage: codol_dmzprecomposeweapon( <weaponName> )");
+        return;
+    }
+    name = Scr_GetString(0);
+    if (!name || !name[0]) {
+        Scr_AddInt(0);
+        return;
+    }
+    slot = CODOL_319PrecomposeGun(name, NULL);
+    Scr_AddInt(slot > 0 ? slot : 0);
+}
+
+void CODOL_DmzSetArmor(int client, int amount)
+{
+    if (client < 0 || client >= MAX_CLIENTS) return;
+    if (amount < 0) amount = 0;
+    if (amount > 200) amount = 200;
+    dmz_client_armor[client] = (int16_t)amount;
+}
+
+int CODOL_DmzGetArmor(int client)
+{
+    if (client < 0 || client >= MAX_CLIENTS) return 0;
+    return (int)dmz_client_armor[client];
+}
+
+void CODOL_DmzResetClient(int client)
+{
+    if (client >= 0 && client < MAX_CLIENTS) dmz_client_armor[client] = 0;
+}
+
+void CODOL_DmzResetAll(void)
+{
+    memset(dmz_client_armor, 0, sizeof(dmz_client_armor));
+}
+
+static int dmz_is_active_gametype(void)
+{
+    const cvar_t *gt = Cvar_FindVar("g_gametype");
+    if (!gt || !gt->string) return 0;
+    return !Q_stricmp(gt->string, "dmz") || !Q_stricmp(gt->string, "tdmz");
+}
+
+static int dmz_ammo_bucket_from_cat(const char *cat)
+{
+    if (!cat || !cat[0]) return -1;
+    if (!Q_stricmp(cat, "pistol") || !Q_stricmp(cat, "smg")) return 0;
+    if (!Q_stricmp(cat, "shotgun")) return 1;
+    if (!Q_stricmp(cat, "rifle") || !Q_stricmp(cat, "lmg")) return 2;
+    if (!Q_stricmp(cat, "sniper")) return 3;
+    return -1;
+}
+
+static int dmz_lookup_loot_weapon(const codol_engine_table_t *table, const char *weapon,
+                                  int *out_bucket)
+{
+    int r, cols, fallback_row = 0, fallback_bucket = -1;
+    size_t wlen;
+    const char *cur_cat = "";
+    if (!table || !table->values || table->columnCount < 2 || table->rowCount <= 1 ||
+        !weapon || !weapon[0])
+        return 0;
+    cols = table->columnCount;
+    wlen = strlen(weapon);
+    for (r = 1; r < table->rowCount; ++r) {
+        const char *c0 = table->values[r * cols];
+        const char *c1 = table->values[r * cols + 1];
+        const char *c5 = cols > 5 ? table->values[r * cols + 5] : NULL;
+        int bucket;
+        if (c1 && c1[0]) cur_cat = c1;
+        bucket = dmz_ammo_bucket_from_cat(cur_cat);
+        /* Retail s_mp_coPerkStatsTable_csv_6EC3D0 compares the weapon base name
+         * against column 5 of mp/dmzLoot.csv first; fall back to column 0
+         * (base or base|attach...) for rows whose column 5 is blank. */
+        if (c5 && c5[0] && !Q_stricmp(c5, weapon)) {
+            if (out_bucket) *out_bucket = bucket;
+            return r;
+        }
+        if (!fallback_row && c0 && c0[0] && !Q_stricmpn(c0, weapon, (int)wlen) &&
+            (c0[wlen] == '\0' || c0[wlen] == '|')) {
+            fallback_row = r;
+            fallback_bucket = bucket;
+        }
+    }
+    if (fallback_row && out_bucket) *out_bucket = fallback_bucket;
+    return fallback_row;
+}
+
+static int dmz_ammo_bucket_fallback(const struct WeaponDef *def)
+{
+    if (!def) return -1;
+    switch (def->weapClass) {
+    case WEAPCLASS_PISTOL:
+    case WEAPCLASS_SMG:
+        return 0;
+    case WEAPCLASS_SPREAD:
+        return 1;
+    case WEAPCLASS_RIFLE:
+    case WEAPCLASS_MG:
+        return 2;
+    default:
+        return -1;
+    }
+}
+
+void CODOL_DmzFillPlayerStats(int client, const struct playerState_s *ps,
+                              int32_t stats[17], unsigned *stats_mask)
+{
+    const codol_engine_table_t *table = NULL;
+    unsigned char seen_ammo[128];
+    int ammo_pool[4] = {0, 0, 0, 0};
+    int slot1 = 0, slot2 = 0, held_row = 0;
+    int num_weapons, w;
+
+    if (!ps || !stats || !stats_mask || client < 0 || client >= MAX_CLIENTS) return;
+    if (!dmz_is_active_gametype()) return;
+
+    CODOL_LoadEngineStringTable("mp/dmzLoot.csv", &table);
+    memset(seen_ammo, 0, sizeof(seen_ammo));
+    num_weapons = BG_GetNumWeapons();
+
+    for (w = 1; w < num_weapons; ++w) {
+        const struct WeaponDef *def;
+        int bucket = -1, row;
+        if (!CODOL_WeaponBitsOwned(ps, (unsigned)w)) continue;
+        def = BG_GetWeaponDef(w);
+        if (!def || !def->szInternalName || !def->szInternalName[0]) continue;
+        if (def->inventoryType != WEAPINVENTORY_PRIMARY) continue;
+
+        row = dmz_lookup_loot_weapon(table, def->szInternalName, &bucket);
+        if (bucket < 0) bucket = dmz_ammo_bucket_fallback(def);
+        if (bucket >= 0 && bucket < 4 && def->iAmmoIndex >= 0 &&
+            def->iAmmoIndex < 128 && !seen_ammo[def->iAmmoIndex]) {
+            int reserve = ps->ammo[def->iAmmoIndex];
+            seen_ammo[def->iAmmoIndex] = 1;
+            if (reserve > 0) ammo_pool[bucket] += reserve;
+        }
+        if (row > 0) {
+            if ((int)ps->weapon == w) held_row = row;
+            if (!slot1) slot1 = row;
+            else if (!slot2 && row != slot1) slot2 = row;
+        }
+    }
+    if (held_row > 0 && held_row != slot1) {
+        slot2 = slot1;
+        slot1 = held_row;
+    }
+
+    stats[4] = dmz_client_armor[client];
+    stats[9] = ammo_pool[0] > 32767 ? 32767 : ammo_pool[0];
+    stats[10] = ammo_pool[1] > 32767 ? 32767 : ammo_pool[1];
+    stats[11] = ammo_pool[2] > 32767 ? 32767 : ammo_pool[2];
+    stats[12] = ammo_pool[3] > 32767 ? 32767 : ammo_pool[3];
+    stats[15] = slot1;
+    stats[16] = slot2;
+    *stats_mask |= (1u << 4) | (1u << 9) | (1u << 10) | (1u << 11) |
+                   (1u << 12) | (1u << 15) | (1u << 16);
 }

@@ -33,19 +33,22 @@ static void write_inventory(codol_msg_t *w, const codol_player_array_updates_t *
     write_inventory_values(w, u, NULL);
 }
 /* Stats gate (sub_671D80 after the field list): a 17-bit mask, bits 0..2 i16 -> ps+420/+424/+428, bit 3 u8 -> +432,
- * bits 4..16 i16 -> +436..+484 (new in 3.19, meaning unknown, never sent). Bits 0..3 are QA's: health, dead yaw,
- * max health. Every 3.19 snapshot is full against an empty baseline, so leaving the gate off (as before 2026-11-18)
+ * bits 4..16 i16 -> +436..+484 (DMZ armor at +436 [4], DMZ reserve ammo pools at +456..+468 [9..12], and DMZ weapon
+ * mp/dmzLoot.csv row indices at +480/+484 [15..16], verified in s_mp_coPerkStatsTable_csv_6EC3D0 and 11 retail DMZ
+ * demos). Every 3.19 snapshot is full against an empty baseline, so leaving the gate off (as before 2026-11-18)
  * gave the client health 0 / max 0 for the whole match: blood overlay from the moment of spawning, and a death
  * camera stuck at yaw 0. */
 static void write_stats(codol_msg_t *w, const codol_qa_playerstate_t *ps)
 {
-    unsigned i, mask = ps ? ps->stats_mask & 15u : 0u;
+    unsigned i, mask = ps ? (ps->stats_mask & 0x1FFFFu) : 0u;
     CODOL_WriteBits(w, !!mask, 1);
     if (!mask) return;
     CODOL_WriteBits(w, mask, 17);
     for (i = 0; i < 3; ++i)
         if (mask & (1u << i)) CODOL_WriteShort(w, (uint32_t)(uint16_t)(int16_t)ps->stats[i]);
     if (mask & 8u) CODOL_WriteByte(w, (uint32_t)(uint8_t)ps->stats[3]);
+    for (i = 4; i < 17; ++i)
+        if (mask & (1u << i)) CODOL_WriteShort(w, (uint32_t)(uint16_t)(int16_t)ps->stats[i]);
 }
 
 static void write_inventory_values(codol_msg_t *w, const codol_player_array_updates_t *u, const uint16_t *record_values)
