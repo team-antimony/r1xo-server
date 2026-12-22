@@ -11,6 +11,9 @@ init()
 	initObjectiveDialogAliases();
 	normalizeGametypeDialog();
 
+	if ( isDefined( level.disableMusicAndDialog ) && level.disableMusicAndDialog )
+		return;
+
 	level thread watchPlayerConnect();
 	level thread watchLastAlive();
 	level thread runMusicController();

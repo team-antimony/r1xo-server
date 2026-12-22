@@ -22,6 +22,7 @@ dmz_main( teamBased )
 	dmz_register_dvars( teamBased );
 	level.teamBased = teamBased;
 	level.killstreakRewards = false;
+	level.disableMusicAndDialog = true;
 	level.dmzPeakAlive = 0;
 	level.dmzShotsFired = 0;
 	level.dmzLootCollected = 0;
@@ -1179,7 +1180,6 @@ dmz_takeAirdrop( player )
 		got = "Airdrop: " + w + " + Full Armor (200/200) & Health";
 	}
 	dmz_recordLootPickup();
-	self playSound( "crate_popped" );
 	if ( !player isBot() )
 	{
 		player playLocalSound( "scavenger_pack_pickup" );

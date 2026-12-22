@@ -13,6 +13,7 @@
 dmzw_precache()
 {
 	precacheShader( "compass_dmz_airdrop" );
+	level.dmzFxRain = loadFx( "maps/mp_battlecity/fx_battlecity_rain" );
 	level.dmzCrateModel = dmzw_pickModel( "codo_lacquerbox_red weapon_oma_pack grenade_bag" );
 	level.dmzChuteModel = dmzw_pickModel( "bea_parachute_sh" );
 	level.dmzEventActive = false;
@@ -292,14 +293,39 @@ dmzw_triggerWorldEvent()
 	level.dmzEventActive = false;
 }
 
+dmzw_rainFxLoop()
+{
+	level endon( "game_ended" );
+	if ( !isDefined( level.dmzFxRain ) )
+		return;
+	while ( level.dmzStormActive )
+	{
+		foreach ( p in level.players )
+		{
+			if ( !isDefined( p ) || !isAlive( p ) || p isBot() )
+				continue;
+			if ( p.sessionstate != "playing" )
+				continue;
+			p playFx( level.dmzFxRain, p.origin + ( 0, 0, 220 ) );
+		}
+		wait 0.75;
+	}
+}
+
+dmzw_applyRainFog()
+{
+	setExpFog( 96.8, 2000, 0.5020, 0.5529, 0.6039, 1.0, 1.0,
+		0.5020, 0.5529, 0.6039, ( 0.5, 0.5, 0.5 ), 0, 40, 1, 1, 35, 120 );
+}
+
 dmzw_eventDownpour()
 {
 	level.dmzStormActive = true;
 	VisionSetNaked( "zarena_rainstorm", 1.0 );
-	setExpFog( 96.8, 2000, 0.5020, 0.5529, 0.6039, 1.0, 1.0,
-		0.5020, 0.5529, 0.6039, ( 0.5, 0.5, 0.5 ), 0, 40, 1, 1, 35, 120 );
+	dmzw_applyRainFog();
 	dmzw_playLocalAll( "amb_dmz_rain_lp" );
 	dmzw_splashAll( "dmz_downpour", 0 );
+	level thread dmzw_rainFxLoop();
 	wait 1.0;
 	dmzw_playLocalAll( "BC_1mc_rain_storm" );
 	wait 29.0;
@@ -369,18 +395,23 @@ dmzw_eventAcidRain()
 {
 	level.dmzStormActive = true;
 	VisionSetNaked( "zarena_rainstorm", 1.0 );
-	dmzw_playLocalAll( "amb_dmz_rain_lp" );
+	dmzw_applyRainFog();
+	dmzw_playLocalAll( "amb_dmz_acidrain" );
 	dmzw_splashAll( "dmz_acidrain", 0 );
+	level thread dmzw_rainFxLoop();
+	dmzw_damageExposedPlayers( 1, true );
 	wait 1.0;
 	dmzw_playLocalAll( "BC_1mc_acid_rain" );
-	for ( i = 0; i < 14; i++ )
+	for ( i = 0; i < 29; i++ )
 	{
-		dmzw_damageExposedPlayers( 2, false );
-		wait 2.0;
+		dmzw_damageExposedPlayers( 1, true );
+		wait 1.0;
 	}
 	level.dmzStormActive = false;
-	dmzw_stopLocalAll( "amb_dmz_rain_lp" );
+	dmzw_clearGasTintAll();
+	dmzw_stopLocalAll( "amb_dmz_acidrain" );
 	VisionSetNaked( "mp_battlecity_" + level.dmzPhase, 15.0 );
+	dmzw_applyFogPhase( level.dmzPhase, 15.0, 0 );
 }
 
 dmzw_eventHypoxia()
@@ -559,7 +590,7 @@ dmzw_spawnAirdrop( dropTakeFunc )
 
 dmzw_airdropLanded( crate, objSlot, dropTakeFunc )
 {
-	crate playSound( "sfx_crate_beep_landed" );
+	dmzw_playLocalAll( "physics_weapon_container_default" );
 	if ( randomInt( 2 ) == 0 )
 		dmzw_playLocalAll( "BC_1mc_crate_landed" );
 	else
@@ -638,6 +669,7 @@ dmzw_endSequence()
 	level waittill( "game_ended" );
 	dmzw_clearGasTintAll();
 	dmzw_stopLocalAll( "amb_dmz_rain_lp" );
+	dmzw_stopLocalAll( "amb_dmz_acidrain" );
 	dmzw_setDvarAll( "dw_roomJoin", "nohotjoin" );
 	wait 1.0;
 	setSlowMotion( 1.0, 0.25, 1.0 );
