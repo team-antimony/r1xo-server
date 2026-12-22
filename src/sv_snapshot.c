@@ -68,6 +68,7 @@
 #include "codol_qa_csmap.h"
 #include "codol_qa_gamestate.h"
 #include "codol_script_objectives.h"
+#include "codol_script_dmz.h"
 #include "codol_script_host.h"
 #include "codol_qa_inventory.h"
 #include "codol_sv_frame.h"
@@ -2800,6 +2801,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
              sizeof(placement.link_weapon_ent1));
       placement.link_flags = placement.viewlocked_ent1 =
           placement.viewlocked_type = placement.pm_flags_clear = 0;
+      placement.location_selection_info = 0;
       placement.knife_row = 0;
       memset(placement.link_weapview_bits, 0,
              sizeof(placement.link_weapview_bits));
@@ -2871,6 +2873,10 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
         placement.delta_time = 0;
         placement.killcam_entity = CODOL_QA_ENTITY_NONE;
         placement.killcam_lookat_entity = CODOL_QA_ENTITY_NONE;
+        placement.location_selection_info =
+            (G_GetClientArchiveTime((int)(cl - svs.clients)) > 0)
+                ? 0u
+                : ((uint32_t)ps->locationSelectionInfo & 0xFFu);
         if (G_GetClientArchiveTime((int)(cl - svs.clients)) > 0 &&
             ps->deltaTime != 0 && SV_QA_FLAG("codol_qaKillcamState") != 0) {
           int kce =
@@ -3016,6 +3022,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
                                                         : ps->stats[s];
           placement.stats[3] = 0;
           placement.stats_mask = 7;
+          CODOL_DmzFillPlayerStats(ps->clientNum, ps, placement.stats,
+                                   &placement.stats_mask);
         }
         /* held weapon, offhand and the inventory tail in QA numbering */
         {
@@ -4077,6 +4085,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             {
               int zslot = (int)(cl - svs.clients);
               CODOL_HostGetZarenaSkills(zslot, snap.zarena_skills);
+              CODOL_DmzFillGate12((int)placement.client_num, snap.dmz_gate12,
+                                  &snap.dmz_gate12_mask);
             }
             {
               static const cvar_t *delta_cvar;
@@ -7042,6 +7052,8 @@ void CODOL_DebugDump319Snap_f(void) {
       placement.stats[0] = (int16_t)ps->stats[0];
       placement.stats[1] = (int16_t)ps->stats[1];
       placement.stats[2] = (int16_t)ps->stats[2];
+      CODOL_DmzFillPlayerStats(ps->clientNum, ps, placement.stats,
+                               &placement.stats_mask);
       have_ps = 1;
     }
     memset(&clients[nclients], 0, sizeof(clients[nclients]));

@@ -263,6 +263,7 @@ int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_
     ADD(137, 11, ps->delta_time ? entity_ref(ps->killcam_lookat_entity) : CODOL_QA_ENTITY_NONE); /* killCamLookAtEntity */
     if (ps->dual_wield) ADD(140, 3, ps->hand1_shot_count & 7u);
     if (ps->delta_time) ADD(142, 32, (uint32_t)ps->delta_time);                     /* deltaTime: in a killcam */
+    if (ps->location_selection_info) ADD(143, 8, ps->location_selection_info & 0xFFu); /* locationSelectionInfo (3.19 ps+0x27c) */
     if (ps->melee_charge_time) ADD(148, QA_TIME, (uint32_t)ps->melee_charge_time);  /* meleeChargeTime (ps+1200) */
     if (ps->melee_charge_yaw != 0.0f) ADD(149, QA_DELTA_ANGLE, fangle(ps->melee_charge_yaw)); /* meleeChargeYaw */
     if (ps->melee_charge_dist) ADD(150, 8, ps->melee_charge_dist & 0xFFu);          /* meleeChargeDist (ps+1196) */

@@ -438,7 +438,51 @@ static int qa_letter_passes(char letter)
      * team scores at cg+0xC6A38/+0xC6A3C. The bridge dropped them because no QA case carries the same meaning, so a
      * 3.19 client never received the team scoreboard (QA reliable drop -> C 111, 2026-12-04). They are plain
      * one-int writes in 3.19 and are safe to pass through for this client. */
-    return letter && strchr("cefgstNOPQRbKELCDI", letter) != NULL;
+    /* m <fadeMs> (0x81C800 musicStop), o <prio> "<room>" <dry> <wet> <fade> (sub_611500 setReverb),
+     * i <ms> <blur> <sel> <prio> (sub_611920 setBlurForPlayer), T <on> <ms> (sub_6127B0 DMZ gas tint):
+     * verified 1:1 wire match in 3.19 Cmd_ExecuteString (0x613A40) and all 11 retail DMZ demos. */
+    return letter && strchr("cefgstNOPQRbKELCDImoiT", letter) != NULL;
+}
+
+/* 3.19 CG_ParseFog (sub_60ED00) parses fog RGB (tokens 2..4) and sun fog RGB
+ * (tokens 8..10 when token 7 == "1") with atoi() as 0..255 integers, whereas
+ * CODOL_Scr_SetExponentialFog stores C1's [0,1] floats in CODOL_CS_FOG.
+ * Convert RGB floats to 0..255 integers on the 3.19 wire without altering C1 storage. */
+static const char *qa_format_319_fog(const char *value, char *buf, size_t buf_size)
+{
+    char copy[512];
+    char *tok[24];
+    int n = 0, i, has_sun = 0;
+    size_t pos = 0;
+    char *p;
+    if (!value || !value[0] || strlen(value) >= sizeof(copy)) return value;
+    strcpy(copy, value);
+    p = copy;
+    while (*p && n < 24) {
+        while (*p == ' ' || *p == '\t') ++p;
+        if (!*p) break;
+        tok[n++] = p;
+        while (*p && *p != ' ' && *p != '\t') ++p;
+        if (*p) *p++ = '\0';
+    }
+    if (n != 8 && n != 11 && n != 17 && n != 20) return value;
+    has_sun = (n >= 17 && !strcmp(tok[7], "1"));
+    for (i = 0; i < n; ++i) {
+        int is_rgb = (i >= 2 && i <= 4) || (has_sun && i >= 8 && i <= 10);
+        int wrote;
+        if (is_rgb) {
+            double v = strtod(tok[i], NULL);
+            int c = (v <= 1.0 && v >= 0.0) ? (int)(v * 255.0 + 0.5) : (int)(v + 0.5);
+            if (c < 0) c = 0;
+            if (c > 255) c = 255;
+            wrote = snprintf(buf + pos, buf_size - pos, "%s%d", i ? " " : "", c);
+        } else {
+            wrote = snprintf(buf + pos, buf_size - pos, "%s%s", i ? " " : "", tok[i]);
+        }
+        if (wrote < 0 || pos + (size_t)wrote >= buf_size) return value;
+        pos += (size_t)wrote;
+    }
+    return buf;
 }
 
 /* QA's mp/splashTable.csv (518 rows; 1.1.1.13's has 914 in another order). It lives in QA's
@@ -532,15 +576,27 @@ int CODOL_QARewriteServerCommand(const char *cmd, char *out, size_t out_size)
     if (cmd[1] != ' ' && cmd[1] != '\0') return 0;     /* multi-letter: not a C1 command */
     rewritten = qa_rewrite_configstring_command(cmd, out, out_size);
     if (rewritten >= 0) return rewritten;
-    /* p <n>: C1 local sound (ScrCmd_PlayLocalSound: "p %i" with the C1 sound configstring slot,
-     * e.g. MP_hit_alert from _damagefeedback.gsc). QA 'p' takes its own sound slot (cs 3107+n). */
-    if (cmd[0] == 'p' && cmd[1] == ' ') {
+    /* p <n> / h <n>: C1 local sound play/stop (ScrCmd_PlayLocalSound / ScrCmd_StopLocalSound).
+     * 3.19 Cmd_ExecuteString 'p' (sub_611830) and 'h' (sub_6118C0) take the translated sound slot. */
+    if ((cmd[0] == 'p' || cmd[0] == 'h') && cmd[1] == ' ') {
         unsigned long slot = strtoul(cmd + 2, NULL, 10);
         unsigned qa;
         if (!slot || slot >= CODOL_SOUND_SLOTS || !qa_lookup(CODOL_CS_SOUNDS + (unsigned)slot, 3107, &qa) ||
             qa >= 512)
             return 0;
-        Com_sprintf(out, out_size, "p %u", qa);
+        Com_sprintf(out, out_size, "%c %u", cmd[0], qa);
+        return 1;
+    }
+    /* l <alias> [<vol>]: 3.19 Cmd_ExecuteString case 'l' reads Cmd_Argv(2) with atof() as volume
+     * (0x81C860); retained Scr_MusicPlay omits the volume, which would play silent (0.0) on 3.19. */
+    if (cmd[0] == 'l' && cmd[1] == ' ') {
+        const char *arg = cmd + 2;
+        while (*arg == ' ') ++arg;
+        if (!*arg) return 0;
+        if (strchr(arg, ' '))
+            Q_strncpyz(out, cmd, out_size);
+        else
+            Com_sprintf(out, out_size, "l %s 1.00", arg);
         return 1;
     }
     /* a <n>: select weapon n (C1 wire id), sent when a pickup or script switches the held gun.
@@ -642,11 +698,16 @@ size_t CODOL_QAOverlayServerConfigstrings(char **values, const unsigned char *qa
         else if (!CODOL_QATranslateConfigstring(i, value, &qa, &constant) || constant || qa >= count)
             continue;
         if (qa_types[qa] != QA_UNTYPED && qa_types[qa] != QA_FREE_TEXT) continue;
-        n = strlen(value) + 1;
-        if (n > CODOL_CONFIGSTRING_VALUE_CHARS) continue;
-        copy = malloc(n);
-        if (!copy) continue;
-        memcpy(copy, value, n);
+        {
+            char fog_buf[512];
+            if (i == CODOL_CS_FOG)
+                value = qa_format_319_fog(value, fog_buf, sizeof(fog_buf));
+            n = strlen(value) + 1;
+            if (n > CODOL_CONFIGSTRING_VALUE_CHARS) continue;
+            copy = malloc(n);
+            if (!copy) continue;
+            memcpy(copy, value, n);
+        }
         free(values[qa]);
         values[qa] = copy;
         ++written;
@@ -1195,8 +1256,11 @@ static int qa_rewrite_configstring_command(const char *cmd, char *out, size_t ou
     {
         /* 3.19.26.22 clients: the QA slot renumbered (codol_319_csmap.h); none, or a 3.19 net-const: dropped */
         int slot = CODOL_319ConfigstringIndex(qa);
+        char fog_buf[512];
         if (slot < 0) return 0;
         qa = (unsigned)slot;
+        if (index == CODOL_CS_FOG)
+            value = qa_format_319_fog(value, fog_buf, sizeof(fog_buf));
     }
     if (Com_sprintf(out, out_size, "d %u %s", qa, value) < 0) return 0;
     return 1;

@@ -72,6 +72,8 @@ int CODOL_OverlayPlayerWeaponHudIcons(codol_player_fields_t *wire,
 #include "server.h"
 #include "codol_playerstate_ext.h"
 #include "codol_assets.h"
+#include "codol_qa_gamestate.h"
+#include "v461_tables.h"
 #include "cscr_stringlist.h"
 #include "qcommon_io.h"
 #include <stdio.h>
@@ -336,6 +338,20 @@ void CODOL_Scr_ShowHudSplash(scr_entref_t ref)
     duration = Scr_GetNumParam() > 2 ? Scr_GetInt(2) : 0;
     row = CODOL_HudSplashRowNum(name);
     if (row < 0) {
+        /* 3.19-only splashes (dmz_day1..3, dmz_airdrop, dmz_downpour, dmz_emp,
+         * dmz_firstblood, callout_dmz_firstblood, tdmz_*) live in 3.19's
+         * mp/splashTable.csv but not in C1 1.1.1.13's table. When the 3.19
+         * bridge is active, emit the direct 3.19 row via marker 0x03. */
+        if (CODOL_QAGamestateProbeEnabled() &&
+            (V461_TablesIsLoaded() || V461_TablesBuild())) {
+            int row319 = V461_TablesSplashRow(name);
+            if (row319 >= 0) {
+                if (snprintf(command, sizeof(command), "\x03%c %i %i %i",
+                             CODOL_HUD_SPLASH_COMMAND, slot, row319, duration) < (int)sizeof(command))
+                    SV_GameSendServerCommand(player->s.number, 0, command);
+                return;
+            }
+        }
         /* C1's table lookup reports exactly this and returns -1, and both
          * engines then send the -1 on. The C1 client feeds the row straight
          * into StringTable_GetColumnValueForRow (0x0061ee90), which returns

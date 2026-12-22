@@ -12,6 +12,7 @@
  * The schedule is fixed-size and static: it is written once while the package
  * loads, then only read, so neither the recorders nor the accessors allocate. */
 #include "codol_script_host.h"
+#include "codol_script_dmz.h"
 #include "scr_vm_functions.h"
 #include "server.h"
 #include <stdio.h>
@@ -457,12 +458,15 @@ void CODOL_Scr_HostGetOwnedMeleeWeapon(scr_entref_t ref) {
 }
 
 void CODOL_Scr_HostGetArmor(scr_entref_t ref) {
-  (void)ref;
   if (Scr_GetNumParam() != 0) {
     Scr_Error("Usage: <player> codol_getarmor()");
     return;
   }
-  Scr_AddInt(0); /* no armor bank in this build */
+  if (ref.classnum || ref.entnum >= MAX_CLIENTS || !g_entities[ref.entnum].client) {
+    Scr_AddInt(0);
+    return;
+  }
+  Scr_AddInt(CODOL_DmzGetArmor((int)ref.entnum));
 }
 
 void CODOL_Scr_HostSetCarriedKnife(scr_entref_t ref) {
@@ -474,11 +478,13 @@ void CODOL_Scr_HostSetCarriedKnife(scr_entref_t ref) {
 }
 
 void CODOL_Scr_HostSetArmor(scr_entref_t ref) {
-  (void)ref;
   if (Scr_GetNumParam() != 1) {
     Scr_Error("Usage: <player> codol_setarmor( <amount> )");
     return;
   }
+  if (ref.classnum || ref.entnum >= MAX_CLIENTS || !g_entities[ref.entnum].client)
+    return;
+  CODOL_DmzSetArmor((int)ref.entnum, Scr_GetInt(0));
 }
 
 void CODOL_Scr_HostBuggerMissile(scr_entref_t ref) {

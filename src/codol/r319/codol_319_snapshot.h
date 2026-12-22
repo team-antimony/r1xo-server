@@ -87,6 +87,11 @@ typedef struct {
     size_t *cur_glass_count_out;
     /* optional 7-slot Zarena skill block (pre-obj gate 1, ps+14560..14615) */
     int16_t zarena_skills[7];
+    /* optional 16-slot DMZ telemetry & bag block (trailing gate 12, ps+14388..14451:
+     * 0=shots, 1=alive, 2=total, 3=loot, 4=prematch, 5=day, 6=circle_sec, 7=stage,
+     * 11..13=attachments 5/6/7, 14=healing 4; 0x1FFF clears a slot in sub_52BA80). */
+    uint16_t dmz_gate12[16];
+    uint16_t dmz_gate12_mask;
 } codol_319_snapshot_t;
 
 /* The whole message (commands, snapshot, EOF 5) into a new, unsplit msg. 0 = failed (msg->overflowed set; the

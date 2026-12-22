@@ -179,6 +179,12 @@ void Scr_AddStockFunctions() {
   Scr_AddMethod("codol_dmzsetbroadcast", CODOL_Scr_DmzSetBroadcast, 0);
   Scr_AddMethod("codol_dmzsetcompassdisc", CODOL_Scr_DmzSetCompassDisc, 0);
   Scr_AddMethod("codol_dmzclearcompassdisc", CODOL_Scr_DmzClearCompassDisc, 0);
+  Scr_AddFunction("codol_dmzsetsunlight", CODOL_Scr_DmzSetSunLight, 0);
+  Scr_AddFunction("codol_dmzprecomposeweapon", CODOL_Scr_DmzPrecomposeWeapon, 0);
+  Scr_AddFunction("codol_dmzsetmatchstat", CODOL_Scr_DmzSetMatchStat, 0);
+  Scr_AddMethod("codol_dmzsetbagslot", CODOL_Scr_DmzSetBagSlot, 0);
+  Scr_AddMethod("codol_dmzsetweaponattach", CODOL_Scr_DmzSetWeaponAttach, 0);
+  Scr_AddMethod("codol_dmzsetgastint", CODOL_Scr_DmzSetGasTint, 0);
   Scr_AddMethod("codol_setzmdeaths", CODOL_Scr_SetZmDeaths, 0);
   Scr_AddMethod("codol_setzmscorestat", CODOL_Scr_SetZmScoreStat, 0);
   Scr_AddMethod("setbatteryenergy", CODOL_Scr_HostSetBatteryEnergy, 0);

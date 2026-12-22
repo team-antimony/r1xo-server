@@ -33,19 +33,22 @@ static void write_inventory(codol_msg_t *w, const codol_player_array_updates_t *
     write_inventory_values(w, u, NULL);
 }
 /* Stats gate (sub_671D80 after the field list): a 17-bit mask, bits 0..2 i16 -> ps+420/+424/+428, bit 3 u8 -> +432,
- * bits 4..16 i16 -> +436..+484 (new in 3.19, meaning unknown, never sent). Bits 0..3 are QA's: health, dead yaw,
- * max health. Every 3.19 snapshot is full against an empty baseline, so leaving the gate off (as before 2026-11-18)
+ * bits 4..16 i16 -> +436..+484 (DMZ armor at +436 [4], DMZ reserve ammo pools at +456..+468 [9..12], and DMZ weapon
+ * mp/dmzLoot.csv row indices at +480/+484 [15..16], verified in s_mp_coPerkStatsTable_csv_6EC3D0 and 11 retail DMZ
+ * demos). Every 3.19 snapshot is full against an empty baseline, so leaving the gate off (as before 2026-11-18)
  * gave the client health 0 / max 0 for the whole match: blood overlay from the moment of spawning, and a death
  * camera stuck at yaw 0. */
 static void write_stats(codol_msg_t *w, const codol_qa_playerstate_t *ps)
 {
-    unsigned i, mask = ps ? ps->stats_mask & 15u : 0u;
+    unsigned i, mask = ps ? (ps->stats_mask & 0x1FFFFu) : 0u;
     CODOL_WriteBits(w, !!mask, 1);
     if (!mask) return;
     CODOL_WriteBits(w, mask, 17);
     for (i = 0; i < 3; ++i)
         if (mask & (1u << i)) CODOL_WriteShort(w, (uint32_t)(uint16_t)(int16_t)ps->stats[i]);
     if (mask & 8u) CODOL_WriteByte(w, (uint32_t)(uint8_t)ps->stats[3]);
+    for (i = 4; i < 17; ++i)
+        if (mask & (1u << i)) CODOL_WriteShort(w, (uint32_t)(uint16_t)(int16_t)ps->stats[i]);
 }
 
 static void write_inventory_values(codol_msg_t *w, const codol_player_array_updates_t *u, const uint16_t *record_values)
@@ -246,13 +249,40 @@ static void write_zarena_skills_gate(codol_msg_t *w, const int16_t skills[7])
     }
 }
 
+/* Trailing gate 12 (3.19 sub_671D80 @ ps+14388..14451 -> sub_52BA80 -> cg+0x192FD0..0x1930C0):
+ * 1-bit present, then sparse loop of 4-bit slot (0..15) + 13-bit value + 1-bit has_more.
+ * Feeds DMZ Jumbotron (shots/players/loot), bottom-left In Play X/Y, and Healing/Attachment bag slots. */
+static void write_dmz_gate12(codol_msg_t *w, const uint16_t vals[16], uint16_t mask)
+{
+    unsigned i, remaining = 0;
+    if (!vals || !mask) {
+        CODOL_WriteBits(w, 0, 1);
+        return;
+    }
+    for (i = 0; i < 16u; ++i)
+        if (mask & (1u << i)) ++remaining;
+    if (!remaining) {
+        CODOL_WriteBits(w, 0, 1);
+        return;
+    }
+    CODOL_WriteBits(w, 1, 1);
+    for (i = 0; i < 16u; ++i) {
+        if (!(mask & (1u << i))) continue;
+        --remaining;
+        CODOL_WriteBits(w, i, 4);
+        CODOL_WriteBits(w, vals[i] & 0x1FFFu, 13);
+        CODOL_WriteBits(w, remaining ? 1u : 0u, 1);
+    }
+}
+
 /* The 13 gates after the reserves (sub_671D80): 7 pre-objective gates
  * (gate 1 = 7-slot Zarena skill block at ps+14560..14615), gate 7 = objectives
  * (32 slots, compass/minimap icons), gate 8 = HUD (archival then current
- * element list, sub_671B60 x2: hitmarkers, timers, splashes), then 4 empty
- * trailing lists. */
+ * element list, sub_671B60 x2: hitmarkers, timers, splashes), then 4 trailing
+ * lists (gates 9..11 empty; gate 12 = 16x13-bit DMZ counters/bag). */
 static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, uint32_t server_time,
-                             const float *center, const int16_t zarena_skills[7])
+                             const float *center, const int16_t zarena_skills[7],
+                             const uint16_t dmz_gate12[16], uint16_t dmz_gate12_mask)
 {
     static uint8_t scratch[32768];
     unsigned i;
@@ -326,7 +356,8 @@ static void write_tail_gates(codol_msg_t *w, const codol_qa_playerstate_t *ps, u
         }
     }
     if (!hud) CODOL_WriteBits(w, 0, 1);
-    for (i = 0; i < 4; ++i) CODOL_WriteBits(w, 0, 1);
+    for (i = 0; i < 3; ++i) CODOL_WriteBits(w, 0, 1);
+    write_dmz_gate12(w, dmz_gate12, dmz_gate12_mask);
 }
 
 /* Bit widths for the 87-field 3.19 client state table (0 = 32-bit float; 0xFF = unused by server). */
@@ -785,7 +816,8 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
         write_inventory_values(&wire, &own, record_values);
     } else
         write_inventory(&wire, s->ps ? s->ps->arrays : NULL);
-    write_tail_gates(&wire, s->ps, s->server_time, s->center, s->zarena_skills);
+    write_tail_gates(&wire, s->ps, s->server_time, s->center, s->zarena_skills,
+                     s->dmz_gate12, s->dmz_gate12_mask);
     /* actor animation commands; a list the format cannot hold is dropped whole (the actors still go out) */
     /* codol_319ActorAnims 0 (default): no commands. The first client to receive them (2026-11-19, 155 commands in one
      * snapshot) failed in the snapshot parser right after ("156 1070": an 11-bit entity number past 1024; "155 bathroom":

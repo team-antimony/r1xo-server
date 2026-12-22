@@ -356,6 +356,18 @@ int CODOL_319MenuSlot(const char *name)
     return -1;
 }
 
+const char *CODOL_319MenuName(unsigned slot)
+{
+#ifdef CODOL_SERVER
+    ncs_load();
+    if (slot < CODOL_319_MENUS && menu_names[slot][0])
+        return menu_names[slot];
+#else
+    (void)slot;
+#endif
+    return NULL;
+}
+
 /* codol_319CategoryTables <dir>: a non-mp match on map M uses <dir>\M\r1-mod_cstypes319.bin (and the r1-mod_*319
  * files beside it, made by tools/r319/gen_ncs319_category.py from that map's and its gametype zone's
  * netconststrings) in place of the client-dumped mp set; an mp match, or a map without its own set, goes back to the
