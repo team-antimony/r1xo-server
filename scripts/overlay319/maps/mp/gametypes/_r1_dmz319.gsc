@@ -386,6 +386,8 @@ dmz_updateGearScore()
 		score += self.dmzPerkCount * 100;
 	if ( isDefined( self.dmzAttachCount ) )
 		score += self.dmzAttachCount * 100;
+	if ( isDefined( self.dmzEquippedAttach ) )
+		score += self.dmzEquippedAttach * 50;
 	if ( isDefined( self.dmzLethal ) && self.dmzLethal != "none" )
 		score += 75;
 	if ( isDefined( self.dmzTactical ) && self.dmzTactical != "none" )
@@ -416,6 +418,76 @@ dmz_trackShots()
 	}
 }
 
+dmz_watchUseKey( eventName, slotKind, slotIdx )
+{
+	self endon( "disconnect" );
+	self endon( "death" );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		self waittill( eventName );
+		if ( !isAlive( self ) || self.sessionstate != "playing" )
+			continue;
+		if ( slotKind == "medkit" )
+			self dmz_useMedkit();
+		else
+			self dmz_useAttachSlot( slotIdx );
+	}
+}
+
+dmz_bindBagHotkeys()
+{
+	if ( self isBot() )
+		return;
+	self notifyOnPlayerCommand( "dmz_use_medkit", "+actionslot 2" );
+	self notifyOnPlayerCommand( "dmz_use_att0", "+actionslot 3" );
+	self notifyOnPlayerCommand( "dmz_use_att1", "+actionslot 4" );
+	self notifyOnPlayerCommand( "dmz_use_att2", "+actionslot 5" );
+	self thread dmz_watchUseKey( "dmz_use_medkit", "medkit", 0 );
+	self thread dmz_watchUseKey( "dmz_use_att0", "attach", 0 );
+	self thread dmz_watchUseKey( "dmz_use_att1", "attach", 1 );
+	self thread dmz_watchUseKey( "dmz_use_att2", "attach", 2 );
+}
+
+dmz_useMedkit()
+{
+	if ( !isDefined( self.dmzHealthPacks ) || self.dmzHealthPacks <= 0 )
+	{
+		self iPrintLn( "No medkits in inventory." );
+		return;
+	}
+	if ( self.health >= self.maxhealth )
+	{
+		self iPrintLn( "Health is already full." );
+		return;
+	}
+	self.dmzHealthPacks--;
+	self codol_dmzsetbagslot( 14, self.dmzHealthPacks );
+	self.health = int( min( self.maxhealth, self.health + 50 ) );
+	self playLocalSound( "scavenger_pack_pickup" );
+	self iPrintLn( "Used Medkit (+50 HP, " + self.dmzHealthPacks + " left)" );
+}
+
+dmz_useAttachSlot( slotIdx )
+{
+	if ( !isDefined( self.dmzAttachBag ) || !isDefined( self.dmzAttachBag[ slotIdx ] ) || self.dmzAttachBag[ slotIdx ] < 0 )
+		return;
+	idx = self.dmzAttachBag[ slotIdx ];
+	self.dmzAttachBag[ slotIdx ] = -1;
+	self codol_dmzsetbagslot( 11 + slotIdx, 0 );
+	if ( !isDefined( self.dmzEquippedAttach ) )
+		self.dmzEquippedAttach = 0;
+	self.dmzEquippedAttach++;
+	cur = self getCurrentWeapon();
+	if ( isDefined( cur ) && cur != "" && cur != "none" )
+		self giveMaxAmmo( cur );
+	if ( idx == 2 || idx == 5 )
+		self setPerk( "specialty_fastreload" );
+	self dmz_updateGearScore();
+	self playLocalSound( "scavenger_pack_pickup" );
+	self iPrintLn( "Equipped " + level.dmzAttachNames[ idx ] + "!" );
+}
+
 dmz_onSpawnPlayer()
 {
 	self.maxhealth = 125;
@@ -425,7 +497,12 @@ dmz_onSpawnPlayer()
 	self.dmzTactical = "none";
 	self.dmzPerkCount = 0;
 	self.dmzAttachCount = 0;
+	self.dmzEquippedAttach = 0;
 	self.dmzHealthPacks = 0;
+	self.dmzAttachBag = [];
+	self.dmzAttachBag[0] = -1;
+	self.dmzAttachBag[1] = -1;
+	self.dmzAttachBag[2] = -1;
 	self codol_setarmor( 0 );
 	self codol_dmzsetbagslot( 11, 0 );
 	self codol_dmzsetbagslot( 12, 0 );
@@ -434,6 +511,7 @@ dmz_onSpawnPlayer()
 	self dmz_updateGearScore();
 	self dmz_applyClientPresentation();
 	self thread dmz_trackShots();
+	self dmz_bindBagHotkeys();
 	if ( level.teamBased )
 		self r1m_afterLoadout( ::dmz_giveStart );
 	if ( level.dmzHypoxiaActive )
@@ -603,6 +681,8 @@ dmz_finalizeDropZones()
 	if ( level.dmzDropsFinalized )
 		return;
 	level.dmzDropsFinalized = true;
+	if ( !level.teamBased )
+		level.disableSpawning = true;
 	codol_dmzsetmatchstat( 4, 0 );
 	foreach ( p in level.players )
 	{
@@ -705,6 +785,13 @@ dmz_onPlayerKilled( eInflictor, attacker, iDamage, sMeansOfDeath, sWeapon, vDir,
 {
 	if ( !self isBot() )
 		self codol_dmzsetgastint( 0, 0 );
+	if ( !level.teamBased && gameFlag( "prematch_done" ) )
+	{
+		self.pers["lives"] = 0;
+		level.disableSpawning = true;
+		if ( !self isBot() )
+			self iPrintLnBold( "Eliminated!" );
+	}
 	dmz_handleFirstBlood( attacker );
 	dmz_handleKillVoiceover( attacker, sMeansOfDeath );
 	dmz_checkSurvivorMilestones();
@@ -974,28 +1061,52 @@ dmz_takeAttach( player, idx )
 {
 	if ( !isDefined( idx ) || idx < 0 || idx >= level.dmzAttachRows.size )
 		return "";
+	if ( !isDefined( player.dmzAttachBag ) )
+	{
+		player.dmzAttachBag = [];
+		player.dmzAttachBag[0] = -1;
+		player.dmzAttachBag[1] = -1;
+		player.dmzAttachBag[2] = -1;
+	}
+	slotIdx = 0;
+	for ( s = 0; s < 3; s++ )
+	{
+		if ( player.dmzAttachBag[ s ] < 0 )
+		{
+			slotIdx = s;
+			break;
+		}
+	}
+	player.dmzAttachBag[ slotIdx ] = idx;
+	row = level.dmzAttachRows[ idx ];
+	player codol_dmzsetbagslot( 11 + slotIdx, ( row * 2 ) + 1 );
 	if ( !isDefined( player.dmzAttachCount ) )
 		player.dmzAttachCount = 0;
-	slot = 11 + ( player.dmzAttachCount % 3 );
-	row = level.dmzAttachRows[ idx ];
-	player codol_dmzsetbagslot( slot, ( row * 2 ) + 1 );
 	if ( player.dmzAttachCount < 3 )
 		player.dmzAttachCount++;
 	player dmz_updateGearScore();
-	return "Picked up Attachment: " + level.dmzAttachNames[ idx ];
+	keyNum = 5 + slotIdx;
+	return "Picked up " + level.dmzAttachNames[ idx ] + " (Press " + keyNum + " to equip)";
 }
 
 dmz_takeHealth( player, heal )
 {
 	if ( !isDefined( heal ) )
 		heal = 50;
-	player.health = min( player.maxhealth, player.health + heal );
 	if ( !isDefined( player.dmzHealthPacks ) )
 		player.dmzHealthPacks = 0;
-	if ( player.dmzHealthPacks < 4 )
+	if ( player.dmzHealthPacks < 5 )
+	{
 		player.dmzHealthPacks++;
-	player codol_dmzsetbagslot( 14, player.dmzHealthPacks );
-	return "Picked up Medkit (+" + heal + " HP)";
+		player codol_dmzsetbagslot( 14, player.dmzHealthPacks );
+		return "Picked up Medkit (Press 4 to heal, " + player.dmzHealthPacks + "/5)";
+	}
+	if ( player.health < player.maxhealth )
+	{
+		player.health = int( min( player.maxhealth, player.health + heal ) );
+		return "Medkit bag full - healed +" + heal + " HP";
+	}
+	return "Medkit bag full (5/5)";
 }
 
 dmz_takeArmor( player, tier )
