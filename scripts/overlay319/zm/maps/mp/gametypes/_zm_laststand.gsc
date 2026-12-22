@@ -6,6 +6,8 @@
 
 init_laststand()
 {
+	precacheString( &"MPUI_BLEEDING_OUT" );
+	precacheMenu( "respawnpopupmenurevive" );
 	level.zm_laststand_ready = true;
 }
 
@@ -52,7 +54,12 @@ zm_apply_downed_vision()
 
 zm_clear_downed_vision()
 {
-	self visionSetNakedForPlayer( "", 0.25 );
+	restoreVision = "";
+	if ( isDefined( level.zm_vision ) && level.zm_vision != "" )
+	{
+		restoreVision = level.zm_vision;
+	}
+	self visionSetNakedForPlayer( restoreVision, 0.25 );
 	self setBlurForPlayer( 0, 0.25 );
 	self zm_destroy_bleedout_hud();
 }
@@ -85,6 +92,7 @@ zm_create_bleedout_hud( seconds )
 	hud.foreground = true;
 	hud.hidewheninmenu = true;
 	hud.alpha = 1;
+	hud.label = &"MPUI_BLEEDING_OUT";
 	hud setValue( int( seconds ) );
 	self.zm_bleedout_hud = hud;
 }

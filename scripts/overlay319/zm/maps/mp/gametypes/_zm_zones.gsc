@@ -189,6 +189,7 @@ init_zones( initialZoneName )
 {
 	level.zm_spawn_zones = [];
 	level.zm_enemy_spawns = [];
+	level.zm_dog_spawns = [];
 	level.zm_active_zones = [];
 	level.zm_zone_mode = getDvar( "mapname" );
 	init_zone_volumes();
@@ -217,6 +218,7 @@ init_zone_volumes()
 			zone.spawner_target = "";
 			zone.volumes = [];
 			zone.spawners = [];
+			zone.dog_spawners = [];
 			zone.enabled = false;
 			level.zm_spawn_zones[ level.zm_spawn_zones.size ] = zone;
 		}
@@ -229,6 +231,7 @@ init_zone_volumes()
 		zone.spawner_target = "";
 		zone.volumes = [];
 		zone.spawners = [];
+		zone.dog_spawners = [];
 		zone.enabled = true;
 		level.zm_spawn_zones[ 0 ] = zone;
 	}
@@ -278,6 +281,29 @@ zm_zone_short_spawner_name( zoneName )
 	return undefined;
 }
 
+bind_zone_dog_spawners( zone, expected, alt )
+{
+	dogs = common_scripts\utility::getstructarray( expected + "_dog", "targetname" );
+	if ( isDefined( dogs ) )
+	{
+		for ( d = 0; d < dogs.size; d++ )
+		{
+			zone.dog_spawners[ zone.dog_spawners.size ] = dogs[ d ];
+		}
+	}
+	if ( isDefined( alt ) && alt != expected )
+	{
+		altDogs = common_scripts\utility::getstructarray( alt + "_dog", "targetname" );
+		if ( isDefined( altDogs ) )
+		{
+			for ( d = 0; d < altDogs.size; d++ )
+			{
+				zone.dog_spawners[ zone.dog_spawners.size ] = altDogs[ d ];
+			}
+		}
+	}
+}
+
 bind_zone_spawners()
 {
 	allSpawners = [];
@@ -288,11 +314,6 @@ bind_zone_spawners()
 		{
 			allSpawners[ allSpawners.size ] = structSpawners[ s ];
 		}
-	}
-	entSpawners = getEntArray( "zombie_spawner", "script_noteworthy" );
-	for ( s = 0; s < entSpawners.size; s++ )
-	{
-		allSpawners[ allSpawners.size ] = entSpawners[ s ];
 	}
 	level.zm_all_spawner_points = allSpawners;
 	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
@@ -312,6 +333,7 @@ bind_zone_spawners()
 				zone.spawners[ zone.spawners.size ] = sp;
 			}
 		}
+		bind_zone_dog_spawners( zone, expected, alt );
 	}
 }
 
@@ -344,6 +366,7 @@ refresh_zones()
 		}
 	}
 	new_spawns = [];
+	new_dogs = [];
 	active = [];
 	for ( i = 0; i < level.zm_spawn_zones.size; i++ )
 	{
@@ -352,6 +375,7 @@ refresh_zones()
 		{
 			active[ active.size ] = zone.name;
 			new_spawns = append_zone_spawners( new_spawns, zone );
+			new_dogs = append_zone_dog_spawners( new_dogs, zone );
 		}
 	}
 	if ( new_spawns.size < 1 )
@@ -363,10 +387,23 @@ refresh_zones()
 			{
 				active[ active.size ] = zone.name;
 				new_spawns = append_zone_spawners( new_spawns, zone );
+				new_dogs = append_zone_dog_spawners( new_dogs, zone );
+			}
+		}
+	}
+	if ( new_dogs.size < 1 )
+	{
+		for ( i = 0; i < level.zm_spawn_zones.size; i++ )
+		{
+			zone = level.zm_spawn_zones[ i ];
+			if ( zone.enabled )
+			{
+				new_dogs = append_zone_dog_spawners( new_dogs, zone );
 			}
 		}
 	}
 	level.zm_enemy_spawns = new_spawns;
+	level.zm_dog_spawns = new_dogs;
 	level.zm_active_zones = active;
 }
 
@@ -375,6 +412,19 @@ append_zone_spawners( out, zone )
 	for ( j = 0; j < zone.spawners.size; j++ )
 	{
 		out[ out.size ] = zone.spawners[ j ];
+	}
+	return out;
+}
+
+append_zone_dog_spawners( out, zone )
+{
+	if ( !isDefined( zone.dog_spawners ) )
+	{
+		return out;
+	}
+	for ( j = 0; j < zone.dog_spawners.size; j++ )
+	{
+		out[ out.size ] = zone.dog_spawners[ j ];
 	}
 	return out;
 }
@@ -396,4 +446,13 @@ get_active_spawner_points()
 		return [];
 	}
 	return level.zm_enemy_spawns;
+}
+
+get_active_dog_spawner_points()
+{
+	if ( !isDefined( level.zm_dog_spawns ) )
+	{
+		return [];
+	}
+	return level.zm_dog_spawns;
 }

@@ -15,25 +15,21 @@ zm_init_rule_profile()
 {
 	profile = spawnStruct();
 	profile.rounds = level.zm_round_limit;
-	profile.holdout_seconds = 0.0;
+	profile.holdout_seconds = 15.0;
 	profile.charge_seconds = 180.0;
-	if ( level.zm_difficulty == 2 )
+	if ( level.zm_difficulty == 1 )
 	{
+		profile.holdout_seconds = 25.0;
+	}
+	else if ( level.zm_difficulty >= 2 )
+	{
+		profile.holdout_seconds = 45.0;
 		profile.charge_seconds = 240.0;
 	}
 	profile.portal_seconds = 60.0;
 	profile.boss_first_delay_sec = 15.0;
 	profile.boss_interval_sec = 60.0;
 	profile.bleedout_seconds = 40.0;
-	mapname = getDvar( "mapname" );
-	if ( level.zm_difficulty == 2 && ( mapname == "zm_prototype_sh" || mapname == "zm_asylum_sh" ) )
-	{
-		profile.holdout_seconds = 45.0;
-		if ( mapname == "zm_prototype_sh" )
-		{
-			profile.bleedout_seconds = 40.0;
-		}
-	}
 	level.zm_rule_profile = profile;
 }
 
@@ -647,6 +643,23 @@ reset_wet_eyes_on_death()
 	}
 }
 
+is_zombie_melee_damage( eAttacker, eInflictor, sWeapon )
+{
+	if ( isDefined( eAttacker ) && isDefined( eAttacker.is_zombie ) && eAttacker.is_zombie )
+	{
+		return true;
+	}
+	if ( isDefined( eInflictor ) && isDefined( eInflictor.is_zombie ) && eInflictor.is_zombie )
+	{
+		return true;
+	}
+	if ( isDefined( sWeapon ) && ( sWeapon == "zombie_melee" || sWeapon == "dog_bite_zm" ) )
+	{
+		return true;
+	}
+	return false;
+}
+
 player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset )
 {
 	if ( level.game_ended || ( isDefined( self.zm_escaped ) && self.zm_escaped ) )
@@ -665,21 +678,25 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 	{
 		return;
 	}
-	if ( isDefined( eAttacker ) && isDefined( eAttacker.is_zombie ) && eAttacker.is_zombie )
+	if ( is_zombie_melee_damage( eAttacker, eInflictor, sWeapon ) )
 	{
 		now = getTime();
-		if ( isDefined( self.ignoreAttacker ) && self.ignoreAttacker == eAttacker )
+		if ( isDefined( eAttacker ) && isDefined( self.ignoreAttacker ) && self.ignoreAttacker == eAttacker )
 		{
 			return;
 		}
-		if ( isDefined( self.zm_last_zombie_hit_ms ) && now - self.zm_last_zombie_hit_ms < 120 )
+		if ( isDefined( self.zm_last_zombie_hit_ms ) && now - self.zm_last_zombie_hit_ms < 500 )
 		{
 			return;
 		}
 		self.zm_last_zombie_hit_ms = now;
-		self.ignoreAttacker = eAttacker;
-		self thread remove_ignore_attacker();
-		iDamage = clamp_zombie_melee_damage( eAttacker, iDamage );
+		if ( isDefined( eAttacker ) )
+		{
+			self.ignoreAttacker = eAttacker;
+			self thread remove_ignore_attacker();
+		}
+		iDamage = clamp_zombie_melee_damage( eAttacker, eInflictor, sWeapon, iDamage );
+		self thread show_zombie_claw_hit();
 	}
 	if ( iDamage <= 0 )
 	{
@@ -689,19 +706,69 @@ player_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, 
 	self finishPlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
 }
 
-clamp_zombie_melee_damage( attacker, rawDamage )
+show_zombie_claw_hit()
+{
+	self endon( "disconnect" );
+	if ( isDefined( self.isbot ) && self.isbot )
+	{
+		return;
+	}
+	self shellShock( "pain_zm", 0.5 );
+	shader = "zombie_claw" + ( 1 + randomInt( 4 ) );
+	if ( isDefined( self.zm_claw_hud ) )
+	{
+		self.zm_claw_hud destroy();
+		self.zm_claw_hud = undefined;
+	}
+	hud = newClientHudElem( self );
+	hud.horzAlign = "fullscreen";
+	hud.vertAlign = "fullscreen";
+	hud.x = 0;
+	hud.y = 0;
+	hud.sort = 5;
+	hud.archived = false;
+	hud.alpha = 0.75;
+	hud setShader( shader, 640, 480 );
+	self.zm_claw_hud = hud;
+	wait( 0.25 );
+	if ( isDefined( hud ) )
+	{
+		hud fadeOverTime( 0.45 );
+		hud.alpha = 0;
+		wait( 0.5 );
+	}
+	if ( isDefined( hud ) )
+	{
+		hud destroy();
+	}
+	if ( isDefined( self ) && isDefined( self.zm_claw_hud ) && self.zm_claw_hud == hud )
+	{
+		self.zm_claw_hud = undefined;
+	}
+}
+
+clamp_zombie_melee_damage( attacker, inflictor, sWeapon, rawDamage )
 {
 	// Classic ZM 2-hit / 4-hit-Jugg TTK (never 1-shots full 100 HP player).
-	if ( isDefined( attacker.zm_special_kind ) )
+	actor = attacker;
+	if ( !isDefined( actor ) && isDefined( inflictor ) )
 	{
-		if ( attacker.zm_special_kind == "dog" )
+		actor = inflictor;
+	}
+	if ( isDefined( actor ) && isDefined( actor.zm_special_kind ) )
+	{
+		if ( actor.zm_special_kind == "dog" )
 		{
 			return 40;
 		}
-		if ( attacker.zm_special_kind == "heavy" || attacker.zm_special_kind == "heavy_armed" )
+		if ( actor.zm_special_kind == "heavy" || actor.zm_special_kind == "heavy_armed" )
 		{
 			return 60;
 		}
+	}
+	if ( isDefined( sWeapon ) && sWeapon == "dog_bite_zm" )
+	{
+		return 40;
 	}
 	return 50;
 }
@@ -711,7 +778,7 @@ remove_ignore_attacker()
 	self notify( "new_ignore_attacker" );
 	self endon( "new_ignore_attacker" );
 	self endon( "disconnect" );
-	wait( 0.35 );
+	wait( 0.50 );
 	self.ignoreAttacker = undefined;
 }
 
@@ -901,9 +968,34 @@ cleanup_on_end()
 	}
 }
 
+zm_wait_round_one_grace()
+{
+	graceSec = 10.0;
+	if ( isDefined( level.zm_difficulty ) && level.zm_difficulty == 0 )
+	{
+		graceSec = 12.0;
+	}
+	else if ( isDefined( level.zm_difficulty ) && level.zm_difficulty >= 2 )
+	{
+		graceSec = 8.0;
+	}
+	deadline = getTime() + int( graceSec * 1000 );
+	zm_log( "round 1 grace: " + graceSec + "s" );
+	while ( getTime() < deadline && !level.game_ended )
+	{
+		wait( 0.25 );
+	}
+}
+
 round_loop()
 {
 	level endon( "end_game" );
+	zm_wait_for_round_players( 0.2 );
+	if ( level.game_ended )
+	{
+		return;
+	}
+	zm_wait_round_one_grace();
 	while ( !level.game_ended )
 	{
 		zm_wait_for_round_players( 0.2 );
@@ -981,14 +1073,15 @@ zm_complete_round()
 		return false;
 	}
 	between = zm_get_var( "zombie_between_round_time", 10 ) * 1.0;
-	if ( between > 5.0 )
+	if ( isDefined( level.zm_difficulty ) && level.zm_difficulty == 0 && between < 12.0 )
 	{
-		between = 5.0;
+		between = 12.0;
 	}
 	if ( between < 1.0 )
 	{
-		between = 1.0;
+		between = 10.0;
 	}
+	zm_log( "between round breather: " + between + "s" );
 	level notify( "between_round_start" );
 	wait( between * 1.0 );
 	if ( level.game_ended )
