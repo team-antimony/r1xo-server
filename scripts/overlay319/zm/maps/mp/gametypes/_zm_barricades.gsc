@@ -422,24 +422,22 @@ zombie_try_window_reach_attack( barrier, spot )
 		return false;
 	}
 	self.allowpain = false;
-	self animscripted( "window_attack", spot, barrier.face_angles, clip, "normal", %body, 1.0, 0.2 );
+	self animscripted( "window_attack", spot, barrier.face_angles, clip, "normal", %body, 1.0, 0.3 );
 	len = getAnimLength( clip );
 	if ( !isDefined( len ) || len <= 0.2 )
 	{
 		len = 1.0;
 	}
-	self zombie_wait_scripted_note( "window_attack", "fire", len, near );
-	self stopanimscripted();
-	self.allowpain = true;
+	self zombie_wait_scripted_note( "window_attack", "fire", len, near, undefined );
 	return true;
 }
 
-zombie_wait_scripted_note( flag, targetNote, maxLen, meleeTarget )
+zombie_wait_scripted_note( flag, targetNote, maxLen, meleeTarget, barrier )
 {
 	state = spawnStruct();
 	state.hit = false;
 	state.done = false;
-	self thread zm_scripted_note_listener( flag, targetNote, state, meleeTarget );
+	self thread zm_scripted_note_listener( flag, targetNote, state, meleeTarget, barrier );
 	self thread zm_scripted_note_timeout( state, maxLen );
 	while ( !state.done && isDefined( self ) && isAlive( self ) )
 	{
@@ -449,7 +447,7 @@ zombie_wait_scripted_note( flag, targetNote, maxLen, meleeTarget )
 	return state.hit;
 }
 
-zm_scripted_note_listener( flag, targetNote, state, meleeTarget )
+zm_scripted_note_listener( flag, targetNote, state, meleeTarget, barrier )
 {
 	self endon( "death" );
 	state endon( "stop_scripted_wait" );
@@ -461,17 +459,16 @@ zm_scripted_note_listener( flag, targetNote, state, meleeTarget )
 			state.done = true;
 			return;
 		}
-		if ( note == targetNote )
+		if ( note == targetNote && !state.hit )
 		{
 			state.hit = true;
 			if ( isDefined( meleeTarget ) && isAlive( meleeTarget ) && distanceSquared( self.origin, meleeTarget.origin ) <= 6400 )
 			{
 				meleeTarget doDamage( 50, self.origin, self, self, 0, "MOD_MELEE", 0, "zombie_melee" );
 			}
-			if ( targetNote == "board" )
+			if ( targetNote == "board" && isDefined( barrier ) && barrier.intact > 0 )
 			{
-				state.done = true;
-				return;
+				zm_tear_one( barrier );
 			}
 		}
 	}
@@ -485,10 +482,42 @@ zm_scripted_note_timeout( state, maxLen )
 	state.done = true;
 }
 
+zombie_tear_one_cycle( barrier, spot, side )
+{
+	clip = self zombie_pick_scripted_tear( side );
+	if ( !isDefined( clip ) )
+	{
+		wait( 0.5 );
+		zm_tear_one( barrier );
+		return;
+	}
+	rate = 1.0;
+	if ( isDefined( self.animplaybackrate ) )
+	{
+		rate = self.animplaybackrate;
+	}
+	len = getAnimLength( clip );
+	if ( !isDefined( len ) || len <= 0.2 )
+	{
+		len = 1.6;
+	}
+	if ( rate > 0.1 )
+	{
+		len = len / rate;
+	}
+	self animscripted( "tear_anim", spot, barrier.face_angles, clip, "normal", %body, rate, 0.3 );
+	hit = self zombie_wait_scripted_note( "tear_anim", "board", len + 0.1, undefined, barrier );
+	if ( !hit && isDefined( self ) && isAlive( self ) && barrier.intact > 0 )
+	{
+		zm_tear_one( barrier );
+	}
+}
+
 zombie_tear_barrier( barrier, slot )
 {
 	spot = barrier.attack_spots[ slot ];
 	side = barrier.attack_spot_sides[ slot ];
+	self.allowpain = false;
 	while ( barrier.intact > 0 )
 	{
 		if ( !isDefined( self ) || !isAlive( self ) )
@@ -497,44 +526,23 @@ zombie_tear_barrier( barrier, slot )
 		}
 		if ( distanceSquared( self.origin, spot ) > 4900 )
 		{
+			self stopanimscripted();
+			self.allowpain = true;
 			return false;
 		}
 		if ( randomInt( 100 ) < 35 && self zombie_try_window_reach_attack( barrier, spot ) )
 		{
 			continue;
 		}
-		clip = self zombie_pick_scripted_tear( side );
-		if ( !isDefined( clip ) )
-		{
-			wait( 0.5 );
-			zm_tear_one( barrier );
-			continue;
-		}
-		rate = 1.0;
-		if ( isDefined( self.animplaybackrate ) )
-		{
-			rate = self.animplaybackrate;
-		}
-		len = getAnimLength( clip );
-		if ( !isDefined( len ) || len <= 0.2 )
-		{
-			len = 1.4;
-		}
-		self.allowpain = false;
-		self animscripted( "tear_anim", spot, barrier.face_angles, clip, "normal", %body, rate, 0.2 );
-		self zombie_wait_scripted_note( "tear_anim", "board", len, undefined );
-		if ( isDefined( self ) && isAlive( self ) && barrier.intact > 0 )
-		{
-			zm_tear_one( barrier );
-		}
-		wait( 0.25 );
-		if ( isDefined( self ) && isAlive( self ) )
-		{
-			self stopanimscripted();
-			self.allowpain = true;
-		}
+		self zombie_tear_one_cycle( barrier, spot, side );
 	}
-	return isDefined( self ) && isAlive( self );
+	if ( isDefined( self ) && isAlive( self ) )
+	{
+		self stopanimscripted();
+		self.allowpain = true;
+		return true;
+	}
+	return false;
 }
 
 zombie_fallback_climb_in( barrier )
