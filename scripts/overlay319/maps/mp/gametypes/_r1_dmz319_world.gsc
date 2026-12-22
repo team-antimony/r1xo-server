@@ -431,11 +431,57 @@ dmzw_randomPointInCircle()
 		rad = level.dmzRadius * 0.65;
 	ang = randomFloat( 360 );
 	dist = randomFloat( rad );
-	pt = ( centre[0] + cos( ang ) * dist, centre[1] + sin( ang ) * dist, centre[2] + 1200 );
-	trace = bullettrace( pt, pt + ( 0, 0, -4096 ), false, undefined );
+	pt = ( centre[0] + cos( ang ) * dist, centre[1] + sin( ang ) * dist, centre[2] + 3200 );
+	trace = bullettrace( pt, pt + ( 0, 0, -5200 ), false, undefined );
 	if ( isDefined( trace ) && isDefined( trace["position"] ) )
 		return trace["position"];
 	return ( pt[0], pt[1], centre[2] );
+}
+
+dmzw_groundAt( pt )
+{
+	top = ( pt[0], pt[1], pt[2] + 64 );
+	bot = ( pt[0], pt[1], pt[2] - 192 );
+	tr = bullettrace( top, bot, false, undefined );
+	if ( isDefined( tr ) && isDefined( tr["position"] ) )
+		return tr["position"];
+	return pt;
+}
+
+dmzw_isSkyOpen( pt )
+{
+	start = ( pt[0], pt[1], pt[2] + 48 );
+	sky = ( pt[0], pt[1], pt[2] + 3200 );
+	tr = bullettrace( start, sky, false, undefined );
+	if ( !isDefined( tr ) || !isDefined( tr["fraction"] ) )
+		return true;
+	return tr["fraction"] >= 0.99;
+}
+
+dmzw_airdropGroundPoint()
+{
+	centre = level.mapCenter;
+	rad = 2000;
+	if ( isDefined( level.dmzCentre ) )
+		centre = level.dmzCentre;
+	if ( isDefined( level.dmzRadius ) && level.dmzRadius > 200 )
+		rad = level.dmzRadius * 0.72;
+	nodes = getAllNodes();
+	if ( isDefined( nodes ) && nodes.size > 0 )
+	{
+		for ( tries = 0; tries < 80; tries++ )
+		{
+			node = nodes[ randomInt( nodes.size ) ];
+			if ( !isDefined( node ) || !isDefined( node.origin ) )
+				continue;
+			if ( distance2D( node.origin, centre ) > rad )
+				continue;
+			if ( !dmzw_isSkyOpen( node.origin ) )
+				continue;
+			return dmzw_groundAt( node.origin );
+		}
+	}
+	return dmzw_randomPointInCircle();
 }
 
 dmzw_airdropLoop( dropTakeFunc )
@@ -468,7 +514,7 @@ dmzw_spawnAirdrop( dropTakeFunc )
 	dmzw_playLocalAll( "mp_enemy_obj_taken_dmz" );
 	wait 1.0;
 	dmzw_playLocalAll( "BC_1mc_crate_is_dropping" );
-	ground = dmzw_randomPointInCircle();
+	ground = dmzw_airdropGroundPoint();
 	startPos = ground + ( 0, 0, 3200 );
 	crate = spawn( "script_model", startPos );
 	if ( !isDefined( crate ) )
@@ -491,9 +537,9 @@ dmzw_spawnAirdrop( dropTakeFunc )
 
 	objSlot = dmzw_allocObjSlot();
 	objective_add( objSlot, "active", startPos, "compass_dmz_airdrop" );
-	crate moveTo( ground + ( 0, 0, 12 ), 14.0 );
+	crate moveTo( ground, 14.0 );
 	if ( isDefined( chute ) )
-		chute moveTo( ground + ( 0, 0, 60 ), 14.0 );
+		chute moveTo( ground + ( 0, 0, 48 ), 14.0 );
 
 	for ( t = 0; t < 28 && isDefined( crate ); t++ )
 	{

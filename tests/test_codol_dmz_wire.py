@@ -143,6 +143,100 @@ class DMZWireTests(unittest.TestCase):
         self.assertIn('Com_sprintf(out, out_size, "l %s 1.00", arg);', csmap)
         self.assertIn("cmd[0] == 'p' || cmd[0] == 'h'", csmap)
 
+    def test_location_selection_info_field_143_roundtrip(self):
+        """Verify 3.19 playerState field 143 (offset 0x27c = 636, 8 bits) round-trips
+        location_selection_info = 9 (retail DMZ prematch drop-zone selector) cleanly."""
+        import sys
+        oracle_dir = str(ROOT / 'tests' / 'oracle_319')
+        if oracle_dir not in sys.path:
+            sys.path.insert(0, oracle_dir)
+        from oracle_319 import Oracle319, BitReader319
+
+        ps_harness = r'''
+#include <stdio.h>
+#include <string.h>
+#include "codol_msg.h"
+#include "codol_qa_playerstate.h"
+
+/* Minimal stubs for standalone link of codol_qa_playerstate.c */
+int CODOL_319SendWeaponAnims(void) { return 1; }
+int CODOL_319TraceWeaponAnims(void) { return 0; }
+void CODOL_319Trace(const char *fmt, ...) { (void)fmt; }
+const char *CODOL_319WeaponName(unsigned id) { (void)id; return NULL; }
+int CODOL_319AnimSlot(const char *w, const char *c) { (void)w; (void)c; return -1; }
+const char *CODOL_319ArmsName(void) { return "none"; }
+int CODOL_319ArmsModel(void) { return 0; }
+int CODOL_319ComposedFirst(void) { return 1224; }
+unsigned CODOL_319ServerAltToClient(int c, unsigned a) { (void)c; return a; }
+
+static int emit(const char *path, uint32_t locsel)
+{
+    uint8_t buf[512];
+    codol_msg_t m;
+    codol_qa_playerstate_t ps;
+    FILE *f;
+    memset(&ps, 0, sizeof(ps));
+    ps.command_time = 10500;
+    ps.client_num = 0;
+    ps.speed = 190;
+    ps.gravity = 800;
+    ps.ground_entity = CODOL_QA_ENTITY_WORLD;
+    ps.move_speed_scale = 1.0f;
+    ps.view_height = 60.0f;
+    ps.view_height_target = 60;
+    ps.predicted = 1;
+    ps.location_selection_info = locsel;
+    CODOL_MsgWriteInit(&m, buf, sizeof(buf));
+    if (!CODOL_WriteQAPlayerStateFields(&m, &ps)) return 1;
+    /* Write empty trailing gates (stats, clips, weapons, reserves, 7 pre-obj, obj, hud, 4 tail) */
+    for (int i = 0; i < 17; ++i) CODOL_WriteBits(&m, 0, 1);
+    f = fopen(path, "wb");
+    if (!f) return 2;
+    fwrite(buf, 1, m.size, f);
+    fclose(f);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 3) return 1;
+    if (emit(argv[1], 9u) != 0) return 2;
+    if (emit(argv[2], 0u) != 0) return 3;
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory(prefix='codol-locsel-') as td:
+            src = Path(td) / 'ps_harness.c'
+            exe = Path(td) / ('ps_harness.exe' if os.name == 'nt' else 'ps_harness')
+            out9 = Path(td) / 'locsel9.bin'
+            out0 = Path(td) / 'locsel0.bin'
+            src.write_text(ps_harness, encoding='utf-8')
+            cmd = [
+                CC, '-m32', '-std=gnu11', '-Wall', '-Wextra', '-O2',
+                '-I' + str(ROOT / 'src/codol/net'),
+                '-I' + str(ROOT / 'src/codol/snapshot'),
+                '-I' + str(ROOT / 'src/codol/r319'),
+                '-I' + str(ROOT / 'src/codol/assets/v461'),
+                str(src),
+                str(ROOT / 'src/codol/snapshot/codol_qa_playerstate.c'),
+                str(ROOT / 'src/codol/snapshot/codol_delta.c'),
+                str(ROOT / 'src/codol/r319/codol_319_entities.c'),
+                str(ROOT / 'src/codol/net/codol_msg.c'),
+                '-lm', '-o', str(exe),
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            subprocess.run([str(exe), str(out9), str(out0)], check=True)
+            oracle = Oracle319()
+            r9 = BitReader319(out9.read_bytes())
+            self.assertEqual(r9.readbit(), 0)
+            ps9 = oracle.parse_playerstate(r9, {}, 10500)
+            self.assertEqual(ps9.get(636), 9)
+            r0 = BitReader319(out0.read_bytes())
+            self.assertEqual(r0.readbit(), 0)
+            ps0 = oracle.parse_playerstate(r0, {}, 10500)
+            self.assertEqual(ps0.get(636, 0), 0)
+
 
 if __name__ == '__main__':
     unittest.main()

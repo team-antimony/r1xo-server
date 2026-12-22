@@ -47,6 +47,11 @@ typedef struct {
     int32_t delta_time;
     int32_t killcam_entity;
     int32_t killcam_lookat_entity;
+    /* Location selection overlay (QA field 143 ps+564, 3.19 field 143 ps+0x27c, 8 bits, hint 0):
+     * bits 0..1 selector (1..3 -> 3.19 CS 2564+sel), bits 2..6 radius (0..31), bit 7 directional.
+     * Verified in retail 3.19 DMZ demos (value 9 during prematch drop-zone selection, 0 at t0)
+     * and client sub_441B20 / sub_5B22D0. */
+    uint32_t location_selection_info;
     /* view = usercmd angles + delta_angles on both ends; without them the client and
      * server disagree on which way is forward and the server's corrections fight
      * prediction. Degrees, QA indices 70, 45, 191 (code -100). */

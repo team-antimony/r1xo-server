@@ -23,6 +23,7 @@ dmz_main( teamBased )
 	level.teamBased = teamBased;
 	level.killstreakRewards = false;
 	level.dmzPeakAlive = 0;
+	level.dmzDropsFinalized = false;
 	level.dmzFirstBloodDone = false;
 	level.dmzHalfDeadDone = false;
 	level.dmzFinalThreeDone = false;
@@ -31,6 +32,7 @@ dmz_main( teamBased )
 	dmz_lootTables();
 	level.dmzStart = "usp_mp";
 	precacheItem( level.dmzStart );
+	precacheLocationSelector( "map_artillery_selector" );
 	dmz_resolve_loot_models();
 	dmzw_precache();
 	r1m_wrapDamage( ::dmz_filterDamage );
@@ -249,13 +251,7 @@ dmz_trackPeakAlive()
 {
 	level endon( "game_ended" );
 	gameFlagWait( "prematch_done" );
-	foreach ( p in level.players )
-	{
-		if ( !isDefined( p ) || p isBot() )
-			continue;
-		p setBlurForPlayer( 0, 0.3 );
-		p closeMenu();
-	}
+	dmz_finalizeDropZones();
 	for ( i = 0; i < 10; i++ )
 	{
 		alive = dmz_countAlive();
@@ -317,6 +313,8 @@ dmz_onSpawnPlayer()
 		self r1m_afterLoadout( ::dmz_giveStart );
 	if ( level.dmzHypoxiaActive )
 		self allowSprint( false );
+	if ( !self isBot() && !gameFlag( "prematch_done" ) )
+		self thread dmz_dropZoneSelect();
 }
 
 dmz_giveStart()
@@ -352,29 +350,150 @@ dmz_deployClient()
 	self.pers["class"] = "class0";
 	self.class = self.pers["class"];
 	self thread maps\mp\gametypes\_playerlogic::spawnClient();
-	self thread dmz_deployStarterLoot();
 	return true;
 }
 
-dmz_deployStarterLoot()
+dmz_groundTrace( pos, ignoreEnt )
+{
+	top = ( pos[0], pos[1], pos[2] + 64 );
+	bot = ( pos[0], pos[1], pos[2] - 512 );
+	tr = bullettrace( top, bot, false, ignoreEnt );
+	if ( isDefined( tr ) && isDefined( tr["position"] ) )
+		return tr["position"];
+	return pos;
+}
+
+dmz_resolveDropPoint( rawPos )
+{
+	nodes = getAllNodes();
+	bestNode = undefined;
+	bestDist = 1488;
+	if ( isDefined( nodes ) && nodes.size > 0 )
+	{
+		for ( i = 0; i < nodes.size; i++ )
+		{
+			node = nodes[i];
+			if ( !isDefined( node ) || !isDefined( node.origin ) )
+				continue;
+			d = distance2D( rawPos, node.origin );
+			if ( d < bestDist )
+			{
+				bestDist = d;
+				bestNode = node.origin;
+			}
+		}
+	}
+	if ( isDefined( bestNode ) )
+		return dmz_groundTrace( bestNode, undefined ) + ( 0, 0, 4 );
+	top = ( rawPos[0], rawPos[1], 4000 );
+	bot = ( rawPos[0], rawPos[1], -2000 );
+	tr = bullettrace( top, bot, false, undefined );
+	if ( isDefined( tr ) && isDefined( tr["position"] ) )
+		return tr["position"] + ( 0, 0, 4 );
+	return dmz_groundTrace( rawPos, undefined ) + ( 0, 0, 4 );
+}
+
+dmz_clearDropAnchor()
+{
+	if ( !isDefined( self.dmzDropAnchor ) )
+		return;
+	self.dmzDropAnchor codol_dmzclearcompassdisc();
+	self.dmzDropAnchor delete();
+	self.dmzDropAnchor = undefined;
+}
+
+dmz_dropDiscLoop()
+{
+	self endon( "disconnect" );
+	level endon( "prematch_done" );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		if ( isDefined( self.dmzDropAnchor ) )
+			self.dmzDropAnchor codol_dmzsetcompassdisc( 5, 1488 );
+		wait 0.35;
+	}
+}
+
+dmz_dropWatchDisconnect()
 {
 	level endon( "game_ended" );
-	self endon( "disconnect" );
-	for ( i = 0; i < 30 && ( !isAlive( self ) || self.sessionstate != "playing" ); i++ )
-		wait 0.1;
-	if ( !isAlive( self ) )
+	self waittill( "disconnect" );
+	self dmz_clearDropAnchor();
+}
+
+dmz_dropZoneSelect()
+{
+	if ( isDefined( self.dmzDropWatching ) && self.dmzDropWatching )
 		return;
-	origin = self.origin;
-	for ( i = 0; i < 4; i++ )
+	self.dmzDropWatching = true;
+	self endon( "disconnect" );
+	level endon( "prematch_done" );
+	level endon( "game_ended" );
+	self thread dmz_dropWatchDisconnect();
+	for ( i = 0; i < 40 && ( !isAlive( self ) || self.sessionstate != "playing" ); i++ )
+		wait 0.05;
+	if ( !isAlive( self ) || gameFlag( "prematch_done" ) )
+		return;
+	self beginLocationSelection( "map_artillery_selector", 0, 1488 );
+	self iPrintLn( "Select your drop zone on the map (Left-Click to mark)." );
+	self thread dmz_dropDiscLoop();
+	for ( ;; )
+	{
+		self waittill( "confirm_location", pickPos, pickYaw );
+		if ( gameFlag( "prematch_done" ) )
+			return;
+		resolved = dmz_resolveDropPoint( pickPos );
+		self.dmzDropOrigin = resolved;
+		if ( !isDefined( self.dmzDropAnchor ) )
+		{
+			self.dmzDropAnchor = spawn( "script_model", resolved );
+			if ( isDefined( self.dmzDropAnchor ) )
+				self.dmzDropAnchor codol_dmzsetbroadcast();
+		}
+		else
+			self.dmzDropAnchor.origin = resolved;
+		if ( isDefined( self.dmzDropAnchor ) )
+			self.dmzDropAnchor codol_dmzsetcompassdisc( 5, 1488 );
+		self playLocalSound( "scavenger_pack_pickup" );
+		self iPrintLn( "Drop zone marked! Click again to move before match start." );
+	}
+}
+
+dmz_spawnStarterLootAt( origin )
+{
+	cats = strTok( "rifle smg armor health", " " );
+	for ( i = 0; i < cats.size; i++ )
 	{
 		ang = 45 + i * 90;
-		point = origin + ( cos( ang ) * 110, sin( ang ) * 110, 48 );
-		trace = bullettrace( point, point + ( 0, 0, -256 ), false, self );
-		if ( isDefined( trace ) && isDefined( trace["position"] ) )
-			point = trace["position"];
-		else
-			point = origin + ( cos( ang ) * 110, sin( ang ) * 110, 8 );
-		dmz_spawnLootItem( point + ( 0, 0, 8 ) );
+		raw = origin + ( cos( ang ) * 150, sin( ang ) * 150, 16 );
+		pt = dmz_groundTrace( raw, undefined );
+		dmz_spawnLootItem( pt, cats[i] );
+	}
+}
+
+dmz_finalizeDropZones()
+{
+	if ( level.dmzDropsFinalized )
+		return;
+	level.dmzDropsFinalized = true;
+	foreach ( p in level.players )
+	{
+		if ( !isDefined( p ) )
+			continue;
+		p dmz_clearDropAnchor();
+		p.dmzDropWatching = false;
+		if ( p isBot() )
+			continue;
+		p endLocationSelection();
+		p setBlurForPlayer( 0, 0.3 );
+		p closeMenu();
+		if ( isAlive( p ) && p.sessionstate == "playing" )
+		{
+			if ( isDefined( p.dmzDropOrigin ) )
+				p setOrigin( p.dmzDropOrigin );
+			dmz_spawnStarterLootAt( p.origin );
+		}
 	}
 }
 
@@ -419,7 +538,10 @@ dmz_prematchCountdown()
 		level thread dmz_countdownAudio( level.dmzCountdown );
 		maps\mp\gametypes\_gamelogic::matchStartTimer( "match_starting_in", level.dmzCountdown );
 		if ( dmz_hasDeployedHuman() )
+		{
+			dmz_finalizeDropZones();
 			return;
+		}
 	}
 }
 
@@ -532,44 +654,93 @@ dmz_pickCategory()
 	return "health";
 }
 
-dmz_lootPoints()
+dmz_collectSpawnOrigins()
 {
-	points = [];
+	spawns = [];
 	foreach ( name in strTok( "mp_tdm_spawn mp_dm_spawn mp_dom_spawn mp_sab_spawn_allies mp_sab_spawn_axis mp_ctf_spawn_allies mp_ctf_spawn_axis mp_dd_spawn_attacker mp_dd_spawn_defender", " " ) )
 	{
 		foreach ( e in getEntArray( name, "classname" ) )
-			points[ points.size ] = e.origin;
+			spawns[ spawns.size ] = e.origin;
 	}
-	return r1m_shuffle( points );
+	return spawns;
 }
 
-dmz_spawnLootItem( origin )
+dmz_pointFarFromAll( pt, list, minDistSq )
+{
+	for ( i = 0; i < list.size; i++ )
+	{
+		if ( distanceSquared( pt, list[i] ) < minDistSq )
+			return false;
+	}
+	return true;
+}
+
+dmz_lootPoints( maxCount )
+{
+	spawns = dmz_collectSpawnOrigins();
+	raw = [];
+	nodes = getAllNodes();
+	if ( isDefined( nodes ) && nodes.size > 0 )
+	{
+		for ( i = 0; i < nodes.size; i++ )
+		{
+			if ( isDefined( nodes[i] ) && isDefined( nodes[i].origin ) )
+				raw[ raw.size ] = nodes[i].origin;
+		}
+	}
+	if ( raw.size < maxCount )
+	{
+		for ( i = 0; i < spawns.size; i++ )
+			raw[ raw.size ] = spawns[i] + ( 96, 0, 0 );
+	}
+	raw = r1m_shuffle( raw );
+	picked = [];
+	for ( i = 0; i < raw.size && picked.size < maxCount; i++ )
+	{
+		pt = raw[i];
+		if ( !dmz_pointFarFromAll( pt, spawns, 19600 ) )
+			continue;
+		if ( !dmz_pointFarFromAll( pt, picked, 102400 ) )
+			continue;
+		picked[ picked.size ] = dmz_groundTrace( pt, undefined );
+	}
+	return picked;
+}
+
+dmz_spawnLootItem( origin, forcedCat )
 {
 	if ( !isDefined( level.dmzItems ) )
 		level.dmzItems = [];
 	cat = dmz_pickCategory();
+	if ( isDefined( forcedCat ) && forcedCat != "" )
+	{
+		if ( forcedCat == "health" || forcedCat == "armor" || forcedCat == "ammo" || ( isDefined( level.dmzLoot[ forcedCat ] ) && level.dmzLoot[ forcedCat ].size ) )
+			cat = forcedCat;
+	}
 	item = spawn( "script_model", origin );
+	if ( !isDefined( item ) )
+		return undefined;
 	model = dmz_lootModel( cat );
 	if ( model != "" )
 		item setModel( model );
-	item codol_dmzsetbroadcast();
 	item.dmzCat = cat;
 	if ( cat == "health" )
 		item.dmzHeal = level.dmzHealthTiers[ randomInt( level.dmzHealthTiers.size ) ];
 	else if ( cat != "armor" && cat != "ammo" )
 		item.dmzWeapon = level.dmzLoot[ cat ][ randomInt( level.dmzLoot[ cat ].size ) ];
-	item thread r1m_pollPickup( 40, undefined, ::dmz_take, 0 );
+	item thread r1m_pollPickup( 64, undefined, ::dmz_take, 0 );
 	level.dmzItems[ level.dmzItems.size ] = item;
 	return item;
 }
 
 dmz_spawnLoot()
 {
-	points = dmz_lootPoints();
-	max = r1m_dvarInt( "scr_" + level.gameType + "_lootCount", 60 );
+	maxCount = r1m_dvarInt( "scr_" + level.gameType + "_lootCount", 150 );
+	points = dmz_lootPoints( maxCount );
 	level.dmzItems = [];
-	for ( i = 0; i < points.size && i < max; i++ )
-		dmz_spawnLootItem( points[i] + ( 0, 0, 8 ) );
+	for ( i = 0; i < points.size && i < maxCount; i++ )
+		dmz_spawnLootItem( points[i], undefined );
+	printConsole( "CoDOL DMZ: spawned ", level.dmzItems.size, " ground loot items\n" );
 	level thread dmz_cleanupOnEnd();
 }
 
@@ -608,28 +779,38 @@ dmz_take( player )
 {
 	if ( !isDefined( player ) || !isAlive( player ) )
 		return;
+	msg = "";
 	if ( self.dmzCat == "health" )
 	{
 		heal = 125;
 		if ( isDefined( self.dmzHeal ) )
 			heal = self.dmzHeal;
 		player.health = min( player.maxhealth, player.health + heal );
+		msg = "Picked up Medkit (+" + heal + " HP)";
 	}
 	else if ( self.dmzCat == "armor" )
 	{
 		player.dmzArmor = 100;
 		player codol_setarmor( 100 );
-		player _setPerk( "specialty_armorvest" );
+		msg = "Picked up Body Armor (100)";
 	}
 	else if ( self.dmzCat == "ammo" )
 	{
 		foreach ( held in player getWeaponsListPrimaries() )
 			player giveMaxAmmo( held );
+		msg = "Picked up Ammo Pack";
 	}
 	else
+	{
 		dmz_giveLootWeapon( player, self.dmzCat, self.dmzWeapon );
+		msg = "Picked up " + self.dmzWeapon;
+	}
 	if ( !player isBot() )
+	{
 		player playLocalSound( "scavenger_pack_pickup" );
+		if ( msg != "" )
+			player iPrintLn( msg );
+	}
 	self delete();
 }
 
@@ -640,17 +821,21 @@ dmz_takeAirdrop( player )
 	player.health = player.maxhealth;
 	player.dmzArmor = 100;
 	player codol_setarmor( 100 );
-	player _setPerk( "specialty_armorvest" );
 	hiCats = strTok( "rifle lmg sniper", " " );
 	cat = hiCats[ randomInt( hiCats.size ) ];
+	got = "Airdrop Crate";
 	if ( isDefined( level.dmzLoot[ cat ] ) && level.dmzLoot[ cat ].size )
 	{
 		w = level.dmzLoot[ cat ][ randomInt( level.dmzLoot[ cat ].size ) ];
 		dmz_giveLootWeapon( player, cat, w );
+		got = "Airdrop: " + w + " + Full Armor & Health";
 	}
 	self playSound( "crate_popped" );
 	if ( !player isBot() )
+	{
 		player playLocalSound( "scavenger_pack_pickup" );
+		player iPrintLn( got );
+	}
 	self delete();
 }
 
@@ -737,7 +922,7 @@ dmz_circleInit()
 {
 	centre = level.mapCenter;
 	radius = dmzw_circleDefaultRadius();
-	foreach ( p in dmz_lootPoints() )
+	foreach ( p in dmz_collectSpawnOrigins() )
 	{
 		d = distance2D( p, centre );
 		if ( d > radius )
