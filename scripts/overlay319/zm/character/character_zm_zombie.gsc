@@ -73,6 +73,11 @@ main()
 	{
 		self setModel( variant );
 		self.zm_eye_variant = variant;
+		if ( isDefined( level.zm_color_head ) && level.zm_color_head != "" )
+		{
+			self attach( level.zm_color_head, "", true );
+			self.headModel = level.zm_color_head;
+		}
 		self.voice = "zombie";
 		self.skeleton = "base";
 		return;
@@ -131,6 +136,12 @@ precache()
 		pair[ 0 ] = bodies[ i ];
 		pair[ 1 ] = head;
 		level.zm_zombie_pairs[ level.zm_zombie_pairs.size ] = pair;
+	}
+	level.zm_color_head = "";
+	if ( codol_isModelMounted( "c_zom_ger_head" ) )
+	{
+		precacheModel( "c_zom_ger_head" );
+		level.zm_color_head = "c_zom_ger_head";
 	}
 	colors = zombie_color_bodies();
 	level.zm_color_bodies = [];

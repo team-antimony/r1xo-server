@@ -2041,10 +2041,8 @@ drop_blue_battery( origin )
 	}
 	ent.angles = ( 0, randomInt( 360 ), 0 );
 	ent.zm_powerup_expire = getTime() + 25000;
-	maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_burst", org );
 	ent thread powerup_spin_bob( org );
-	ent thread powerup_glow_loop( "blue_glow", 1.8 );
-	ent thread powerup_glow_loop( "elec_shock", 0.85 );
+	ent thread powerup_glow_loop( "blue_glow", 1.5 );
 	ent thread blue_battery_think();
 	level notify( "powerup_dropped", ent, "blue_battery" );
 }
@@ -2066,7 +2064,7 @@ blue_battery_think()
 			if ( distanceSquared( p.origin, self.origin ) < 2500 )
 			{
 				p maps\mp\gametypes\_zm_score::add_energy( zm_battery_unit() );
-				maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_burst", self.origin );
+				maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_glow", self.origin );
 				p iprintlnbold( "+1 Battery!" );
 				level notify( "powerup_grabbed", "blue_battery", p );
 				self delete();

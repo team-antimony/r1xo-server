@@ -271,10 +271,24 @@ zombie_walk_to_barrier( barrier )
 	self.goalradius = 64;
 	self setGoalPos( barrier.attack_origin );
 	start = getTime();
-	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.attack_origin ) > 14400 && getTime() - start < 12000 )
+	bestDist = distance( self.origin, barrier.attack_origin );
+	lastProgress = start;
+	while ( isDefined( self ) && isAlive( self ) && distanceSquared( self.origin, barrier.attack_origin ) > 14400 )
 	{
 		if ( self zombie_player_within( 25600 ) )
 		{
+			return false;
+		}
+		now = getTime();
+		curDist = distance( self.origin, barrier.attack_origin );
+		if ( curDist < bestDist - 24 )
+		{
+			bestDist = curDist;
+			lastProgress = now;
+		}
+		if ( now - lastProgress >= 12000 || now - start >= 60000 )
+		{
+			self.zm_walk_failed = true;
 			return false;
 		}
 		wait( 0.25 );
@@ -303,9 +317,8 @@ zombie_tear_barrier( barrier )
 		{
 			return false;
 		}
-		if ( distanceSquared( self.origin, barrier.attack_origin ) > 22500 )
+		if ( distanceSquared( self.origin, barrier.attack_origin ) > 32400 )
 		{
-			self.zm_walk_failed = true;
 			return false;
 		}
 		zm_tear_one( barrier );

@@ -780,15 +780,16 @@ actor_damage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, v
 
 zm_spray_at( tag )
 {
-	position = self.origin + ( 0, 0, 48 );
-	if ( isDefined( tag ) )
+	if ( !isDefined( level.zm_sever_fx ) || !isDefined( self ) )
 	{
-		position = self getTagOrigin( tag );
+		return;
 	}
-	if ( isDefined( level.zm_sever_fx ) )
+	if ( isDefined( tag ) && tag != "" )
 	{
-		playFx( level.zm_sever_fx, position );
+		playFxOnTag( level.zm_sever_fx, self, tag );
+		return;
 	}
+	playFx( level.zm_sever_fx, self.origin + ( 0, 0, 48 ) );
 }
 
 zm_limb_for_location( location )
@@ -880,12 +881,6 @@ zm_damage_spray( amount, mod, weapon, location )
 		return;
 	}
 	self zm_spray_limb( amount, lethal, location );
-	now = getTime();
-	if ( !isDefined( self.zm_last_blood_fx_ms ) || now - self.zm_last_blood_fx_ms >= 180 )
-	{
-		self.zm_last_blood_fx_ms = now;
-		self zm_spray_at( "j_spine4" );
-	}
 }
 
 actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset )
@@ -903,10 +898,6 @@ actor_killed( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHit
 	if ( bookkeeping )
 	{
 		return;
-	}
-	if ( !isDefined( self.zm_special_kind ) || self.zm_special_kind == "" || self.zm_special_kind == "zombie" )
-	{
-		self zm_spray_at( "j_spine4" );
 	}
 	attacker = eAttacker;
 	if ( isDefined( attacker ) && !isPlayer( attacker ) && isDefined( attacker.owner ) && isPlayer( attacker.owner ) )
