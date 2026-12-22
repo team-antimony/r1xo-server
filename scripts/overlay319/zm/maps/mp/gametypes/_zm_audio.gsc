@@ -1,5 +1,4 @@
-// Clean-room ZM audio & verified 3.19 FX registry for r1xo-server 3.19.
-// All FX aliases checked against r1-mod_ncs319.tsv.
+// Clean-room ZM audio & 100%-verified retail 3.19 common_gametype_zm FX registry.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 init_audio_fx()
@@ -8,18 +7,58 @@ init_audio_fx()
 	level.zm_fx[ "powerup_on" ] = safe_load_fx( "misc/fx_zombie_powerup_on" );
 	level.zm_fx[ "powerup_grab" ] = safe_load_fx( "misc/fx_zombie_powerup_grab" );
 	level.zm_fx[ "powerup_wave" ] = safe_load_fx( "misc/fx_zombie_powerup_wave" );
-	level.zm_fx[ "tesla_death" ] = safe_load_fx( "weapon/tesla/fx_tesla_death" );
-	level.zm_fx[ "tesla_impact" ] = safe_load_fx( "maps/zombie/fx_tesla_impact_axis" );
-	level.zm_fx[ "monkey_light" ] = safe_load_fx( "maps/zombie/fx_zombie_monkey_light" );
-	level.zm_fx[ "brute_death" ] = safe_load_fx( "zombie/fx_zm_kingpin_death" );
-	level.zm_fx[ "blue_glow" ] = safe_load_fx( "env/electrical/fx_elec_wire_spark_burst_blue" );
-	level.zm_fx[ "blue_burst" ] = safe_load_fx( "weapon/irradiated/irradiated_death_blue_exp" );
-	level.zm_fx[ "elec_shock" ] = safe_load_fx( "weapon/famasss/fx_wpn_electric_shock" );
-	level.zm_fx[ "elec_bolt" ] = safe_load_fx( "zombie/ship/lightning_bolt" );
-	level.zm_fx[ "elec_spark" ] = safe_load_fx( "env/electrical/fx_elec_sparking_oneshot" );
-	level.zm_fx[ "sparks" ] = safe_load_fx( "explosions/sparks_a" );
-	level.zm_fx[ "debris_dust" ] = safe_load_fx( "dust/bouncing_betty_swirl" );
-	level.zm_fx[ "debris_brown" ] = safe_load_fx( "treadfx/tread_dust_brown" );
+	level.zm_fx[ "powerup_solo_on" ] = safe_load_fx( "misc/fx_zombie_powerup_solo_on" );
+	level.zm_fx[ "powerup_solo_grab" ] = safe_load_fx( "misc/fx_zombie_powerup_solo_grab" );
+	level.zm_fx[ "instakill" ] = safe_load_fx( "misc/fx_zombie_instakill" );
+	level.zm_fx[ "double_points" ] = safe_load_fx( "impacts/double_points" );
+	level.zm_fx[ "tesla_death" ] = safe_load_fx( "maps/zombie/fx_zombie_tesla_shock" );
+	level.zm_fx[ "tesla_impact" ] = safe_load_fx( "maps/zombie/fx_zombie_tesla_shock_secondary" );
+	level.zm_fx[ "tesla_bolt" ] = safe_load_fx( "maps/zombie/fx_zombie_tesla_bolt_secondary" );
+	level.zm_fx[ "tesla_neck" ] = safe_load_fx( "maps/zombie/fx_zombie_tesla_neck_spurt" );
+	level.zm_fx[ "brute_death" ] = safe_load_fx( "maps/zombie/fx_zombie_dog_explosion_blue" );
+	level.zm_fx[ "blue_glow" ] = safe_load_fx( "zombie/machine_glow_screen_blue" );
+	level.zm_fx[ "blue_burst" ] = safe_load_fx( "weapon/bullet/fx_flesh_gib_fatal_01_blue" );
+	level.zm_fx[ "elec_shock" ] = safe_load_fx( "maps/zombie/fx_elec_player_torso" );
+	level.zm_fx[ "elec_bolt" ] = safe_load_fx( "maps/zombie/fx_electro_connect" );
+	level.zm_fx[ "elec_spark" ] = safe_load_fx( "env/electrical/fx_elec_wire_spark_dl_oneshot" );
+	level.zm_fx[ "elec_short" ] = safe_load_fx( "env/electrical/fx_elec_short_oneshot" );
+	level.zm_fx[ "sparks" ] = safe_load_fx( "env/electrical/fx_elec_wire_spark_burst" );
+	level.zm_fx[ "debris_dust" ] = safe_load_fx( "misc/fx_zombie_body_dirt_billowing" );
+	level.zm_fx[ "debris_brown" ] = safe_load_fx( "impacts/fx_large_woodhit" );
+	level.zm_fx[ "machine_glow" ] = safe_load_fx( "zombie/machine_glow_big" );
+	level.zm_fx[ "pap_fx" ] = safe_load_fx( "maps/zombie/fx_zombie_packapunch" );
+	level.zm_fx[ "pap_elec" ] = safe_load_fx( "env/electrical/fx_elec_glow_pack_punch" );
+	level.zm_fx[ "pap_wire" ] = safe_load_fx( "env/electrical/fx_elec_wire_lightning_pack_punch" );
+	level.zm_fx[ "box_glow" ] = safe_load_fx( "zombie/treasure_box2" );
+	level.zm_fx[ "box_marker" ] = safe_load_fx( "maps/zombie/fx_zombie_factory_marker" );
+	level.zm_fx[ "cola_jugg" ] = safe_load_fx( "misc/fx_zombie_cola_jugg_on_glow" );
+	level.zm_fx[ "cola_revive" ] = safe_load_fx( "misc/fx_zombie_cola_revive_on_glow" );
+	level.zm_fx[ "cola_doubletap" ] = safe_load_fx( "misc/fx_zombie_cola_doubletap_on_glow" );
+	level.zm_fx[ "cola_speed" ] = safe_load_fx( "misc/fx_zombie_cola_on_glow" );
+	level.zm_fx[ "portal_lightning" ] = safe_load_fx( "misc/fx_zombie_portal_lightning" );
+	init_map_specific_fx();
+}
+
+init_map_specific_fx()
+{
+	mapname = getDvar( "mapname" );
+	if ( mapname == "zm_asylum_sh" || mapname == "zm_sumpf_sh" || mapname == "zm_factory_sh" )
+	{
+		level.zm_fx[ "elec_trap" ] = safe_load_fx( "misc/fx_zombie_electric_trap" );
+	}
+	else
+	{
+		level.zm_fx[ "elec_trap" ] = level.zm_fx[ "elec_bolt" ];
+	}
+	if ( mapname == "zm_asylum_sh" )
+	{
+		level.zm_fx[ "power_bloom" ] = safe_load_fx( "maps/zombie/fx_glow_liaght_asylum" );
+		level.zm_fx[ "powerbox_on" ] = safe_load_fx( "misc/fx_zombie_zapper_powerbox_on" );
+	}
+	else if ( mapname == "zm_factory_sh" )
+	{
+		level.zm_fx[ "powerbox_on" ] = safe_load_fx( "misc/fx_zombie_zapper_powerbox_on" );
+	}
 }
 
 safe_load_fx( path )

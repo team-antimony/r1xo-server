@@ -7,13 +7,35 @@
 #include maps\mp\gametypes\_zm_weapons;
 #include maps\mp\gametypes\_zm_barricades;
 
-precache_world_assets()
+precache_world_shaders()
 {
 	precacheShader( "damage_feedback" );
 	precacheShader( "kill_feedback" );
 	precacheShader( "damage_feedback_headshot" );
 	precacheShader( "kill_feedback_headshot" );
 	precacheShader( "zombie_powerswitch_icon" );
+	precacheShader( "zombie_claw1" );
+	precacheShader( "zombie_claw2" );
+	precacheShader( "zombie_claw3" );
+	precacheShader( "zombie_claw4" );
+	precacheShader( "zombie_behind" );
+	precacheShader( "overlay_frozen" );
+	precacheShader( "specialty_instakill_zombies" );
+	precacheShader( "specialty_doublepoints_zombies" );
+	precacheShader( "specialty_firesale_zombies" );
+	precacheShader( "magicbox_icon" );
+	precacheShader( "packapunch_icon" );
+	precacheShader( "zombie_portal_icon" );
+	precacheShader( "zombie_portal_icon_flash" );
+	precacheShader( "hud_fofbox_hostile_boss" );
+	precacheShellShock( "pain_zm" );
+	precacheShellShock( "electrocution" );
+	precacheShellShock( "sonic" );
+}
+
+precache_world_assets()
+{
+	precache_world_shaders();
 	precacheString( &"MP_PLUS" );
 	precacheString( &"ZOMBIE_RANDOM_WEAPON_950" );
 	precacheString( &"ZOMBIE_BOX_SHORT" );
@@ -57,8 +79,34 @@ precache_world_assets()
 	precacheString( &"ZOMBIE_PLACEABLE_TRAP_SHOCK" );
 	precacheString( &"ZOMBIE_PLACEABLE_TRAP_SHRINK" );
 	precache_powerup_and_perk_assets();
+	precache_power_on_models();
 	level.zm_hitmarker_shader = "damage_feedback";
 	level.zm_killmarker_shader = "kill_feedback";
+}
+
+precache_power_on_models()
+{
+	models = [];
+	models[ 0 ] = "zombie_vending_jugg_on";
+	models[ 1 ] = "zombie_vending_revive_on";
+	models[ 2 ] = "zombie_vending_speedcola_on";
+	models[ 3 ] = "zombie_vending_doubletap_on";
+	models[ 4 ] = "zombie_vending_packapunch_on";
+	models[ 5 ] = "codo_asylum_electric_switch";
+	models[ 6 ] = "zombie_power_lever_handle_arm03";
+	models[ 7 ] = "codo_displayer";
+	models[ 8 ] = "codo_light";
+	models[ 9 ] = "codo_zombie_light_on";
+	models[ 10 ] = "zombie_zapper_cagelight_green";
+	models[ 11 ] = "zombie_zapper_cagelight_red";
+	models[ 12 ] = "lights_indlight_on";
+	for ( i = 0; i < models.size; i++ )
+	{
+		if ( codol_isModelMounted( models[ i ] ) )
+		{
+			precacheModel( models[ i ] );
+		}
+	}
 }
 
 precache_powerup_and_perk_assets()
@@ -217,6 +265,9 @@ power_on_visuals()
 	{
 		lever rotateRoll( -90, 0.3, 0.05, 0.05 );
 	}
+	level.zm_power_fx_ents = [];
+	level thread power_cleanup_fx_on_end();
+	power_on_swap_models();
 	fxStructs = [];
 	fxStructs[ 0 ] = "elec_switch_fx";
 	fxStructs[ 1 ] = "switch_fx";
@@ -236,6 +287,132 @@ power_on_visuals()
 		}
 	}
 	level thread power_trap_lights_loop();
+}
+
+power_cleanup_fx_on_end()
+{
+	level waittill( "game_ended" );
+	if ( isDefined( level.zm_power_fx_ents ) )
+	{
+		for ( i = 0; i < level.zm_power_fx_ents.size; i++ )
+		{
+			if ( isDefined( level.zm_power_fx_ents[ i ] ) )
+			{
+				level.zm_power_fx_ents[ i ] delete();
+			}
+		}
+		level.zm_power_fx_ents = [];
+	}
+}
+
+power_spawn_ambient_fx( fxKey, origin )
+{
+	if ( !isDefined( level.zm_fx ) || !isDefined( level.zm_fx[ fxKey ] ) )
+	{
+		return;
+	}
+	ent = spawnFx( level.zm_fx[ fxKey ], origin );
+	if ( isDefined( ent ) )
+	{
+		triggerFx( ent );
+		level.zm_power_fx_ents[ level.zm_power_fx_ents.size ] = ent;
+	}
+}
+
+power_on_swap_one_model( ent, mdl )
+{
+	if ( mdl == "zombie_vending_jugg" && codol_isModelMounted( "zombie_vending_jugg_on" ) )
+	{
+		ent setModel( "zombie_vending_jugg_on" );
+		power_spawn_ambient_fx( "cola_jugg", ent.origin + ( 0, 0, 48 ) );
+		return true;
+	}
+	if ( mdl == "zombie_vending_revive" && codol_isModelMounted( "zombie_vending_revive_on" ) )
+	{
+		ent setModel( "zombie_vending_revive_on" );
+		power_spawn_ambient_fx( "cola_revive", ent.origin + ( 0, 0, 48 ) );
+		return true;
+	}
+	if ( mdl == "zombie_vending_speedcola" && codol_isModelMounted( "zombie_vending_speedcola_on" ) )
+	{
+		ent setModel( "zombie_vending_speedcola_on" );
+		power_spawn_ambient_fx( "cola_speed", ent.origin + ( 0, 0, 48 ) );
+		return true;
+	}
+	if ( mdl == "zombie_vending_doubletap" && codol_isModelMounted( "zombie_vending_doubletap_on" ) )
+	{
+		ent setModel( "zombie_vending_doubletap_on" );
+		power_spawn_ambient_fx( "cola_doubletap", ent.origin + ( 0, 0, 48 ) );
+		return true;
+	}
+	if ( mdl == "zombie_vending_packapunch" && codol_isModelMounted( "zombie_vending_packapunch_on" ) )
+	{
+		ent setModel( "zombie_vending_packapunch_on" );
+		power_spawn_ambient_fx( "pap_fx", ent.origin + ( 0, 0, 48 ) );
+		power_spawn_ambient_fx( "pap_elec", ent.origin + ( 0, 0, 56 ) );
+		return true;
+	}
+	return power_on_swap_fixture_model( ent, mdl );
+}
+
+power_on_swap_fixture_model( ent, mdl )
+{
+	if ( mdl == "codo_asylum_electric_switch_off" && codol_isModelMounted( "codo_asylum_electric_switch" ) )
+	{
+		ent setModel( "codo_asylum_electric_switch" );
+		power_spawn_ambient_fx( "powerbox_on", ent.origin );
+		return true;
+	}
+	if ( mdl == "zombie_power_lever_handle_arm03_off" && codol_isModelMounted( "zombie_power_lever_handle_arm03" ) )
+	{
+		ent setModel( "zombie_power_lever_handle_arm03" );
+		return true;
+	}
+	if ( mdl == "codo_displayer_off" && codol_isModelMounted( "codo_displayer" ) )
+	{
+		ent setModel( "codo_displayer" );
+		return true;
+	}
+	if ( mdl == "codo_light_off" && codol_isModelMounted( "codo_light" ) )
+	{
+		ent setModel( "codo_light" );
+		return true;
+	}
+	if ( mdl == "codo_zombie_light_off" && codol_isModelMounted( "codo_zombie_light_on" ) )
+	{
+		ent setModel( "codo_zombie_light_on" );
+		return true;
+	}
+	if ( mdl == "zombie_zapper_cagelight" && codol_isModelMounted( "zombie_zapper_cagelight_green" ) )
+	{
+		ent setModel( "zombie_zapper_cagelight_green" );
+		return true;
+	}
+	if ( mdl == "lights_cagelight_red_off" && codol_isModelMounted( "lights_indlight_on" ) )
+	{
+		ent setModel( "lights_indlight_on" );
+		return true;
+	}
+	return false;
+}
+
+power_on_swap_models()
+{
+	models = getEntArray( "script_model", "classname" );
+	swapped = 0;
+	for ( i = 0; i < models.size; i++ )
+	{
+		ent = models[ i ];
+		if ( !isDefined( ent ) || !isDefined( ent.model ) )
+		{
+			continue;
+		}
+		if ( power_on_swap_one_model( ent, ent.model ) )
+		{
+			swapped = swapped + 1;
+		}
+	}
+	zm_log( "power_on swapped " + swapped + " world models" );
 }
 
 power_trap_lights_loop()
@@ -1233,6 +1410,7 @@ chest_run_roll( chest, player )
 	{
 		chest.lid rotateTo( chest.lid_closed_angles + ( 0, 0, -90 ), 0.65, 0.15, 0.15 );
 	}
+	maps\mp\gametypes\_zm_audio::zm_play_fx( "box_glow", chest.weapon_origin + ( 0, 0, 16 ) );
 	modelEnt = chest_cycle_visual( chest, 3.0 );
 	if ( chest_should_move( chest ) )
 	{
@@ -1588,7 +1766,7 @@ map_trap_emit_fx( pts )
 {
 	for ( i = 0; i < pts.size; i++ )
 	{
-		maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_shock", pts[ i ] );
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_trap", pts[ i ] );
 		maps\mp\gametypes\_zm_audio::zm_play_fx( "elec_spark", pts[ i ] + ( 0, 0, 24 ) );
 		if ( i == 0 )
 		{
@@ -1599,6 +1777,14 @@ map_trap_emit_fx( pts )
 
 map_trap_damage_zombies( trap )
 {
+	players = zm_get_valid_players();
+	for ( p = 0; p < players.size; p++ )
+	{
+		if ( players[ p ] isTouching( trap ) )
+		{
+			players[ p ] shellShock( "electrocution", 0.5 );
+		}
+	}
 	zombies = level.zm_zombies;
 	if ( !isDefined( zombies ) )
 	{
@@ -1609,9 +1795,10 @@ map_trap_damage_zombies( trap )
 		z = zombies[ i ];
 		if ( isDefined( z ) && isAlive( z ) && z isTouching( trap ) )
 		{
+			z.zm_death_kind = "tesla";
 			maps\mp\gametypes\_zm_audio::zm_play_fx( "tesla_death", z.origin + ( 0, 0, 36 ) );
 			z.zm_trap_kill = true;
-			z doDamage( 4000, z.origin );
+			z doDamage( 4000, z.origin, undefined, undefined, 0, "MOD_UNKNOWN", 0, "trap_shock_zm" );
 		}
 	}
 }
@@ -2042,7 +2229,12 @@ drop_blue_battery( origin )
 	ent.angles = ( 0, randomInt( 360 ), 0 );
 	ent.zm_powerup_expire = getTime() + 25000;
 	ent thread powerup_spin_bob( org );
-	ent thread powerup_glow_loop( "blue_glow", 1.5 );
+	if ( isDefined( level.zm_fx ) && isDefined( level.zm_fx[ "blue_glow" ] ) )
+	{
+		fxEnt = spawnFx( level.zm_fx[ "blue_glow" ], org );
+		triggerFx( fxEnt );
+		ent.zm_fx_ent = fxEnt;
+	}
 	ent thread blue_battery_think();
 	level notify( "powerup_dropped", ent, "blue_battery" );
 }
@@ -2054,6 +2246,7 @@ blue_battery_think()
 	{
 		if ( getTime() > self.zm_powerup_expire )
 		{
+			self powerup_cleanup_fx();
 			self delete();
 			return;
 		}
@@ -2064,9 +2257,10 @@ blue_battery_think()
 			if ( distanceSquared( p.origin, self.origin ) < 2500 )
 			{
 				p maps\mp\gametypes\_zm_score::add_energy( zm_battery_unit() );
-				maps\mp\gametypes\_zm_audio::zm_play_fx( "blue_glow", self.origin );
+				maps\mp\gametypes\_zm_audio::zm_play_fx( "powerup_solo_grab", self.origin );
 				p iprintlnbold( "+1 Battery!" );
 				level notify( "powerup_grabbed", "blue_battery", p );
+				self powerup_cleanup_fx();
 				self delete();
 				return;
 			}
@@ -2214,13 +2408,59 @@ powerup_full_ammo( players )
 	}
 }
 
+powerup_show_timed_icon( slotKey, shader, xOffset, duration )
+{
+	level notify( "zm_pwup_icon_" + slotKey );
+	level endon( "zm_pwup_icon_" + slotKey );
+	level endon( "game_ended" );
+	if ( !isDefined( level.zm_pwup_icons ) )
+	{
+		level.zm_pwup_icons = [];
+	}
+	if ( isDefined( level.zm_pwup_icons[ slotKey ] ) )
+	{
+		level.zm_pwup_icons[ slotKey ] destroy();
+	}
+	hud = newHudElem();
+	hud.alignX = "center";
+	hud.alignY = "bottom";
+	hud.horzAlign = "center";
+	hud.vertAlign = "bottom";
+	hud.x = xOffset;
+	hud.y = -44;
+	hud.archived = true;
+	hud.foreground = true;
+	hud.hidewheninmenu = true;
+	hud.alpha = 1;
+	hud setShader( shader, 32, 32 );
+	level.zm_pwup_icons[ slotKey ] = hud;
+	wait( duration - 5.0 );
+	for ( b = 0; b < 10 && isDefined( hud ); b++ )
+	{
+		hud.alpha = 0.25;
+		wait( 0.25 );
+		if ( isDefined( hud ) )
+		{
+			hud.alpha = 1;
+		}
+		wait( 0.25 );
+	}
+	if ( isDefined( hud ) )
+	{
+		hud destroy();
+	}
+	level.zm_pwup_icons[ slotKey ] = undefined;
+}
+
 powerup_insta_kill( players )
 {
 	level notify( "zm_insta_kill_refresh" );
 	level endon( "zm_insta_kill_refresh" );
 	level.zm_insta_kill_active = true;
+	level thread powerup_show_timed_icon( "instakill", "specialty_instakill_zombies", -24, 30.0 );
 	for ( i = 0; i < players.size; i++ )
 	{
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "instakill", players[ i ].origin + ( 0, 0, 32 ) );
 		players[ i ] iprintlnbold( "Insta-Kill!" );
 	}
 	wait( 30.0 );
@@ -2232,8 +2472,10 @@ powerup_double_points( players )
 	level notify( "zm_double_points_refresh" );
 	level endon( "zm_double_points_refresh" );
 	level.zm_double_points_active = true;
+	level thread powerup_show_timed_icon( "doublepoints", "specialty_doublepoints_zombies", 24, 30.0 );
 	for ( i = 0; i < players.size; i++ )
 	{
+		maps\mp\gametypes\_zm_audio::zm_play_fx( "double_points", players[ i ].origin + ( 0, 0, 32 ) );
 		players[ i ] iprintlnbold( "Double Points!" );
 	}
 	wait( 30.0 );

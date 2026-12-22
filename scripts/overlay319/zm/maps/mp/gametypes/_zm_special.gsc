@@ -20,9 +20,11 @@ init_special()
 	level.zm_portal_fx[ "close" ] = loadFx( "misc/fx_zombie_portal_close" );
 	level.zm_portal_fx[ "travel" ] = loadFx( "maps/zombie/fx_zombie_spatial_switching" );
 	level.zm_portal_fx[ "flash" ] = loadFx( "maps/zombie/fx_zombie_spatial_switching_flash" );
+	level.zm_portal_fx[ "lightning" ] = loadFx( "misc/fx_zombie_portal_lightning" );
 	level.zm_portal_fx_ent = undefined;
 	level.zm_portal_hud = undefined;
-	level.zm_heavy_death_fx = loadFx( "weapon/satchel/fx_explosion_satchel_generic" );
+	level.zm_portal_icon_hud = undefined;
+	level.zm_heavy_death_fx = loadFx( "maps/zombie/fx_zombie_dog_explosion_blue" );
 	level.zm_special_spawners = [];
 	level.zm_special_spawners[ "dog" ] = spawnActorSpawner( "actor_zombie_dog", ( 0, 0, 0 ) );
 	if ( isDefined( level.zm_special_spawners[ "dog" ] ) )
@@ -179,6 +181,11 @@ portal_cleanup_fx_and_hud()
 		level.zm_portal_hud destroy();
 		level.zm_portal_hud = undefined;
 	}
+	if ( isDefined( level.zm_portal_icon_hud ) )
+	{
+		level.zm_portal_icon_hud destroy();
+		level.zm_portal_icon_hud = undefined;
+	}
 }
 
 portal_set_fx( key )
@@ -232,7 +239,29 @@ portal_show_countdown( label, seconds )
 	hud.label = label;
 	hud setValue( int( seconds ) );
 	level.zm_portal_hud = hud;
+	portal_show_icon();
 	level thread portal_countdown_tick( hud, seconds );
+}
+
+portal_show_icon()
+{
+	if ( isDefined( level.zm_portal_icon_hud ) )
+	{
+		level.zm_portal_icon_hud destroy();
+	}
+	icon = newHudElem();
+	icon.alignX = "center";
+	icon.alignY = "top";
+	icon.horzAlign = "center";
+	icon.vertAlign = "top";
+	icon.x = 0;
+	icon.y = 18;
+	icon.archived = true;
+	icon.foreground = true;
+	icon.hidewheninmenu = true;
+	icon.alpha = 0.95;
+	icon setShader( "zombie_portal_icon", 28, 28 );
+	level.zm_portal_icon_hud = icon;
 }
 
 portal_countdown_tick( hud, seconds )
@@ -414,6 +443,10 @@ final_extraction_driver()
 	level notify( "zm_portal_timer_stop" );
 	level.zm_final_phase = "portal_open";
 	portal_set_fx( "open" );
+	if ( isDefined( level.zm_portal_fx[ "lightning" ] ) && isDefined( level.zm_final_portal ) )
+	{
+		playFx( level.zm_portal_fx[ "lightning" ], level.zm_final_portal.origin + ( 0, 0, 55 ) );
+	}
 	portal_show_countdown( &"ZOMBIE_PORTAL_CLOSE", timing[ 2 ] );
 	maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_portal_opening_01" );
 	final_wait_for_escape( timing[ 2 ] );
