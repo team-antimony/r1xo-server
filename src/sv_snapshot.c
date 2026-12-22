@@ -412,9 +412,73 @@ static void SV_319TraceWeapon(int kind, int client, unsigned engine, int id) {
               name319 ? name319 : "-");
 }
 
+extern int __cdecl SV_DObjGetBoneIndex(struct gentity_s *ent,
+                                       unsigned int boneName);
+
+/* Pack a server-side tagged effect (CS 0x6a2 + slot) into 3.19's 18-bit
+ * EV_PLAY_FX_ON_TAG / EV_STOP_FX_ON_TAG / EV_KILL_FX_ON_TAG parameter
+ * (retail 3.19 sub_452970 / sub_452D60 / sub_452DF0):
+ *   bits 0..8  = 9-bit 3.19 VFX index (1..399, dword_1C243BC[])
+ *   bits 9..16 = 8-bit DObj bone index on target entity (0..254, 255 -> 2047 root)
+ *   bit  17    = bolted flag (0 for standard playFxOnTag) */
+static int SV_319PackTaggedEffect(unsigned engine_ev, int target_ent,
+                                  int recipient, uint32_t param,
+                                  uint32_t *out) {
+  unsigned tagged = param, prefix = 0, digits = 2, native_effect = 0, j;
+  uint32_t audience = 0xFFFFFFFFu, fx319;
+  int handle, bone = 255;
+  const char *native, *tag_name;
+  if (engine_ev == EV_PLAY_FX_ON_TAG_FOR_CLIENTS) {
+    if (!CODOL_ReadMaskedTaggedEffect(param, &tagged, &audience))
+      return 0;
+    if (recipient >= 0 && recipient < 32 && !(audience & (1u << recipient)))
+      return 0;
+  }
+  if (tagged < 1u || tagged >= 256u)
+    return 0;
+  handle = SV_GetConfigstringIndex(0x6a2 + (int)tagged);
+  if (!handle || handle == sv.emptyConfigString)
+    return 0;
+  native = SL_ConvertToString(handle);
+  if (!native)
+    return 0;
+  if (native[0] == '@') {
+    prefix = 1;
+    digits = 3;
+  }
+  if (strlen(native) < prefix + digits)
+    return 0;
+  for (j = prefix; j < prefix + digits; ++j) {
+    if (native[j] < '0' || native[j] > '9')
+      return 0;
+    native_effect = native_effect * 10u + (unsigned)(native[j] - '0');
+  }
+  fx319 = SV_319Effect(native_effect);
+  if (!fx319 || fx319 >= 0x190u)
+    return 0;
+  tag_name = native + prefix + digits;
+  if (tag_name[0]) {
+    unsigned tag_sl;
+    gentity_t *target = (target_ent >= 0 && target_ent < MAX_GENTITIES)
+                            ? SV_GentityNum(target_ent)
+                            : NULL;
+    if (!target || !target->r.inuse)
+      return 0;
+    tag_sl = SL_FindLowercaseString(tag_name);
+    if (!tag_sl)
+      return 0;
+    bone = SV_DObjGetBoneIndex(target, tag_sl);
+    if (bone < 0 || bone > 254)
+      return 0;
+  }
+  *out = (fx319 & 0x1FFu) | (((uint32_t)bone & 0xFFu) << 9);
+  return 1;
+}
+
 /* An event parameter in 3.19's numbering: 1 = *out, 0 = 3.19 cannot name it
  * (the event is not sent). */
-static int SV_319EventParam(unsigned ev, uint32_t param, uint32_t *out) {
+static int SV_319EventParam(unsigned ev, unsigned engine_ev, int target_ent,
+                            int recipient, uint32_t param, uint32_t *out) {
   const char *name = CODOL_319EventName(ev);
   *out = param;
   if (!strcmp(name, "EV_SOUND_ALIAS") ||
@@ -423,9 +487,14 @@ static int SV_319EventParam(unsigned ev, uint32_t param, uint32_t *out) {
     return !param || (*out = SV_319Sound(param)) != 0;
   if (!strcmp(name, "EV_PLAY_FX") || !strcmp(name, "EV_TIMED_FX"))
     return !param || (*out = SV_319Effect(param)) != 0;
+  if (!strcmp(name, "EV_PLAY_FX_ON_TAG") ||
+      !strcmp(name, "EV_PLAY_FX_ON_TAG_NO_SCALE") ||
+      !strcmp(name, "EV_STOP_FX_ON_TAG") ||
+      !strcmp(name, "EV_KILL_FX_ON_TAG"))
+    return SV_319PackTaggedEffect(engine_ev, target_ent, recipient, param, out);
   if (strstr(name, "FX_ON_TAG") || strstr(name, "FX_ON_CUSTOMIZATION_TAG") ||
       strstr(name, "PROCEDURAL_LINE_FX"))
-    return 0; /* effect + tag packed: not mapped yet */
+    return 0; /* viewmodel/weapon/customization/procedural: not mapped yet */
   if (!strcmp(name, "EV_ITEM_PICKUP") || !strcmp(name, "EV_AMMO_PICKUP") ||
       !strcmp(name, "EV_WEAPON_SWITCH_STARTED") ||
       !strcmp(name, "EV_PULLBACK_WEAPON") || !strcmp(name, "EV_PREP_OFFHAND") ||
@@ -473,7 +542,8 @@ static int SV_319HasDmzCompassEvent(const entityState_t *es) {
   return 0;
 }
 
-static void SV_319Events(const entityState_t *es, codol_319_entity_t *e) {
+static void SV_319Events(const entityState_t *es, int recipient,
+                         codol_319_entity_t *e) {
   unsigned k;
   for (k = 0; k < 4; ++k) {
     uint32_t ev, p;
@@ -481,7 +551,8 @@ static void SV_319Events(const entityState_t *es, codol_319_entity_t *e) {
     memcpy(&ev, &es->events[k], sizeof(ev));
     memcpy(&p, &es->eventParms[k], sizeof(p));
     n = ev ? CODOL_319EventFromEngine(ev) : 0;
-    if (n <= 0 || !SV_319EventParam((unsigned)n, p, &p))
+    if (n <= 0 ||
+        !SV_319EventParam((unsigned)n, ev, es->number, recipient, p, &p))
       continue;
     sv_319_set(e, CODOL_319_ES_EVENT0 + 8 * k, (uint32_t)n);
     e->event_param[k] = p;
@@ -998,7 +1069,8 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
   } else if (type >= CODOL_319_ET_EVENTS) {
     unsigned ev = (unsigned)type - CODOL_319_ET_EVENTS;
     uint32_t p = sv_319_get(e, CODOL_319_ES_EVENT_PARM);
-    if (!SV_319EventParam(ev, p, &p))
+    if (!SV_319EventParam(ev, (unsigned)(es->eType - ET_EVENTS),
+                          es->otherEntityNum, (int)recipient, p, &p))
       return 0;
     sv_319_set(e, CODOL_319_ES_EVENT_PARM, p);
     /* Bullet impact / tracer temp events (82 EV_BULLET_TRACER, 83 EV_BULLET_HIT,
@@ -1257,7 +1329,7 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
     sv_319_set(e, CODOL_LOOP_SOUND_ENTITY_FIELD + 4,
                SV_319Sound(sv_319_get(e, CODOL_LOOP_SOUND_ENTITY_FIELD + 4)));
   if (type < CODOL_319_ET_EVENTS) {
-    SV_319Events(es, e);
+    SV_319Events(es, (int)recipient, e);
     /* The 3.19 compass-disc events read the disc centre from wire field +132
      * of the emitting entity. Model-less script-model anchors carry their own
      * entity number in otherEntityNum; copy it after the generic field map
@@ -3534,8 +3606,9 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
                   uint32_t param = 0;
                   sv_319_event_client = ps->clientNum;
                   if (n > 0 &&
-                      !SV_319EventParam((unsigned)n, (uint32_t)ps->eventParms[k],
-                                        &param))
+                      !SV_319EventParam((unsigned)n, (unsigned)ps->events[k],
+                                        ps->clientNum, (int)(cl - svs.clients),
+                                        (uint32_t)ps->eventParms[k], &param))
                     n = 0;
                   sv_319_event_client = -1;
                   placement.events[k] = n > 0 ? (uint32_t)n : 0;

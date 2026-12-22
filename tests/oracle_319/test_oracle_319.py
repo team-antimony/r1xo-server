@@ -165,6 +165,14 @@ def main():
         assert skills6 == expected6, f"zarena_skills mismatch: {skills6} != {expected6}"
         print(f"PASS zarena_skills: {m6['bytes_read']} bytes, slots {{0:101, 2:204, 6:307}}, exact EOF")
 
+        # 8. Actor 18-bit packed EV_PLAY_FX_ON_TAG (113) + EV_STOP_FX_ON_TAG (115)
+        m7 = o2.parse_server_message(open(os.path.join(tmp, "fx_on_tag.bin"), "rb").read(), msg_seq=9)
+        e50 = m7["snapshots"][0]["entities"][50]
+        expected_packed = (22 & 0x1FF) | ((47 & 0xFF) << 9)
+        assert e50.get(184) == 113 and e50.get(188) == expected_packed, f"EV_PLAY_FX_ON_TAG mismatch: ev={e50.get(184)} parm={e50.get(188)}"
+        assert e50.get(192) == 115 and e50.get(196) == expected_packed, f"EV_STOP_FX_ON_TAG mismatch: ev={e50.get(192)} parm={e50.get(196)}"
+        print(f"PASS fx_on_tag: {m7['bytes_read']} bytes, EV_PLAY_FX_ON_TAG(113) & EV_STOP_FX_ON_TAG(115) packed={expected_packed:#x} (fx=22, bone=47), exact EOF")
+
 
 if __name__ == "__main__":
     main()

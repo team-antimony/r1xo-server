@@ -449,6 +449,38 @@ int main(int argc, char **argv)
     }
     write_file(out_dir, "zarena_skills.bin", msg.data, (size_t)msg.cursize);
 
-    printf("emit_319_test: emitted 8 snapshots cleanly\n");
+    /* 7. Actor entity carrying 18-bit packed EV_PLAY_FX_ON_TAG (113) +
+     * EV_STOP_FX_ON_TAG (115): bits 0..8 = fx319 (22), bits 9..16 = bone (47). */
+    {
+        codol_319_entity_t fx_ent;
+        uint32_t packed = (22u & 0x1FFu) | ((47u & 0xFFu) << 9);
+        memset(&fx_ent, 0, sizeof(fx_ent));
+        fx_ent.number = 50;
+        fx_ent.etype = 19; /* actor */
+        fx_ent.server_time = 10450;
+        set_ent_field(&fx_ent, 24, f2u(120.0f));
+        set_ent_field(&fx_ent, 28, f2u(510.0f));
+        set_ent_field(&fx_ent, 32, f2u(64.0f));
+        set_ent_field(&fx_ent, 180, 2u); /* eventSequence */
+        set_ent_field(&fx_ent, CODOL_319_ES_EVENT0, 113u);
+        fx_ent.event_param[0] = packed;
+        set_ent_field(&fx_ent, CODOL_319_ES_EVENT0 + 8, 115u);
+        fx_ent.event_param[1] = packed;
+        memset(&msg, 0, sizeof(msg));
+        msg.data = buf; msg.maxsize = sizeof(buf);
+        memset(&snap, 0, sizeof(snap));
+        snap.reliable_ack = 9;
+        snap.server_time = 10450;
+        snap.ps = &ps;
+        snap.center = center;
+        snap.entities = &fx_ent; snap.nentities = 1;
+        if (!CODOL_Write319Snapshot(&msg, &snap)) {
+            fprintf(stderr, "fx_on_tag failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        write_file(out_dir, "fx_on_tag.bin", msg.data, (size_t)msg.cursize);
+    }
+
+    printf("emit_319_test: emitted 9 snapshots cleanly\n");
     return 0;
 }
