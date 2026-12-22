@@ -7,6 +7,26 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+## 0.9.1 - 2026-12-22
+
+- Added (Zombies & Net): Implemented 3.19 18-bit `EV_PLAY_FX_ON_TAG` / `EV_STOP_FX_ON_TAG` wire packing so
+  bolted actor FX (cyborg glowing eyes/mouths, sprinter trails, juggernaut boss eyes, hound eyes/lights, and
+  attached neck/limb blood) replicate reliably to 3.19 clients. (`src/sv_snapshot.c`, `tests/oracle_319/`)
+- Fixed (Zombies): Overhauled barricade tearing and window entry around native `animScripted()` and
+  `ActorStartNegotiation` — 3 offset attack spots at window reach (32u), full plank-pull follow-through,
+  dynamic `disconnectpaths`/`connectpaths`, filtered `c4_point` entities, real `zm_dog::jump()` and
+  `zm_juggernaut::jump()` traversals, retail interior `*_spawners_dog` hound spawns, roarer barricade entry,
+  and grounded/clear spawn validation. (`scripts/overlay319/zm/`)
+- Fixed (Zombies): Overhauled zombie/hound/juggernaut locomotion, combat, pain, and death animscripts; wired
+  68-model limb dismemberment and crawlers, all 4 color archetypes, power-on world model swaps, random mystery
+  box locations, intel scoreboard counts, Round 1 and between-round breathing room, monochrome+blur bleedout HUD
+  in ZM and Zarena, and extraction black-hole portal FX/HUD. (`scripts/overlay319/zm/`, `scripts/overlay319/zarena/`)
+- Added (DMZ): Clean-room 3.19 Battle City DMZ parity from retail demo captures — prematch drop-zone selection,
+  map-wide ground loot, grounded airdrops, precomposed 2-slot weapons with `[F]` swap, B-menu drops and real
+  attachments, medkit/attachment hotkeys (4/5/6/7), one-life no-respawn, 17-bit inventory stats, gate-12
+  jumbotron/in-play counters, slot-1 scoreboard, rainstorm world events (`scr_dmz_trigger_event`), and silenced
+  generic MP announcer overlap. (`scripts/overlay319/maps/mp/gametypes/_r1_dmz319*.gsc`, `src/codol/script/codol_script_dmz.c`)
+
 ## 0.9.0 - 2026-12-21
 
 - Fixed (Zarena & ZM): Completed retail 3.19.26.22 clean-room fidelity pass (`b4b24dd`): repaired 24 `doDamage`
