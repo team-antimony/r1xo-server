@@ -3301,6 +3301,33 @@ static int overlay_entity_visible(codol_entity_state_t *wire,
   *wire = out;
   return 1;
 }
+int CODOL_OverlayEngineActorCorpse(codol_entity_state_t *wire,
+                                   const entityState_t *es, unsigned bodyModel,
+                                   const unsigned attachModels[4]) {
+  codol_entity_state_t out;
+  unsigned slot, tree, a0, a1, a2, a3;
+  if (!wire || !es || es->eType != ET_ACTOR_CORPSE ||
+      CODOL_EntityTypeToWire(es->eType) != (int)wire->type)
+    return 0;
+  slot = (unsigned)es->lerp.u.actor.actorSlot;
+  tree = (unsigned)es->lerp.u.actor.treeSelector;
+  if (slot >= 32 || tree >= 5 || !bodyModel || bodyModel > 0xFFFFu)
+    return 0;
+  a0 = attachModels && attachModels[0] <= 0xFFFFu ? attachModels[0] : 0u;
+  a1 = attachModels && attachModels[1] <= 0xFFFFu ? attachModels[1] : 0u;
+  a2 = attachModels && attachModels[2] <= 0xFFFFu ? attachModels[2] : 0u;
+  a3 = attachModels && attachModels[3] <= 0xFFFFu ? attachModels[3] : 0u;
+  out = *wire;
+  out.number = (uint16_t)es->number;
+  out.field[0] = out.type;
+  if (!put_entity(&out, 0x058, slot | (tree << 8) | (bodyModel << 16)) ||
+      !put_entity(&out, 0x06c, a0 | (a1 << 16)) ||
+      !put_entity(&out, 0x070, a2 | (a3 << 16)))
+    return 0;
+  *wire = out;
+  return 1;
+}
+
 int CODOL_OverlayEngineEntityVisible(codol_entity_state_t *wire,
                                      const entityState_t *es,
                                      const uint32_t parameters[4],

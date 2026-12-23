@@ -115,12 +115,13 @@ static void rewind_to(codol_msg_t *w, const codol_msg_t *before)
     if ((w->bit & 7) && w->bit / 8 < w->size) w->data[w->bit / 8] &= (uint8_t)((1u << (w->bit & 7)) - 1u);
 }
 
-/* Codes the writer leaves at zero: the head-icon pair (-55), -56, -101. The helicopter / vehicle origins
+/* Codes the writer leaves at zero: the head-icon pair (-55), -101. Codec -56 is the packed 10-bit pair
+ * used by ET_ACTOR_CORPSE attachments (+108 / +112, 3.19 sub_670010). The helicopter / vehicle origins
  * (-61..-59) are the shared long form, the plane's (-64..-62) the float form (QA's 0x5A27F0; 3.19's sub_6701D0
  * has the same cases). */
 static int code_supported(int code)
 {
-    return code >= 0 || !(code == -55 || code == -56 || code == -101);
+    return code >= 0 || !(code == -55 || code == -101);
 }
 
 static int wire_code(int code)
@@ -232,6 +233,18 @@ static int write_field(codol_msg_t *w, const codol_319_entity_t *e, unsigned row
     case -89:
         CODOL_WriteBits(w, 1, 1); CODOL_WriteLong(w, v ^ old);
         return 1;
+    case -56: {
+        /* Retail 3.19 sub_670010: two independent 10-bit XOR-delta uint16 halves. */
+        uint32_t xlo = (v & 0xFFFFu) ^ (old & 0xFFFFu);
+        uint32_t xhi = (v >> 16) ^ (old >> 16);
+        if (xlo > 0x3FFu || xhi > 0x3FFu)
+            return fail(e, offset, code, v, "packed 10-bit pair out of range");
+        if (xlo) { CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, xlo, 10); }
+        else CODOL_WriteBits(w, 0, 1);
+        if (xhi) { CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, xhi, 10); }
+        else CODOL_WriteBits(w, 0, 1);
+        return 1;
+    }
     case -99:
         if (!v) CODOL_WriteBits(w, 0, 1);
         else { CODOL_WriteBits(w, 1, 1); CODOL_WriteBits(w, 1, 1); CODOL_WriteLong(w, v ^ old); }

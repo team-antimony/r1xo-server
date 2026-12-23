@@ -56,6 +56,14 @@ static int slide(gentity_s *e,float *pos,float *vel,float dt) {
     }
     return 1;
 }
+static void setOriginPreservingRagdoll(gentity_s *e, const float *pos)
+{
+    trType_t posType = e->s.lerp.pos.trType;
+    G_SetOrigin(e, pos);
+    if (posType >= TR_RAGDOLL && posType <= TR_RAGDOLL_INTERPOLATE)
+        e->s.lerp.pos.trType = posType;
+    SV_LinkEntity(e);
+}
 static int physicsMove(gentity_s *e,codol_actor_physics_t *state,
     const float *wish,float dt,float gravity,float step) {
     if(!e || !e->r.inuse || !e->clipmask || !state || !wish || !isfinite(dt) ||
@@ -218,7 +226,7 @@ static int physicsMove(gentity_s *e,codol_actor_physics_t *state,
                 stepLandingNormalZ,stepLandingWalkable,stepRaisedXY,stepBaseXY,stepChosen);
         }
     }
-    G_SetOrigin(e,pos);SV_LinkEntity(e);
+    setOriginPreservingRagdoll(e,pos);
     return 1;
 }
 int CODOL_ActorPhysicsMove(gentity_s *e,codol_actor_physics_t *state,
@@ -263,7 +271,7 @@ static int physicsMoveMode(gentity_s *e,codol_actor_physics_t *state,
     } else return 0;
     memcpy(state->velocity,vel,12);
     if(mode!=3)state->grounded=0;
-    G_SetOrigin(e,pos);SV_LinkEntity(e);
+    setOriginPreservingRagdoll(e,pos);
     return 1;
 }
 

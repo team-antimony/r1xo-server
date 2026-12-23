@@ -168,11 +168,14 @@ struct LerpEntityStateScriptMover
   int weaponIndex;
 };
 /* Native actor identity is captured with the entity, including archives.
- * C1 packs these two semantic fields into state+58 low/high byte. */
+ * C1 packs slot/tree into state+58 low/high byte; ET_ACTOR_CORPSE also packs
+ * the body model in +58 high word and up to four attach models in +6c/+70. */
 struct LerpEntityStateActor
 {
   int actorSlot;
   int treeSelector;
+  uint16_t bodyModel;
+  uint16_t attachModels[4];
 };
 struct LerpEntityStatePlane
 {
