@@ -11,9 +11,13 @@ main()
 	self animmode( "normal" );
 	self.safetochangescript = true;
 
+	len = getAnimLength( %exposed_idle_alert_v1 );
+	if ( !isDefined( len ) || len <= 0.2 )
+		len = 2.0;
+
 	for ( ;; )
 	{
-		self setFlaggedAnimKnobAll( "stopanim", %exposed_idle_alert_v1, %body, 1, 0.2, 1.0 );
-		wait( 0.5 );
+		self setFlaggedAnimKnobAllRestart( "stopanim", %exposed_idle_alert_v1, %body, 1, 0.3, 1.0 );
+		wait( len );
 	}
 }

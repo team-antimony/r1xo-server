@@ -170,9 +170,65 @@ setupActor( type, body )
 	}
 	else
 		self character\character_so_survival::main( type );
+
+	self attachSurvivalWeapon( type );
 	self setEngagementMinDist( 128, 0 );
 	self setEngagementMaxDist( 1200, 1600 );
 	self.meleeattackdist = 1400;
+}
+
+attachSurvivalWeapon( type )
+{
+	wmodel = survivalWeaponModel( type );
+	if ( !isDefined( wmodel ) || wmodel == "" || wmodel == "tag_origin" )
+		return;
+	if ( !isDefined( level.survival_weapon_models ) || !isDefined( level.survival_weapon_models[ wmodel ] ) )
+		return;
+	self attach( wmodel, "tag_weapon_right", true );
+	self.survival_weapon_model = wmodel;
+}
+
+survivalWeaponModel( type )
+{
+	// Column 4 of mp/survival_ai_types.csv is the primary weapon (col 5 is grenade).
+	fromTable = tableLookup( "mp/survival_ai_types.csv", 0, type, 4 );
+	if ( isDefined( fromTable ) && fromTable != "" && fromTable != "none" )
+	{
+		parts = strTok( fromTable, "|" );
+		if ( parts.size > 0 && codol_isWeaponMounted( parts[ 0 ] ) )
+		{
+			model = getWeaponModel( parts[ 0 ] );
+			if ( isDefined( model ) && model != "" && model != "tag_origin" && codol_isModelMounted( model ) )
+				return model;
+		}
+	}
+
+	models = survivalWeaponCandidates( type );
+	for ( i = 0; i < models.size; i++ )
+	{
+		if ( codol_isModelMounted( models[ i ] ) )
+			return models[ i ];
+	}
+	return undefined;
+}
+
+survivalWeaponCandidates( type )
+{
+	// Verified from retail 3.19 common_mp.ff (ncs_mdl_common_mp) via probe_zone319:
+	// 3.19 rifles/SMGs are modular composed ("*") weapons with no standalone XModel;
+	// these are the real mounted weapon props in ncs_mdl_common_mp.
+	m = [];
+	if ( type == "riotshield" || type == "jug_riotshield" )
+		m[ m.size ] = "weapon_riot_shield_mp";
+	else if ( type == "rpg" )
+		m[ m.size ] = "wea_rpg_rpg_blk_stow";
+	else if ( type == "demolitionist" )
+		m[ m.size ] = "wea_at4_at4_blk_stow";
+	m[ m.size ] = "wea_mg4ss_prop";
+	m[ m.size ] = "wea_rpg_rpg_blk_stow";
+	m[ m.size ] = "wea_at4_at4_blk_stow";
+	m[ m.size ] = "weapon_riot_shield_mp";
+	return m;
 }
 
 precacheActor( type, body )
@@ -182,7 +238,17 @@ precacheActor( type, body )
 	if ( type == "dog_reg" || type == "dog_splode" || type == "wolf_reg" || type == "wolf_splode" )
 		character\character_so_dog::precache();
 	else
+	{
 		character\character_so_survival::precache( type );
+		if ( !isDefined( level.survival_weapon_models ) )
+			level.survival_weapon_models = [];
+		wmodel = survivalWeaponModel( type );
+		if ( isDefined( wmodel ) && !isDefined( level.survival_weapon_models[ wmodel ] ) )
+		{
+			precacheModel( wmodel );
+			level.survival_weapon_models[ wmodel ] = true;
+		}
+	}
 }
 
 // The map authors exactly one template per class; a class missing from the

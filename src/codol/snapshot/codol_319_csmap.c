@@ -179,9 +179,9 @@ static char material_names[CODOL_319_MATERIALS][64];
 #define CODOL_319_TAG_BASE 5896
 #define CODOL_319_TAGS 64
 static char tag_names[CODOL_319_TAGS][40];
-/* animations: the client's animation net-consts, listed from 7670 ("void" is 0), the 12-bit id of an animation command */
+/* animations: the client's animation net-consts, listed from 7670 ("void" is 0), the 12-bit id of an animation command (0..4094) */
 #define CODOL_319_ANIM_BASE 7670
-#define CODOL_319_ANIMS 1280
+#define CODOL_319_ANIMS 4096
 static char anim_names[CODOL_319_ANIMS][64];
 /* hintstrings: 3.19's hintstring n is configstring 856 + n (0-based; 856 = SCRIPT_PLATFORM_BREACH_ACTIVATE, 858 = PLATFORM_HOLD_TO_USE) */
 #define CODOL_319_HNT_BASE 856
@@ -213,40 +213,58 @@ static int sync_from_v461_ncs(void)
     memset(hint_names, 0, sizeof(hint_names));
 
     n = V461_NcsCategoryCount(V461_CAT_MNU);
+    if (n > CODOL_319_MENUS)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d menus exceed table cap %d (truncating)\n", n, CODOL_319_MENUS);
     for (i = 0; i < n && i < CODOL_319_MENUS; ++i)
         snprintf(menu_names[i], sizeof(menu_names[0]), "%s", V461_NcsCategoryString(V461_CAT_MNU, (unsigned)i, NULL));
 
     n = V461_NcsCategoryCount(V461_CAT_WEP);
+    if (n >= CODOL_319_WEAPONS)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d weapons exceed table cap %d (truncating)\n", n, CODOL_319_WEAPONS - 1);
     for (i = 0; i < n && i + 1 < CODOL_319_WEAPONS; ++i) {
         snprintf(weapon_names[i + 1], sizeof(weapon_names[0]), "%s", V461_NcsCategoryString(V461_CAT_WEP, (unsigned)i, NULL));
         weapon_top = i + 1;
     }
 
     n = V461_NcsCategoryCount(V461_CAT_VEH);
+    if (n >= CODOL_319_VEHICLES)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d vehicles exceed table cap %d (truncating)\n", n, CODOL_319_VEHICLES - 1);
     for (i = 0; i < n && i + 1 < CODOL_319_VEHICLES; ++i)
         snprintf(vehicle_names[i + 1], sizeof(vehicle_names[0]), "%s", V461_NcsCategoryString(V461_CAT_VEH, (unsigned)i, NULL));
 
     n = V461_NcsCategoryCount(V461_CAT_MDL);
+    if (n >= CODOL_319_MODELS)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d models exceed table cap %d (truncating)\n", n, CODOL_319_MODELS - 1);
     for (i = 0; i < n && i + 1 < CODOL_319_MODELS; ++i)
         snprintf(model_names[i + 1], sizeof(model_names[0]), "%s", V461_NcsCategoryString(V461_CAT_MDL, (unsigned)i, NULL));
 
     n = V461_NcsCategoryCount(V461_CAT_MAT);
+    if (n >= CODOL_319_MATERIALS)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d materials exceed table cap %d (truncating)\n", n, CODOL_319_MATERIALS - 1);
     for (i = 0; i < n && i + 1 < CODOL_319_MATERIALS; ++i)
         snprintf(material_names[i + 1], sizeof(material_names[0]), "%s", V461_NcsCategoryString(V461_CAT_MAT, (unsigned)i, NULL));
 
     n = V461_NcsCategoryCount(V461_CAT_TAG);
+    if (n >= CODOL_319_TAGS)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d tags exceed table cap %d (truncating)\n", n, CODOL_319_TAGS - 1);
     for (i = 0; i < n && i + 1 < CODOL_319_TAGS; ++i)
         snprintf(tag_names[i + 1], sizeof(tag_names[0]), "%s", V461_NcsCategoryString(V461_CAT_TAG, (unsigned)i, NULL));
 
     n = V461_NcsCategoryCount(V461_CAT_ANI);
+    if (n > CODOL_319_ANIMS)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d anims exceed table cap %d (truncating)\n", n, CODOL_319_ANIMS);
     for (i = 0; i < n && i < CODOL_319_ANIMS; ++i)
         snprintf(anim_names[i], sizeof(anim_names[0]), "%s", V461_NcsCategoryString(V461_CAT_ANI, (unsigned)i, NULL));
 
     n = V461_NcsCategoryCount(V461_CAT_VFX);
+    if (n >= CODOL_319_EFFECTS)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d effects exceed table cap %d (truncating)\n", n, CODOL_319_EFFECTS - 1);
     for (i = 0; i < n && i + 1 < CODOL_319_EFFECTS; ++i)
         snprintf(effect_names[i + 1], sizeof(effect_names[0]), "%s", V461_NcsCategoryString(V461_CAT_VFX, (unsigned)i, NULL));
 
     n = V461_NcsCategoryCount(V461_CAT_HNT);
+    if (n > CODOL_319_HNTS)
+        Com_PrintWarning(CON_CHANNEL_SERVER, "3.19 native NCS: %d hintstrings exceed table cap %d (truncating)\n", n, CODOL_319_HNTS);
     for (i = 0; i < n && i < CODOL_319_HNTS; ++i)
         snprintf(hint_names[i], sizeof(hint_names[0]), "%s", V461_NcsCategoryString(V461_CAT_HNT, (unsigned)i, NULL));
 
