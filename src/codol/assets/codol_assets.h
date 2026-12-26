@@ -69,6 +69,9 @@ typedef struct {
   uint32_t model_count, hull_count, slab_count, stage_count;
   const uint8_t *models, *hulls, *slabs;
   codol_map_stage_t *stages;
+  uint8_t *addon_clip_raw;
+  size_t addon_clip_size;
+  uint32_t addon_submodel_count;
 } codol_map_entities_t;
 /* Read a MapEnts header at an already resolved stream position. The 44-byte
  * header precedes optional inline name and entity text; text_size includes its

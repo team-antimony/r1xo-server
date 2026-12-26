@@ -87,7 +87,7 @@ static int floats_valid(const uint8_t *p, unsigned count, unsigned first_nonnega
     return 1;
 }
 void CODOL_FreeMapEntities(codol_map_entities_t *e)
-{ if (e) { free(e->storage); free(e->stages); memset(e, 0, sizeof(*e)); } }
+{ if (e) { free(e->storage); free(e->stages); free(e->addon_clip_raw); memset(e, 0, sizeof(*e)); } }
 /* MapEnts and AddonMapEnts are the same record; the addon one stops after the
  * trigger arrays.  MEASURED 2026-09-20 over the nine shipped coop addons:
  * 36-byte header, name pointer at +0
@@ -175,6 +175,15 @@ static int read_map_entities(const void *data, size_t size, size_t header,
         memcpy(stage->origin, record+4, sizeof(stage->origin));
         stage->trigger_index = (uint16_t)record[16] | (uint16_t)record[17]<<8;
         stage->sun_index = record[18];
+    }
+    if (header == 52 && read32(bytes+36) == UINT32_MAX && read32(bytes+40) > 0 &&
+        read32(bytes+44) == UINT32_MAX && size > position) {
+        size_t tail = size - position;
+        result.addon_clip_raw = malloc(tail);
+        if (!result.addon_clip_raw) { CODOL_FreeMapEntities(&result); return 0; }
+        memcpy(result.addon_clip_raw, bytes + position, tail);
+        result.addon_clip_size = tail;
+        result.addon_submodel_count = read32(bytes+40);
     }
     *out = result; return 1;
 }

@@ -445,6 +445,23 @@ int CODOL_InstallEngineClipMap(const char *path) {
                          name, session);
           goto fail;
         }
+        if (addon.addon_submodel_count > source.leaves.submodel_count) {
+          unsigned base_submodels = source.leaves.submodel_count;
+          if (!CODOL_MergeAddonSubmodels(&source, &addon)) {
+            CODOL_FreeMapEntities(&merged);
+            CODOL_FreeMapEntities(&addon);
+            Com_PrintError(CON_CHANNEL_SERVER,
+                           "CoDOL collision %s: addon brush models from "
+                           "maps/mp/%s.mapents could not be merged\n",
+                           name, session);
+            goto fail;
+          }
+          Com_Printf(CON_CHANNEL_SERVER,
+                     "CoDOL collision %s: addon %s brush models merged "
+                     "(%u -> %u)\n",
+                     name, session, base_submodels,
+                     source.leaves.submodel_count);
+        }
         Com_Printf(CON_CHANNEL_SERVER,
                    "CoDOL collision %s: addon %s overlaid, entity text %u -> "
                    "%u bytes, trigger models %u + %u = %u\n",

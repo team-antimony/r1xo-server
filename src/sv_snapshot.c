@@ -932,6 +932,12 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
     if (k < CODOL_ENTITY_FIELDS)
       e->field[i] = c1.field[k];
   }
+  /* Retail 3.19 CG_EntityBounds (sub_46D6E0) unpacks mins.z = 1 - (byte1 - 1)
+   * = 2 - byte1, matching IW3 SV_LinkEntity's raw byte1 = clamp(1 - mins.z).
+   * CODOL_QASeedEntity inverted byte1 for C1; restore the raw IW3 word for
+   * 3.19 non-bmodel solid entities without affecting C1/QA clients. */
+  if (es->solid && es->solid != SOLID_BMODEL)
+    sv_319_set(e, 172, (uint32_t)es->solid & UINT32_C(0xFFFFFF));
   if (type == CODOL_319_ET_PLAYER) {
     int w;
     unsigned current = 0, prim = 0;

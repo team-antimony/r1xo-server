@@ -241,6 +241,12 @@ int CODOL_LoadEngineCollisionMap(const char *,codol_collision_map_t *);
  * zone -- which carries nothing but this asset -- and the base mp_* level zone
  * that carries the world. 1 = loaded (caller owns and frees it), 0 = no
  * mounted zone carries it, -1 = present but unreadable. */
+/* Merge a 3.19 52-byte AddonMapEnts's trailing ClipInfo and extra brush models
+ * (submodels[base_count..addon_submodel_count-1]) into a staged clipMap before
+ * native assembly and trigger-model appending (retail 3.19 sub_662E90).
+ * No-op (returns 1) when the addon carries no extra submodels. Atomic on failure. */
+int CODOL_MergeAddonSubmodels(codol_collision_map_t *map,
+                              const codol_map_entities_t *addon);
 int CODOL_LoadMountedAddonMapEntities(const char *playlist_map,codol_map_entities_t *out);
 #ifdef __cplusplus
 }

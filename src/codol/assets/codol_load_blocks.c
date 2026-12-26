@@ -971,6 +971,7 @@ static int mapents_inline_name_ok(const uint8_t *p, size_t available) {
     for (i = 0; i < length; ++i) if (p[i] < 0x20 || p[i] > 0x7e) return 0;
     return memcmp(nul - 8, ".mapents", 8) == 0;
 }
+static void replay_qa_clip_info(codol_block_reader_t *r, const uint8_t *c);
 static void replay_map_entities_body(codol_block_reader_t *r, uint32_t *reference, int addon) {
     static const unsigned strides[3] = {8, 32, 20};
     const uint8_t *h;
@@ -991,6 +992,21 @@ static void replay_map_entities_body(codol_block_reader_t *r, uint32_t *referenc
     br_opt_bytes(r, read32(h + 4), read32(h + 8), 1, 1);
     for (i = 0; i < 3; ++i) br_opt_bytes(r, read32(h + 16 + 8 * i), read32(h + 12 + 8 * i), strides[i], 4);
     if (!addon && header >= 44) br_array_strings(r, read32(h + 36), h[40], 20, 0, 0);
+    if (addon && header == 52) {
+        /* Retail 3.19 sub_48CD40: +36 ClipInfo*, +40 numSubModels, +44 cmodel_t*, +48 GfxBrushModel*. */
+        uint32_t submodels = read32(h + 40);
+        const uint8_t *info, *cmodels;
+        if (read32(h + 36) == UINT32_MAX && (info = br_bytes(r, 1, 64, 4)))
+            replay_qa_clip_info(r, info);
+        if (read32(h + 44) && (cmodels = br_bytes(r, submodels, 72, 4))) {
+            for (i = 0; i < submodels; ++i) {
+                if (read32(cmodels + 72 * i + 28) == UINT32_MAX &&
+                    (info = br_bytes(r, 1, 64, 4)))
+                    replay_qa_clip_info(r, info);
+            }
+        }
+        if (read32(h + 48)) br_bytes(r, submodels, 60, 4);
+    }
     br_pop(r);
 }
 static void replay_map_entities(codol_block_reader_t *r, uint32_t *ref) { replay_map_entities_body(r, ref, 0); }
