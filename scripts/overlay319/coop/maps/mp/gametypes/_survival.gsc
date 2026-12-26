@@ -323,8 +323,57 @@ spawnEnemy( classname, difficulty )
 	}
 
 	enemy.difficulty = difficulty;
+	enemy.goalradius = 96;
+	enemy thread survivalEnemyThink();
 	level.survival_enemies[ level.survival_enemies.size ] = enemy;
 	return enemy;
+}
+
+survivalClosestPlayer( origin )
+{
+	best = undefined;
+	bestDistSq = 999999999;
+	if ( !isDefined( level.players ) )
+		return undefined;
+	for ( i = 0; i < level.players.size; i++ )
+	{
+		p = level.players[ i ];
+		if ( !isDefined( p ) || !isAlive( p ) )
+			continue;
+		if ( isDefined( p.sessionstate ) && p.sessionstate != "playing" )
+			continue;
+		d = distanceSquared( origin, p.origin );
+		if ( d < bestDistSq )
+		{
+			bestDistSq = d;
+			best = p;
+		}
+	}
+	return best;
+}
+
+survivalEnemyThink()
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+
+	self.goalradius = 96;
+	for ( ;; )
+	{
+		target = survivalClosestPlayer( self.origin );
+		if ( isDefined( target ) )
+		{
+			self setGoalPos( target.origin );
+			if ( distanceSquared( self.origin, target.origin ) <= 6400 )
+			{
+				if ( isAlive( target ) )
+					target doDamage( 25, self.origin, self, self );
+				wait( 1.0 );
+				continue;
+			}
+		}
+		wait( 0.5 );
+	}
 }
 
 spawnWaveEnemies( wave )

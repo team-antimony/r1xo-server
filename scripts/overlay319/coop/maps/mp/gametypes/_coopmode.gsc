@@ -219,15 +219,9 @@ giveStartingLoadout()
 			w0 = self codol_getLoadoutWeapon( cls, 0 );
 			w1 = self codol_getLoadoutWeapon( cls, 1 );
 			if ( isDefined( w0 ) && w0 != "" && w0 != "none" && codol_weaponSourceAvailable( w0 ) )
-			{
-				precacheItem( w0 );
 				primary = w0;
-			}
 			if ( isDefined( w1 ) && w1 != "" && w1 != "none" && codol_weaponSourceAvailable( w1 ) )
-			{
-				precacheItem( w1 );
 				secondary = w1;
-			}
 		}
 		if ( !isDefined( primary ) )
 			primary = level.coop_primary;
