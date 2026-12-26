@@ -216,11 +216,12 @@ void CODOL_PlayerCmd_giveMaxAmmo(scr_entref_t ref)
     max_ammo = BG_GetAmmoPlayerMax(ps, weapon, 0);
 #ifdef CODOL_SERVER
     {
+        extern int CODOL_319ComposedFirst(void);
         extern int CODOL_319WeaponForClient(int client, unsigned engine);
         extern int BG_WeaponDefEnsure(int id);
         extern const unsigned char *BG_WeaponDef(int id);
         int id319 = CODOL_319WeaponForClient(ps->clientNum, weapon);
-        if (id319 >= 1224) {
+        if (id319 >= CODOL_319ComposedFirst()) {
             const unsigned char *raw319;
             BG_WeaponDefEnsure(id319);
             raw319 = BG_WeaponDef(id319);

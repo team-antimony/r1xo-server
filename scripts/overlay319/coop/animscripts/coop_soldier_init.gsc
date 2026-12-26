@@ -17,5 +17,5 @@ main()
 		self.moveplaybackrate = self.survival_speed;
 
 	self.safetochangescript = true;
-	self setFlaggedAnimKnobAll( "initanim", %exposed_idle_alert_v1, %body, 1, 0.1, self.animplaybackrate );
+	self setFlaggedAnimKnobAll( "initanim", %cqb_stand_idle, %body, 1, 0.1, self.animplaybackrate );
 }

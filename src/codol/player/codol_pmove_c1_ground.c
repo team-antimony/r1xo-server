@@ -506,6 +506,7 @@ static int c1_stance_index(const playerState_t *ps)
 }
 
 #ifdef CODOL_SERVER
+extern int CODOL_319ComposedFirst(void);
 extern int CODOL_319WeaponForClient(int client, unsigned engine);
 extern int BG_WeaponDefEnsure(int id);
 extern const unsigned char *BG_WeaponDef(int id);
@@ -518,7 +519,7 @@ static void weapon_move_scales_319(const playerState_t *ps, const struct WeaponD
     float amv = weapon ? weapon->adsMoveSpeedScale : 0.0f;
     if (ps && ps->weapon > 0) {
         int id319 = CODOL_319WeaponForClient(ps->clientNum, (unsigned)ps->weapon);
-        if (id319 >= 1224) {
+        if (id319 >= CODOL_319ComposedFirst()) {
             const unsigned char *raw319;
             BG_WeaponDefEnsure(id319);
             raw319 = BG_WeaponDef(id319);

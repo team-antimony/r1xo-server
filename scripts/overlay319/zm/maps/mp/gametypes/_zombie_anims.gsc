@@ -78,13 +78,11 @@ zombie_anims_init_idle()
 	level.zombie_anim[ "idle_add" ][ 0 ] = %ai_zombie_idle_v1;
 
 	level.zombie_anim[ "idle_stand" ] = [];
-	level.zombie_anim[ "idle_stand" ][ 0 ] = %ai_zombie_idle_v1;
-	level.zombie_anim[ "idle_stand" ][ 1 ] = %ai_zombie_idle_base;
+	level.zombie_anim[ "idle_stand" ][ 0 ] = %ai_zombie_idle_base;
 
 	level.zombie_anim[ "idle_crawl" ] = [];
-	level.zombie_anim[ "idle_crawl" ][ 0 ] = %ai_zombie_idle_crawl;
-	level.zombie_anim[ "idle_crawl" ][ 1 ] = %ai_zombie_idle_crawl_base;
-	level.zombie_anim[ "idle_crawl" ][ 2 ] = %ai_zombie_idle_crawl_base_loop;
+	level.zombie_anim[ "idle_crawl" ][ 0 ] = %ai_zombie_idle_crawl_base;
+	level.zombie_anim[ "idle_crawl" ][ 1 ] = %ai_zombie_idle_crawl_base_loop;
 }
 
 zombie_anims_init_move()
