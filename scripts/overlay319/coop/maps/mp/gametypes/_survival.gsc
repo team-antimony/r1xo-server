@@ -38,10 +38,35 @@ init()
 	level.survival_wave = 0;
 	level.survival_waves = 20;
 	level.survival_enemies = [];
+	level.survival_live = [];
+	level.survival_remaining = 0;
+	level.survival_order_seq = 0;
+	level.turrets = [];
 	level.survival_intermission = 12;
 	level.survival_spawn_templates = [];
 	level.survival_non_spawners = 0;
 	level.survival_aerial_pending = 0;
+}
+
+isCanine( type )
+{
+	if ( !isDefined( type ) )
+		return false;
+	return type == "dog_reg" || type == "dog_splode" || type == "wolf_reg" || type == "wolf_splode";
+}
+
+combatStanding()
+{
+	if ( !isDefined( self ) || !isAlive( self ) )
+		return false;
+	if ( isDefined( self.sessionstate ) && self.sessionstate != "playing" )
+		return false;
+	return true;
+}
+
+nearestPlayer( origin, standingOnly )
+{
+	return survivalClosestPlayer( origin );
 }
 
 // The session zone travels on codol_sessionMap; only coop_survival_* missions
@@ -118,46 +143,67 @@ classForToken( token )
 // score). The engagement bands are the coop soldier's default branch; the
 // animtree declaration is what registers the server's generic_human tree (the
 // species row binds selector 0 / animlists/common_human).
+setupCanineActor( type, body )
+{
+	self.animTree = "dog.atr";
+	self.team = "axis";
+	self.type = "dog";
+	self.voice = "american";
+	self.skeleton = "base";
+	if ( isDefined( body ) && body != "" && codol_isModelMounted( body ) )
+		self setModel( body );
+	else
+		self character\character_so_dog::main();
+	self setEngagementMinDist( 0, 0 );
+	self setEngagementMaxDist( 100, 300 );
+	self.meleeattackdist = 80;
+}
+
+setupActorCombatBand( type )
+{
+	self.survival_fire_weapon = survivalFireWeapon( type );
+	self.survival_fire_range = survivalFireRange( type );
+	if ( type == "sniper" )
+		self.survival_sidearm = true;
+	if ( self.survival_shield )
+	{
+		self setEngagementMinDist( 0, 0 );
+		self setEngagementMaxDist( 96, 200 );
+		self.meleeattackdist = 84;
+	}
+	else
+	{
+		self setEngagementMinDist( 128, 0 );
+		self setEngagementMaxDist( 224, 900 );
+		self.meleeattackdist = 64;
+	}
+}
+
 setupActor( type, body )
 {
 	self.animTree = "generic_human.atr";
 	self.team = "axis";
 	self.type = "soldier";
+	self.survival_type = type;
+	self.survival_shield = ( type == "riotshield" || type == "jug_riotshield" );
 	self.csvInclude = "";
 
 	health = tableLookup( "mp/survival_ai_types.csv", 0, type, 6 );
 	speed = tableLookup( "mp/survival_ai_types.csv", 0, type, 7 );
 	accuracy = tableLookup( "mp/survival_ai_types.csv", 0, type, 9 );
 
+	self.health = 100;
 	if ( isDefined( health ) && health != "" )
 		self.health = int( health );
-	else
-		self.health = 100;
+	self.accuracy = 1;
 	if ( isDefined( accuracy ) && accuracy != "" )
 		self.accuracy = float( accuracy );
-	else
-		self.accuracy = 1;
 	if ( isDefined( speed ) && speed != "" )
 		self.survival_speed = float( speed );
 
-	// The dog and wolf variants share the dog species: their aitypes call this
-	// same contract with dog_reg / dog_splode / wolf_reg / wolf_splode and the
-	// model they want. animlists/common_dog (bit 0x02) is the coop dog's
-	// binding; the coop dog state machine owns the rest.
-	if ( type == "dog_reg" || type == "dog_splode" || type == "wolf_reg" || type == "wolf_splode" )
+	if ( isCanine( type ) )
 	{
-		self.animTree = "dog.atr";
-		self.team = "axis";
-		self.type = "dog";
-		self.voice = "american";
-		self.skeleton = "base";
-		if ( isDefined( body ) && body != "" && codol_isModelMounted( body ) )
-			self setModel( body );
-		else
-			self character\character_so_dog::main();
-		self setEngagementMinDist( 0, 0 );
-		self setEngagementMaxDist( 100, 300 );
-		self.meleeattackdist = 100;
+		self setupCanineActor( type, body );
 		return;
 	}
 
@@ -172,9 +218,41 @@ setupActor( type, body )
 		self character\character_so_survival::main( type );
 
 	self attachSurvivalWeapon( type );
-	self setEngagementMinDist( 128, 0 );
-	self setEngagementMaxDist( 1200, 1600 );
-	self.meleeattackdist = 1400;
+	self setupActorCombatBand( type );
+}
+
+survivalFireRange( type )
+{
+	if ( type == "sniper" )
+		return 1600;
+	if ( type == "rpg" || type == "demolitionist" || getSubStr( type, 0, 4 ) == "jug_" )
+		return 1100;
+	return 900;
+}
+
+survivalFireWeapon( type )
+{
+	fromTable = tableLookup( "mp/survival_ai_types.csv", 0, type, 4 );
+	if ( isDefined( fromTable ) && fromTable != "" && fromTable != "none" )
+	{
+		parts = strTok( fromTable, "|" );
+		if ( parts.size > 0 && codol_isWeaponMounted( parts[ 0 ] ) )
+			return parts[ 0 ];
+	}
+	fallbacks = [];
+	if ( type == "rpg" )
+		fallbacks[ fallbacks.size ] = "rpg_mp";
+	fallbacks[ fallbacks.size ] = "ak47_mp";
+	fallbacks[ fallbacks.size ] = "m4_mp";
+	fallbacks[ fallbacks.size ] = "usp_mp";
+	fallbacks[ fallbacks.size ] = "beretta_mp";
+	fallbacks[ fallbacks.size ] = "defaultweapon_mp";
+	for ( i = 0; i < fallbacks.size; i++ )
+	{
+		if ( codol_isWeaponMounted( fallbacks[ i ] ) )
+			return fallbacks[ i ];
+	}
+	return "defaultweapon_mp";
 }
 
 attachSurvivalWeapon( type )
@@ -247,6 +325,14 @@ precacheActor( type, body )
 		{
 			precacheModel( wmodel );
 			level.survival_weapon_models[ wmodel ] = true;
+		}
+		if ( !isDefined( level.survival_fire_weapons ) )
+			level.survival_fire_weapons = [];
+		fweapon = survivalFireWeapon( type );
+		if ( isDefined( fweapon ) && !isDefined( level.survival_fire_weapons[ fweapon ] ) )
+		{
+			precacheItem( fweapon );
+			level.survival_fire_weapons[ fweapon ] = true;
 		}
 	}
 }
@@ -413,10 +499,37 @@ spawnEnemy( classname, difficulty )
 	}
 
 	enemy.difficulty = difficulty;
-	enemy.goalradius = 96;
-	enemy thread survivalEnemyThink();
+	enemy.goalradius = 64;
+	enemy.closeengageradius = 280;
+	enemy.closeenemylocked = false;
+	enemy.survival_order = level.survival_order_seq;
+	level.survival_order_seq++;
+	enemy.survival_side = 1;
+	if ( enemy.survival_order % 2 == 1 )
+		enemy.survival_side = -1;
+	if ( !isDefined( enemy.survival_type ) )
+		enemy.survival_type = "regular";
+	if ( !isDefined( enemy.survival_shield ) )
+		enemy.survival_shield = false;
+
 	level.survival_enemies[ level.survival_enemies.size ] = enemy;
+	level.survival_live[ enemy getEntityNumber() ] = enemy;
+	level.survival_remaining++;
+	enemy thread survivalTrackDeath();
+	if ( !isCanine( enemy.survival_type ) && !enemy.survival_shield )
+		enemy thread maps\mp\gametypes\_survival_movement::think();
+	enemy thread survivalCombatThink();
 	return enemy;
+}
+
+survivalTrackDeath()
+{
+	entNum = self getEntityNumber();
+	self waittill( "death" );
+	if ( isDefined( level.survival_live ) )
+		level.survival_live[ entNum ] = undefined;
+	if ( level.survival_remaining > 0 )
+		level.survival_remaining--;
 }
 
 survivalClosestPlayer( origin )
@@ -442,27 +555,146 @@ survivalClosestPlayer( origin )
 	return best;
 }
 
-survivalEnemyThink()
+survivalBurstConfig( type )
+{
+	cfg = spawnStruct();
+	cfg.rounds = 3;
+	cfg.shotDelay = 0.13;
+	cfg.burstDelay = 1.1;
+	cfg.spread = 28;
+	if ( type == "sniper" )
+	{
+		cfg.rounds = 1;
+		cfg.shotDelay = 0.2;
+		cfg.burstDelay = 2.0;
+		cfg.spread = 10;
+	}
+	else if ( type == "rpg" || type == "demolitionist" )
+	{
+		cfg.rounds = 1;
+		cfg.shotDelay = 0.2;
+		cfg.burstDelay = 2.8;
+		cfg.spread = 24;
+	}
+	else if ( getSubStr( type, 0, 4 ) == "jug_" )
+	{
+		cfg.rounds = 5;
+		cfg.shotDelay = 0.11;
+		cfg.burstDelay = 0.9;
+		cfg.spread = 32;
+	}
+	return cfg;
+}
+
+survivalFireBurst( target, cfg )
+{
+	if ( !isDefined( self.survival_fire_weapon ) || !isDefined( target ) )
+		return;
+	acc = 0.5;
+	if ( isDefined( self.accuracy ) && self.accuracy > 0 )
+		acc = self.accuracy;
+	if ( acc > 1.2 )
+		acc = 1.2;
+	scale = 1.45 - acc * 0.7;
+	if ( lengthSquared( self getVelocity() ) > 100 )
+		scale = scale * 1.35;
+	spread = cfg.spread * scale;
+
+	for ( shot = 0; shot < cfg.rounds; shot++ )
+	{
+		if ( !isAlive( self ) || !( target combatStanding() ) )
+			return;
+		eye = self getEye();
+		aim = target getShootAtPos();
+		dir = vectorNormalize( aim - eye );
+		muzzle = eye + dir * 18;
+		if ( !bulletTracePassed( muzzle, aim, false, self ) )
+			return;
+		jitter = ( randomFloatRange( 0 - spread, spread ), randomFloatRange( 0 - spread, spread ), randomFloatRange( 0 - spread * 0.6, spread * 0.6 ) );
+		magicBullet( self.survival_fire_weapon, muzzle, aim + jitter );
+		self.survival_last_sight = getTime();
+		self.survival_peek_fired = true;
+		if ( shot + 1 < cfg.rounds )
+			wait( cfg.shotDelay );
+	}
+}
+
+survivalTryMelee( target, reach, dmg )
+{
+	if ( abs( self.origin[ 2 ] - target.origin[ 2 ] ) > 36 )
+		return false;
+	if ( distanceSquared( self.origin, target.origin ) > reach * reach )
+		return false;
+	if ( target combatStanding() )
+		target doDamage( dmg, self.origin, self, self );
+	return true;
+}
+
+survivalPickTarget()
+{
+	if ( isDefined( self.survival_move_target ) && self.survival_move_target combatStanding() )
+		return self.survival_move_target;
+	return survivalClosestPlayer( self.origin );
+}
+
+survivalCombatThink()
 {
 	self endon( "death" );
 	level endon( "game_ended" );
 
-	self.goalradius = 96;
+	canine = isCanine( self.survival_type );
+	shield = self.survival_shield;
+	cfg = survivalBurstConfig( self.survival_type );
+	rangeSq = 900 * 900;
+	if ( isDefined( self.survival_fire_range ) )
+		rangeSq = self.survival_fire_range * self.survival_fire_range;
+
 	for ( ;; )
 	{
-		target = survivalClosestPlayer( self.origin );
-		if ( isDefined( target ) )
+		target = self survivalPickTarget();
+		if ( !isDefined( target ) )
 		{
-			self setGoalPos( target.origin );
-			if ( distanceSquared( self.origin, target.origin ) <= 6400 )
+			wait( 0.35 );
+			continue;
+		}
+		if ( canine || shield )
+		{
+			if ( !self.ignoreall )
+				self setGoalPos( target.origin );
+			reach = 76;
+			dmg = 35;
+			if ( shield )
 			{
-				if ( isAlive( target ) && ( !isDefined( target.sessionstate ) || target.sessionstate == "playing" ) )
-					target doDamage( 25, self.origin, self, self );
+				reach = 84;
+				dmg = 45;
+			}
+			if ( self survivalTryMelee( target, reach, dmg ) )
+			{
 				wait( 1.0 );
 				continue;
 			}
+			wait( 0.25 );
+			continue;
 		}
-		wait( 0.5 );
+		if ( self survivalTryMelee( target, 68, 35 ) )
+		{
+			wait( 0.95 );
+			continue;
+		}
+		if ( !self.ignoreall )
+			self setGoalPos( target.origin );
+		if ( isDefined( self.survival_move_phase ) && self.survival_move_phase == "hidden" )
+		{
+			wait( 0.2 );
+			continue;
+		}
+		if ( distanceSquared( self.origin, target.origin ) <= rangeSq && self canSee( target ) )
+		{
+			self survivalFireBurst( target, cfg );
+			wait( cfg.burstDelay );
+			continue;
+		}
+		wait( 0.25 );
 	}
 }
 
@@ -563,6 +795,7 @@ survivalLoop()
 
 	level.survival_difficulty = "easy";
 	collectSpawnTemplates();
+	maps\mp\gametypes\_survival_cover::init();
 
 	// Without a usable spawner no wave can be raised; say so and hold the match
 	// instead of cycling twenty empty waves.

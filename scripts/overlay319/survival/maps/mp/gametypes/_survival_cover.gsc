@@ -1,3 +1,4 @@
+// Modified for r1xo-server (2026-12): route standing check through _survival::combatStanding.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 init()
@@ -131,7 +132,7 @@ sniper_position_has_shot( point )
 	range = self.survival_fire_range;
 	foreach ( player in level.players )
 	{
-		if ( !( player maps\mp\gametypes\_survival_laststand::standing() ) ||
+		if ( !( player maps\mp\gametypes\_survival::combatStanding() ) ||
 			distanceSquared( point, player.origin ) > range * range )
 			continue;
 		target = player getShootAtPos();

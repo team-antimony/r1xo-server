@@ -11,15 +11,20 @@ main()
 	self animmode( "normal" );
 	self.safetochangescript = true;
 
-	rate = 1.0;
-	if ( isDefined( self.moveplaybackrate ) && self.moveplaybackrate > 0.2 )
-		rate = self.moveplaybackrate;
-	else if ( isDefined( self.survival_speed ) && self.survival_speed > 0.2 )
-		rate = self.survival_speed;
-
+	lastRate = -1.0;
 	for ( ;; )
 	{
-		self setFlaggedAnimKnobAll( "runanim", %run_lowready_f, %body, 1, 0.2, rate );
-		wait( 0.5 );
+		rate = 1.0;
+		if ( isDefined( self.moveplaybackrate ) && self.moveplaybackrate > 0.2 )
+			rate = self.moveplaybackrate;
+		else if ( isDefined( self.survival_speed ) && self.survival_speed > 0.2 )
+			rate = self.survival_speed;
+
+		if ( rate != lastRate )
+		{
+			self setFlaggedAnimKnobAll( "runanim", %run_lowready_f, %body, 1, 0.2, rate );
+			lastRate = rate;
+		}
+		wait( 0.25 );
 	}
 }

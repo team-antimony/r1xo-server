@@ -1,3 +1,4 @@
+// Modified for r1xo-server (2026-12): use level.players directly when companion module is absent.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 think()
@@ -121,7 +122,7 @@ selectTurret()
 
 	// Keep the existing player engagement range and prefer a closer visible player.
 	playerPriority = max( bestDist, self.closeengageradius * self.closeengageradius );
-	foreach ( player in common_scripts\_pve_companion::combatants() )
+	foreach ( player in level.players )
 	{
 		if ( !isDefined( player ) )
 			continue;
@@ -207,7 +208,7 @@ canManeuver( enemy )
 		return false;
 	// Explicit paths clear self.enemy. A nearby player still interrupts any of them.
 	radius = self.closeengageradius;
-	foreach ( player in common_scripts\_pve_companion::combatants() )
+	foreach ( player in level.players )
 	{
 		if ( !isDefined( player ) )
 			continue;

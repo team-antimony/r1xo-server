@@ -158,6 +158,29 @@ struct codol_actor_lifetime_s {
 };
 #define DOG_DIAG(...) Com_Printf(CON_CHANNEL_SERVER, "CoDOL actor: " __VA_ARGS__)
 static codol_actor_lifetime_t actors[CODOL_MAX_ACTOR_SLOTS];
+static int s_staticBrushClipsCut;
+
+/* Cut waypoint links passing through solid clip brushmodels spawned after
+ * CODOL_BotNavBuildFromMapNodesIfEmpty() (e.g. Survival addon armory/kiosk
+ * clip brushes). Runs once per map on the first path query; any entity that
+ * later calls connectPaths() restores its own tag (entnum + 1). */
+static void ActorDisconnectStaticBrushClipsOnce(void)
+{
+    if (s_staticBrushClipsCut || CODOL_BotNavCount() <= 0) return;
+    s_staticBrushClipsCut = 1;
+    int totalCut = 0, brushCount = 0;
+    for (int i = MAX_CLIENTS; i < level.num_entities && i < ENTITYNUM_WORLD; ++i) {
+        gentity_s *e = &g_entities[i];
+        if (!e->r.inuse || !e->r.linked || !e->r.bmodel) continue;
+        /* CONTENTS_PLAYERCLIP (0x10000) | CONTENTS_MONSTERCLIP (0x20000) */
+        if (!(e->r.contents & 0x00030000)) continue;
+        if (e->r.absmin[0] >= e->r.absmax[0] || e->r.absmin[1] >= e->r.absmax[1]) continue;
+        int cut = CODOL_BotNavDisconnectPaths(e->s.number, e->r.absmin, e->r.absmax);
+        if (cut > 0) { totalCut += cut; ++brushCount; }
+    }
+    if (totalCut > 0)
+        DOG_DIAG("nav: cut %d waypoint links across %d solid clip brushmodels\n", totalCut, brushCount);
+}
 struct actor_corpse_owner {
     gentity_s *entity;unsigned generation;int time;
     XAnimTree_s tree;codol_actor_physics_t physics;
@@ -704,6 +727,7 @@ int CODOL_ActorGoalDirection(gentity_s *entity, float *direction)
 {
     codol_actor_lifetime_t *a = CODOL_ActorForEntity(entity);
     if (!a || !a->hasGoal || !direction || !entity->clipmask) return 0;
+    ActorDisconnectStaticBrushClipsOnce();
     memset(direction, 0, 3 * sizeof(float));
     float dx = a->goal[0] - entity->r.currentOrigin[0];
     float dy = a->goal[1] - entity->r.currentOrigin[1];
@@ -814,6 +838,22 @@ int CODOL_ActorGoalDirection(gentity_s *entity, float *direction)
             }
             ++a->routeCursor;
         }
+        /* 2-step string-pulling lookahead: cut robotic node-to-node zig-zags
+         * across clear hallways while preserving negotiation begin nodes and
+         * honoring shortcutBanTime after a wedge. */
+        if (level.time >= a->shortcutBanTime && !a->negotiationPending) {
+            for (int skip = 0; skip < 2 && a->routeCursor + 1 < a->routeCount; ++skip) {
+                int cur = a->route[a->routeCursor];
+                int nxt = a->route[a->routeCursor + 1];
+                if (CODOL_BotNavNegotiationEnd(cur) == nxt) break;
+                const float *after = CODOL_BotNavPoint(nxt);
+                if (!after) break;
+                if (fabsf(after[2] - entity->r.currentOrigin[2]) > 36.0f) break;
+                if (!ActorClearSegment(entity, entity->r.currentOrigin, after) ||
+                    ActorRouteContinuationBlocked(entity, after)) break;
+                ++a->routeCursor;
+            }
+        }
         if (a->routeCursor >= a->routeCount) {
             /* Route exhausted: final leg straight at the goal; physics
              * slides along whatever the reachability sweep disliked. */
@@ -834,10 +874,12 @@ straight:
     if (length <= 0) return 0;
     length = sqrtf(length);
     for (unsigned i = 0; i < 3; ++i) direction[i] /= length;
-    /* Separation steering (minimal T5 actor avoidance): other live actors are
-     * passable to the clip sweeps above, so steer around any inside two
-     * capsule radii instead of walking into/through them and piling up. */
+    /* Separation steering (T5 actor avoidance): other live actors are passable
+     * to clip sweeps, so steer around any inside 60u with a gentle tangential
+     * sidestep bias to prevent single-file clumping and head-on deadlocks. */
     float steer[2] = {0, 0};
+    const float sepRadius = 60.0f;
+    const float sideSign = (entity->s.number & 1) ? 1.0f : -1.0f;
     for (unsigned i = 0; i < CODOL_MAX_ACTOR_SLOTS; ++i) {
         codol_actor_lifetime_t *o = &actors[i];
         if (!o->allocated || !o->initialized || o->entity == entity || !o->entity || !o->entity->r.inuse ||
@@ -846,10 +888,12 @@ straight:
         float oy = entity->r.currentOrigin[1] - o->entity->r.currentOrigin[1];
         float oz = entity->r.currentOrigin[2] - o->entity->r.currentOrigin[2];
         float d = sqrtf(ox*ox + oy*oy);
-        if (fabsf(oz) > 48.0f || d >= 40.0f) continue;
+        if (fabsf(oz) > 48.0f || d >= sepRadius) continue;
         if (d < 1.0f) { ox = -direction[1]; oy = direction[0]; d = 1.0f; }
-        float w = (40.0f - d) / 40.0f;
-        steer[0] += ox / d * w; steer[1] += oy / d * w;
+        float w = (sepRadius - d) / sepRadius;
+        float nx = ox / d, ny = oy / d;
+        steer[0] += (nx - ny * 0.35f * sideSign) * w;
+        steer[1] += (ny + nx * 0.35f * sideSign) * w;
     }
     if (steer[0] != 0 || steer[1] != 0) {
         direction[0] += steer[0]; direction[1] += steer[1];
@@ -1882,14 +1926,16 @@ int CODOL_ActorRunFrame(gentity_s *entity)
                     entity->s.number, level.time - a->stuckTime, a->stuckAttempt, animState);
             }
             a->stuckTime = level.time; a->stuckAttempt = 0; a->stuckRejected = a->stuckBlocked = 0;
-        } else if (level.time - a->stuckTime >= 1000) {
+        } else if (level.time - a->stuckTime >= 600 &&
+                   ((a->stuckAttempt >= 6.0f && (a->stuckRejected > 0 || a->stuckBlocked >= 10)) ||
+                    level.time - a->stuckTime >= 1000)) {
             /* MEASURED 2026-09-21 part 2: ent 576 at (-1327 -844) was walking
              * walk_v3's slow section (6-8 u/s at rate 0.55) with phys ok 60
              * rej 0 -- the old "asked >= 8, moved < 8" verdict called that a
              * wedge, repathed, snapped it to node 379 (the rubberband) and
              * sent bad_path, which burned an entrance.  A wedge is motion
              * the PHYSICS refused or throttled; a slow cycle is neither. */
-            int wedged = a->stuckRejected > 0 || a->stuckBlocked >= 15;
+            int wedged = a->stuckRejected > 0 || a->stuckBlocked >= 10;
             if (!wedged) {
                 if (!a->slowDiagPrinted) {
                     a->slowDiagPrinted = 1;
@@ -3180,7 +3226,7 @@ void CODOL_ActorRelease(gentity_s *entity)
     CODOL_ActorForget(entity);
     CODOL_Sentient_Free(s);
 }
-void CODOL_ActorLifetimeReset(void) { memset(actors,0,sizeof(actors));memset(corpses,0,sizeof(corpses));CODOL_ActorDeliveryReset(); }
+void CODOL_ActorLifetimeReset(void) { memset(actors,0,sizeof(actors));memset(corpses,0,sizeof(corpses));s_staticBrushClipsCut=0;CODOL_ActorDeliveryReset(); }
 int CODOL_ActorClearCorpses(void)
 {
     int cleared=0;

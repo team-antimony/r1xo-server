@@ -11,9 +11,10 @@ main()
 	self animmode( "normal" );
 	self.safetochangescript = true;
 
+	self setFlaggedAnimKnobAll( "combatanim", %exposed_aim_5, %body, 1, 0.15, 1.0 );
+
 	for ( ;; )
 	{
-		self setFlaggedAnimKnobAll( "combatanim", %exposed_aim_5, %body, 1, 0.15, 1.0 );
 		self setAnim( %exposed_shoot_auto_v2, 1, 0.1, 1.0 );
 		wait( 0.4 );
 	}
