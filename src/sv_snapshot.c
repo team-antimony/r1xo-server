@@ -4077,6 +4077,16 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
             snap.clients = clients;
             snap.nclients = nclients;
             snap.center = have_center ? center : NULL;
+            if (!have_center) {
+              static int warned_feed;
+              if (warned_feed != sv.checksumFeed) {
+                warned_feed = sv.checksumFeed;
+                Com_PrintWarning(
+                    CON_CHANNEL_SERVER,
+                    "3.19 snapshot: CS_MAP_CENTER (slot 16) is empty; sending "
+                    "0 entities and 0 actors (mode missing setMapCenter?)\n");
+              }
+            }
             snap.entities = ents319;
             snap.actors = actors319;
             snap.nactors = have_center ? na319 : 0;
@@ -6995,19 +7005,11 @@ void CODOL_DebugDump319Snap_f(void) {
   char path[512], mapname[64];
   float center[3] = {0.0f, 0.0f, 0.0f};
   const cvar_t *mc = Cvar_FindVar("codol_qaMapCenter");
-  const char *cs16 = (mc && mc->string && *mc->string)
-                         ? mc->string
-                         : CODOL_GetEffectiveConfigstring(
-                               CODOL_ServerConfigstrings(),
-                               CODOL_ServerInheritedConfigstrings(), 16);
-  char cs16_buf[128];
-  if (!cs16 || !*cs16) {
-    SV_GetConfigstring(16, cs16_buf, sizeof(cs16_buf));
-    cs16 = cs16_buf;
-  }
+  const char *cs16;
   static uint8_t msg_buf[131072];
   static codol_319_entity_t ents319[CODOL_319_MAX_ENTITIES];
   static codol_319_actor_t actors319[32];
+  static unsigned char actor_ok[CODOL_319_MAX_ENTITIES * 2 + 8];
   static codol_319_animcmd_t anims319[CODOL_ACTOR_ANIM_SNAPSHOT_LIMIT];
   codol_qa_client_t clients[CODOL_QA_MAX_CLIENTS];
   codol_qa_playerstate_t placement;
@@ -7015,7 +7017,7 @@ void CODOL_DebugDump319Snap_f(void) {
   codol_319_snapshot_t snap;
   msg_t msg;
   vec3_t view_origin;
-  int view_client = 0, have_ps = 0, slot, k, j;
+  int view_client = 0, have_ps = 0, have_center = 0, slot, k, j;
   size_t n319 = 0, na319 = 0, nanim319 = 0, nclients = 0;
   size_t bytes_base = 0, bytes_full = 0;
   FILE *f;
@@ -7025,9 +7027,22 @@ void CODOL_DebugDump319Snap_f(void) {
     return;
   }
   out_dir = Cmd_Argv(1);
-  if (!cs16 || !*cs16 ||
-      sscanf(cs16, "%f %f %f", &center[0], &center[1], &center[2]) != 3) {
-    center[0] = center[1] = center[2] = 0.0f;
+  CODOL_RefreshServerMapConfigstrings();
+  CODOL_RefreshServerAssetNames();
+  cs16 = (mc && mc->string && *mc->string)
+             ? mc->string
+             : CODOL_GetEffectiveConfigstring(
+                   CODOL_ServerConfigstrings(),
+                   CODOL_ServerInheritedConfigstrings(), 16);
+  if (cs16 && *cs16 &&
+      sscanf(cs16, "%f %f %f", &center[0], &center[1], &center[2]) == 3) {
+    have_center = 1;
+  } else {
+    Com_PrintWarning(
+        CON_CHANNEL_SERVER,
+        "codol_dump_319_snap: CS_MAP_CENTER (slot 16) is empty; emitting 0 "
+        "entities and 0 actors (matching live SV_WriteQAProbeMessage -- mode "
+        "missing setMapCenter?)\n");
   }
   VectorCopy(center, view_origin);
   memset(&placement, 0, sizeof(placement));
@@ -7067,27 +7082,41 @@ void CODOL_DebugDump319Snap_f(void) {
     ++nclients;
   }
 
-  CODOL_RefreshServerAssetNames();
-  memset(&eNums, 0, sizeof(eNums));
-  SV_AddEntitiesVisibleFromPoint(view_origin, view_client, &eNums);
-  qa_viewed_client = view_client;
-  for (k = 0; k < eNums.numSnapshotEntities && n319 < CODOL_319_MAX_ENTITIES;
-       ++k) {
-    const entityState_t *es = &SV_GentityNum(eNums.snapshotEntities[k])->s;
-    codol_319_entity_t entry;
-    if (es->number < 0 || es->number >= 2047)
-      continue;
-    if (have_ps && es->eType == ET_PLAYER && es->number == view_client)
-      continue;
-    if (!SV_319BuildEntity(es, (unsigned)view_client, &entry,
-                           (uint32_t)svs.time, view_client, 0))
-      continue;
-    if (entry.etype == 19)
-      continue; /* actor entity without composition record */
-    for (j = (int)n319; j > 0 && ents319[j - 1].number > entry.number; --j)
-      ents319[j] = ents319[j - 1];
-    ents319[j] = entry;
-    ++n319;
+  if (have_center) {
+    codol_actor_state_t canon[32];
+    unsigned canon_n = 0, ai;
+    memset(actor_ok, 0, sizeof(actor_ok));
+    if (CODOL_ProduceActorStates(canon, 32, &canon_n)) {
+      for (ai = 0; ai < canon_n && na319 < 32; ++ai) {
+        codol_319_actor_t rec;
+        if (!SV_319BuildActor(&canon[ai], &rec))
+          continue;
+        actors319[na319++] = rec;
+        if (rec.field[20] < sizeof(actor_ok))
+          actor_ok[rec.field[20]] = 1;
+      }
+    }
+    memset(&eNums, 0, sizeof(eNums));
+    SV_AddEntitiesVisibleFromPoint(view_origin, view_client, &eNums);
+    qa_viewed_client = view_client;
+    for (k = 0; k < eNums.numSnapshotEntities && n319 < CODOL_319_MAX_ENTITIES;
+         ++k) {
+      const entityState_t *es = &SV_GentityNum(eNums.snapshotEntities[k])->s;
+      codol_319_entity_t entry;
+      if (es->number < 0 || es->number >= 2047)
+        continue;
+      if (have_ps && es->eType == ET_PLAYER && es->number == view_client)
+        continue;
+      if (!SV_319BuildEntity(es, (unsigned)view_client, &entry,
+                             (uint32_t)svs.time, view_client, 0))
+        continue;
+      if (entry.etype == 19 && !actor_ok[entry.number])
+        continue; /* actor entity without composition record */
+      for (j = (int)n319; j > 0 && ents319[j - 1].number > entry.number; --j)
+        ents319[j] = ents319[j - 1];
+      ents319[j] = entry;
+      ++n319;
+    }
   }
 
   /* 1. Baseline snapshot */
@@ -7122,13 +7151,13 @@ void CODOL_DebugDump319Snap_f(void) {
   snap.ps = have_ps ? &placement : NULL;
   snap.clients = clients;
   snap.nclients = nclients;
-  snap.center = center;
-  snap.entities = ents319;
-  snap.nentities = n319;
-  snap.actors = actors319;
-  snap.nactors = na319;
-  snap.anims = anims319;
-  snap.nanims = nanim319;
+  snap.center = have_center ? center : NULL;
+  snap.entities = have_center ? ents319 : NULL;
+  snap.nentities = have_center ? n319 : 0;
+  snap.actors = have_center ? actors319 : NULL;
+  snap.nactors = have_center ? na319 : 0;
+  snap.anims = have_center ? anims319 : NULL;
+  snap.nanims = have_center ? nanim319 : 0;
   if (!CODOL_Write319Snapshot(&msg, &snap)) {
     Com_Printf(CON_CHANNEL_SERVER, "codol_dump_319_snap: full failed: %s\n",
                CODOL_319SnapshotFailure());
@@ -7147,18 +7176,19 @@ void CODOL_DebugDump319Snap_f(void) {
   f = fopen(path, "wb");
   if (f) {
     fprintf(f,
-            "{\"map\":\"%s\",\"center\":[%.6f,%.6f,%.6f],\"server_time\":%u,"
-            "\"nentities\":%u,\"nactors\":%u,\"nanims\":%u,\"nclients\":%u,"
-            "\"bytes_baseline\":%u,\"bytes_full\":%u}\n",
-            mapname, center[0], center[1], center[2], (unsigned)svs.time,
-            (unsigned)n319, (unsigned)na319, (unsigned)nanim319,
-            (unsigned)nclients, (unsigned)bytes_base, (unsigned)bytes_full);
+            "{\"map\":\"%s\",\"have_center\":%d,\"center\":[%.6f,%.6f,%.6f],"
+            "\"server_time\":%u,\"nentities\":%u,\"nactors\":%u,\"nanims\":%u,"
+            "\"nclients\":%u,\"bytes_baseline\":%u,\"bytes_full\":%u}\n",
+            mapname, have_center, center[0], center[1], center[2],
+            (unsigned)svs.time, (unsigned)n319, (unsigned)na319,
+            (unsigned)nanim319, (unsigned)nclients, (unsigned)bytes_base,
+            (unsigned)bytes_full);
     fclose(f);
   }
   Com_Printf(CON_CHANNEL_SERVER,
-             "codol_dump_319_snap: wrote %s (map=%s ents=%u clients=%u "
-             "base=%uB full=%uB)\n",
-             out_dir, mapname, (unsigned)n319, (unsigned)nclients,
-             (unsigned)bytes_base, (unsigned)bytes_full);
+             "codol_dump_319_snap: wrote %s (map=%s have_center=%d ents=%u "
+             "actors=%u clients=%u base=%uB full=%uB)\n",
+             out_dir, mapname, have_center, (unsigned)n319, (unsigned)na319,
+             (unsigned)nclients, (unsigned)bytes_base, (unsigned)bytes_full);
 }
 #endif

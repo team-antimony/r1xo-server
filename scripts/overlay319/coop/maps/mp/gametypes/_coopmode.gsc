@@ -354,6 +354,51 @@ pickStartingLocation()
 	return undefined;
 }
 
+configureMapCenter()
+{
+	if ( isDefined( level.mapCenter ) )
+		return;
+
+	names = spawnClassnames();
+	hasPoint = false;
+	minX = 0;
+	minY = 0;
+	minZ = 0;
+	maxX = 0;
+	maxY = 0;
+	maxZ = 0;
+	for ( i = 0; i < names.size; i++ )
+	{
+		points = getEntArray( names[ i ], "classname" );
+		for ( j = 0; j < points.size; j++ )
+		{
+			org = points[ j ].origin;
+			if ( !hasPoint )
+			{
+				minX = org[ 0 ];
+				minY = org[ 1 ];
+				minZ = org[ 2 ];
+				maxX = org[ 0 ];
+				maxY = org[ 1 ];
+				maxZ = org[ 2 ];
+				hasPoint = true;
+			}
+			else
+			{
+				if ( org[ 0 ] < minX ) minX = org[ 0 ];
+				if ( org[ 1 ] < minY ) minY = org[ 1 ];
+				if ( org[ 2 ] < minZ ) minZ = org[ 2 ];
+				if ( org[ 0 ] > maxX ) maxX = org[ 0 ];
+				if ( org[ 1 ] > maxY ) maxY = org[ 1 ];
+				if ( org[ 2 ] > maxZ ) maxZ = org[ 2 ];
+			}
+		}
+	}
+	level.mapCenter = ( ( minX + maxX ) * 0.5, ( minY + maxY ) * 0.5, ( minZ + maxZ ) * 0.5 );
+	setMapCenter( level.mapCenter );
+	codolprintln( "CoDOL coop: map center=" + level.mapCenter );
+}
+
 spawnPlayer()
 {
 	self endon( "disconnect" );
@@ -381,13 +426,18 @@ spawnPlayer()
 	self.health = self.maxhealth;
 
 	self spawn( spawnpoint.origin, spawnpoint.angles );
+	self enableOffhandWeapons();
 
 	self giveStartingLoadout();
+	self notify( "spawned_player" );
 }
 
 respawnPlayer()
 {
+	self notify( "coop_respawn" );
+	self endon( "coop_respawn" );
 	self endon( "disconnect" );
+	level endon( "game_ended" );
 
 	wait( level.coop_respawn_delay );
 	self spawnPlayer();
@@ -406,6 +456,8 @@ Callback_StartGameType()
 
 	level.gameEnded = false;
 	level.coop_taken_spawns = [];
+
+	configureMapCenter();
 
 	// Resolved here rather than in init() because Callback_StartGameType is
 	// the precache window this server is demonstrably in (it is where the
@@ -469,12 +521,17 @@ Callback_PlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, s
 {
 	if ( level.gameEnded )
 		return;
+	if ( !isAlive( self ) || ( isDefined( self.sessionstate ) && self.sessionstate != "playing" ) )
+		return;
 
 	self finishPlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
 }
 
 Callback_PlayerKilled( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset, deathAnimDuration )
 {
+	if ( isDefined( self.sessionstate ) && self.sessionstate == "dead" )
+		return;
+
 	self.sessionstate = "dead";
 	self.deaths++;
 

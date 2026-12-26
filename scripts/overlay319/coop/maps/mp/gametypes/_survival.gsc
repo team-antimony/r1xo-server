@@ -265,16 +265,20 @@ collectSpawnTemplates()
 	codolprintln( "CoDOL survival: " + level.survival_spawn_points.size + " spawn points" );
 }
 
-// Never drop an enemy on top of a player: a point within 300 units of any live
-// player is passed over; when every point is occupied the first is reused.
+// Never drop an enemy on top of a player: a point within 450 units of any live
+// player is passed over; if every point is close, pick the farthest point.
 pointIsClear( point )
 {
+	if ( !isDefined( level.players ) )
+		return true;
 	for ( i = 0; i < level.players.size; i++ )
 	{
 		player = level.players[ i ];
 		if ( !isDefined( player ) || !isAlive( player ) )
 			continue;
-		if ( distance( player.origin, point.origin ) < 300 )
+		if ( isDefined( player.sessionstate ) && player.sessionstate != "playing" )
+			continue;
+		if ( distance( player.origin, point.origin ) < 450 )
 			return false;
 	}
 	return true;
@@ -293,7 +297,22 @@ pickSpawnPoint()
 			return point;
 	}
 
-	return level.survival_spawn_points[ start ];
+	best = level.survival_spawn_points[ start ];
+	bestDistSq = -1;
+	for ( i = 0; i < level.survival_spawn_points.size; i++ )
+	{
+		point = level.survival_spawn_points[ i ];
+		nearest = survivalClosestPlayer( point.origin );
+		if ( !isDefined( nearest ) )
+			return point;
+		d = distanceSquared( point.origin, nearest.origin );
+		if ( d > bestDistSq )
+		{
+			bestDistSq = d;
+			best = point;
+		}
+	}
+	return best;
 }
 
 spawnEnemy( classname, difficulty )
@@ -371,7 +390,7 @@ survivalEnemyThink()
 			self setGoalPos( target.origin );
 			if ( distanceSquared( self.origin, target.origin ) <= 6400 )
 			{
-				if ( isAlive( target ) )
+				if ( isAlive( target ) && ( !isDefined( target.sessionstate ) || target.sessionstate == "playing" ) )
 					target doDamage( 25, self.origin, self, self );
 				wait( 1.0 );
 				continue;
@@ -458,6 +477,18 @@ livingEnemies()
 	return living;
 }
 
+waitForLivingPlayer()
+{
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		if ( isDefined( survivalClosestPlayer( ( 0, 0, 0 ) ) ) )
+			break;
+		wait( 0.25 );
+	}
+	wait( 2.0 );
+}
+
 survivalLoop()
 {
 	level endon( "game_ended" );
@@ -474,6 +505,10 @@ survivalLoop()
 		codolprintln( "CoDOL survival: waves cannot start; the session zone authors no actor spawner" );
 		return;
 	}
+
+	// Do not spawn Wave 1 while the server is empty; wait until a player has
+	// spawned in so pointIsClear() excludes the player's spawn point.
+	waitForLivingPlayer();
 
 	for ( wave = 1; wave <= level.survival_waves; wave++ )
 	{
