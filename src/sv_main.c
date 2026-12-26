@@ -3997,6 +3997,7 @@ void SV_WriteGameState( msg_t* msg, client_t* cl ) {
         if (!CODOL_SetServerId(sv_serverid->integer) ||
             !CODOL_SetServerInfo(sv_mapname->string, sv_g_gametype->string,
                                  sv_maxclients->integer, sv_hostname->string) ||
+            !CODOL_RefreshServerAssetNames() ||
             !CODOL_RefreshServerMapConfigstrings() || !CODOL_RefreshServerPlayerNames()) {
             msg->overflowed = qtrue;
             return;

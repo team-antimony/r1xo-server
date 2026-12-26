@@ -42,6 +42,7 @@ typedef struct {
                           (<root>/<map>/<map>.ff) */
   char *client_exe;    /* path to client exe/key source */
   char *mod_ff;        /* optional active mod.ff path (applied after map) */
+  char *session_map;   /* optional coop session zone (e.g. coop_survival_mp_terminal_cls) */
 } v461_ncs_paths_t;
 
 /* Resolve a 3.19 zone LOOSE file using usermaps -> zone_dir -> map_zone_dirs

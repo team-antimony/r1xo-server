@@ -162,7 +162,12 @@ setupActor( type, body )
 	}
 
 	if ( isDefined( body ) && body != "" && codol_isModelMounted( body ) )
+	{
 		self setModel( body );
+		if ( type != "demolitionist" && type != "emp" && type != "scrambler" &&
+		     type != "claymore" && type != "noob" && type != "rpg" )
+			self character\character_so_survival::attachGear( type );
+	}
 	else
 		self character\character_so_survival::main( type );
 	self setEngagementMinDist( 128, 0 );

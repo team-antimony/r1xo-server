@@ -277,6 +277,7 @@ void SV_319DumpModels_f(void) {
   FILE *f = fopen("codol_319models.txt", "wb");
   if (!f)
     return;
+  CODOL_RefreshServerAssetNames();
   for (slot = 1; slot < 1024; ++slot) {
     const char *name = CODOL_GetEffectiveConfigstring(
         CODOL_ServerConfigstrings(), CODOL_ServerInheritedConfigstrings(),
@@ -7066,6 +7067,7 @@ void CODOL_DebugDump319Snap_f(void) {
     ++nclients;
   }
 
+  CODOL_RefreshServerAssetNames();
   memset(&eNums, 0, sizeof(eNums));
   SV_AddEntitiesVisibleFromPoint(view_origin, view_client, &eNums);
   qa_viewed_client = view_client;

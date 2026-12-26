@@ -60,6 +60,7 @@ typedef struct {
   char zone_dir[260];
   char cat_name[32];
   char map_name[64];
+  char session_map[64];
   char mod_ff[260];
 } v461_ncs_state_t;
 
@@ -106,6 +107,7 @@ static int copy_state(v461_ncs_state_t *dst, const v461_ncs_state_t *src) {
   snprintf(dst->zone_dir, sizeof(dst->zone_dir), "%s", src->zone_dir);
   snprintf(dst->cat_name, sizeof(dst->cat_name), "%s", src->cat_name);
   snprintf(dst->map_name, sizeof(dst->map_name), "%s", src->map_name);
+  snprintf(dst->session_map, sizeof(dst->session_map), "%s", src->session_map);
   snprintf(dst->mod_ff, sizeof(dst->mod_ff), "%s", src->mod_ff);
   for (c = 0; c < V461_NCS_CAT_COUNT; ++c) {
     unsigned n = src->cats[c].count;
@@ -434,10 +436,17 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
                   const char *mapname) {
   const char *cat = (zone_type && zone_type[0]) ? zone_type : "mp";
   const char *map = (mapname && mapname[0]) ? mapname : "";
+  const char *session =
+      (paths && paths->session_map && paths->session_map[0]) ? paths->session_map : "";
   const char *mod_ff = (paths && paths->mod_ff && paths->mod_ff[0]) ? paths->mod_ff : "";
+  /* Retail 3.19 sub_49E600 loads common_gametype_survival (not _coop) and the
+   * coop_survival_<map> session zone ahead of <map> for survival sessions. */
+  int survival = !strcmp(cat, "coop") && !strncmp(session, "coop_survival", 13);
   /* zarena's gametype fastfile is common_gametype_zombie_arena; the category
    * token itself names the map family (za_*), not the zone. */
-  const char *cat_zone = !strcmp(cat, "zarena") ? "zombie_arena" : cat;
+  const char *cat_zone = !strcmp(cat, "zarena") ? "zombie_arena"
+                         : survival             ? "survival"
+                                                : cat;
   int zarena = !strcmp(cat, "zarena");
   const v461_mode_zones_t *mode = V461_ModeZones(cat);
   char zname[128];
@@ -449,6 +458,7 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
       strcmp(g_live_state.zone_dir, paths->zone_dir) == 0 &&
       strcmp(g_live_state.cat_name, cat) == 0 &&
       strcmp(g_live_state.map_name, map) == 0 &&
+      strcmp(g_live_state.session_map, session) == 0 &&
       strcmp(g_live_state.mod_ff, mod_ff) == 0) {
     return 1;
   }
@@ -460,6 +470,7 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
     return 0;
   snprintf(g_live_state.cat_name, sizeof(g_live_state.cat_name), "%s", cat);
   snprintf(g_live_state.map_name, sizeof(g_live_state.map_name), "%s", map);
+  snprintf(g_live_state.session_map, sizeof(g_live_state.session_map), "%s", session);
   snprintf(g_live_state.mod_ff, sizeof(g_live_state.mod_ff), "%s", mod_ff);
 
   if (mode) {
@@ -491,6 +502,22 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
     if (V461_OpenZone(paths, zname, 1, &z)) {
       apply_zone_ncs(&g_live_state, &z);
       CODOL_CloseZone(&z);
+    }
+
+    /* Retail 3.19 sub_49E600 queues <session>_const and <session> ahead of the
+     * base <map> zone for coop_survival_* matches. */
+    if (survival && session[0]) {
+      snprintf(zname, sizeof(zname), "%s_const", session);
+      memset(&z, 0, sizeof(z));
+      if (V461_OpenZone(paths, zname, 1, &z)) {
+        apply_zone_ncs(&g_live_state, &z);
+        CODOL_CloseZone(&z);
+      }
+      memset(&z, 0, sizeof(z));
+      if (V461_OpenZone(paths, session, 1, &z)) {
+        apply_zone_ncs(&g_live_state, &z);
+        CODOL_CloseZone(&z);
+      }
     }
 
     if (map[0]) {
@@ -562,6 +589,13 @@ int V461_FillPathsFromCvars(v461_ncs_paths_t *out, char *exe_buf,
     out->mod_ff = mod_ff_buf;
   else
     out->mod_ff = "";
+  {
+    const char *session = CODOL_SessionMapName();
+    const cvar_t *scvar = Cvar_FindVar("codol_sessionMap");
+    if ((!session || !session[0]) && scvar && scvar->string[0])
+      session = scvar->string;
+    out->session_map = (session && session[0]) ? (char *)session : "";
+  }
   if (CODOL_ResolveKeySource(cexe && cexe->string[0] ? cexe->string : "",
                              base && base->string[0] ? base->string : "",
                              exe_buf, exe_buf_sz)) {

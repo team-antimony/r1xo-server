@@ -316,6 +316,18 @@ main( kind )
 
 	self setModel( bodies[ randomInt( bodies.size ) ] );
 
+	self attachGear( kind );
+
+}
+
+
+
+attachGear( kind )
+
+{
+
+	l = look( kind );
+
 	if ( l.heads.size )
 
 		codescripts\character::attachHead( "alias_so_survival_" + kind, l.heads );
