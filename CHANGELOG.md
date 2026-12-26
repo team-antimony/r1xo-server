@@ -7,6 +7,27 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Added (PvE Modes & AGPLv3 Mode Expansion): Integrated AGPL-3.0-or-later mode script suites under an automated
+  3-tier provenance gate (`tools/verify_script_provenance.py`) and live retail-3.19 asset & gameplay verifier
+  (`tools/verify_mode_assets.py`):
+  - **Zombie Hunter (`zhunt`):** Full `mp_deathmarch_chap1` and `mp_deathmarch_chap1_b` campaign/chapter suite
+    (`56` Tier-1A AGPL scripts + clean-room `_betty_projectile.gsc`), `zhunt_{zombie,dog,miniboss,finalboss}` actor
+    species & consolidated single-file animscript loader (`src/codol/player/codol_actor_scripts.cpp`), and
+    chapter-guarded prop models.
+  - **Zarena Coliseum & Kaiju Boss (`zarena`):** Per-map subzone script loader (`zarena/coliseum/` on
+    `za_coliseum`, `src/codol/script/codol_script_source.c`, `src/cscr_parser.cpp`), full Coliseum overlay suite
+    (`18` Tier-1A files + clean-room `za_coliseum.gsc`), `zombie_kaiju_boss` species & `10` animscripts scoped to
+    `za_island`, and clean-room bridge helpers (`_zarena_{anims,boss_hud,present,pve,team_skills}.gsc`,
+    `_zombiemode_locomotion.gsc`, Tier-1B `_zombiemode_utility.gsc`).
+  - **Survival & Survival Plus (`survival/`):** Subzone overlay loader for `coop_survival_*` sessions, `27` Tier-1A
+    AGPL Survival/Survival Plus modules (backpack, cover, economy, endless, equipment, intro, kiosk, medals,
+    movement, support, airdrop/events, Black Hat/C4/Wildfire, special `enemy_gs_*`/`enemy_so_*` aitypes), and `19`
+    clean-room `survival/aitype/` bindings initializing all `22/22` retail `coop_survival_mp_firingrange` spawners
+    with `codol_isModelMounted` guards.
+  - **ZM & Shared PvE/MP Overlays:** `17` Tier-1A ZM modules, `common_scripts/{_codol_equipment,_pve_companion}.gsc`,
+    `maps/mp/{mp_overwatch_sh,gametypes/_weapon_deathfx,gametypes/_room_entry}.gsc`, and shared C PvE builtins
+    (`src/codol/script/codol_script_pve_builtins.{h,c}`).
+
 ## 0.9.1 - 2026-12-22
 
 - Added (Zombies & Net): Implemented 3.19 18-bit `EV_PLAY_FX_ON_TAG` / `EV_STOP_FX_ON_TAG` wire packing so

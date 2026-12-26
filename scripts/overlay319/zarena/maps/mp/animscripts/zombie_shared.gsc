@@ -96,3 +96,33 @@ zombie_note_pump( flag, callback, holder )
 		}
 	}
 }
+
+HandleNoteTrack( note, flag )
+{
+	return self zombie_note_handle( note, flag );
+}
+
+DoNoteTracks( flag, customFunction )
+{
+	zombie_note_init();
+	for ( ;; )
+	{
+		self waittill( flag, note );
+		if ( !isDefined( note ) )
+			note = "undefined";
+		val = self zombie_note_handle( note, flag );
+		if ( isDefined( val ) )
+			return val;
+		if ( isDefined( customFunction ) )
+		{
+			val = self [[ customFunction ]]( note, flag );
+			if ( isDefined( val ) )
+				return val;
+		}
+	}
+}
+
+DoNoteTracksForTime( time, flag, customFunction )
+{
+	self zombie_note_pump_for_time( time, flag, customFunction );
+}

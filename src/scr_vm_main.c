@@ -50,6 +50,7 @@
 #include "codol_script_radar.h"
 #include "codol_script_sound.h"
 #include "codol_script_host.h"
+#include "codol_script_pve_builtins.h"
 #include "codol_script_startup_extra.h"
 #include "codol_script_vehicle_builtins.h"
 #include "codol_spectate_defaults.h"
@@ -188,6 +189,7 @@ void Scr_AddStockFunctions() {
   Scr_AddMethod("codol_setzmdeaths", CODOL_Scr_SetZmDeaths, 0);
   Scr_AddMethod("codol_setzmscorestat", CODOL_Scr_SetZmScoreStat, 0);
   Scr_AddMethod("setbatteryenergy", CODOL_Scr_HostSetBatteryEnergy, 0);
+  CODOL_RegisterPveBuiltins();
 #endif
   /* codol_script_replacefunc.c: replaceFunc( old, new ), restoreFunc( f ),
    * isFuncReplaced( f ), getFunction( script, name ) */

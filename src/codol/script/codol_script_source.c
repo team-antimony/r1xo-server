@@ -71,9 +71,21 @@ static int read_reference(const char *root,const char *prefix,const char *name,c
 static int zone_type_prefix(const char *zone_type,char *out,size_t capacity)
 {
     size_t i;
+    int prev_slash=1;
     if(!zone_type || !*zone_type) return 0;
-    for(i=0;zone_type[i];++i)
-        if(i+2>=capacity || zone_type[i]<'a' || zone_type[i]>'z') return 0;
+    for(i=0;zone_type[i];++i) {
+        char c=zone_type[i];
+        if(i+2>=capacity) return 0;
+        if(c=='/') {
+            if(prev_slash) return 0;
+            prev_slash=1;
+        } else if(c>='a' && c<='z') {
+            prev_slash=0;
+        } else {
+            return 0;
+        }
+    }
+    if(prev_slash) return 0;
     memcpy(out,zone_type,i); out[i]='/'; out[i+1]=0;
     return 1;
 }
@@ -99,19 +111,22 @@ const char *CODOL_NextScriptModRoot(const char *list,char *out,size_t capacity)
     out[n]=0;
     return list;
 }
-static int read_mod_roots(const char *prefix,const char *name,char **out,size_t *length)
+static int read_mod_roots_sub(const char *sub_prefix,const char *prefix,const char *name,char **out,size_t *length)
 {
     const char *at=mod_roots; char root[1024]; int status;
     while((at=CODOL_NextScriptModRoot(at,root,sizeof(root)))) {
+        if(sub_prefix && *sub_prefix) { status=read_source(root,sub_prefix,name,out,length); if(status) return status; }
         if(prefix && *prefix) { status=read_source(root,prefix,name,out,length); if(status) return status; }
         status=read_source(root,"",name,out,length); if(status) return status;
     }
     return 0;
 }
-int CODOL_ReadScriptSourceWithNativeOverlayForZone(const char *base,const char *overlay,
-    const char *native_overlay,const char *zone_type,const char *name,char **out,size_t *length)
+int CODOL_ReadScriptSourceWithNativeOverlayForZoneSub(const char *base,const char *overlay,
+    const char *native_overlay,const char *zone_type,const char *sub_zone,const char *name,
+    char **out,size_t *length)
 {
-    const char *segment,*p; char prefix[16]; int status;
+    const char *segment,*p; char prefix[32]; char sub_prefix[32]; int status;
+    int has_zone, has_sub;
     if(!name || !*name || !out || !length) return -1;
     segment=name;
     for(p=name;;++p) {
@@ -134,13 +149,18 @@ int CODOL_ReadScriptSourceWithNativeOverlayForZone(const char *base,const char *
      * (maps/mp/gametypes/_callbacksetup) resolves to that category's file.
      * "mp" has no directory of its own today, so this probe misses and the
      * multiplayer order below is exactly what it was. */
-    prefix[0]=0;
+    prefix[0]=0; sub_prefix[0]=0;
+    has_zone=zone_type_prefix(zone_type,prefix,sizeof(prefix));
+    has_sub=zone_type_prefix(sub_zone,sub_prefix,sizeof(sub_prefix));
     if(native_overlay && mod_roots[0]) {
         /* a root read with no native overlay is a last-resort lookup (scripts/r1): mods were already asked */
-        status=read_mod_roots(zone_type_prefix(zone_type,prefix,sizeof(prefix))?prefix:NULL,name,out,length);
+        status=read_mod_roots_sub(has_sub?sub_prefix:NULL,has_zone?prefix:NULL,name,out,length);
         if(status) return status;
     }
-    if(zone_type_prefix(zone_type,prefix,sizeof(prefix))) {
+    if(has_sub) {
+        status=read_source(native_overlay,sub_prefix,name,out,length); if(status) return status;
+    }
+    if(has_zone) {
         status=read_source(native_overlay,prefix,name,out,length); if(status) return status;
         /* The vendor tree keeps each category's set under <base>/<category>/ (codol_rawfiles/zm/maps/mp/
          * gametypes/_zombiemode*.gsc, zm/animscripts, coop/maps/mp/...), so a native overlay that has no copy of
@@ -164,6 +184,11 @@ int CODOL_ReadScriptSourceWithNativeOverlayForZone(const char *base,const char *
     if(!strcmp(name,"character/mp_character_us_army_smg_b.gsc"))
         return read_source(base,"","character/character_us_army_smg_b.gsc",out,length);
     return 0;
+}
+int CODOL_ReadScriptSourceWithNativeOverlayForZone(const char *base,const char *overlay,
+    const char *native_overlay,const char *zone_type,const char *name,char **out,size_t *length)
+{
+    return CODOL_ReadScriptSourceWithNativeOverlayForZoneSub(base,overlay,native_overlay,zone_type,NULL,name,out,length);
 }
 int CODOL_ReadScriptSourceWithNativeOverlay(const char *base,const char *overlay,const char *native_overlay,
     const char *name,char **out,size_t *length)

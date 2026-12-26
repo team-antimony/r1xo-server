@@ -418,6 +418,24 @@ static void Scr_SyncModRoots(void)
 #endif
 
 #ifdef CODOL_SERVER
+extern "C" const char *CODOL_ServerMapName(void);
+static const char *Scr_ActiveSubZone(const char *zone_type)
+{
+  if (!zone_type) return NULL;
+  if (!strcmp(zone_type, "zarena")) {
+    const char *map = CODOL_ServerMapName();
+    if (map && !Q_stricmp(map, "za_coliseum"))
+      return "zarena/coliseum";
+  } else if (!strcmp(zone_type, "coop")) {
+    cvar_t *sess = Cvar_FindVar("codol_sessionMap");
+    cvar_t *gt = Cvar_FindVar("g_gametype");
+    if ((sess && sess->string && !Q_stricmpn(sess->string, "coop_survival", 13)) ||
+        (gt && gt->string && !Q_stricmp(gt->string, "survival")))
+      return "survival";
+  }
+  return NULL;
+}
+
 /* #insert "path" (codol_script_precompile.c): a header resolved through the same roots, in the same order, as a
  * script file in Scr_ReadFile below. 1 with a malloc'd text, 0 when no root has it, -1 when it is unreadable. */
 static int Scr_ReadInsertHeader(const char *name, char **out, size_t *length)
@@ -429,9 +447,10 @@ static int Scr_ReadInsertHeader(const char *name, char **out, size_t *length)
   cvar_t *overlay = Cvar_RegisterString("codol_scriptOverlay", "", 0, "Native server GSC source overrides");
   cvar_t *nativeOverlay = Cvar_RegisterString("codol_scriptNativeOverlay", CODOL_DefaultScriptSubdir("scripts/overlay319", "scripts/codol", native_default, sizeof(native_default)), 0, "r1xo script adaptations, above the user overlay");
   int status;
+  const char *zone_type = CODOL_ServerZoneType();
   Scr_SyncModRoots();
-  status = CODOL_ReadScriptSourceWithNativeOverlayForZone(base->string, overlay->string, nativeOverlay->string,
-                                                              CODOL_ServerZoneType(), name, out, length);
+  status = CODOL_ReadScriptSourceWithNativeOverlayForZoneSub(base->string, overlay->string, nativeOverlay->string,
+                                                             zone_type, Scr_ActiveSubZone(zone_type), name, out, length);
   if (status == 0) {
     cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", CODOL_DefaultScriptSubdir("scripts/r1", "scripts/r1", own_default, sizeof(own_default)), 0, "r1-server's own GSC, read when no other script root has the file");
     if (own->string[0])
@@ -683,8 +702,9 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
    * its level script out of <nativeOverlay>/<category>/ and never compiles the
    * multiplayer ones. NULL before a map identity is latched (script tools,
    * unit fixtures), which leaves the multiplayer order untouched. */
-  status = CODOL_ReadScriptSourceWithNativeOverlayForZone(base->string, overlay->string,
-    nativeOverlay->string, CODOL_ServerZoneType(), extFilename, &payload, &length);
+  const char *zone_type = CODOL_ServerZoneType();
+  status = CODOL_ReadScriptSourceWithNativeOverlayForZoneSub(base->string, overlay->string,
+    nativeOverlay->string, zone_type, Scr_ActiveSubZone(zone_type), extFilename, &payload, &length);
   if (status == 0) {
     /* r1-server's own scripts (scripts/r1 in its repository: the trophy system, the host commands, the IW4M-Admin
      * game script). Read last, so a file of the same name in any other root wins and a mod set as the native

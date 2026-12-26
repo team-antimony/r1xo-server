@@ -1,18 +1,13 @@
-// GENERATED 2026-11-17 for codoMP_319 (r1-server): level script for the 3.19.26.22 map mp_overwatch_sh.
-// Neither the QA nor the 3.19 zones ship maps/mp/mp_overwatch_sh.gsc; the server owns it. Every name below is an asset
-// of the map's own 3.19 zone: the fx script maps/mp/mp_overwatch_sh_fx.gsc, the minimap material compass_map_mp_overwatch_sh and vision/mp_overwatch_sh.vision.
-// No ambientPlay: the map zone carries no ambient_mp_overwatch_sh sound alias.
-// Sides follow the common default of the existing level scripts (attackers allies).
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Project MP initialization using this map's mounted effect definitions.
+// The level wrapper is project code; the effect script remains in its Zone.
+// Mode-specific attacking roles and map presentation require separate evidence.
 main()
 {
-	maps\mp\mp_overwatch_sh_fx::main();
-	maps\createart\mp_overwatch_sh_art::main();
-	maps\mp\_explosive_barrels::main();
-	maps\mp\_load::main();
+    maps\mp\mp_overwatch_sh_fx::main();
+    maps\createart\mp_overwatch_sh_art::main();
+    maps\mp\_load::main();
 
-	maps\mp\_compass::setupMiniMap( "compass_map_mp_overwatch_sh" );
-	VisionSetNaked( "mp_overwatch_sh" );
-
-	game[ "attackers" ] = "allies";
-	game[ "defenders" ] = "axis";
+    game["attackers"] = "allies";
+    game["defenders"] = "axis";
 }

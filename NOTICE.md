@@ -115,6 +115,17 @@ freely, subject to the following restrictions:
   completed earlier (`refactor/clean-room-art`); the clean-room branches `refactor/clean-room-zm` (`b9d77fa`) and
   `refactor/clean-room-zarena` (`e9cd174`) are retained for history and as the base of the completed tree. Do not
   strip or alter existing copyright, license, SPDX, or attribution notices.
+- **AGPLv3 §7 Tier-1A mode expansion (2026-12-26):** under GNU AGPLv3 §7 (which voids any further
+  non-commercial restriction appended to `AGPL-3.0-or-later`-licensed source files) and `PROJECT-LICENSE.txt` §4,
+  `r1xo-server` adopts `138` files carrying explicit in-file `SPDX-License-Identifier: AGPL-3.0-or-later` headers
+  across `zhunt/` (`56` files), `zarena/coliseum/` + `zarena/` Kaiju/helpers (`34` files), `survival/` (`27` files),
+  `zm/` (`17` files), `common_scripts/` (`2` files: `_codol_equipment.gsc`, `_pve_companion.gsc`), and `maps/mp/`
+  (`3` files: `mp_overwatch_sh.gsc`, `_weapon_deathfx.gsc`, `_room_entry.gsc`). Every adopted Tier-1A file retains
+  its `SPDX-License-Identifier: AGPL-3.0-or-later` header and carries a dated AGPLv3 §5(a) modification comment
+  wherever adapted for `r1xo-server`. All missing non-AGPL modules (`zhunt/_betty_projectile.gsc`, `zarena`
+  bridge helpers and `coliseum/maps/mp/za_coliseum.gsc`, and `19` `survival/aitype/` spawner bindings) were
+  independently authored clean-room under `AGPL-3.0-or-later` (plus Tier-1B `2697` `_zombiemode_utility.gsc`),
+  verified with `0` Tier-2 violations by `tools/verify_script_provenance.py`.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
   git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.

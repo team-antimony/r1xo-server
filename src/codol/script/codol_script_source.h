@@ -24,6 +24,12 @@ int CODOL_ReadScriptSourceWithNativeOverlay(const char *base,const char *overlay
  * multiplayer resolution order unchanged. */
 int CODOL_ReadScriptSourceWithNativeOverlayForZone(const char *base,const char *overlay,
     const char *native_overlay,const char *zone_type,const char *name,char **out,size_t *length);
+/* Extended variant that probes <native_overlay>/<sub_zone>/<name> (and mod roots)
+ * ahead of <native_overlay>/<zone_type>/<name>, e.g. "zarena/coliseum" on za_coliseum
+ * or "survival" on coop_survival_* sessions. NULL/empty sub_zone is identical to ...ForZone. */
+int CODOL_ReadScriptSourceWithNativeOverlayForZoneSub(const char *base,const char *overlay,
+    const char *native_overlay,const char *zone_type,const char *sub_zone,const char *name,
+    char **out,size_t *length);
 /* Any root may be "fs:<dir>": its files are read through this host reader
  * instead of the OS filesystem (the server passes its search-path reader, so a
  * script tree can ship inside an .iwd). The reader returns 1 with a malloc'd

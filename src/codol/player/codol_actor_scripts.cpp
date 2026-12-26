@@ -172,6 +172,71 @@ static const codol_actor_species_t species_table[] = {
     /* animscript  */ "animscripts/coop_dog",
     /* perfectInfo */ 1,
     CODOL_DogStateIndex, CODOL_DogStateName, CODOL_DogStateApply
+},
+{
+    /* Zombie Arena Kaiju Boss (za_island / za_coliseum). */
+    /* name        */ "zombie_kaiju_boss",
+    /* animtree    */ "generic_human",
+    /* treeSelector*/ 3,
+    /* animlistMask*/ 0x08u,
+    /* talkBit     */ 0x02u,
+    /* category    */ "zarena",
+    /* classname   */ "actor_zombie_kaiju_boss",
+    /* animscript  */ "maps/mp/animscripts/zombie_kaiju_boss",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
+},
+{
+    /* Zombie Hunter (zhunt) humanoid zombie species. */
+    /* name        */ "zhunt_zombie",
+    /* animtree    */ "generic_human",
+    /* treeSelector*/ 3,
+    /* animlistMask*/ 0x08u,
+    /* talkBit     */ 0x02u,
+    /* category    */ "zhunt",
+    /* classname   */ "actor_zombie_civ_urban_male",
+    /* animscript  */ "maps/mp/animscripts/zhunt_zombie",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
+},
+{
+    /* Zombie Hunter (zhunt) hound/dog species. */
+    /* name        */ "zhunt_dog",
+    /* animtree    */ "zombie_dog",
+    /* treeSelector*/ 4,
+    /* animlistMask*/ 0x10u,
+    /* talkBit     */ 0x01u,
+    /* category    */ "zhunt",
+    /* classname   */ "actor_zombie_dog_arena",
+    /* animscript  */ "maps/mp/animscripts/zhunt_dog",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
+},
+{
+    /* Zombie Hunter (zhunt) miniboss species. */
+    /* name        */ "zhunt_miniboss",
+    /* animtree    */ "generic_human",
+    /* treeSelector*/ 3,
+    /* animlistMask*/ 0x08u,
+    /* talkBit     */ 0x02u,
+    /* category    */ "zhunt",
+    /* classname   */ "actor_zombie_miniboss",
+    /* animscript  */ "maps/mp/animscripts/zhunt_miniboss",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
+},
+{
+    /* Zombie Hunter (zhunt) final boss (Titan) species. */
+    /* name        */ "zhunt_finalboss",
+    /* animtree    */ "generic_human",
+    /* treeSelector*/ 3,
+    /* animlistMask*/ 0x08u,
+    /* talkBit     */ 0x02u,
+    /* category    */ "zhunt",
+    /* classname   */ "actor_zombie_finalboss",
+    /* animscript  */ "maps/mp/animscripts/zhunt_finalboss",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
 }
 };
 #define SPECIES_COUNT ((unsigned)(sizeof(species_table)/sizeof(species_table[0])))
@@ -195,7 +260,12 @@ static bool CategoryServes(const char *category, const char *rowCategory)
 }
 static bool SpeciesServes(const codol_actor_species_t *row, const char *category)
 {
-    return row && CategoryServes(category, row->category);
+    if (!row || !CategoryServes(category, row->category)) return false;
+    if (!strcmp(row->name, "zombie_kaiju_boss")) {
+        const char *map = CODOL_ServerMapName();
+        return !map || !Q_stricmp(map, "za_island");
+    }
+    return true;
 }
 const codol_actor_species_t *CODOL_ActorSpeciesByName(const char *name)
 {
@@ -239,7 +309,8 @@ unsigned CODOL_ActorSpeciesAnimListMask(const char *category)
  * aitype file decides the actor. A classname with no aitype stays an inert
  * spawner. */
 static const struct { const char *category; const char *species; } authored_families[] = {
-    { "coop", "soldier" }
+    { "coop", "soldier" },
+    { "zhunt", "zhunt_zombie" }
 };
 #define AUTHORED_FAMILY_COUNT ((unsigned)(sizeof(authored_families)/sizeof(authored_families[0])))
 
@@ -250,7 +321,10 @@ static const struct { const char *category; const char *species; } authored_fami
  * dogs, not soldiers. Checked before authored_families. */
 static const struct { const char *category; const char *prefix; const char *species; } authored_prefixes[] = {
     { "coop", "actor_enemy_dog_so", "dog" },
-    { "coop", "actor_enemy_wolf_so", "dog" }
+    { "coop", "actor_enemy_wolf_so", "dog" },
+    { "zhunt", "actor_zombie_dog", "zhunt_dog" },
+    { "zhunt", "actor_zombie_miniboss", "zhunt_miniboss" },
+    { "zhunt", "actor_zombie_finalboss", "zhunt_finalboss" }
 };
 #define AUTHORED_PREFIX_COUNT ((unsigned)(sizeof(authored_prefixes)/sizeof(authored_prefixes[0])))
 
@@ -311,6 +385,10 @@ static int LoadSpeciesScripts(unsigned index)
         "_init", "_stop", "_move", "_combat", "_death",
         "_pain", "_flashed", "_turn", "_jump"
     };
+    static const char *const fnname[] = {
+        "init", "stop", "move", "combat", "death",
+        "pain", "flashed", "turn", "jump"
+    };
     const char *prefix = species_table[index].animscript;
     size_t prefixLength = strlen(prefix);
     codol_actor_script_table_t pending = {};
@@ -319,13 +397,23 @@ static int LoadSpeciesScripts(unsigned index)
         &pending.death, &pending.pain, &pending.flashed, &pending.turn,
         &pending.jump
     };
+    bool split_ok = true;
     for (unsigned i = 0; i < 9; ++i) {
         char file[96];
         if (prefixLength + strlen(suffix[i]) >= sizeof(file)) return 0;
         memcpy(file, prefix, prefixLength);
         strcpy(file + prefixLength, suffix[i]);
         *slot[i] = LoadMain(file);
-        if (!*slot[i]) return 0;
+        if (!*slot[i]) { split_ok = false; break; }
+    }
+    if (!split_ok) {
+        /* Fallback for consolidated single-file animscripts (e.g. zhunt_zombie.gsc)
+         * that export init/stop/move/combat/death/pain/flashed/turn/jump directly. */
+        if (!Scr_LoadScript(prefix)) return 0;
+        for (unsigned i = 0; i < 9; ++i) {
+            *slot[i] = Scr_GetFunctionHandle(prefix, fnname[i]);
+            if (!*slot[i]) return 0;
+        }
     }
     speciesScripts[index] = pending;
     speciesLoaded[index] = true;
@@ -489,7 +577,7 @@ static void ActorScriptsLoadMapTypes(void)
     if (!zone) return;
     for (unsigned i = 0; i < SPECIES_COUNT; ++i) {
         const codol_actor_species_t *row = &species_table[i];
-        if (!CategoryServes(zone, row->category)) {
+        if (!SpeciesServes(row, zone)) {
             Com_DPrintf(CON_CHANNEL_SERVER,
                 "CoDOL actor: '%s' category, skipping the '%s' species preload (category '%s')\n",
                 zone, row->name, row->category);
