@@ -169,6 +169,12 @@ resolveLoadout()
 		secondaries[ 2 ] = "beretta_mp";
 		level.coop_primary = resolveWeapon( primaries );
 		level.coop_secondary = resolveWeapon( secondaries );
+		lethals = [];
+		lethals[ 0 ] = "frag_grenade_mp";
+		tacticals = [];
+		tacticals[ 0 ] = "flash_grenade_mp";
+		level.coop_lethal = resolveWeapon( lethals );
+		level.coop_tactical = resolveWeapon( tacticals );
 		if ( isDefined( level.coop_primary ) )
 			codolprintln( "CoDOL survival: fallback primary " + level.coop_primary );
 		if ( isDefined( level.coop_secondary ) )
@@ -205,17 +211,42 @@ profileClassIndex( idx )
 	return idx;
 }
 
+survivalEquipmentMounted( item )
+{
+	if ( !isDefined( item ) || item == "" || item == "none" || item == "specialty_null" )
+		return false;
+	if ( item == "specialty_blastshield" )
+		return true;
+	if ( item == "specialty_tacticalinsertion" )
+		return codol_isWeaponMounted( "flare_mp" );
+	if ( isSubStr( item, "_mp" ) )
+		weapon = item;
+	else
+		weapon = item + "_mp";
+	return codol_isWeaponMounted( weapon );
+}
+
+giveSurvivalEquipment( cls )
+{
+	equip = self common_scripts\_codol_equipment::codol_readEquipment( cls );
+	if ( !survivalEquipmentMounted( equip[ 0 ] ) && isDefined( level.coop_lethal ) )
+		equip[ 0 ] = level.coop_lethal;
+	if ( !survivalEquipmentMounted( equip[ 1 ] ) && isDefined( level.coop_tactical ) )
+		equip[ 1 ] = level.coop_tactical;
+	self common_scripts\_codol_equipment::codol_giveEquipment( equip );
+}
+
 giveStartingLoadout()
 {
 	if ( maps\mp\gametypes\_survival::isSession() )
 	{
 		primary = undefined;
 		secondary = undefined;
+		cls = 0;
+		if ( isDefined( self.class_num ) && self.class_num >= 0 && self.class_num < 8 )
+			cls = self.class_num;
 		if ( self codol_hasProfileUpload() )
 		{
-			cls = 0;
-			if ( isDefined( self.class_num ) && self.class_num >= 0 && self.class_num < 8 )
-				cls = self.class_num;
 			w0 = self codol_getLoadoutWeapon( cls, 0 );
 			w1 = self codol_getLoadoutWeapon( cls, 1 );
 			if ( isDefined( w0 ) && w0 != "" && w0 != "none" && codol_weaponSourceAvailable( w0 ) )
@@ -227,7 +258,6 @@ giveStartingLoadout()
 			primary = level.coop_primary;
 		if ( !isDefined( secondary ) )
 			secondary = level.coop_secondary;
-
 		self takeAllWeapons();
 		if ( isDefined( primary ) )
 		{
@@ -246,16 +276,11 @@ giveStartingLoadout()
 				self switchToWeapon( secondary );
 			}
 		}
-		if ( self codol_hasProfileUpload() )
-		{
-			equip = self common_scripts\_codol_equipment::codol_readEquipment( 0 );
-			self common_scripts\_codol_equipment::codol_giveEquipment( equip );
-		}
+		self giveSurvivalEquipment( cls );
 		return;
 	}
 
 	self takeAllWeapons();
-
 	if ( isDefined( level.coop_primary ) )
 	{
 		self giveWeapon( level.coop_primary );

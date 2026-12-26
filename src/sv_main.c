@@ -3982,6 +3982,15 @@ static void SV_QAQueuePlayerData(client_t *cl)
 }
 #endif
 
+static const char *SV_CoDOLServerInfoMapName(void) {
+    const char *session = SV_CoDOLSessionMapName();
+    if (codol_zoneType && !strcmp(codol_zoneType->string, "coop") &&
+        session && !strncmp(session, "coop_survival_", 14) &&
+        sv_mapname && !strcmp(session + 14, sv_mapname->string))
+        return session;
+    return sv_mapname->string;
+}
+
 void SV_WriteGameState( msg_t* msg, client_t* cl ) {
 #ifdef CODOL_SERVER
     if (CODOL_QAGamestateProbeEnabled()) {
@@ -3995,7 +4004,7 @@ void SV_WriteGameState( msg_t* msg, client_t* cl ) {
          * snapshot writer sends no entities without one: no players on any map but the one whose center
          * the inherited constant set happened to carry. */
         if (!CODOL_SetServerId(sv_serverid->integer) ||
-            !CODOL_SetServerInfo(sv_mapname->string, sv_g_gametype->string,
+            !CODOL_SetServerInfo(SV_CoDOLServerInfoMapName(), sv_g_gametype->string,
                                  sv_maxclients->integer, sv_hostname->string) ||
             !CODOL_RefreshServerAssetNames() ||
             !CODOL_RefreshServerMapConfigstrings() || !CODOL_RefreshServerPlayerNames()) {
@@ -5704,7 +5713,7 @@ void SV_SetConfigstring( int index, const char *val ) {
         }
     }
     if(index==0) {
-        if(!CODOL_SetServerInfo(sv_mapname->string,sv_g_gametype->string,sv_maxclients->integer,sv_hostname->string)) {
+        if(!CODOL_SetServerInfo(SV_CoDOLServerInfoMapName(),sv_g_gametype->string,sv_maxclients->integer,sv_hostname->string)) {
             Com_Error(ERR_DROP,"Invalid CoDOL serverinfo");
             return;
         }

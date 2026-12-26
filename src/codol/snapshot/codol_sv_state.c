@@ -151,10 +151,18 @@ int CODOL_SetServerInfo(const char *map, const char *gametype,
                         unsigned max_clients, const char *hostname) {
   char info[1024];
   int length;
+  /* A coop_survival_<level> session advertises its playlist spelling in
+   * serverinfo so retail 3.19 CL_InitCGame (0x515340 -> sub_49E600) loads
+   * common_gametype_survival + coop_survival_<level> + <level> (and strips the
+   * prefix for maps/mp/<level>.d3dbsp), matching V461_NcsBuild. */
+  int map_ok = !*inherited_map_name ||
+               (map && !strcmp(inherited_map_name, map)) ||
+               (map && !strcmp(inherited_map_zone_type, "coop") &&
+                !strncmp(map, "coop_survival_", 14) &&
+                !strcmp(map + 14, inherited_map_name));
   if (!map || !*map || !gametype || !*gametype || !max_clients ||
       max_clients > CODOL_MAX_GAME_CLIENTS || strchr(map, '\\') ||
-      strchr(gametype, '\\') ||
-      (*inherited_map_name && strcmp(inherited_map_name, map)) || !hostname ||
+      strchr(gametype, '\\') || !map_ok || !hostname ||
       strlen(hostname) > 255 || strpbrk(hostname, "\\\";\r\n"))
     return 0;
   /* CG_ParseServerinfo 0x465f57 reads "2485" at 0xc44704 as maxclients. */

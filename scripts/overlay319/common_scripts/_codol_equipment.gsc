@@ -1,4 +1,4 @@
-// Modified for r1xo-server (2026-12): guard codol_readEquipment when player has no profile upload.
+// Modified for r1xo-server (2026-12): guard codol_readEquipment when player has no profile upload; seed offhand start ammo via giveStartAmmo.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Lightweight shared equipment helpers usable by MP and PvE modes without
 // pulling in maps/mp/gametypes/_class, _weapons, or _utility.
@@ -79,10 +79,11 @@ codol_giveEquipment( items, perkCallback )
 		self giveWeapon( weapon );
 		if ( !self hasWeapon( weapon ) )
 			continue;
+		self giveStartAmmo( weapon );
 		// Pick10 changes the selected lethal/tactical clip, not the reserve
 		// pool (which may belong to another weapon too). Special equipment
 		// and copied arrays without counts keep their first initialization.
-		if ( slot < 2 && isDefined( items[slot + 3] ) )
+		if ( slot < 2 && isDefined( items[slot + 3] ) && items[slot + 3] > 1 )
 			self setWeaponAmmoClip( weapon, items[slot + 3] );
 		weapons[slot] = weapon;
 	}
