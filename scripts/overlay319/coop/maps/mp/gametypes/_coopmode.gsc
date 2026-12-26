@@ -93,6 +93,7 @@ levelMain( visionName )
 	if ( maps\mp\gametypes\_survival::isSession() )
 	{
 		visionName = getDvar( "codol_sessionMap" );
+		common_scripts\_destructible::init();
 		maps\mp\gametypes\_survival::start();
 	}
 
@@ -146,6 +147,25 @@ resolveLoadout()
 	// absent stringtable as a hard error ("Could not load stringtable"), so
 	// the lookup only runs when the mission session zone is the mounted one.
 	session = getDvar( "codol_sessionMap" );
+	if ( maps\mp\gametypes\_survival::isSession() )
+	{
+		precacheMenu( "changeclass_marines" );
+		primaries = [];
+		primaries[ 0 ] = "ak47_mp";
+		primaries[ 1 ] = "m4_mp";
+		primaries[ 2 ] = "mp5_mp";
+		secondaries = [];
+		secondaries[ 0 ] = "usp_mp";
+		secondaries[ 1 ] = "m9_mp";
+		secondaries[ 2 ] = "beretta_mp";
+		level.coop_primary = resolveWeapon( primaries );
+		level.coop_secondary = resolveWeapon( secondaries );
+		if ( isDefined( level.coop_primary ) )
+			codolprintln( "CoDOL survival: fallback primary " + level.coop_primary );
+		if ( isDefined( level.coop_secondary ) )
+			codolprintln( "CoDOL survival: fallback secondary " + level.coop_secondary );
+		return;
+	}
 	if ( !isDefined( session ) || !strStartsWith( session, "coop_train" ) )
 	{
 		codolprintln( "CoDOL coop: no training session zone; no course loadout" );
@@ -167,8 +187,70 @@ resolveLoadout()
 		codolprintln( "CoDOL coop: secondary " + level.coop_secondary );
 }
 
+profileClassIndex( idx )
+{
+	if ( !self codol_hasProfileUpload() )
+		return -1;
+	if ( !isDefined( idx ) || idx < 0 || idx >= 8 )
+		return 0;
+	return idx;
+}
+
 giveStartingLoadout()
 {
+	if ( maps\mp\gametypes\_survival::isSession() )
+	{
+		primary = undefined;
+		secondary = undefined;
+		if ( self codol_hasProfileUpload() )
+		{
+			cls = 0;
+			if ( isDefined( self.class_num ) && self.class_num >= 0 && self.class_num < 8 )
+				cls = self.class_num;
+			w0 = self codol_getLoadoutWeapon( cls, 0 );
+			w1 = self codol_getLoadoutWeapon( cls, 1 );
+			if ( isDefined( w0 ) && w0 != "" && w0 != "none" && codol_weaponSourceAvailable( w0 ) )
+			{
+				precacheItem( w0 );
+				primary = w0;
+			}
+			if ( isDefined( w1 ) && w1 != "" && w1 != "none" && codol_weaponSourceAvailable( w1 ) )
+			{
+				precacheItem( w1 );
+				secondary = w1;
+			}
+		}
+		if ( !isDefined( primary ) )
+			primary = level.coop_primary;
+		if ( !isDefined( secondary ) )
+			secondary = level.coop_secondary;
+
+		self takeAllWeapons();
+		if ( isDefined( primary ) )
+		{
+			self giveWeapon( primary );
+			self giveMaxAmmo( primary );
+			self setSpawnWeapon( primary );
+			self switchToWeapon( primary );
+		}
+		if ( isDefined( secondary ) && ( !isDefined( primary ) || secondary != primary ) )
+		{
+			self giveWeapon( secondary );
+			self giveMaxAmmo( secondary );
+			if ( !isDefined( primary ) )
+			{
+				self setSpawnWeapon( secondary );
+				self switchToWeapon( secondary );
+			}
+		}
+		if ( self codol_hasProfileUpload() )
+		{
+			equip = self common_scripts\_codol_equipment::codol_readEquipment( 0 );
+			self common_scripts\_codol_equipment::codol_giveEquipment( equip );
+		}
+		return;
+	}
+
 	self takeAllWeapons();
 
 	if ( isDefined( level.coop_primary ) )

@@ -151,14 +151,20 @@ setupActor( type, body )
 		self.type = "dog";
 		self.voice = "american";
 		self.skeleton = "base";
-		self setModel( body );
+		if ( isDefined( body ) && body != "" && codol_isModelMounted( body ) )
+			self setModel( body );
+		else
+			self character\character_so_dog::main();
 		self setEngagementMinDist( 0, 0 );
 		self setEngagementMaxDist( 100, 300 );
 		self.meleeattackdist = 100;
 		return;
 	}
 
-	self setModel( body );
+	if ( isDefined( body ) && body != "" && codol_isModelMounted( body ) )
+		self setModel( body );
+	else
+		self character\character_so_survival::main( type );
 	self setEngagementMinDist( 128, 0 );
 	self setEngagementMaxDist( 1200, 1600 );
 	self.meleeattackdist = 1400;
@@ -166,7 +172,12 @@ setupActor( type, body )
 
 precacheActor( type, body )
 {
-	precacheModel( body );
+	if ( isDefined( body ) && body != "" && codol_isModelMounted( body ) )
+		precacheModel( body );
+	if ( type == "dog_reg" || type == "dog_splode" || type == "wolf_reg" || type == "wolf_splode" )
+		character\character_so_dog::precache();
+	else
+		character\character_so_survival::precache( type );
 }
 
 // The map authors exactly one template per class; a class missing from the
@@ -302,6 +313,7 @@ spawnEnemy( classname, difficulty )
 	// field moves any entity and updates its link (used by _explosive_barrels,
 	// _utility and the gameobject helpers).
 	template.origin = point.origin;
+	template.count = 999;
 
 	enemy = template spawnActor( 0 );
 	if ( !isDefined( enemy ) )

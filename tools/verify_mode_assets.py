@@ -44,6 +44,9 @@ ASSET_BAD_PATTERNS = (
     re.compile(r"ERROR:.*could not find script", re.I),
     re.compile(r"unknown function", re.I),
     re.compile(r"Server fatal crashed", re.I),
+    re.compile(r"spawnactor failed", re.I),
+    re.compile(r"aitype main never set self\.type", re.I),
+    re.compile(r"wave 1 spawned 0 enemies", re.I),
 )
 
 MODEL_CALL_RE = re.compile(r'(?:precacheModel|setModel)\s*\(\s*"([^"]+)"\s*\)', re.I)

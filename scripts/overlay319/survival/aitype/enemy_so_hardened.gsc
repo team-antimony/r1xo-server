@@ -3,26 +3,23 @@
 
 r1_resolve_model()
 {
-	preferred = "body_opforce_fsb_smg";
-	if ( codol_isModelMounted( preferred ) )
-		return preferred;
-	if ( codol_isModelMounted( "body_opforce_fsb_smg" ) )
-		return "body_opforce_fsb_smg";
-	return "";
+	if ( codol_isModelMounted( "body_airborne_assault_a" ) )
+		return "body_airborne_assault_a";
+	if ( codol_isModelMounted( "body_work_civ_male_a" ) )
+		return "body_work_civ_male_a";
+	return "body_airborne_assault_a";
 }
 
 main()
 {
 	chosen = r1_resolve_model();
-	if ( chosen != "" )
-		self maps\mp\gametypes\_survival::setupActor( "hardened", chosen );
+	self maps\mp\gametypes\_survival::setupActor( "hardened", chosen );
 }
 
 precache()
 {
 	chosen = r1_resolve_model();
-	if ( chosen != "" )
-		maps\mp\gametypes\_survival::precacheActor( "hardened", chosen );
+	maps\mp\gametypes\_survival::precacheActor( "hardened", chosen );
 }
 
 spawner()

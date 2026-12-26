@@ -3,26 +3,23 @@
 
 r1_resolve_model()
 {
-	preferred = "german_shepherd_dog";
-	if ( codol_isModelMounted( preferred ) )
-		return preferred;
-	if ( codol_isModelMounted( "body_opforce_fsb_smg" ) )
-		return "body_opforce_fsb_smg";
-	return "";
+	if ( codol_isModelMounted( "mp_fullbody_wolf_b" ) )
+		return "mp_fullbody_wolf_b";
+	if ( codol_isModelMounted( "german_sheperd_dog" ) )
+		return "german_sheperd_dog";
+	return "mp_fullbody_wolf_b";
 }
 
 main()
 {
 	chosen = r1_resolve_model();
-	if ( chosen != "" )
-		self maps\mp\gametypes\_survival::setupActor( "wolf_splode", chosen );
+	self maps\mp\gametypes\_survival::setupActor( "wolf_splode", chosen );
 }
 
 precache()
 {
 	chosen = r1_resolve_model();
-	if ( chosen != "" )
-		maps\mp\gametypes\_survival::precacheActor( "wolf_splode", chosen );
+	maps\mp\gametypes\_survival::precacheActor( "wolf_splode", chosen );
 }
 
 spawner()
