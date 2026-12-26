@@ -93,8 +93,17 @@ levelMain( visionName )
 	if ( maps\mp\gametypes\_survival::isSession() )
 	{
 		visionName = getDvar( "codol_sessionMap" );
-		common_scripts\_destructible::init();
-		maps\mp\gametypes\_survival::start();
+		maps\mp\_compass::setupMiniMap( "compass_map_" + getDvar( "mapname" ) );
+		if ( !isDefined( level._r1_destructibles_init ) )
+		{
+			level._r1_destructibles_init = true;
+			common_scripts\_destructible::init();
+		}
+		if ( !isDefined( level._r1_survival_started ) )
+		{
+			level._r1_survival_started = true;
+			maps\mp\gametypes\_survival::start();
+		}
 	}
 
 	if ( isDefined( visionName ) && visionName != "" )
@@ -383,6 +392,20 @@ Callback_StartGameType()
 	// the precache window this server is demonstrably in (it is where the
 	// multiplayer chain precaches every loadout weapon today).
 	resolveLoadout();
+
+	if ( maps\mp\gametypes\_survival::isSession() )
+	{
+		if ( !isDefined( level._r1_destructibles_init ) )
+		{
+			level._r1_destructibles_init = true;
+			common_scripts\_destructible::init();
+		}
+		if ( !isDefined( level._r1_survival_started ) )
+		{
+			level._r1_survival_started = true;
+			maps\mp\gametypes\_survival::start();
+		}
+	}
 
 	level notify( "prematch_over" );
 }
