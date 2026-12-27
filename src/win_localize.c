@@ -1,7 +1,9 @@
 #include "win_localize.h"
 #include "filesystem.h"
+#include "r1_profile.h"
+#include "sys_main.h"
 
-#define LANGUAGE_BUF_SIZE 4096
+#define LANGUAGE_BUF_SIZE 16384
 
 static char language_buffer[LANGUAGE_BUF_SIZE];
 
@@ -13,25 +15,58 @@ typedef struct
 
 loclanguage_t localization;
 
+static void Win_FallbackLocalizationLanguage(void)
+{
+  const char *lang = SEH_GetLanguageName(SEH_GetCurrentLanguage());
+  Q_strncpyz(language_buffer, lang, sizeof(language_buffer));
+  localization.language = language_buffer;
+  localization.strings = 0;
+}
+
 void __cdecl Win_InitLocalization()
 {
   int size;
-  FILE *fp;
+  FILE *fp = NULL;
   int i;
   int lang;
 
   localization.language = 0;
   localization.strings = 0;
+#if R1_PROFILE_LISTEN
+  {
+    const char *inst = Sys_DefaultInstallPath();
+    if ( inst && inst[0] )
+    {
+      char loc_path[MAX_OSPATH];
+      Com_sprintf(loc_path, sizeof(loc_path), "%s/localization.txt", inst);
+      fp = FS_FileOpenReadText(loc_path);
+    }
+  }
+#else
   fp = FS_FileOpenReadText("localization.txt");
+#endif
   if ( fp )
   {
     size = FS_FileGetFileSize(fp);
-    assert(size < LANGUAGE_BUF_SIZE);
-    localization.language = language_buffer;
-    size = FS_FileRead(language_buffer, size, fp);
-    FS_FileClose(fp);
-    if ( size )
+    if ( size <= 0 )
     {
+      FS_FileClose(fp);
+      Win_FallbackLocalizationLanguage();
+      return;
+    }
+    if ( size >= LANGUAGE_BUF_SIZE )
+    {
+      size = LANGUAGE_BUF_SIZE - 1;
+    }
+    localization.language = language_buffer;
+    size = (int)FS_FileRead(language_buffer, (unsigned int)size, fp);
+    FS_FileClose(fp);
+    if ( size > 0 )
+    {
+      if ( size >= LANGUAGE_BUF_SIZE )
+      {
+        size = LANGUAGE_BUF_SIZE - 1;
+      }
       localization.language[size] = 0;
       lang = 0;
       for ( i = 0; localization.language[i]; ++i )
@@ -45,15 +80,8 @@ void __cdecl Win_InitLocalization()
         }
       }
     }
-    else
-    {
-      localization.language = 0;
-    }
-  }else{
-    const char* lang = SEH_GetLanguageName(SEH_GetCurrentLanguage());
-    Q_strncpyz(language_buffer, lang, sizeof(language_buffer));
-    localization.language = language_buffer;
   }
+  Win_FallbackLocalizationLanguage();
 }
 
 void __cdecl Win_ShutdownLocalization()

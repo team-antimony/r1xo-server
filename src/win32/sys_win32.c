@@ -299,7 +299,11 @@ void Sys_ShowErrorDialog(const char* functionName)
 }
 
 const char *Sys_DefaultHomePath( void ) {
+#if R1_PROFILE_LISTEN
+	return Sys_DefaultInstallPath();
+#else
 	return NULL;
+#endif
 }
 
 

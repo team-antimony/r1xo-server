@@ -139,19 +139,34 @@ int main(int argc, char **argv) {
   r1_listen_init_cfg_t icfg;
   r1_listen_spawn_cfg_t scfg;
   r1_listen_status_t st;
+  char abs_dll[MAX_PATH], abs_base[MAX_PATH], abs_iips[MAX_PATH], abs_cache[MAX_PATH];
+  char orig_cwd[MAX_PATH];
   char resp[8192];
   DWORD t0;
 
   if (getenv("R1_LISTEN_VERBOSE"))
     g_verbose = 1;
 
+  GetCurrentDirectoryA(sizeof(orig_cwd), orig_cwd);
+  GetFullPathNameA(dll_path, sizeof(abs_dll), abs_dll, NULL);
+  GetFullPathNameA(base_path, sizeof(abs_base), abs_base, NULL);
+  GetFullPathNameA(iips_path, sizeof(abs_iips), abs_iips, NULL);
+  abs_cache[0] = '\0';
+  if (cache_path && cache_path[0])
+    GetFullPathNameA(cache_path, sizeof(abs_cache), abs_cache, NULL);
+
+  /* Simulate the retail 3.19 client process CWD (which contains the 5.6 KB
+   * localization.txt) so any CWD-relative open or buffer overflow is caught. */
+  SetCurrentDirectoryA(abs_iips);
+
   WSAStartup(MAKEWORD(2, 2), &wsa);
   print_va_budget("before LoadLibrary");
 
-  mod = LoadLibraryA(dll_path);
+  mod = LoadLibraryA(abs_dll);
   if (!mod) {
-    fprintf(stderr, "FAIL: LoadLibraryA(%s) error %lu\n", dll_path,
+    fprintf(stderr, "FAIL: LoadLibraryA(%s) error %lu\n", abs_dll,
             (unsigned long)GetLastError());
+    SetCurrentDirectoryA(orig_cwd);
     return 1;
   }
   print_va_budget("after LoadLibrary");
@@ -182,9 +197,9 @@ int main(int argc, char **argv) {
 
   memset(&icfg, 0, sizeof(icfg));
   icfg.struct_size = sizeof(icfg);
-  icfg.base_path = base_path;
-  icfg.iips_path = iips_path;
-  icfg.cache_path = cache_path;
+  icfg.base_path = abs_base;
+  icfg.iips_path = abs_iips;
+  icfg.cache_path = abs_cache;
   icfg.net_port = port;
   icfg.log_cb = on_log;
 
@@ -252,24 +267,26 @@ int main(int argc, char **argv) {
   printf("OK: host survived forced Com_Error(ERR_FATAL), state=%d err='%s'\n",
          st.state, st.last_error);
 
-  /* 4. Respawn mp_nuked (dm, cheats=1) */
+  /* 4. Respawn mp_raid (dm, cheats=1) — matches live Custom Game repro */
   memset(&scfg, 0, sizeof(scfg));
   scfg.struct_size = sizeof(scfg);
-  scfg.mapname = "mp_nuked";
+  scfg.mapname = "mp_raid";
   scfg.gametype = "dm";
   scfg.cheats = 1;
-  scfg.maxclients = 12;
+  scfg.maxclients = 18;
   t0 = GetTickCount();
-  if (!fn_spawn(&scfg) || !wait_map_running(fn_status, "mp_nuked", 60000)) {
-    fprintf(stderr, "FAIL: respawn mp_nuked failed after fatal recovery\n");
+  if (!fn_spawn(&scfg) || !wait_map_running(fn_status, "mp_raid", 60000)) {
+    fprintf(stderr, "FAIL: respawn mp_raid failed after fatal recovery\n");
     fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
     return 1;
   }
-  printf("OK: respawn mp_nuked (cheats=1) in %lu ms\n",
+  printf("OK: respawn mp_raid (dm, cheats=1) in %lu ms\n",
          (unsigned long)(GetTickCount() - t0));
-  if (!spsc_getstatus(fn_c2s, fn_s2c, resp, sizeof(resp)) || !strstr(resp, "mp_nuked")) {
+  if (!spsc_getstatus(fn_c2s, fn_s2c, resp, sizeof(resp)) || !strstr(resp, "mp_raid")) {
     fprintf(stderr, "FAIL: SPSC getstatus after respawn failed\n");
     fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
     return 1;
   }
 
@@ -295,6 +312,7 @@ int main(int argc, char **argv) {
   fn_shutdown();
   FreeLibrary(mod);
   WSACleanup();
+  SetCurrentDirectoryA(orig_cwd);
   printf("test_r1_listen_host: ALL PASS\n");
   return 0;
 }
