@@ -351,7 +351,22 @@ const char *CODOL_ServerRoot(void) {
     char exe_dir[MAX_OSPATH];
     exe_path[0] = '\0';
 #ifdef _WIN32
+#ifdef R1_PROFILE_LISTEN
+    {
+      HMODULE self_mod = NULL;
+      if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                             (LPCSTR)&CODOL_ServerRoot, &self_mod) &&
+          self_mod) {
+        (void)GetModuleFileNameA(self_mod, exe_path, (DWORD)sizeof(exe_path));
+      } else {
+        (void)GetModuleFileNameA(NULL, exe_path, (DWORD)sizeof(exe_path));
+      }
+    }
+    if (exe_path[0])
+#else
     if (GetModuleFileNameA(NULL, exe_path, (DWORD)sizeof(exe_path)) > 0)
+#endif
 #else
     ssize_t n = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
     if (n > 0) {
@@ -540,10 +555,25 @@ const char *CODOL_DefaultModelCachePath(char *buf, size_t cap) {
 
 const char *CODOL_DefaultProfilePath(char *buf, size_t cap) {
   const char *root = CODOL_ServerRoot();
+  char above[MAX_OSPATH];
+  char probe[MAX_OSPATH];
   char data_dir[MAX_OSPATH];
   if (!buf || cap == 0)
     return "";
   buf[0] = '\0';
+  parent_dir(root, above, sizeof(above));
+  join_path(probe, sizeof(probe), above, "client/backend");
+  if (path_is_dir(probe)) {
+    join_path(buf, cap, above, "client/backend/state/profiles");
+    mkdir_recursive(buf);
+    return buf;
+  }
+  join_path(probe, sizeof(probe), above, "backend");
+  if (path_is_dir(probe)) {
+    join_path(buf, cap, above, "backend/state/profiles");
+    mkdir_recursive(buf);
+    return buf;
+  }
   join_path(data_dir, sizeof(data_dir), root, "data");
   if (path_is_dir(data_dir)) {
     join_path(buf, cap, root, "data/state/profiles");

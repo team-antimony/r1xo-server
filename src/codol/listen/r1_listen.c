@@ -204,10 +204,25 @@ static void build_init_cmdline(char *out, size_t out_sz) {
                   "+set net_port %u",
                   (unsigned)g_cfg_port);
   if (g_cfg_base_path[0] && (size_t)pos < out_sz) {
+    char data_base[MAX_PATH + 32];
+    char data_home[MAX_PATH + 32];
     char ovl[MAX_PATH + 32];
     DWORD attr;
-    pos += snprintf(out + pos, out_sz - (size_t)pos, " +set fs_basepath \"%s\"",
-                    g_cfg_base_path);
+    snprintf(data_base, sizeof(data_base), "%s\\data\\base", g_cfg_base_path);
+    attr = GetFileAttributesA(data_base);
+    if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY)) {
+      pos += snprintf(out + pos, out_sz - (size_t)pos,
+                      " +set fs_basepath \"%s\"", data_base);
+      snprintf(data_home, sizeof(data_home), "%s\\data\\home\\listen",
+               g_cfg_base_path);
+      if ((size_t)pos < out_sz) {
+        pos += snprintf(out + pos, out_sz - (size_t)pos,
+                        " +set fs_homepath \"%s\"", data_home);
+      }
+    } else {
+      pos += snprintf(out + pos, out_sz - (size_t)pos,
+                      " +set fs_basepath \"%s\"", g_cfg_base_path);
+    }
     snprintf(ovl, sizeof(ovl), "%s\\scripts\\overlay319", g_cfg_base_path);
     attr = GetFileAttributesA(ovl);
     if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY) &&
@@ -278,6 +293,27 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
 
   Com_Init(cmdline);
   Cmd_AddCommand("r1_listen_test_fatal", listen_test_fatal_f);
+  /* Apply standard 3.19 multiplayer gameplay defaults (matching codomp319.mp.cfg.in)
+   * so in-process matches have composed weapons, 3.19 anims, tables, and 30 Hz ticks. */
+  Cbuf_AddText(
+      "set sv_fps 30\n"
+      "set codol_qaComposeWeapons all\n"
+      "set codol_qaWeaponParts 5:3048\n"
+      "set codol_qaDefaultArms fja_redsnake_ss_f_vmchar\n"
+      "set codol_qaAppearance \"1 0 0 1 1 71 54 1 0 0 0 0 0 0\"\n"
+      "set codol_iw4SpawnRaise 0\n"
+      "set codol_qaConstChecksum 2426699851\n"
+      "set codol_319WeaponAnims 1\n"
+      "set codol_319Arms body_juggernaut_vip_whiteblue_vmchar\n"
+      "set codol_319TraceAnims 0\n"
+      "set scr_game_playerwaittime 15\n"
+      "set scr_game_matchstarttime 5\n"
+      "set scr_codol_bots 4\n"
+      "set sv_botNames \"botnames.txt\"\n"
+      "set codol_319Tables \"mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv "
+      "mp/coKillstreakStatsTable.csv mp/coKnifeStatsTable.csv mp/camoTable.csv "
+      "mp/coChestRigs.csv mp/coWeapModels/at4_mp.csv mp/factionTable.csv\"\n");
+  Cbuf_Execute();
   /* Pre-warm immutable v461 marketplace/playeranim tables during background
    * menu login so the first match spawn skips cold table extraction. */
   (void)V461_TablesBuild();
