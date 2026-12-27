@@ -447,6 +447,45 @@ respawnPlayer()
 // Callbacks
 // --------------------------------------------------------------------------
 
+gameObjectAllowed( tagString, allowed )
+{
+	names = strTok( tagString, " " );
+	for ( k = 0; k < names.size; k++ )
+	{
+		for ( j = 0; j < allowed.size; j++ )
+		{
+			if ( names[ k ] == allowed[ j ] )
+				return true;
+		}
+	}
+	return false;
+}
+
+deleteUnreferencedGameObjects()
+{
+	allowed = [];
+	allowed[ allowed.size ] = "coop";
+	allowed[ allowed.size ] = "survival";
+	allowed[ allowed.size ] = "survivalPlus";
+	allowed[ allowed.size ] = "airdrop_pallet";
+	allowed[ allowed.size ] = "all";
+
+	removed = 0;
+	entities = getEntArray();
+	for ( i = 0; i < entities.size; i++ )
+	{
+		ent = entities[ i ];
+		if ( !isDefined( ent.script_gameobjectname ) )
+			continue;
+		if ( gameObjectAllowed( ent.script_gameobjectname, allowed ) )
+			continue;
+		ent delete();
+		removed++;
+	}
+	if ( removed > 0 )
+		codolprintln( "CoDOL coop: deleted " + removed + " unreferenced script_gameobjectname entities" );
+}
+
 Callback_StartGameType()
 {
 	level.isSP = false;
@@ -457,6 +496,7 @@ Callback_StartGameType()
 	level.gameEnded = false;
 	level.coop_taken_spawns = [];
 
+	deleteUnreferencedGameObjects();
 	configureMapCenter();
 
 	// Resolved here rather than in init() because Callback_StartGameType is
