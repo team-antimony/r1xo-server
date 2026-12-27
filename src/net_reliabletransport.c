@@ -1,4 +1,5 @@
 #include "q_shared.h"
+#include "r1_profile.h"
 #include "qcommon.h"
 
 #define MAX_PACKETLEN           1400        // max size of a network packet
@@ -674,7 +675,11 @@ int ReliableMessageGetCurrentTime(netreliablemsg_t *chan)
 }
 
 /* Functions to test the operation. No real use. */
+#if R1_PROFILE_LISTEN
+static int testdata[16];
+#else
 static int testdata[1024*1024*16];
+#endif
 static int sendpos;
 
 void ReliableMessageAddTestData(netreliablemsg_t *chan, int numint)
@@ -692,7 +697,7 @@ void ReliableMessageAddTestData(netreliablemsg_t *chan, int numint)
 
     if(testdata[0] == 0)
     {
-	for(i = 0; i < (1024*1024*4); ++i)
+	for(i = 0; i < (int)(sizeof(testdata) / sizeof(testdata[0])); ++i)
 	{
 		testdata[i] = i +1;
 	}

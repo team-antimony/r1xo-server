@@ -3758,6 +3758,7 @@ __optimize3 __regparm1 qboolean NET_Sleep(unsigned int usec)
 
 #ifdef R1_PROFILE_LISTEN
 	{
+		extern cvar_t *com_sv_running;
 		byte lbBuf[MAX_MSGLEN];
 		int lbLen, lbCount = 0;
 		netadr_t lbFrom;
@@ -3776,8 +3777,8 @@ __optimize3 __regparm1 qboolean NET_Sleep(unsigned int usec)
 		}
 		if (lbCount > 0 || R1_ListenHasPendingWork()) {
 			usec = 0;
-		} else if (usec > 1000) {
-			usec = 1000;
+		} else if (com_sv_running && com_sv_running->boolean && usec > 2000) {
+			usec = 2000;
 		}
 	}
 #endif

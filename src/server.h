@@ -26,6 +26,7 @@
 #define __SERVER_H__
 
 #include "q_shared.h"
+#include "r1_profile.h"
 #include "qcommon.h"
 #include "sys_net.h"
 #include "netchan.h"
@@ -48,7 +49,21 @@ extern struct cm_world_t cm_world;
 
 #define MAX_VOICEPACKETS 40
 
+#if R1_PROFILE_LISTEN
+/* In-process 3.19 listen server caps at 18 clients; size snapshot rings
+ * proportionally so 32-bit VA stays available for client D3D9 textures. */
+#define ARCHIVEDSSBUF_SIZE 0x200000
+#define SV_CACHED_SNAPSHOT_ENTITIES 4096
+#define SV_CACHED_SNAPSHOT_CLIENTS 1024
+#define SV_SNAPSHOT_ENTITIES_COUNT 0x9000
+#define SV_SNAPSHOT_CLIENTS_COUNT 0x4000
+#else
 #define ARCHIVEDSSBUF_SIZE 0x1000000
+#define SV_CACHED_SNAPSHOT_ENTITIES 16384
+#define SV_CACHED_SNAPSHOT_CLIENTS 4096
+#define SV_SNAPSHOT_ENTITIES_COUNT 0x2A000
+#define SV_SNAPSHOT_CLIENTS_COUNT 0x20000
+#endif
 
 typedef struct{
 	netreliablemsg_t *netstate;
@@ -298,7 +313,7 @@ typedef struct{
 typedef struct {//0x8c51780
 
 	cachedSnapshot_t cachedSnapshotFrames[512];
-	archivedEntity_t cachedSnapshotEntities[16384];
+	archivedEntity_t cachedSnapshotEntities[SV_CACHED_SNAPSHOT_ENTITIES];
 
 	qboolean	initialized;				//0x90b4f80 sv_init has completed
 
@@ -316,8 +331,8 @@ typedef struct {//0x8c51780
 	int		nextSnapshotEntities;		//0xba0de94 next snapshotEntities to use
 	int		nextSnapshotClients;
 
-	entityState_t snapshotEntities[0x2A000];
-	clientState_t snapshotClients[0x20000];
+	entityState_t snapshotEntities[SV_SNAPSHOT_ENTITIES_COUNT];
+	clientState_t snapshotClients[SV_SNAPSHOT_CLIENTS_COUNT];
 
 	int nextArchivedSnapshotFrames; //0xee95e9c
 
@@ -327,7 +342,7 @@ typedef struct {//0x8c51780
 	int nextCachedSnapshotEntities; //0x10e98420
 	int nextCachedSnapshotClients;
 	int nextCachedSnapshotFrames;
-	cachedClient_t cachedSnapshotClients[4096];
+	cachedClient_t cachedSnapshotClients[SV_CACHED_SNAPSHOT_CLIENTS];
 
 	int numCachedSnapshotEntities;
 	int numCachedSnapshotClients;

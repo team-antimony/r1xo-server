@@ -3369,6 +3369,19 @@ __cdecl void SV_Shutdown( const char *finalmsg ) {
 
     memset( &svs, 0, sizeof( svs ) );
 
+#if defined(CODOL_SERVER) && R1_PROFILE_LISTEN
+    /* Release the map's group-1 archives when stopping a listen match so the
+     * host client regains ~200-350 MB of 32-bit VA while back in the menu. */
+    if ( codol_loadedZoneType[0] && codol_categoryTeardown && finalmsg &&
+         (Q_stricmp(finalmsg, "killserver") == 0 ||
+          Q_stricmp(finalmsg, "EXE_SERVERQUIT") == 0 ||
+          strstr(finalmsg, "recovered") != NULL) ) {
+        codol_categoryTeardown(codol_loadedZoneType, "");
+        codol_loadedZoneType[0] = '\0';
+        codol_loadedMapName[0] = '\0';
+    }
+#endif
+
     Com_Printf(CON_CHANNEL_SERVER, "---------------------------\n" );
 
     // disconnect any local clients
@@ -5833,8 +5846,11 @@ void SV_Startup( void ) {
         svs.numSnapshotEntities = sv_maxclients->integer * 4 * 64;
     }
 */
-    svs.numSnapshotEntities = 0x2A000;
+    svs.numSnapshotEntities = (int)(sizeof(svs.snapshotEntities) / sizeof(svs.snapshotEntities[0]));
     svs.numSnapshotClients = 32 * sv_maxclients->integer * sv_maxclients->integer;
+    if ( svs.numSnapshotClients > (int)(sizeof(svs.snapshotClients) / sizeof(svs.snapshotClients[0])) ) {
+        svs.numSnapshotClients = (int)(sizeof(svs.snapshotClients) / sizeof(svs.snapshotClients[0]));
+    }
     svs.initialized = qtrue;
 
     //1st OOBProfilepacket would get time = svs.time

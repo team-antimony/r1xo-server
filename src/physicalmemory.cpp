@@ -1,4 +1,5 @@
 #include "q_shared.h"
+#include "r1_profile.h"
 #include "qcommon_io.h"
 #include "qcommon_mem.h"
 #include "mem_track.h"
@@ -257,6 +258,17 @@ void __cdecl PMem_Init()
     Sys_EnterCriticalSection(CRITSECT_PHYSICAL_MEMORY);
 
     g_physicalMemoryInit = true;
+#if R1_PROFILE_LISTEN
+    /* In-process 3.19 listen server only uses PMem for ScriptVars (~6 MB);
+     * keep the pool lean so 32-bit VA stays available for client D3D9. */
+    memory = _VirtualAlloc(0, 0x02000000u, 0x1000u, 4u);
+    if(memory == NULL)
+    {
+        Sys_LeaveCriticalSection(CRITSECT_PHYSICAL_MEMORY);
+        Com_Error(ERR_FATAL, "PMem_Init(): not enough virtual memory within a single block available");
+    }
+    PMem_InitPhysicalMemory(&g_mem, "main", memory, 0x02000000u);
+#else
     memory = _VirtualAlloc(0, 0x14800000u, 0x1000u, 4u);
     if(memory == NULL)
     {
@@ -264,6 +276,7 @@ void __cdecl PMem_Init()
         Com_Error(ERR_FATAL, "PMem_Init(): not enough virtual memory within a single block available");
     }
     PMem_InitPhysicalMemory(&g_mem, "main", memory, 0x14800000u);
+#endif
 
     Sys_LeaveCriticalSection(CRITSECT_PHYSICAL_MEMORY);
 

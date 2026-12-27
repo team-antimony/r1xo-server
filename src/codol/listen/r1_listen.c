@@ -253,6 +253,9 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
   (void)param;
 
   g_server_tid = GetCurrentThreadId();
+  /* Keep initialization / fastfile decompression below the client render
+   * thread so spawning or pre-warming never stutters the main game loop. */
+  SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
   Sys_ForceHeadless();
 
   dll_path[0] = '\0';
@@ -322,6 +325,7 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
   SetEvent(g_ready_event);
 
   while (!g_shutdown_requested) {
+    int cur_prio = THREAD_PRIORITY_BELOW_NORMAL;
     jmp_rc = setjmp(g_listen_jmp);
     if (jmp_rc != 0) {
       if (g_shutdown_requested)
@@ -334,12 +338,20 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
       set_state(R1_LISTEN_STATE_ERROR,
                 g_fatal_msg[0] ? g_fatal_msg : "Recovered from fatal error");
       g_fatal_msg[0] = '\0';
+      SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
       continue;
     }
 
+    /* Run queued commands (including map loads) at BELOW_NORMAL priority so
+     * zone decompression does not starve the client's D3D9 render thread. */
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     R1_ListenProcessCommands();
     if (g_shutdown_requested)
       break;
+    cur_prio = (com_sv_running && com_sv_running->boolean)
+                   ? THREAD_PRIORITY_NORMAL
+                   : THREAD_PRIORITY_BELOW_NORMAL;
+    SetThreadPriority(GetCurrentThread(), cur_prio);
     Com_Frame();
     refresh_status_from_engine();
   }

@@ -21,6 +21,7 @@
 
 #include "../cmd.h"
 #include "../q_shared.h"
+#include "../r1_profile.h"
 #include "../qcommon.h"
 #include "../common_logfmt.h"
 #include "../qcommon_logprint.h"
@@ -714,6 +715,7 @@ void CON_Show(int visLevel, qboolean quitOnClose) {
 ** into lines, and CON_Input drains one line per call without ever blocking the
 ** frame. Polling was not reliable under Wine, where stdin's file type varies.
 */
+#if !R1_PROFILE_LISTEN
 static CRITICAL_SECTION s_headlessLock;
 static HANDLE s_headlessThread;
 static char s_headlessQueue[8192];
@@ -753,9 +755,13 @@ static DWORD WINAPI CON_HeadlessReader(LPVOID unused)
   }
   return 0;
 }
+#endif
 
 static char *CON_HeadlessInput(void)
 {
+#if R1_PROFILE_LISTEN
+  return NULL;
+#else
   size_t i, skip;
   int eof;
 
@@ -797,6 +803,7 @@ static char *CON_HeadlessInput(void)
   }
   LeaveCriticalSection(&s_headlessLock);
   return NULL;
+#endif
 }
 
 /*

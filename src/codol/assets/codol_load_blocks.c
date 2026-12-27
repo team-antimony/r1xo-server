@@ -1515,6 +1515,68 @@ int CODOL_ReplayZone(const codol_zone_t *zone, codol_load_blocks_t *out, unsigne
     pending.collect_asset_aliases = 0;
     if (pending.asset_alias_count > 1)
         qsort(pending.asset_aliases, pending.asset_alias_count, sizeof(*pending.asset_aliases), compare_asset_alias);
+    /* Release temporary scratch block 0, zero-only runtime block 2, and any
+     * unused tail capacity across blocks 1..7 and sidecar record arrays.
+     * None of the sidecar arrays hold pointers into pending.data[0..7]. */
+    for (i = 0; i < 8; ++i) {
+        if (i == 0 || i == 2 || pending.written[i] == 0) {
+            free(pending.data[i]);
+            pending.data[i] = NULL;
+            pending.capacity[i] = 0;
+            pending.position[i] = 0;
+            pending.written[i] = 0;
+        } else if (pending.written[i] < pending.capacity[i]) {
+            uint8_t *shrunk = realloc(pending.data[i], pending.written[i]);
+            if (shrunk) {
+                pending.data[i] = shrunk;
+                pending.capacity[i] = pending.written[i];
+            }
+        }
+    }
+    if (pending.asset_alias_count == 0) {
+        free(pending.asset_aliases);
+        pending.asset_aliases = NULL;
+        pending.asset_alias_capacity = 0;
+    } else if (pending.asset_alias_count < pending.asset_alias_capacity) {
+        codol_asset_alias_t *shrunk = realloc(pending.asset_aliases, pending.asset_alias_count * sizeof(*shrunk));
+        if (shrunk) {
+            pending.asset_aliases = shrunk;
+            pending.asset_alias_capacity = pending.asset_alias_count;
+        }
+    }
+    if (pending.dynamic_record_count == 0) {
+        free(pending.dynamic_records);
+        pending.dynamic_records = NULL;
+        pending.dynamic_record_capacity = 0;
+    } else if (pending.dynamic_record_count < pending.dynamic_record_capacity) {
+        codol_dynamic_records_t *shrunk = realloc(pending.dynamic_records, pending.dynamic_record_count * sizeof(*shrunk));
+        if (shrunk) {
+            pending.dynamic_records = shrunk;
+            pending.dynamic_record_capacity = pending.dynamic_record_count;
+        }
+    }
+    if (pending.sound_record_count == 0) {
+        free(pending.sound_records);
+        pending.sound_records = NULL;
+        pending.sound_record_capacity = 0;
+    } else if (pending.sound_record_count < pending.sound_record_capacity) {
+        codol_sound_span_t *shrunk = realloc(pending.sound_records, pending.sound_record_count * sizeof(*shrunk));
+        if (shrunk) {
+            pending.sound_records = shrunk;
+            pending.sound_record_capacity = pending.sound_record_count;
+        }
+    }
+    if (pending.glass_record_count == 0) {
+        free(pending.glass_records);
+        pending.glass_records = NULL;
+        pending.glass_record_capacity = 0;
+    } else if (pending.glass_record_count < pending.glass_record_capacity) {
+        codol_glass_span_t *shrunk = realloc(pending.glass_records, pending.glass_record_count * sizeof(*shrunk));
+        if (shrunk) {
+            pending.glass_records = shrunk;
+            pending.glass_record_capacity = pending.glass_record_count;
+        }
+    }
     *out = pending;
     return 1;
 }
