@@ -27,7 +27,8 @@ padDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoi
 {
 	if ( sMeansOfDeath == "MOD_FALLING" && isDefined( self.padFlying ) )
 		return;
-	self [[ level.padOldDamage ]]( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
+	if ( isDefined( level.padOldDamage ) )
+		self [[ level.padOldDamage ]]( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
 }
 
 watchPlayers()

@@ -262,7 +262,7 @@ checkHold()
 
 	// only from one of the player's own guns, never from a killstreak, a bomb or empty hands
 	current = self getCurrentPrimaryWeapon();
-	if ( !isDefined( self gunOf( current ) ) || self getCurrentWeapon() == "none" || isDefined( level.killstreakWeapons[current] ) )
+	if ( !isDefined( self gunOf( current ) ) || self getCurrentWeapon() == "none" || ( isDefined( level.killstreakWeapons ) && isDefined( level.killstreakWeapons[current] ) ) )
 		return;
 
 	self.mslotBefore = current;
@@ -337,7 +337,7 @@ weaponOut()
 	// another weapon is up: put the melee weapon back in its slot
 	if ( isDefined( self.mslotReached ) && !isDefined( self.mslotTarget ) )
 		self chooseGun( current );
-	else if ( isDefined( self.mslotTarget ) && current != self.mslotTarget && self hasWeapon( self.mslotTarget ) && !isDefined( level.killstreakWeapons[current] ) )
+	else if ( isDefined( self.mslotTarget ) && current != self.mslotTarget && self hasWeapon( self.mslotTarget ) && !( isDefined( level.killstreakWeapons ) && isDefined( level.killstreakWeapons[current] ) ) )
 		self switchToWeapon( self.mslotTarget );
 	self.mslotOut = undefined;
 	self takeWeapon( self.mslotWeapon );
