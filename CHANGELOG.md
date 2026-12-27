@@ -7,6 +7,20 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed: a class's weapon camo now shows in the match, not only in the lobby. (`src/codol/snapshot/codol_qa_inventory.c`)
+- Fixed: a knife lunge now carries the player to the target. (`src/codol/r319/codol_319_pmweapon_bridge.c`)
+- Added: HUD elements can use the 3.19 client's fonts 8 to 15 as `font8` .. `font15`; `font8` is the narrow scoreboard
+  font. (`src/asmsource/_g_hudelem.asm`, `src/codol/snapshot/codol_engine_state.c`)
+- Fixed: Team Deathmatch counts 1 per kill instead of 100, so a match ends at the lobby's kill limit (default 75), and
+  the HUD score bar fills up to the limit. (`war.gsc`, `_r1_score_bar319.gsc`)
+- Changed: the end-of-match screen follows the original: team bands from the client's `matchresult_team_background`
+  materials, the scoreboard font, one fade-in instead of typed text, no black and white filter, and no points popup on
+  the last kill. (`_hud_message.gsc`, `_gamelogic.gsc`, `_rank.gsc`)
+- Added: the red kill marker plays `mp_hit_kill` instead of the normal hit sound. (`_damagefeedback.gsc`)
+- Added: the bounce pads on Dwarf work: Sprint on or just above a pad launches the player forward.
+  (`_r1_dwarf_pads319.gsc`)
+- Added: the class melee weapon has its own slot: hold Melee to draw it, next weapon returns to the primary and
+  previous weapon to the secondary. (`_r1_melee_slot319.gsc`)
 - Added (PvE Modes & AGPLv3 Mode Expansion): Integrated AGPL-3.0-or-later mode script suites under an automated
   3-tier provenance gate (`tools/verify_script_provenance.py`) and live retail-3.19 asset & gameplay verifier
   (`tools/verify_mode_assets.py`):

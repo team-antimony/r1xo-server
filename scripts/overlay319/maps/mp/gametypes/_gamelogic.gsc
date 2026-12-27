@@ -2138,7 +2138,7 @@ endGameOvertime( winner, endReasonText )
 
 endGameHalfTime()
 {
-	visionSetNaked( "mpOutro", 0.5 );		
+	visionSetNaked( getDvar( "mapname" ), 0 );	// the original end screen keeps the map's colours
 	setDvar( "scr_gameended", 2 );
 
 	game["switchedsides"] = !game["switchedsides"];
@@ -2263,7 +2263,7 @@ endGame( winner, endReasonText, nukeDetonated )
 	}
 
 	if( !nukeDetonated )
-		visionSetNaked( "mpOutro", 0.5 );		
+		visionSetNaked( getDvar( "mapname" ), 0 );	// the original end screen keeps the map's colours
 	
 	// End of Round
 	if ( !wasOnlyRound() && !nukeDetonated )

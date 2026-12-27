@@ -51,7 +51,10 @@ updateDamageFeedback( typeHit )
 	if ( typeHit == "hitKill" )
 	{
 		self.hud_damagefeedback setShader("kill_feedback", 24, 48);
-		self playlocalsound("MP_hit_alert");
+		killSound = "mp_hit_kill";
+		if ( !soundExists( killSound ) )
+			killSound = "MP_hit_alert";
+		self playlocalsound( killSound );
 	}
 	else if ( typeHit == "hitHeadshot" || typeHit == "hitCritical" )
 	{

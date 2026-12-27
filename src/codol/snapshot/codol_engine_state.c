@@ -151,7 +151,7 @@ int CODOL_BuildEngineHudElement(codol_hud_element_t *wire,
   unsigned i, target;
   if (!wire || !engine || !bindings || engine->type <= HE_TYPE_FREE ||
       engine->type >= HE_TYPE_COUNT || types[engine->type] < 0 ||
-      engine->font < 0 || engine->font > 7 || engine->offscreenMaterialIdx ||
+      engine->font < 0 || engine->font > 15 || engine->offscreenMaterialIdx ||
       engine->targetEntNum < 0 || engine->targetEntNum > ENTITYNUM_NONE ||
       bindings->label > 1023 || bindings->text > 1023 ||
       bindings->material > 255 || bindings->sound > 31 ||

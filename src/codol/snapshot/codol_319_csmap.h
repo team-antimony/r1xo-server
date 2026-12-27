@@ -66,7 +66,7 @@ int CODOL_319PartIndex(const char *name);
 /* composed weapons published to 3.19 clients: the 3.19 weapon id of a "** base b c parts" string (a new one gets
  * the next free id from 1224; *created says so), how many there are, and the i-th string (slot 5960 + 1224 + i) */
 int CODOL_319ComposedSlot(const char *text, int *created);
-/* If a composed weapon string ("** base 0 camo part1 ...") carries an attachment that sets szAltWeaponName (+3716),
+/* If a composed weapon string ("** base camo 0 part1 ...") carries an attachment that sets szAltWeaponName (+3716),
  * returns that alt weapon name (e.g. "gl_m4_mp", "shotgun_m4_mp"), else NULL. */
 const char *CODOL_319ComposedAltName(const char *text);
 unsigned CODOL_319ComposedCount(void);

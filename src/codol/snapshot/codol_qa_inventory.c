@@ -1067,7 +1067,9 @@ static int compose_default319(int plain, int akimbo319)
  * weapon's name; akimbo_part: the class's cqc_akimbo<gun> part or NULL. Returns the composed slot, 0 for none. */
 #ifdef CODOL_SERVER
 /* Compose a 3.19 weapon natively with equipped 3.19 attachment item names, camo and optional akimbo:
- * "** <plain> 0 <camo> <equipped parts...> <non-colliding defaults...> [akimbo]".
+ * "** <plain> <camo> 0 <equipped parts...> <non-colliding defaults...> [akimbo]". The third number is the parent
+ * assembly the client writes for an alternate fire it composes itself (see variant_name, codol_qa_csmap.c): a camo
+ * sent there was not applied, so a class's camo showed in the lobby and not in the match.
  * Visual parts claim their bone tag via V461_AttachPartTag so matching default parts (e.g. iro_default
  * when an optic or alternate iron sight is equipped) are suppressed; stat-only parts with no bone tag
  * are still included via CODOL_319PartIndex so both the client and pm319_defs apply their overrides. */
@@ -1137,7 +1139,7 @@ static int compose_native319(int plain, const char *const *attach_names, unsigne
         for (s = 0; s < nslots && part_slots[s] != akimbo319; ++s) {}
         if (s == nslots) part_slots[nslots++] = akimbo319;
     }
-    len = (size_t)Com_sprintf(text, sizeof(text), "** %d 0 %u", plain, camo);
+    len = (size_t)Com_sprintf(text, sizeof(text), "** %d %u 0", plain, camo);   /* camo, then the parent assembly */
     for (k = 0; k < nslots; ++k) {
         char piece[16];
         Com_sprintf(piece, sizeof(piece), " %d", part_slots[k]);
@@ -1401,7 +1403,7 @@ int CODOL_319WeaponForClient(int client, unsigned engine)
                 for (s = 0; s < nslots && part_slots[s] != akimbo319; ++s) {}
                 if (s == nslots) part_slots[nslots++] = akimbo319;
             }
-            len = (size_t)Com_sprintf(text, sizeof(text), "** %d 0 %u", plain, camo);
+            len = (size_t)Com_sprintf(text, sizeof(text), "** %d %u 0", plain, camo);   /* camo, then the parent assembly */
             for (k = 0; k < nslots; ++k) {
                 char piece[16];
                 Com_sprintf(piece, sizeof(piece), " %d", part_slots[k]);

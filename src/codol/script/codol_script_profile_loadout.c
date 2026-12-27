@@ -1037,7 +1037,7 @@ void CODOL_Scr_GetLoadoutWeapon(scr_entref_t ref)
     CODOL_QASetPlayerSkin((unsigned)ref.entnum,weapon,NULL,NULL);
     /* A QA/3.19 weapon (codol_qa_loadout.h) is given by its own name, published as a stock definition; its
      * equipped 3.19 attachments, camo and akimbo are recorded per player so CODOL_319WeaponForClient composes
-     * the native "** <id> 0 <camo> <parts...>" weapon for the client and pm319_defs. */
+     * the native "** <id> <camo> 0 <parts...>" weapon for the client and pm319_defs. */
     if(loadout.base[weapon]>=CODOL_QA_ITEM_BASE) {
         const char *qa_name=CODOL_QALoadoutItemName(loadout.base[weapon]);
         unsigned qa_slot=0;

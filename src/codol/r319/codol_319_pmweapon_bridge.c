@@ -2081,6 +2081,19 @@ static void copy_out(struct pmove_t *pm, pm319_ps_t *ps,
    * prone ADS, 2026-11-25). Set here; the engine's C1 prone filter clears it by
    * the same rule. */
   eps->pm_flags |= (int)(ps->pm_flags & 0x200u);
+  /* pm_flags 0x10000 (knife lunge) with its yaw and distance: 3.19's melee
+   * start sets or clears them from the command, and the engine's movement runs
+   * the lunge from them on the next command (PM_MeleeChargeUpdate, which picks
+   * the speed while meleeChargeTime is 0). They never came back, so the client
+   * played the lunge and the server left the player where he stood. Only a
+   * change is copied: a lunge under way belongs to the movement code. */
+  if (((unsigned)eps->pm_flags ^ ps->pm_flags) & 0x10000u) {
+    eps->pm_flags =
+        (eps->pm_flags & ~0x10000) | (int)(ps->pm_flags & 0x10000u);
+    eps->meleeChargeYaw = ps->meleeChargeYaw;
+    eps->meleeChargeDist = ps->meleeChargeDist;
+    eps->meleeChargeTime = 0;
+  }
   trace_copy_out_shots(pm, ps, event_seq_before);
   ammo_out(pm, ps);
   copy_out_raised_flags(eps, ps);

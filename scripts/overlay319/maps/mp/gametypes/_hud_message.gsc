@@ -11,6 +11,8 @@ init()
 
 	precacheShader( "white" );
 	precacheShader( "black" );
+	precacheShader( "matchresult_team_background" );	// the original win screen bands
+	precacheShader( "matchresult_team_background2" );
 	precacheMenu( "sf_top3players" );
 	precacheMenu( "splash" );
 	precacheMenu( "challenge" );
@@ -927,68 +929,40 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 
 	self endon ( "reset_outcome" );
 	
-	if ( level.splitscreen )
-	{
-		// These are mostly fullscreen values divided by 1.5
-		titleSize = 1;
-		titleOffset = -76;
-		textSize = 0.667;
-		textOffset = 12;
-		numberSize = 0.833;
-		iconSize = 46;
-		iconSpacingH = 40;
-		iconSpacing = 30;
-		scoreSpacing = 0;
-		bonusSpacing = 60;
-		font = "hudbig";
-	}
-	else
-	{
-		titleSize = 1.5;
-		titleOffset = -134;
-		textSize = 1.0;
-		textOffset = 18;
-		numberSize = 1.25;
-		iconSize = 70;
-		iconSpacingH = 60;
-		iconSpacing = 45;
-		scoreSpacing = 0;
-		bonusSpacing = 90;
-		font = "hudbig";
-	}
+	// layout measured from the original game's win screen. Positions are from the middle of the screen
+	// (the screen is 480 units high, up is negative).
+	font = "font8";		// the narrow font of the scoreboard
+	titleY = -131;		// win / loss text and its dark box
+	titleSize = 2.85;
+	reasonY = -159;		// small line above it
+	reasonSize = 1.7;
+	iconX = 167;		// emblems
+	iconY = -8;
+	iconSize = 150;
+	barX = 180;			// coloured bands behind the emblems, the original game's own textures
+	barY = 7;
+	barWidth = 340;
+	barHeight = 61;
+	ownBand = "matchresult_team_background";		// your team, left
+	enemyBand = "matchresult_team_background2";		// enemy team, right
+	ownColor = (0.16, 0.62, 1.0);		// blue; the textures themselves are white
+	enemyColor = (1.0, 0.45, 0.1);		// orange
+	scoreY = 88;		// scores and their dark boxes
+	scoreSize = 3.8;
+	bonusY = 122;		// match bonus, end of match only
+	bonusSize = 2.1;
 
-	duration = 60000;
+	extraElems = [];
+	extraElems[extraElems.size] = self outcomeBox( "black", 0, titleY, 205, 30, 0.75, 0 );
+	extraElems[extraElems.size] = self outcomeBand( ownBand, barX * -1, barY, barWidth, barHeight, ownColor );
+	extraElems[extraElems.size] = self outcomeBand( enemyBand, barX, barY, barWidth, barHeight, enemyColor );
+	extraElems[extraElems.size] = self outcomeBox( "black", iconX * -1, scoreY, 106, 34, 0.55, 0 );
+	extraElems[extraElems.size] = self outcomeBox( "black", iconX, scoreY, 106, 34, 0.55, 0 );
 
-	// CoDOL 3.19 pre-killcam outcome styling: dark translucent top banner
-	// (subtitle above, large crisp white outcome inside), blue team accent bar
-	// on left (your team) and orange accent bar on right (enemy team), with
-	// dark translucent score boxes directly under each emblem.
-	outcomeBg = createIcon( "black", 230, 34 );
-	outcomeBg setPoint( "CENTER", undefined, 0, titleOffset );
-	outcomeBg.foreground = true;
-	outcomeBg.hideWhenInMenu = false;
-	outcomeBg.archived = false;
-	outcomeBg.sort = 0;
-	outcomeBg.alpha = 0.72;
+	outcomeTitle = self outcomeLabel( font, titleSize, 0, titleY );
+	outcomeText = self outcomeLabel( font, reasonSize, 0, reasonY );
 
-	outcomeTitle = createFontString( font, titleSize );
-	outcomeTitle setPoint( "CENTER", undefined, 0, titleOffset );
-	outcomeTitle.foreground = true;
-	outcomeTitle.sort = 1;
-	outcomeTitle.glowAlpha = 0;
-	outcomeTitle.hideWhenInMenu = false;
-	outcomeTitle.archived = false;
-
-	outcomeText = createFontString( font, textSize );
-	outcomeText setParent( outcomeTitle );
-	outcomeText.foreground = true;
-	outcomeText.sort = 1;
-	outcomeText setPoint( "BOTTOM", "TOP", 0, -6 );
-	outcomeText.glowAlpha = 0;
-	outcomeText.color = (1, 1, 1);
-	outcomeText.hideWhenInMenu = false;
-	outcomeText.archived = false;
-	
+	realWinner = winner;
 	if ( winner == "halftime" )
 	{
 		outcomeTitle.glowColor = (0.2, 0.3, 0.7);
@@ -1054,131 +1028,107 @@ teamOutcomeNotify( winner, isRound, endReasonText )
 	outcomeText.glowColor = (0, 0, 0);
 	outcomeText setText( endReasonText );
 	
-	outcomeTitle setPulseFX( 100, duration, 1000 );
-	outcomeText setPulseFX( 100, duration, 1000 );
-
-	leftBar = createIcon( "white", 150, 46 );
-	leftBar setParent( outcomeTitle );
-	leftBar setPoint( "TOP", "BOTTOM", (iconSpacingH * -1) - 18, iconSpacing + 12 );
-	leftBar.color = (0.16, 0.56, 0.90);
-	leftBar.foreground = true;
-	leftBar.hideWhenInMenu = false;
-	leftBar.archived = false;
-	leftBar.sort = 0;
-	leftBar.alpha = 0;
-	leftBar fadeOverTime( 0.5 );
-	leftBar.alpha = 0.55;
-
-	rightBar = createIcon( "white", 150, 46 );
-	rightBar setParent( outcomeTitle );
-	rightBar setPoint( "TOP", "BOTTOM", iconSpacingH + 18, iconSpacing + 12 );
-	rightBar.color = (0.88, 0.45, 0.14);
-	rightBar.foreground = true;
-	rightBar.hideWhenInMenu = false;
-	rightBar.archived = false;
-	rightBar.sort = 0;
-	rightBar.alpha = 0;
-	rightBar fadeOverTime( 0.5 );
-	rightBar.alpha = 0.55;
-	
+	leftShader = game["icons"][team];
+	rightShader = game["icons"][level.otherTeam[team]];
 	if ( getIntProperty( "useRelativeTeamColors", 0 ) )
-		leftIcon = createIcon( game["icons"][team] + "_blue", iconSize, iconSize );
-	else
-		leftIcon = createIcon( game["icons"][team], iconSize, iconSize );
-	leftIcon setParent( outcomeTitle );
-	leftIcon setPoint( "TOP", "BOTTOM", (iconSpacingH*-1), iconSpacing );
-	leftIcon.foreground = true;
-	leftIcon.sort = 1;
-	leftIcon.hideWhenInMenu = false;
-	leftIcon.archived = false;
-	leftIcon.alpha = 0;
-	leftIcon fadeOverTime( 0.5 );
-	leftIcon.alpha = 1;
+	{
+		leftShader = leftShader + "_blue";
+		rightShader = rightShader + "_red";
+	}
+	leftIcon = self outcomeBox( leftShader, iconX * -1, iconY, iconSize, iconSize, 1, 1 );
+	rightIcon = self outcomeBox( rightShader, iconX, iconY, iconSize, iconSize, 1, 1 );
 
-	if ( getIntProperty( "useRelativeTeamColors", 0 ) )
-		rightIcon = createIcon( game["icons"][level.otherTeam[team]] + "_red", iconSize, iconSize );
-	else
-		rightIcon = createIcon( game["icons"][level.otherTeam[team]], iconSize, iconSize );
-	rightIcon setParent( outcomeTitle );
-	rightIcon setPoint( "TOP", "BOTTOM", iconSpacingH, iconSpacing );
-	rightIcon.foreground = true;
-	rightIcon.sort = 1;
-	rightIcon.hideWhenInMenu = false;
-	rightIcon.archived = false;
-	rightIcon.alpha = 0;
-	rightIcon fadeOverTime( 0.5 );
-	rightIcon.alpha = 1;
-
-	leftScoreBg = createIcon( "black", 72, 26 );
-	leftScoreBg setParent( leftIcon );
-	leftScoreBg setPoint( "TOP", "BOTTOM", 0, scoreSpacing + 2 );
-	leftScoreBg.foreground = true;
-	leftScoreBg.hideWhenInMenu = false;
-	leftScoreBg.archived = false;
-	leftScoreBg.sort = 0;
-	leftScoreBg.alpha = 0.65;
-
-	rightScoreBg = createIcon( "black", 72, 26 );
-	rightScoreBg setParent( rightIcon );
-	rightScoreBg setPoint( "TOP", "BOTTOM", 0, scoreSpacing + 2 );
-	rightScoreBg.foreground = true;
-	rightScoreBg.hideWhenInMenu = false;
-	rightScoreBg.archived = false;
-	rightScoreBg.sort = 0;
-	rightScoreBg.alpha = 0.65;
-
-	leftScore = createFontString( font, numberSize );
-	leftScore setParent( leftIcon );
-	leftScore setPoint( "TOP", "BOTTOM", 0, scoreSpacing );
-	leftScore.color = (1, 1, 1);
-	leftScore.glowAlpha = 0;
-	leftScore.sort = 1;
 	if ( !isRoundBased() || !isObjectiveBased() )
-		leftScore setValue( maps\mp\gametypes\_gamescore::_getTeamScore( team ) );
+	{
+		ownScore = maps\mp\gametypes\_gamescore::_getTeamScore( team );
+		enemyScore = maps\mp\gametypes\_gamescore::_getTeamScore( level.otherTeam[team] );
+	}
 	else
-		leftScore setValue( game["roundsWon"][team] );
-	leftScore.foreground = true;
-	leftScore.hideWhenInMenu = false;
-	leftScore.archived = false;
-	leftScore setPulseFX( 100, duration, 1000 );
+	{
+		ownScore = game["roundsWon"][team];
+		enemyScore = game["roundsWon"][level.otherTeam[team]];
+	}
 
-	rightScore = createFontString( font, numberSize );
-	rightScore setParent( rightIcon );
-	rightScore setPoint( "TOP", "BOTTOM", 0, scoreSpacing );
-	rightScore.color = (1, 1, 1);
-	rightScore.glowAlpha = 0;
-	rightScore.sort = 1;
-	if ( !isRoundBased() || !isObjectiveBased() )
-		rightScore setValue( maps\mp\gametypes\_gamescore::_getTeamScore( level.otherTeam[team] ) );
-	else
-		rightScore setValue( game["roundsWon"][level.otherTeam[team]] );
-	rightScore.foreground = true;
-	rightScore.hideWhenInMenu = false;
-	rightScore.archived = false;
-	rightScore setPulseFX( 100, duration, 1000 );
+	// the losing side's score is grey
+	ownScoreColor = (1, 1, 1);
+	enemyScoreColor = (1, 1, 1);
+	if ( realWinner == team )
+		enemyScoreColor = (0.6, 0.6, 0.6);
+	else if ( realWinner == level.otherTeam[team] )
+		ownScoreColor = (0.6, 0.6, 0.6);
+
+	leftScore = self outcomeLabel( font, scoreSize, iconX * -1, scoreY );
+	leftScore.color = ownScoreColor;
+	leftScore setText( "" + ownScore );
+	rightScore = self outcomeLabel( font, scoreSize, iconX, scoreY );
+	rightScore.color = enemyScoreColor;
+	rightScore setText( "" + enemyScore );
 
 	matchBonus = undefined;
 	if ( isDefined( self.matchBonus ) )
 	{
-		matchBonus = createFontString( font, textSize );
-		matchBonus setParent( outcomeTitle );
-		matchBonus setPoint( "TOP", "BOTTOM", 0, iconSize + bonusSpacing + leftScore.height );
-		matchBonus.glowAlpha = 1;
-		matchBonus.foreground = true;
-		matchBonus.hideWhenInMenu = false;
+		matchBonus = self outcomeLabel( font, bonusSize, 0, bonusY );
 		matchBonus.color = (1,1,0.5);
-		matchBonus.archived = false;
 		matchBonus.label = game["strings"]["match_bonus"];
 		matchBonus setValue( self.matchBonus );
 	}
-	
-	extraElems = [];
-	extraElems[0] = outcomeBg;
-	extraElems[1] = leftBar;
-	extraElems[2] = rightBar;
-	extraElems[3] = leftScoreBg;
-	extraElems[4] = rightScoreBg;
+
+	outcomeTitle outcomeFadeIn();
+	outcomeText outcomeFadeIn();
+	leftScore outcomeFadeIn();
+	rightScore outcomeFadeIn();
+	if ( isDefined( matchBonus ) )
+		matchBonus outcomeFadeIn();
+
 	self thread resetTeamOutcomeNotify( outcomeTitle, outcomeText, leftIcon, rightIcon, leftScore, rightScore, matchBonus, extraElems );
+}
+
+
+outcomeLabel( font, size, x, y )
+{
+	elem = self createFontString( font, size );
+	elem setPoint( "CENTER", undefined, x, y );
+	elem.foreground = true;
+	elem.sort = 2;
+	elem.color = (1, 1, 1);
+	elem.glowAlpha = 0;
+	elem.hideWhenInMenu = false;
+	elem.archived = false;
+	return elem;
+}
+
+
+outcomeBox( shader, x, y, width, height, alpha, sort )
+{
+	elem = self createIcon( shader, width, height );
+	elem setPoint( "CENTER", undefined, x, y );
+	elem.foreground = true;
+	elem.sort = sort;
+	elem.hideWhenInMenu = false;
+	elem.archived = false;
+	elem.alpha = 0;
+	elem fadeOverTime( 0.5 );
+	elem.alpha = alpha;
+	return elem;
+}
+
+
+// The colour is set before the fade starts, so the band does not turn from white to its colour.
+outcomeBand( shader, x, y, width, height, color )
+{
+	elem = self outcomeBox( shader, x, y, width, height, 0, 0 );
+	elem.color = color;
+	elem outcomeFadeIn();
+	return elem;
+}
+
+
+// Text comes in together with the rest of the screen instead of being typed out letter by letter.
+outcomeFadeIn()
+{
+	self.alpha = 0;
+	self fadeOverTime( 0.5 );
+	self.alpha = 1;
 }
 
 
@@ -1193,26 +1143,13 @@ outcomeNotify( winner, endReasonText )
 
 	self endon ( "reset_outcome" );
 
-	if ( level.splitscreen )
-	{
-		titleSize = 2.0;
-		winnerSize = 1.5;
-		otherSize = 1.5;
-		iconSize = 30;
-		spacing = 2;
-		font = "default";
-	}
-	else
-	{
-		titleSize = 3.0;
-		winnerSize = 2.0;
-		otherSize = 1.5;
-		iconSize = 30;
-		spacing = 20;
-		font = "objective";
-	}
-
-	duration = 60000;
+	// the same narrow font as the team screen
+	font = "font8";
+	titleSize = 4.0;
+	textSize = 2.4;
+	winnerSize = 2.6;
+	otherSize = 2.2;
+	spacing = 20;
 
 	players = level.placement["all"];
 		
@@ -1242,9 +1179,8 @@ outcomeNotify( winner, endReasonText )
 	outcomeTitle.foreground = true;
 	outcomeTitle.hideWhenInMenu = false;
 	outcomeTitle.archived = false;
-	outcomeTitle setPulseFX( 100, duration, 1000 );
 
-	outcomeText = createFontString( font, 2.0 );
+	outcomeText = createFontString( font, textSize );
 	outcomeText setParent( outcomeTitle );
 	outcomeText setPoint( "TOP", "BOTTOM", 0, 0 );
 	outcomeText.glowAlpha = 1;
@@ -1266,7 +1202,6 @@ outcomeNotify( winner, endReasonText )
 	{
 		firstTitle.label = &"MP_FIRSTPLACE_NAME";
 		firstTitle setPlayerNameString( players[0] );
-		firstTitle setPulseFX( 100, duration, 1000 );
 	}
 
 	secondTitle = createFontString( font, otherSize );
@@ -1281,7 +1216,6 @@ outcomeNotify( winner, endReasonText )
 	{
 		secondTitle.label = &"MP_SECONDPLACE_NAME";
 		secondTitle setPlayerNameString( players[1] );
-		secondTitle setPulseFX( 100, duration, 1000 );
 	}
 	
 	thirdTitle = createFontString( font, otherSize );
@@ -1297,10 +1231,9 @@ outcomeNotify( winner, endReasonText )
 	{
 		thirdTitle.label = &"MP_THIRDPLACE_NAME";
 		thirdTitle setPlayerNameString( players[2] );
-		thirdTitle setPulseFX( 100, duration, 1000 );
 	}
 
-	matchBonus = createFontString( font, 2.0 );
+	matchBonus = createFontString( font, textSize );
 	matchBonus setParent( thirdTitle );
 	matchBonus setPoint( "TOP", "BOTTOM", 0, spacing );
 	matchBonus.glowAlpha = 1;
@@ -1312,6 +1245,13 @@ outcomeNotify( winner, endReasonText )
 		matchBonus.label = game["strings"]["match_bonus"];
 		matchBonus setValue( self.matchBonus );
 	}
+
+	outcomeTitle outcomeFadeIn();
+	outcomeText outcomeFadeIn();
+	firstTitle outcomeFadeIn();
+	secondTitle outcomeFadeIn();
+	thirdTitle outcomeFadeIn();
+	matchBonus outcomeFadeIn();
 
 	self thread updateOutcome( firstTitle, secondTitle, thirdTitle );
 	self thread resetOutcomeNotify( outcomeTitle, outcomeText, firstTitle, secondTitle, thirdTitle, matchBonus );

@@ -1080,7 +1080,7 @@ HudElem_SetFont:
 	shl edx, 0x5
 	sub edx, ecx
 	add edx, fields
-	mov dword [ebp+0x8], 0x8
+	mov dword [ebp+0x8], 0x10
 	mov ecx, g_he_font
 	pop ebp
 	jmp HudElem_SetEnumString
@@ -2542,7 +2542,7 @@ g_he_vertalign: dd _cstring_subtop, _cstring_top, _cstring_middle, _cstring_bott
 g_he_horzalign: dd _cstring_subleft, _cstring_left, _cstring_center, _cstring_right, _cstring_fullscreen, _cstring_noscale, _cstring_alignto640, _cstring_center_safearea, _cstring_left_adjustable, _cstring_center_adjustable, _cstring_right_adjustable
 g_he_aligny: dd _cstring_top, _cstring_middle, _cstring_bottom
 g_he_alignx: dd _cstring_left, _cstring_center, _cstring_right
-g_he_font: dd _cstring_default, _cstring_bigfixed, _cstring_smallfixed, _cstring_objective, _cstring_big, _cstring_small, _cstring_hudbig, _cstring_hudsmall, 0x0, 0x0
+g_he_font: dd _cstring_default, _cstring_bigfixed, _cstring_smallfixed, _cstring_objective, _cstring_big, _cstring_small, _cstring_hudbig, _cstring_hudsmall, _cstring_font8, _cstring_font9, _cstring_font10, _cstring_font11, _cstring_font12, _cstring_font13, _cstring_font14, _cstring_font15
 
 
 ;Initialized constant data of g_hudelem:
@@ -2617,6 +2617,16 @@ _cstring_bottom_adjustable:		db "bottom_adjustable",0
 ; C1 hud font table (0xcd4798) adds hudbig and hudsmall after small.
 _cstring_hudbig:		db "hudbig",0
 _cstring_hudsmall:		db "hudsmall",0
+; 3.19 sends the font in 4 bits. Its own names for 8..15 are not known; 8 is the narrow scoreboard font, seen on a
+; 3.19 client 2026-12-27 with setText.
+_cstring_font8:		db "font8",0
+_cstring_font9:		db "font9",0
+_cstring_font10:		db "font10",0
+_cstring_font11:		db "font11",0
+_cstring_font12:		db "font12",0
+_cstring_font13:		db "font13",0
+_cstring_font14:		db "font14",0
+_cstring_font15:		db "font15",0
 _cstring_subleft:		db "subleft",0
 _cstring_left:		db "left",0
 _cstring_center:		db "center",0

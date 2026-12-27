@@ -598,6 +598,15 @@ scorePopup( amount, bonus, hudColor, glowAlpha )
 
 	wait ( 0.05 );
 
+	// no points popup for the kill that ends the round or match
+	if ( isDefined( level.gameEnded ) && level.gameEnded )
+	{
+		self.hud_scorePopup.alpha = 0;
+		self.xpUpdateTotal = 0;
+		self.bonusUpdateTotal = 0;
+		return;
+	}
+
 	if ( self.xpUpdateTotal < 0 )
 		self.hud_scorePopup.label = &"";
 	else
@@ -627,7 +636,17 @@ scorePopup( amount, bonus, hudColor, glowAlpha )
 	}	
 	else
 	{
-		wait ( 1.0 );
+		// a popup already on screen goes away when the round or match ends
+		for ( i = 0; i < 20; i++ )
+		{
+			wait ( 0.05 );
+			if ( isDefined( level.gameEnded ) && level.gameEnded )
+			{
+				self.hud_scorePopup.alpha = 0;
+				self.xpUpdateTotal = 0;
+				return;
+			}
+		}
 	}
 
 	self.hud_scorePopup fadeOverTime( 0.75 );

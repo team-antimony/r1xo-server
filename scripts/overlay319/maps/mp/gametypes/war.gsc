@@ -15,7 +15,7 @@ main()
 
 	registerRoundSwitchDvar( level.gameType, 0, 0, 9 );
 	registerTimeLimitDvar( level.gameType, 10, 0, 1440 );
-	registerScoreLimitDvar( level.gameType, 7500, 0, 50000 );
+	registerScoreLimitDvar( level.gameType, 75, 0, 50000 );
 	registerRoundLimitDvar( level.gameType, 1, 0, 10 );
 	registerWinLimitDvar( level.gameType, 1, 0, 10 );
 	registerNumLivesDvar( level.gameType, 0, 0, 10 );
@@ -101,11 +101,8 @@ getSpawnPoint()
 
 onNormalDeath( victim, attacker, lifeId )
 {
-	score = maps\mp\gametypes\_rank::getScoreInfoValue( "kill" );
-	if ( !isDefined( score ) )
-		score = 100;
-
-	attacker maps\mp\gametypes\_gamescore::giveTeamScoreForObjective( attacker.pers[ "team" ], score );
+	// one point per kill, the unit the lobby's score limit uses
+	attacker maps\mp\gametypes\_gamescore::giveTeamScoreForObjective( attacker.pers[ "team" ], 1 );
 
 	if ( game[ "state" ] == "postgame" && game[ "teamScores" ][ attacker.team ] > game[ "teamScores" ][ level.otherTeam[ attacker.team ] ] )
 		attacker.finalKill = true;
