@@ -171,9 +171,15 @@ void CODOL_Scr_ExitLevel(void)
                     SV_DropClientNoNotify(client, "silent");
             }
         }
+#ifdef R1_PROFILE_LISTEN
+        Com_Printf(CON_CHANNEL_SERVER,
+            "CoDOL match end: listen match complete; returning server to idle standby\n");
+        Cbuf_AddText("killserver\n");
+#else
         Com_Printf(CON_CHANNEL_SERVER,
             "CoDOL match end: private match complete (codol_quitAfterMatch=1); shutting down server\n");
         Cbuf_AddText("quit\n");
+#endif
         return;
     }
 

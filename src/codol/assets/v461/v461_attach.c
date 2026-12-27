@@ -3,9 +3,11 @@
 #include "v461_attach.h"
 #include "codol_assets.h"
 #include "codol_load_blocks.h"
+#include "v461_bin_cache.h"
 #include "v461_market_internal.h"
 
 #include <ctype.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -925,6 +927,338 @@ static unsigned g_built_ncs_gen;
 static char g_scanned_gt[64];
 static char g_scanned_map[64];
 
+#define V461_ATTACH_CACHE_MAGIC 0x41545434u /* "ATT4" */
+#define V461_ATTACH_CACHE_SCHEMA 1u
+
+static int attach_serialize_base(v461_bw_t *w) {
+  unsigned i, part_cnt = 0;
+
+  for (i = 0; i < V461_PART_HASH_MOD; ++i) {
+    if (g_part_hash[i])
+      ++part_cnt;
+  }
+  v461_bw_u32(w, part_cnt);
+  for (i = 0; i < V461_PART_HASH_MOD; ++i) {
+    if (g_part_hash[i]) {
+      v461_bw_u16(w, (uint16_t)i);
+      v461_bw_str(w, g_part_hash[i]);
+    }
+  }
+
+  v461_bw_u32(w, g_att_asset_cnt);
+  for (i = 0; i < g_att_asset_cnt; ++i) {
+    v461_bw_str(w, g_att_assets[i].name);
+    v461_bw_str(w, g_att_assets[i].alt_weapon_name);
+    v461_bw_u32(w, g_att_assets[i].count);
+    if (g_att_assets[i].count && g_att_assets[i].entries)
+      v461_bw_bytes(w, g_att_assets[i].entries,
+                    (size_t)g_att_assets[i].count * sizeof(v461_attach_field_t));
+  }
+
+  v461_bw_u32(w, g_mkt_item_cnt);
+  for (i = 0; i < g_mkt_item_cnt; ++i) {
+    v461_bw_u16(w, g_mkt_items[i].id);
+    v461_bw_u16(w, g_mkt_items[i].sub_index);
+    v461_bw_u8(w, g_mkt_items[i].b4);
+    v461_bw_u8(w, g_mkt_items[i].category);
+    v461_bw_u16(w, g_mkt_items[i].flags);
+    v461_bw_str(w, g_mkt_items[i].name);
+    v461_bw_str(w, g_mkt_items[i].icon);
+  }
+
+  v461_bw_u32(w, g_mkt_op_cnt);
+  for (i = 0; i < g_mkt_op_cnt; ++i) {
+    unsigned j;
+    v461_bw_u16(w, g_mkt_ops[i].id);
+    v461_bw_str(w, g_mkt_ops[i].name);
+    v461_bw_u32(w, g_mkt_ops[i].item_count);
+    for (j = 0; j < g_mkt_ops[i].item_count; ++j)
+      v461_bw_u16(w, g_mkt_ops[i].items ? g_mkt_ops[i].items[j] : 0u);
+    for (j = 0; j < 11u; ++j)
+      v461_bw_u16(w, g_mkt_ops[i].defaults[j]);
+  }
+
+  v461_bw_u32(w, g_mkt_raw_pair_cnt);
+  for (i = 0; i < g_mkt_raw_pair_cnt; ++i) {
+    v461_bw_str(w, g_mkt_raw_pairs[i].weap_name);
+    v461_bw_u16(w, g_mkt_raw_pairs[i].part_slot);
+    v461_bw_str(w, g_mkt_raw_pairs[i].att_asset_name);
+  }
+
+  v461_bw_u32(w, (uint32_t)(g_alt_row_cnt > 0 ? g_alt_row_cnt : 0));
+  for (i = 0; i < (unsigned)(g_alt_row_cnt > 0 ? g_alt_row_cnt : 0); ++i) {
+    v461_bw_str(w, g_alt_rows[i].c0);
+    v461_bw_str(w, g_alt_rows[i].c1);
+    v461_bw_str(w, g_alt_rows[i].c2);
+  }
+
+  v461_bw_u32(w, g_weap_def_cnt);
+  for (i = 0; i < g_weap_def_cnt; ++i) {
+    v461_bw_str(w, g_weap_defs[i].weapon);
+    v461_bw_str(w, g_weap_defs[i].camo_item);
+    v461_bw_u16(w, g_weap_defs[i].def_start);
+    v461_bw_u8(w, g_weap_defs[i].def_count);
+  }
+
+  v461_bw_u32(w, g_weap_def_item_cnt);
+  for (i = 0; i < g_weap_def_item_cnt; ++i)
+    v461_bw_str(w, g_weap_def_items[i]);
+
+  v461_bw_u32(w, g_camo_cnt);
+  for (i = 0; i < g_camo_cnt; ++i) {
+    v461_bw_str(w, g_camo_rows[i].item);
+    v461_bw_u32(w, g_camo_rows[i].index);
+  }
+
+  v461_bw_u32(w, g_part_tag_cnt);
+  for (i = 0; i < g_part_tag_cnt; ++i) {
+    v461_bw_str(w, g_part_tags[i].weapon);
+    v461_bw_str(w, g_part_tags[i].item);
+    v461_bw_str(w, g_part_tags[i].tag);
+  }
+
+  v461_bw_u32(w, g_weap_str3_cnt);
+  for (i = 0; i < g_weap_str3_cnt; ++i) {
+    v461_bw_str(w, g_weap_str3_list[i].weapon);
+    v461_bw_str(w, g_weap_str3_list[i].str3);
+  }
+
+  v461_bw_str(w, g_scanned_gt);
+  return !w->failed;
+}
+
+static int attach_deserialize_base(const uint8_t *buf, size_t len) {
+  v461_br_t r;
+  uint32_t cnt, i;
+
+  v461_br_init(&r, buf, len);
+  memset(g_part_hash, 0, sizeof(g_part_hash));
+  memset(g_blocks, 0, sizeof(g_blocks));
+  g_next_block = 0;
+  g_def_block = 0;
+  g_att_asset_cnt = 0;
+  g_mkt_item_cnt = 0;
+  memset(g_mkt_id_to_idx, 0, sizeof(g_mkt_id_to_idx));
+  g_mkt_op_cnt = 0;
+  g_mkt_raw_pair_cnt = 0;
+  g_alt_row_cnt = 0;
+  g_weap_def_cnt = 0;
+  g_weap_def_item_cnt = 0;
+  g_camo_cnt = 0;
+  g_part_tag_cnt = 0;
+  g_weap_str3_cnt = 0;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt >= V461_PART_HASH_MOD)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    uint16_t slot = v461_br_u16(&r);
+    int is_null = 0;
+    const char *s = v461_br_str(&r, &is_null);
+    if (r.failed || slot >= V461_PART_HASH_MOD || is_null || !s)
+      return 0;
+    g_part_hash[slot] = arena_strdup(s);
+  }
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > MAX_ATT_ASSETS)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int is_null = 0;
+    const char *nm = v461_br_str(&r, &is_null);
+    int alt_null = 0;
+    const char *alt = v461_br_str(&r, &alt_null);
+    uint32_t ecnt = v461_br_u32(&r);
+    att_asset_t *dst = &g_att_assets[i];
+    if (r.failed || is_null || !nm || ecnt > 512u)
+      return 0;
+    dst->name = arena_strdup(nm);
+    dst->alt_weapon_name = (!alt_null && alt && alt[0]) ? arena_strdup(alt) : NULL;
+    dst->count = ecnt;
+    dst->entries = NULL;
+    if (ecnt > 0u) {
+      size_t bsz = (size_t)ecnt * sizeof(v461_attach_field_t);
+      const uint8_t *eb = v461_br_bytes(&r, bsz);
+      if (r.failed || !eb)
+        return 0;
+      dst->entries = (uint8_t *)malloc(bsz);
+      if (!dst->entries)
+        return 0;
+      memcpy(dst->entries, eb, bsz);
+    }
+    g_att_asset_cnt = i + 1u;
+  }
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 65535u)
+    return 0;
+  free(g_mkt_items);
+  g_mkt_items = (v461_mkt_item_entry_t *)calloc(cnt ? cnt : 1u,
+                                                sizeof(*g_mkt_items));
+  if (!g_mkt_items)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n1 = 0, n2 = 0;
+    v461_mkt_item_entry_t *dst = &g_mkt_items[i];
+    const char *nm, *ic;
+    dst->id = v461_br_u16(&r);
+    dst->sub_index = v461_br_u16(&r);
+    dst->b4 = v461_br_u8(&r);
+    dst->category = v461_br_u8(&r);
+    dst->flags = v461_br_u16(&r);
+    nm = v461_br_str(&r, &n1);
+    ic = v461_br_str(&r, &n2);
+    if (r.failed)
+      return 0;
+    dst->name = (!n1 && nm) ? arena_strdup(nm) : "";
+    dst->icon = (!n2 && ic) ? arena_strdup(ic) : "";
+    g_mkt_id_to_idx[dst->id] = i + 1u;
+  }
+  g_mkt_item_cnt = cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 128u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n1 = 0;
+    const char *nm;
+    uint32_t icnt, j;
+    v461_mkt_operator_t *op = &g_mkt_ops[i];
+    op->id = v461_br_u16(&r);
+    nm = v461_br_str(&r, &n1);
+    icnt = v461_br_u32(&r);
+    if (r.failed || icnt > 65536u)
+      return 0;
+    op->name = (!n1 && nm) ? arena_strdup(nm) : "";
+    op->item_count = icnt;
+    if (icnt > 0u) {
+      uint16_t *arr = (uint16_t *)malloc((size_t)icnt * sizeof(uint16_t));
+      if (!arr)
+        return 0;
+      for (j = 0; j < icnt; ++j)
+        arr[j] = v461_br_u16(&r);
+      op->items = arr;
+    } else {
+      op->items = NULL;
+    }
+    for (j = 0; j < 11u; ++j)
+      op->defaults[j] = v461_br_u16(&r);
+    if (r.failed)
+      return 0;
+  }
+  g_mkt_op_cnt = cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 500000u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n1 = 0, n2 = 0;
+    const char *wn = v461_br_str(&r, &n1);
+    uint16_t pslot = v461_br_u16(&r);
+    const char *an = v461_br_str(&r, &n2);
+    if (r.failed)
+      return 0;
+    push_raw_pair((!n1 && wn) ? arena_strdup(wn) : "", pslot,
+                  (!n2 && an) ? arena_strdup(an) : "");
+  }
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 64u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n0 = 0, n1 = 0, n2 = 0;
+    const char *c0 = v461_br_str(&r, &n0);
+    const char *c1 = v461_br_str(&r, &n1);
+    const char *c2 = v461_br_str(&r, &n2);
+    if (r.failed)
+      return 0;
+    g_alt_rows[i].c0 = (!n0 && c0) ? arena_strdup(c0) : "";
+    g_alt_rows[i].c1 = (!n1 && c1) ? arena_strdup(c1) : "";
+    g_alt_rows[i].c2 = (!n2 && c2) ? arena_strdup(c2) : "";
+  }
+  g_alt_row_cnt = (int)cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 2048u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n0 = 0, n1 = 0;
+    const char *wn = v461_br_str(&r, &n0);
+    const char *ci = v461_br_str(&r, &n1);
+    g_weap_defs[i].weapon = (!n0 && wn) ? arena_strdup(wn) : "";
+    g_weap_defs[i].camo_item = (!n1 && ci) ? arena_strdup(ci) : "";
+    g_weap_defs[i].def_start = v461_br_u16(&r);
+    g_weap_defs[i].def_count = v461_br_u8(&r);
+    if (r.failed)
+      return 0;
+  }
+  g_weap_def_cnt = cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 16384u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n0 = 0;
+    const char *it = v461_br_str(&r, &n0);
+    if (r.failed)
+      return 0;
+    g_weap_def_items[i] = (!n0 && it) ? arena_strdup(it) : "";
+  }
+  g_weap_def_item_cnt = cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 4096u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n0 = 0;
+    const char *it = v461_br_str(&r, &n0);
+    uint32_t idx = v461_br_u32(&r);
+    if (r.failed)
+      return 0;
+    g_camo_rows[i].item = (!n0 && it) ? arena_strdup(it) : "";
+    g_camo_rows[i].index = idx;
+  }
+  g_camo_cnt = cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 500000u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n0 = 0, n1 = 0, n2 = 0;
+    const char *wn = v461_br_str(&r, &n0);
+    const char *it = v461_br_str(&r, &n1);
+    const char *tg = v461_br_str(&r, &n2);
+    if (r.failed)
+      return 0;
+    push_part_tag((!n0 && wn) ? wn : "", (!n1 && it) ? it : "",
+                  (!n2 && tg) ? tg : "");
+  }
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 2048u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int n0 = 0, n1 = 0;
+    const char *wn = v461_br_str(&r, &n0);
+    const char *s3 = v461_br_str(&r, &n1);
+    if (r.failed)
+      return 0;
+    g_weap_str3_list[i].weapon = (!n0 && wn) ? arena_strdup(wn) : "";
+    g_weap_str3_list[i].str3 = (!n1 && s3) ? arena_strdup(s3) : "";
+  }
+  g_weap_str3_cnt = cnt;
+
+  {
+    int ngt = 0;
+    const char *gt = v461_br_str(&r, &ngt);
+    if (r.failed || r.pos != len)
+      return 0;
+    snprintf(g_scanned_gt, sizeof(g_scanned_gt), "%s", (!ngt && gt) ? gt : "");
+  }
+  g_mkt_loaded = (g_mkt_item_cnt > 0u) ? 1 : 0;
+  return g_mkt_loaded;
+}
+
 static void rebuild_weapon_pairs_for_ncs(void) {
   unsigned i;
   int wtop, wid;
@@ -1022,14 +1356,42 @@ static int ensure_base_loaded(const v461_ncs_paths_t *paths,
     return 0;
 
   if (!g_mkt_loaded) {
-    /* 1. Load type 43 + type 37 from common zones in client load order first so
-     * all attachment assets exist */
-    static const char *const base_zones[] = {
-        "code_post_gfx_mp", "common_marketplace_lite",
-        "common_marketplace_lite1", "common_mp"};
-    unsigned i;
-    for (i = 0; i < sizeof(base_zones) / sizeof(base_zones[0]); ++i)
-      scan_zone_for_attach_and_tables(paths, base_zones[i], 0, i == 0 ? 1 : 0);
+    uint64_t src_fp = V461_BinCacheSourceFingerprint(paths);
+    char cname[64];
+    uint8_t *cbuf = NULL;
+    size_t clen = 0;
+    snprintf(cname, sizeof(cname), "v461_attach_%016" PRIx64 ".bin", src_fp);
+    if (V461_BinCacheLoad(cname, V461_ATTACH_CACHE_MAGIC,
+                          V461_ATTACH_CACHE_SCHEMA, src_fp, &cbuf, &clen)) {
+      int ok = attach_deserialize_base(cbuf, clen);
+      free(cbuf);
+      if (!ok) {
+        g_mkt_loaded = 0;
+        g_scanned_gt[0] = '\0';
+      }
+    }
+    if (!g_mkt_loaded) {
+      /* 1. Load type 43 + type 37 from common zones in client load order first
+       * so all attachment assets exist */
+      static const char *const base_zones[] = {
+          "code_post_gfx_mp", "common_marketplace_lite",
+          "common_marketplace_lite1", "common_mp"};
+      unsigned i;
+      for (i = 0; i < sizeof(base_zones) / sizeof(base_zones[0]); ++i)
+        scan_zone_for_attach_and_tables(paths, base_zones[i], 0,
+                                        i == 0 ? 1 : 0);
+      scan_zone_for_attach_and_tables(paths, "common_gametype_mp", 0, 0);
+      snprintf(g_scanned_gt, sizeof(g_scanned_gt), "common_gametype_mp");
+      if (g_mkt_loaded) {
+        v461_bw_t w;
+        v461_bw_init(&w, 524288u);
+        if (attach_serialize_base(&w))
+          (void)V461_BinCacheSave(cname, V461_ATTACH_CACHE_MAGIC,
+                                  V461_ATTACH_CACHE_SCHEMA, src_fp, w.data,
+                                  w.len);
+        v461_bw_free(&w);
+      }
+    }
   }
 
   snprintf(gt_zone, sizeof(gt_zone), "common_gametype_%s", zt);

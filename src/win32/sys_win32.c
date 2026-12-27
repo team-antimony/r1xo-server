@@ -27,6 +27,9 @@
 #include "../sys_main.h"
 #include "../sys_cod4defs.h"
 #include "sys_win32.h"
+#ifdef R1_PROFILE_LISTEN
+#include "r1_listen.h"
+#endif
 
 #include <windows.h>
 #include <mmsystem.h>
@@ -50,6 +53,12 @@ int Sys_IsHeadless( void )
 	return sys_headless;
 }
 
+void Sys_ForceHeadless( void )
+{
+	sys_headless = 1;
+}
+
+#ifndef R1_PROFILE_LISTEN
 static void Sys_InitHeadless( void )
 {
 	char headless[8];
@@ -61,6 +70,7 @@ static void Sys_InitHeadless( void )
 		setvbuf( stderr, NULL, _IONBF, 0 );
 	}
 }
+#endif
 
 static void Sys_StartupError( const char *message )
 {
@@ -174,7 +184,11 @@ void Sys_StartProcess( char *cmdline, qboolean doexit ) {
 		// TTimo: similar way of exiting as used in Sys_OpenURL below
 		if ( doexit )
 		{
+#ifdef R1_PROFILE_LISTEN
+			R1_ListenLongjmpExit( 0 );
+#else
 			_exit( 0 );
+#endif
 		}
 }
 
@@ -955,6 +969,7 @@ void Sys_WaitForErrorConfirmation(const char* error)
 
 }
 
+#ifndef R1_PROFILE_LISTEN
 int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow )
 {
 
@@ -1031,11 +1046,16 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	Sys_InitThreadContext();
     return Sys_Main(sys_cmdline);
 }
+#endif /* !R1_PROFILE_LISTEN */
 
 
 void  __noreturn Sys_ExitForOS( int exitCode )
 {
+#ifdef R1_PROFILE_LISTEN
+	R1_ListenLongjmpExit( exitCode );
+#else
 	ExitProcess( exitCode );
+#endif
 }
 
 int Sys_Chmod(const char* filename, int mode)
@@ -1092,8 +1112,12 @@ void Sys_SetThreadLocalStorage(void** localvar)
 {
     if(TlsSetValue(tlsKey, localvar) == FALSE)
 	{
+#ifdef R1_PROFILE_LISTEN
+		R1_ListenHandleFatal("Sys_SetThreadLocalStorage failed");
+#else
 		Sys_ShowErrorDialog("Sys_SetThreadLocalStorage");
 		ExitProcess(-1);
+#endif
 	}
 }
 

@@ -30,6 +30,7 @@
 #include "cvar.h"
 #include "qcommon_io.h"
 #include "qcommon_parsecmdline.h"
+#include "v461_bin_cache.h"
 #endif
 
 static uint32_t g_crc32_table[256];
@@ -242,6 +243,22 @@ static int g_index_built;
 static ifs_open_slot_t *g_open_archives;
 static size_t g_open_count;
 static size_t g_open_cap;
+static CRITICAL_SECTION g_ifs_lock;
+static volatile LONG g_ifs_lock_state; /* 0=uninit, 1=initing, 2=ready */
+static uint64_t g_ifs_archive_fp;
+static int g_ifs_archive_fp_computed;
+
+static void ifs_lock_enter(void) {
+  while (InterlockedCompareExchange(&g_ifs_lock_state, 1, 0) == 1)
+    Sleep(0);
+  if (g_ifs_lock_state == 1) {
+    InitializeCriticalSection(&g_ifs_lock);
+    InterlockedExchange(&g_ifs_lock_state, 2);
+  }
+  EnterCriticalSection(&g_ifs_lock);
+}
+
+static void ifs_lock_leave(void) { LeaveCriticalSection(&g_ifs_lock); }
 
 static char *dup_str(const char *s) {
   size_t n = strlen(s) + 1;
@@ -367,6 +384,7 @@ static void index_upsert(const char *zone_lower, const char *ifs_name,
 
 static int ensure_ifs_dll(const char *iips_root) {
   char dll_path[MAX_PATH];
+  char load_path[MAX_PATH];
   const unsigned char *b;
 
   if (g_ifs_dll)
@@ -379,7 +397,29 @@ static int ensure_ifs_dll(const char *iips_root) {
       (int)sizeof(dll_path))
     return 0;
 
-  g_ifs_dll = LoadLibraryExA(dll_path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+  snprintf(load_path, sizeof(load_path), "%s", dll_path);
+  /* When running in-process inside a host that already loaded IFS2.dll, load a
+   * private copy from the cache directory so internal archive state never
+   * collides. */
+  if (GetModuleHandleW(L"IFS2.dll") != NULL) {
+    char cdir[512];
+    if (V461_BinCacheGetDir(cdir, sizeof(cdir))) {
+      char priv_path[MAX_PATH];
+      struct stat st_src, st_dst;
+      mkdir_p(cdir);
+      if (snprintf(priv_path, sizeof(priv_path), "%s\\_r1_listen_ifs2.dll",
+                   cdir) < (int)sizeof(priv_path)) {
+        int need_copy = 1;
+        if (stat(dll_path, &st_src) == 0 && stat(priv_path, &st_dst) == 0 &&
+            st_src.st_size == st_dst.st_size)
+          need_copy = 0;
+        if (!need_copy || CopyFileA(dll_path, priv_path, FALSE))
+          snprintf(load_path, sizeof(load_path), "%s", priv_path);
+      }
+    }
+  }
+
+  g_ifs_dll = LoadLibraryExA(load_path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
   if (!g_ifs_dll) {
     Com_PrintWarning(CON_CHANNEL_SYSTEM,
                      "3.19 IIPS cache: could not load %s (err %lu)\n", dll_path,
@@ -687,11 +727,89 @@ void V461_IfsRegisterCvars(void) {
       CVAR_INIT,
       "Writable cache directory for on-demand decoded 3.19 streamed models "
       "from lf_*.ifs (empty derives <codol_319CachePath>/../models)");
+  V461_BinCacheRegisterCvars();
 }
 
 int V461_IfsIsConfigured(void) {
   const cvar_t *iips = Cvar_FindVar("codol_319IipsPath");
   return (iips && iips->string[0]) ? 1 : 0;
+}
+
+typedef struct {
+  char name[MAX_PATH];
+  uint64_t size;
+  uint64_t mtime;
+} ifs_fp_item_t;
+
+static int cmp_ifs_fp_item(const void *a, const void *b) {
+  const ifs_fp_item_t *ia = (const ifs_fp_item_t *)a;
+  const ifs_fp_item_t *ib = (const ifs_fp_item_t *)b;
+  return strcmp(ia->name, ib->name);
+}
+
+uint64_t V461_IfsArchiveFingerprint(void) {
+  const cvar_t *iips = Cvar_FindVar("codol_319IipsPath");
+  char pattern[MAX_PATH];
+  WIN32_FIND_DATAA fd;
+  HANDLE h;
+  ifs_fp_item_t *items = NULL;
+  size_t cnt = 0, cap = 0, i;
+  uint64_t fp = V461_CACHE_FNV64_OFFSET;
+
+  if (!iips || !iips->string[0])
+    return 0;
+
+  ifs_lock_enter();
+  if (g_ifs_archive_fp_computed) {
+    uint64_t cached = g_ifs_archive_fp;
+    ifs_lock_leave();
+    return cached;
+  }
+
+  if (snprintf(pattern, sizeof(pattern), "%s\\IIPS\\IIPSDownload\\ff_*.ifs",
+               iips->string) < (int)sizeof(pattern)) {
+    h = FindFirstFileA(pattern, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+      do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+          continue;
+        if (cnt == cap) {
+          size_t ncap = cap ? cap * 2u : 256u;
+          ifs_fp_item_t *nb =
+              (ifs_fp_item_t *)realloc(items, ncap * sizeof(*nb));
+          if (!nb)
+            break;
+          items = nb;
+          cap = ncap;
+        }
+        snprintf(items[cnt].name, sizeof(items[cnt].name), "%s", fd.cFileName);
+        str_to_lower(items[cnt].name);
+        items[cnt].size = ((uint64_t)fd.nFileSizeHigh << 32) |
+                          (uint64_t)fd.nFileSizeLow;
+        items[cnt].mtime = ((uint64_t)fd.ftLastWriteTime.dwHighDateTime << 32) |
+                           (uint64_t)fd.ftLastWriteTime.dwLowDateTime;
+        ++cnt;
+      } while (FindNextFileA(h, &fd));
+      FindClose(h);
+    }
+  }
+
+  if (cnt > 0u) {
+    qsort(items, cnt, sizeof(*items), cmp_ifs_fp_item);
+    fp = V461_BinCacheFnv64U32(fp, (uint32_t)cnt);
+    for (i = 0; i < cnt; ++i) {
+      fp = V461_BinCacheFnv64Str(fp, items[i].name);
+      fp = V461_BinCacheFnv64U64(fp, items[i].size);
+      fp = V461_BinCacheFnv64U64(fp, items[i].mtime);
+    }
+  } else {
+    fp = 0;
+  }
+  free(items);
+  g_ifs_archive_fp = fp;
+  g_ifs_archive_fp_computed = 1;
+  ifs_lock_leave();
+  return fp;
 }
 
 /* Zone-name lookup in the ff_*.ifs index. The index cache is optional: an
@@ -766,28 +884,37 @@ static int zone_read_member(const ifs_index_entry_t *hit, unsigned char **out,
 
 int V461_IfsResolveZone(const char *zone_name, char *ifs_name, size_t ifs_sz,
                         char *inner_path, size_t inner_sz) {
-  const ifs_index_entry_t *hit = zone_find(zone_name);
+  const ifs_index_entry_t *hit;
+  int ok = 0;
 
-  if (!hit || !ifs_name || !ifs_sz || !inner_path || !inner_sz)
+  if (!ifs_name || !ifs_sz || !inner_path || !inner_sz)
     return 0;
-  if (strlen(hit->ifs_name) + 1 > ifs_sz ||
-      strlen(hit->inner_path) + 1 > inner_sz)
-    return 0;
-  strcpy(ifs_name, hit->ifs_name);
-  strcpy(inner_path, hit->inner_path);
-  return 1;
+  ifs_lock_enter();
+  hit = zone_find(zone_name);
+  if (hit && strlen(hit->ifs_name) + 1 <= ifs_sz &&
+      strlen(hit->inner_path) + 1 <= inner_sz) {
+    strcpy(ifs_name, hit->ifs_name);
+    strcpy(inner_path, hit->inner_path);
+    ok = 1;
+  }
+  ifs_lock_leave();
+  return ok;
 }
 
 int V461_IfsReadZoneImage(const char *zone_name, uint8_t **out,
                           size_t *out_len) {
-  unsigned char *data;
+  unsigned char *data = NULL;
   unsigned data_len = 0;
+  int ok;
 
   if (!out || !out_len)
     return 0;
   *out = NULL;
   *out_len = 0;
-  if (!zone_read_member(zone_find(zone_name), &data, &data_len))
+  ifs_lock_enter();
+  ok = zone_read_member(zone_find(zone_name), &data, &data_len);
+  ifs_lock_leave();
+  if (!ok)
     return 0;
   *out = (uint8_t *)data;
   *out_len = (size_t)data_len;
@@ -824,9 +951,13 @@ int V461_IfsEnsureZone(const char *zone_name, char *out_path, size_t out_sz) {
     return 1;
   }
 
+  ifs_lock_enter();
   hit = zone_find(zone_name);
-  if (!hit || !zone_read_member(hit, &data, &data_len))
+  if (!hit || !zone_read_member(hit, &data, &data_len)) {
+    ifs_lock_leave();
     return 0;
+  }
+  ifs_lock_leave();
 
   mkdir_p(cache->string);
   if (snprintf(tmp_path, sizeof(tmp_path), "%s/%s.ff.tmp", cache->string,
@@ -1315,9 +1446,13 @@ static int model_read_decoded(const char *model_name, uint8_t **out,
 
 int V461_IfsReadModelImage(const char *model_name, uint8_t **out,
                            size_t *out_len) {
+  int ok;
   if (!out || !out_len)
     return 0;
-  return model_read_decoded(model_name, out, out_len, NULL);
+  ifs_lock_enter();
+  ok = model_read_decoded(model_name, out, out_len, NULL);
+  ifs_lock_leave();
+  return ok;
 }
 
 int V461_IfsEnsureModel(const char *model_name, char *out_path, size_t out_sz) {
@@ -1349,8 +1484,12 @@ int V461_IfsEnsureModel(const char *model_name, char *out_path, size_t out_sz) {
     return 1;
   }
 
-  if (!model_read_decoded(model_name, &decoded, &decoded_len, NULL))
+  ifs_lock_enter();
+  if (!model_read_decoded(model_name, &decoded, &decoded_len, NULL)) {
+    ifs_lock_leave();
     return 0;
+  }
+  ifs_lock_leave();
 
   mkdir_p(model_cache);
   if (snprintf(tmp_path, sizeof(tmp_path), "%s/%s.tmp", model_cache,
@@ -1409,6 +1548,8 @@ void V461_IfsRegisterCvars(void) {
 }
 
 int V461_IfsIsConfigured(void) { return 0; }
+
+uint64_t V461_IfsArchiveFingerprint(void) { return 0; }
 
 int V461_IfsEnsureZone(const char *zone_name, char *out_path, size_t out_sz) {
   (void)zone_name;

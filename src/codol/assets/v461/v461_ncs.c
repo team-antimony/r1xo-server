@@ -1,10 +1,12 @@
 /* CoD Online 3.19.26.22 native type-44 (NetConstStrings) loader & configstring
  * builder. SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "v461_ncs.h"
+#include "v461_bin_cache.h"
 #include "v461_mode_zones.h"
 #include "codol_assets.h"
 #include "codol_load_blocks.h"
 #include <ctype.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,6 +69,75 @@ typedef struct {
 static v461_ncs_state_t g_base_state; /* cached base common zones */
 static v461_ncs_state_t g_live_state; /* base + gametype + map */
 static unsigned g_live_gen;
+
+#define V461_NCS_CACHE_MAGIC 0x4E435334u /* "NCS4" */
+#define V461_NCS_CACHE_SCHEMA 1u
+
+static void free_state(v461_ncs_state_t *st);
+static void rebuild_cstypes(v461_ncs_state_t *st);
+
+static int ncs_serialize(const v461_ncs_state_t *st, v461_bw_t *w) {
+  unsigned c, i;
+  v461_bw_u32(w, (uint32_t)V461_NCS_CAT_COUNT);
+  for (c = 0; c < V461_NCS_CAT_COUNT; ++c) {
+    v461_bw_u32(w, (uint32_t)st->cats[c].count);
+    for (i = 0; i < st->cats[c].count; ++i)
+      v461_bw_str(w, st->cats[c].items[i]);
+  }
+  return !w->failed;
+}
+
+static int ncs_deserialize(v461_ncs_state_t *st, const uint8_t *buf,
+                           size_t len) {
+  v461_br_t r;
+  uint32_t cat_cnt, c, i;
+
+  v461_br_init(&r, buf, len);
+  cat_cnt = v461_br_u32(&r);
+  if (r.failed || cat_cnt != V461_NCS_CAT_COUNT)
+    return 0;
+
+  free_state(st);
+  for (c = 0; c < V461_NCS_CAT_COUNT; ++c) {
+    uint32_t n = v461_br_u32(&r);
+    if (r.failed || n > 16384u) {
+      free_state(st);
+      return 0;
+    }
+    if (n > 0u) {
+      st->cats[c].items = (char **)calloc(n, sizeof(char *));
+      if (!st->cats[c].items) {
+        free_state(st);
+        return 0;
+      }
+      st->cats[c].cap = n;
+      for (i = 0; i < n; ++i) {
+        int is_null = 0;
+        const char *s = v461_br_str(&r, &is_null);
+        size_t slen;
+        if (r.failed || is_null || !s) {
+          free_state(st);
+          return 0;
+        }
+        slen = strlen(s) + 1u;
+        st->cats[c].items[i] = (char *)malloc(slen);
+        if (!st->cats[c].items[i]) {
+          free_state(st);
+          return 0;
+        }
+        memcpy(st->cats[c].items[i], s, slen);
+        st->cats[c].count++;
+      }
+    }
+  }
+  if (r.failed || r.pos != len) {
+    free_state(st);
+    return 0;
+  }
+  rebuild_cstypes(st);
+  st->loaded = 1;
+  return 1;
+}
 
 static uint32_t rd_u32(const uint8_t *p) {
   uint32_t v;
@@ -416,6 +487,24 @@ static int build_base_common(const v461_ncs_paths_t *paths) {
   snprintf(g_base_state.zone_dir, sizeof(g_base_state.zone_dir), "%s",
            paths->zone_dir ? paths->zone_dir : "");
 
+  {
+    uint64_t src_fp = V461_BinCacheSourceFingerprint(paths);
+    char cname[64];
+    uint8_t *cbuf = NULL;
+    size_t clen = 0;
+    snprintf(cname, sizeof(cname), "v461_ncs_base_%016" PRIx64 ".bin", src_fp);
+    if (V461_BinCacheLoad(cname, V461_NCS_CACHE_MAGIC, V461_NCS_CACHE_SCHEMA,
+                          src_fp, &cbuf, &clen)) {
+      int ok = ncs_deserialize(&g_base_state, cbuf, clen);
+      free(cbuf);
+      if (ok) {
+        snprintf(g_base_state.zone_dir, sizeof(g_base_state.zone_dir), "%s",
+                 paths->zone_dir ? paths->zone_dir : "");
+        return 1;
+      }
+    }
+  }
+
   for (i = 0; i < (unsigned)(sizeof(base_zones) / sizeof(base_zones[0])); ++i) {
     codol_zone_t z;
     memset(&z, 0, sizeof(z));
@@ -426,8 +515,19 @@ static int build_base_common(const v461_ncs_paths_t *paths) {
     }
   }
   if (any) {
+    v461_bw_t w;
+    uint64_t src_fp = V461_BinCacheSourceFingerprint(paths);
+    char cname[64];
     rebuild_cstypes(&g_base_state);
     g_base_state.loaded = 1;
+    v461_bw_init(&w, 131072u);
+    if (ncs_serialize(&g_base_state, &w)) {
+      snprintf(cname, sizeof(cname), "v461_ncs_base_%016" PRIx64 ".bin",
+               src_fp);
+      (void)V461_BinCacheSave(cname, V461_NCS_CACHE_MAGIC,
+                              V461_NCS_CACHE_SCHEMA, src_fp, w.data, w.len);
+    }
+    v461_bw_free(&w);
   }
   return any;
 }
@@ -461,6 +561,46 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
       strcmp(g_live_state.session_map, session) == 0 &&
       strcmp(g_live_state.mod_ff, mod_ff) == 0) {
     return 1;
+  }
+
+  /* Fast path: full (source_fp, cat, map, session, mod_ff) binary cache hit. */
+  {
+    uint64_t live_fp = V461_BinCacheSourceFingerprint(paths);
+    char cname[64];
+    uint8_t *cbuf = NULL;
+    size_t clen = 0;
+    live_fp = V461_BinCacheFnv64Str(live_fp, cat);
+    live_fp = V461_BinCacheFnv64Str(live_fp, map);
+    live_fp = V461_BinCacheFnv64Str(live_fp, session);
+    if (map[0]) {
+      char mff[512];
+      if (V461_ResolveZonePath(paths, map, 1, mff, sizeof(mff)))
+        live_fp =
+            V461_BinCacheFnv64U64(live_fp, V461_BinCacheFileFingerprint(mff));
+    }
+    if (mod_ff[0])
+      live_fp =
+          V461_BinCacheFnv64U64(live_fp, V461_BinCacheFileFingerprint(mod_ff));
+    snprintf(cname, sizeof(cname), "v461_ncs_%016" PRIx64 ".bin", live_fp);
+    if (V461_BinCacheLoad(cname, V461_NCS_CACHE_MAGIC, V461_NCS_CACHE_SCHEMA,
+                          live_fp, &cbuf, &clen)) {
+      int ok = ncs_deserialize(&g_live_state, cbuf, clen);
+      free(cbuf);
+      if (ok) {
+        snprintf(g_live_state.zone_dir, sizeof(g_live_state.zone_dir), "%s",
+                 paths->zone_dir ? paths->zone_dir : "");
+        snprintf(g_live_state.cat_name, sizeof(g_live_state.cat_name), "%s",
+                 cat);
+        snprintf(g_live_state.map_name, sizeof(g_live_state.map_name), "%s",
+                 map);
+        snprintf(g_live_state.session_map, sizeof(g_live_state.session_map),
+                 "%s", session);
+        snprintf(g_live_state.mod_ff, sizeof(g_live_state.mod_ff), "%s",
+                 mod_ff);
+        ++g_live_gen;
+        return 1;
+      }
+    }
   }
 
   if (!build_base_common(paths))
@@ -565,6 +705,31 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
   rebuild_cstypes(&g_live_state);
   g_live_state.loaded = 1;
   ++g_live_gen;
+
+  {
+    v461_bw_t w;
+    uint64_t live_fp = V461_BinCacheSourceFingerprint(paths);
+    char cname[64];
+    live_fp = V461_BinCacheFnv64Str(live_fp, cat);
+    live_fp = V461_BinCacheFnv64Str(live_fp, map);
+    live_fp = V461_BinCacheFnv64Str(live_fp, session);
+    if (map[0]) {
+      char mff[512];
+      if (V461_ResolveZonePath(paths, map, 1, mff, sizeof(mff)))
+        live_fp =
+            V461_BinCacheFnv64U64(live_fp, V461_BinCacheFileFingerprint(mff));
+    }
+    if (mod_ff[0])
+      live_fp =
+          V461_BinCacheFnv64U64(live_fp, V461_BinCacheFileFingerprint(mod_ff));
+    v461_bw_init(&w, 131072u);
+    if (ncs_serialize(&g_live_state, &w)) {
+      snprintf(cname, sizeof(cname), "v461_ncs_%016" PRIx64 ".bin", live_fp);
+      (void)V461_BinCacheSave(cname, V461_NCS_CACHE_MAGIC,
+                              V461_NCS_CACHE_SCHEMA, live_fp, w.data, w.len);
+    }
+    v461_bw_free(&w);
+  }
   return 1;
 }
 

@@ -7,6 +7,18 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Added (In-process Listen Server & Fast v461 Boot Caches):
+  - Added versioned, CRC32-checked, atomic binary disk caches (`codol_v461Cache`, default `1`) for `V461_NcsBuild`
+    (`v461_ncs.c`), `V461_MarketEnsureLoaded` (`v461_attach.c`), and `V461_TablesBuild` (`v461_tables.c`) keyed by
+    IIPS/loose-zone FNV-1a fingerprint + schema version, cutting warm `tables.total` from `6.26 s` to `25 ms` and
+    `ncs.build` from `4.06 s` to `1-2 ms` with thread-safe `IFS2.dll` locking (`v461_bin_cache.{h,c}`,
+    `v461_ifs_cache.{h,c}`, `tests/test_codol_v461_cache.c`).
+  - Added `PROFILE=listen` (`R1_PROFILE_LISTEN=1`) producing relocatable 32-bit `bin/r1-listen.dll` /
+    `bin/r1-listen_debug.dll` (`tools/BUILD-CODOL-LISTEN.ps1`) exporting strictly the 11 `r1_listen_*` C ABI
+    functions (`src/codol/listen/r1_listen.{h,c,def}`), running `Com_Init` + `V461_TablesBuild` + `Com_Frame` on an
+    isolated 8 MB server thread with `setjmp`-based `Com_Error`/`Sys_Error`/`Sys_Quit` recovery (host survives fatal
+    errors), zero global crash-handler hijacking, and lockless `32x32KB` SPSC loopback packet rings in `src/sys_net.c`
+    (`tests/test_r1_listen_host.c`).
 - Fixed: a class's weapon camo now shows in the match, not only in the lobby. (`src/codol/snapshot/codol_qa_inventory.c`)
 - Fixed: a knife lunge now carries the player to the target. (`src/codol/r319/codol_319_pmweapon_bridge.c`)
 - Added: HUD elements can use the 3.19 client's fonts 8 to 15 as `font8` .. `font15`; `font8` is the narrow scoreboard

@@ -46,6 +46,9 @@
 #include "cmd.h"
 #include "net_game.h"
 #include "sys_thread.h"
+#ifdef R1_PROFILE_LISTEN
+#include "r1_listen.h"
+#endif
 
 #include <string.h>
 #include <stdlib.h>
@@ -1374,6 +1377,14 @@ qboolean Sys_SendPacket( int length, const void *data, netadr_t *to ) {
 	int	ret = SOCKET_ERROR;
 	struct sockaddr_storage	addr;
 	char errstr[256];
+
+#ifdef R1_PROFILE_LISTEN
+	if (to && to->type == NA_IP && to->ip[0] == 127 && to->ip[1] == 0 &&
+	    to->ip[2] == 0 && to->ip[3] == 1 &&
+	    ntohs(to->port) == R1_LISTEN_LOOPBACK_PORT) {
+		return R1_ListenSendToClient(data, length) ? qtrue : qfalse;
+	}
+#endif
 
 	if( to->type != NA_BROADCAST && to->type != NA_IP && to->type != NA_IP6 && to->type != NA_MULTICAST6)
 	{
@@ -3744,6 +3755,32 @@ __optimize3 __regparm1 qboolean NET_Sleep(unsigned int usec)
 
 	if( usec > 999999 )
 		usec = 0;
+
+#ifdef R1_PROFILE_LISTEN
+	{
+		byte lbBuf[MAX_MSGLEN];
+		int lbLen, lbCount = 0;
+		netadr_t lbFrom;
+		memset(&lbFrom, 0, sizeof(lbFrom));
+		lbFrom.type = NA_IP;
+		lbFrom.ip[0] = 127;
+		lbFrom.ip[1] = 0;
+		lbFrom.ip[2] = 0;
+		lbFrom.ip[3] = 1;
+		lbFrom.port = htons(R1_LISTEN_LOOPBACK_PORT);
+		lbFrom.sock = ip4_socket.sock;
+		while (lbCount < MAX_NETPACKETS &&
+		       (lbLen = R1_ListenRecvFromClient(lbBuf, sizeof(lbBuf))) > 0) {
+			NET_UDPPacketEvent(&lbFrom, lbBuf, lbLen, sizeof(lbBuf));
+			++lbCount;
+		}
+		if (lbCount > 0 || R1_ListenHasPendingWork()) {
+			usec = 0;
+		} else if (usec > 1000) {
+			usec = 1000;
+		}
+	}
+#endif
 
 	FD_ZERO(&fdr);
 

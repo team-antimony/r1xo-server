@@ -4,11 +4,13 @@
 #include "codol_assets.h"
 #include "codol_load_blocks.h"
 #include "v461_attach.h"
+#include "v461_bin_cache.h"
 #include "v461_market_internal.h"
 #include "qcommon_io.h"
 #include "sys_main.h"
 
 #include <ctype.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -873,7 +875,163 @@ static void store_raw_copy(char **dst, size_t *dst_len, const uint8_t *src,
   *dst_len = len;
 }
 
+#define V461_TABLES_CACHE_MAGIC 0x54424C34u /* "TBL4" */
+#define V461_TABLES_CACHE_SCHEMA 1u
+
+static int tables_serialize(v461_bw_t *w) {
+  unsigned i;
+  v461_bw_u32(w, g_player_anim_cnt);
+  for (i = 0; i < g_player_anim_cnt; ++i)
+    v461_bw_str(w, g_player_anims[i]);
+
+  v461_bw_u32(w, g_char_gender_cnt);
+  for (i = 0; i < g_char_gender_cnt; ++i) {
+    v461_bw_str(w, g_char_genders[i].op_name);
+    v461_bw_i32(w, (int32_t)g_char_genders[i].gender);
+  }
+
+  v461_bw_u32(w, g_splash_row_cnt);
+  for (i = 0; i < g_splash_row_cnt; ++i)
+    v461_bw_str(w, g_splash_rows[i]);
+
+  v461_bw_u32(w, g_class_leaf_cnt);
+  for (i = 0; i < g_class_leaf_cnt; ++i) {
+    v461_bw_str(w, g_class_leaves[i].field);
+    v461_bw_i16(w, g_class_leaves[i].klass);
+    v461_bw_i16(w, g_class_leaves[i].index);
+    v461_bw_i32(w, g_class_leaves[i].offset);
+    v461_bw_u8(w, (uint8_t)g_class_leaves[i].size);
+    v461_bw_u8(w, (uint8_t)g_class_leaves[i].bit);
+  }
+
+  v461_bw_u32(w, (uint32_t)g_raw_playeranim_script_len);
+  if (g_raw_playeranim_script_len && g_raw_playeranim_script)
+    v461_bw_bytes(w, g_raw_playeranim_script, g_raw_playeranim_script_len);
+
+  v461_bw_u32(w, (uint32_t)g_raw_playeranim_defines_len);
+  if (g_raw_playeranim_defines_len && g_raw_playeranim_defines)
+    v461_bw_bytes(w, g_raw_playeranim_defines, g_raw_playeranim_defines_len);
+
+  v461_bw_u32(w, (uint32_t)g_raw_playeranim_types_len);
+  if (g_raw_playeranim_types_len && g_raw_playeranim_types)
+    v461_bw_bytes(w, g_raw_playeranim_types, g_raw_playeranim_types_len);
+
+  v461_bw_u32(w, (uint32_t)g_raw_multiplayer_atr_len);
+  if (g_raw_multiplayer_atr_len && g_raw_multiplayer_atr)
+    v461_bw_bytes(w, g_raw_multiplayer_atr, g_raw_multiplayer_atr_len);
+
+  return !w->failed;
+}
+
+static int tables_deserialize(const uint8_t *buf, size_t len) {
+  v461_br_t r;
+  uint32_t cnt, i;
+
+  v461_br_init(&r, buf, len);
+  g_player_anim_cnt = 0;
+  g_char_gender_cnt = 0;
+  g_splash_row_cnt = 0;
+  g_class_leaf_cnt = 0;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > MAX_PLAYER_ANIMS)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int is_null = 0;
+    const char *s = v461_br_str(&r, &is_null);
+    if (r.failed)
+      return 0;
+    g_player_anims[i] = (!is_null && s) ? tpool_strdup(s) : "unused";
+  }
+  g_player_anim_cnt = cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 128u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int is_null = 0;
+    const char *s = v461_br_str(&r, &is_null);
+    int32_t g = v461_br_i32(&r);
+    if (r.failed)
+      return 0;
+    g_char_genders[i].op_name = (!is_null && s) ? tpool_strdup(s) : "";
+    g_char_genders[i].gender = (int)g;
+  }
+  g_char_gender_cnt = cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > 2048u)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int is_null = 0;
+    const char *s = v461_br_str(&r, &is_null);
+    if (r.failed)
+      return 0;
+    g_splash_rows[i] = (!is_null && s) ? tpool_strdup(s) : "";
+  }
+  g_splash_row_cnt = cnt;
+
+  cnt = v461_br_u32(&r);
+  if (r.failed || cnt > MAX_CLASS_LEAVES)
+    return 0;
+  for (i = 0; i < cnt; ++i) {
+    int is_null = 0;
+    const char *s = v461_br_str(&r, &is_null);
+    g_class_leaves[i].field = (!is_null && s) ? tpool_strdup(s) : "";
+    g_class_leaves[i].klass = v461_br_i16(&r);
+    g_class_leaves[i].index = v461_br_i16(&r);
+    g_class_leaves[i].offset = v461_br_i32(&r);
+    g_class_leaves[i].size = (int8_t)v461_br_u8(&r);
+    g_class_leaves[i].bit = (int8_t)v461_br_u8(&r);
+    if (r.failed)
+      return 0;
+  }
+  g_class_leaf_cnt = cnt;
+
+  {
+    uint32_t rlen;
+    const uint8_t *rb;
+
+    rlen = v461_br_u32(&r);
+    rb = rlen ? v461_br_bytes(&r, rlen) : NULL;
+    if (r.failed)
+      return 0;
+    if (rlen && rb)
+      store_raw_copy(&g_raw_playeranim_script, &g_raw_playeranim_script_len, rb,
+                     rlen);
+
+    rlen = v461_br_u32(&r);
+    rb = rlen ? v461_br_bytes(&r, rlen) : NULL;
+    if (r.failed)
+      return 0;
+    if (rlen && rb)
+      store_raw_copy(&g_raw_playeranim_defines, &g_raw_playeranim_defines_len,
+                     rb, rlen);
+
+    rlen = v461_br_u32(&r);
+    rb = rlen ? v461_br_bytes(&r, rlen) : NULL;
+    if (r.failed)
+      return 0;
+    if (rlen && rb)
+      store_raw_copy(&g_raw_playeranim_types, &g_raw_playeranim_types_len, rb,
+                     rlen);
+
+    rlen = v461_br_u32(&r);
+    rb = rlen ? v461_br_bytes(&r, rlen) : NULL;
+    if (r.failed || r.pos != len)
+      return 0;
+    if (rlen && rb)
+      store_raw_copy(&g_raw_multiplayer_atr, &g_raw_multiplayer_atr_len, rb,
+                     rlen);
+  }
+
+  return (g_player_anim_cnt > 0u) ? 1 : 0;
+}
+
 int V461_TablesBuildFromPaths(const v461_ncs_paths_t *paths) {
+  uint64_t src_fp;
+  char cname[64];
+
   if (g_tables_loaded)
     return 1;
   if (!paths || !V461_PathsHaveZones(paths))
@@ -890,6 +1048,22 @@ int V461_TablesBuildFromPaths(const v461_ncs_paths_t *paths) {
       return 0;
   }
   build_jugg_items_from_market();
+
+  src_fp = V461_BinCacheSourceFingerprint(paths);
+  snprintf(cname, sizeof(cname), "v461_tables_%016" PRIx64 ".bin", src_fp);
+  {
+    uint8_t *cbuf = NULL;
+    size_t clen = 0;
+    if (V461_BinCacheLoad(cname, V461_TABLES_CACHE_MAGIC,
+                          V461_TABLES_CACHE_SCHEMA, src_fp, &cbuf, &clen)) {
+      int ok = tables_deserialize(cbuf, clen);
+      free(cbuf);
+      if (ok && V461_MarketOperatorCount() > 0u) {
+        g_tables_loaded = 1;
+        return 1;
+      }
+    }
+  }
 
   /* 1. code_post_gfx_mp.ff -> mp/playerdata.def (type 39) & mp/splashtable.csv
    * (type 37) */
@@ -1013,6 +1187,14 @@ int V461_TablesBuildFromPaths(const v461_ncs_paths_t *paths) {
 
   g_tables_loaded =
       (g_player_anim_cnt > 0u && V461_MarketOperatorCount() > 0u) ? 1 : 0;
+  if (g_tables_loaded) {
+    v461_bw_t w;
+    v461_bw_init(&w, 262144u);
+    if (tables_serialize(&w))
+      (void)V461_BinCacheSave(cname, V461_TABLES_CACHE_MAGIC,
+                              V461_TABLES_CACHE_SCHEMA, src_fp, w.data, w.len);
+    v461_bw_free(&w);
+  }
   return g_tables_loaded;
 }
 

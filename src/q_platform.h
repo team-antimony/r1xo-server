@@ -118,7 +118,11 @@
 #define QCALL __stdcall
 
 #undef DLLEXPORT
+#ifdef R1_PROFILE_LISTEN
+#define DLLEXPORT
+#else
 #define DLLEXPORT __declspec(dllexport)
+#endif
 
 #if defined( _MSC_VER )
 #define OS_STRING "win_msvc"

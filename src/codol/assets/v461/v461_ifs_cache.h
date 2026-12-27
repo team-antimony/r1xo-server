@@ -26,6 +26,10 @@ void V461_IfsRegisterCvars(void);
  * else; codol_319CachePath is optional and only enables the path wrappers. */
 int V461_IfsIsConfigured(void);
 
+/* Deterministic 64-bit fingerprint of all ff_*.ifs archives under
+ * codol_319IipsPath\IIPS\IIPSDownload (0 when IIPS is not configured). */
+uint64_t V461_IfsArchiveFingerprint(void);
+
 /* Ensure <zone_name>.ff exists in codol_319CachePath (extracting from
  * codol_319IipsPath\IIPS\IIPSDownload\ff_*.ifs on first miss).
  * Returns 1 and writes the cached .ff path to out_path on success, 0 otherwise.

@@ -69,6 +69,9 @@
 
 #include <ctype.h>
 #include <setjmp.h>
+#ifdef R1_PROFILE_LISTEN
+#include "r1_listen.h"
+#endif
 #include <stdarg.h>
 #include <string.h>
 #include <time.h>
@@ -461,7 +464,15 @@ void Com_LogLifecycleEvent(const char *what, const char *detail) {
 }
 
 void Com_Quit_f(void) {
-
+#ifdef R1_PROFILE_LISTEN
+  if (!R1_ListenIsShuttingDown()) {
+    Com_Printf(CON_CHANNEL_SYSTEM,
+               "Listen server: quit command parks server idle instead of "
+               "exiting host process\n");
+    SV_Shutdown("EXE_SERVERQUIT");
+    return;
+  }
+#endif
   Com_LogLifecycleEvent("quit", NULL);
   Com_Printf(CON_CHANNEL_SYSTEM, "quitting...\n");
 
@@ -1274,8 +1285,10 @@ void QDECL Com_Error(int code, const char *fmt, ...) {
   Sys_PrintBacktrace();
 #endif
 
+#ifndef R1_PROFILE_LISTEN
   if (com_developer && com_developer->integer > 1)
     asm("int $3"); // SIGILL on windows - crash. Have to do something?
+#endif
 
   Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
 
@@ -1366,9 +1379,16 @@ void QDECL Com_Error(int code, const char *fmt, ...) {
     mainThreadInError = qfalse;
     longjmp(*abortframe, -1);
   } else {
+#ifdef R1_PROFILE_LISTEN
+    SV_Shutdown(va("Server fatal crashed: %s", com_errorMessage));
+    com_errorEntered = qfalse;
+    mainThreadInError = qfalse;
+    R1_ListenHandleFatal(com_errorMessage);
+#else
     Sys_BeginShutdownWatchdog();
     SV_SApiShutdown();
     SV_Shutdown(va("Server fatal crashed: %s", com_errorMessage));
+#endif
   }
   NET_Shutdown();
   Com_CloseLogFiles();

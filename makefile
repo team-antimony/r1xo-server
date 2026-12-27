@@ -19,21 +19,32 @@ GAME ?= codol319
 ifneq ($(GAME),codol319)
 $(error this tree builds codoMP_319 only: GAME must be codol319; the QA server is a separate tree)
 endif
-# PROFILE=dedicated (default) or worker; see src/r1_profile.h.
+# PROFILE=dedicated (default), worker, or listen; see src/r1_profile.h.
 PROFILE ?= dedicated
 ifeq ($(PROFILE),worker)
 PROFILE_SUFFIX=_worker
 PROFILE_DEFINE=-DR1_PROFILE_WORKER=1
+else ifeq ($(PROFILE),listen)
+PROFILE_SUFFIX=_listen
+PROFILE_DEFINE=-DR1_PROFILE_LISTEN=1
 else ifeq ($(PROFILE),dedicated)
 PROFILE_SUFFIX=
 PROFILE_DEFINE=-DR1_PROFILE_DEDICATED=1
 else
-$(error PROFILE must be dedicated or worker)
+$(error PROFILE must be dedicated, worker, or listen)
 endif
+ifeq ($(PROFILE),listen)
+ifeq ($(DEBUG), true)
+TARGETNAME=r1-listen_debug
+else
+TARGETNAME=r1-listen
+endif
+else
 ifeq ($(DEBUG), true)
 TARGETNAME=codoMP_319$(PROFILE_SUFFIX)_debug
 else
 TARGETNAME=codoMP_319$(PROFILE_SUFFIX)
+endif
 endif
 
 ###################################################################
@@ -86,7 +97,11 @@ WINDRES_FLAGS=
 SERVER_ICON=src/win32/r1xo-server.ico
 endif
 
+ifeq ($(PROFILE),listen)
+WIN_LFLAGS=-m32 -g -shared src/codol/listen/r1_listen.def -Wl,--nxcompat,--large-address-aware,--dynamicbase,--exclude-all-symbols,--kill-at $(WIN_DEBUG_LFLAGS) -static-libgcc -static-libstdc++ -static -lm
+else
 WIN_LFLAGS=-m32 -g -Wl,--nxcompat,--large-address-aware,--stack,0x800000 $(WIN_DEBUG_LFLAGS) -mwindows -static-libgcc -static -lm
+endif
 WIN_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 ws2_32 wsock32 iphlpapi gdi32 winmm crypt32 stdc++ $(WIN_DEBUG_LLIBS)
 LINUX_LFLAGS=-m32 -g $(LINUX_DEBUG_LFLAGS) -static-libgcc -rdynamic -Wl,-rpath=./
 LINUX_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 dl pthread m stdc++
@@ -113,7 +128,7 @@ ASSETS_DIR=$(SRC_DIR)/xassets
 # Every area directory is an include path so `#include "codol_x.h"` keeps
 # working from anywhere; object files stay flat in $(OBJ_DIR).
 CODOL_DIR=$(SRC_DIR)/codol
-CODOL_AREAS=net snapshot player weapon vehicle script assets assets/v461 collision stats r319 r319/pmweapon
+CODOL_AREAS=net snapshot player weapon vehicle script assets assets/v461 collision stats r319 r319/pmweapon listen
 CODOL_DIRS=$(CODOL_DIR) $(addprefix $(CODOL_DIR)/,$(CODOL_AREAS))
 CODOL_INC=-I$(SRC_DIR) $(addprefix -I,$(CODOL_DIRS))
 EXTERNAL=mbedtls tomcrypt
@@ -139,7 +154,11 @@ NASM=nasm
 ifeq ($(OS),Windows_NT)
 ####################
 # Windows variables.
+ifeq ($(PROFILE),listen)
+BIN_EXT=.dll
+else
 BIN_EXT=.exe
+endif
 NASMFLAGS=-f win -dWin32 --prefix _
 OS_SOURCES=$(wildcard $(WIN_DIR)/*.c)
 OS_OBJ=$(patsubst $(WIN_DIR)/%.c,$(OBJ_DIR)/%.o,$(OS_SOURCES))
@@ -183,6 +202,9 @@ endif
 NASMFLAGS+=-dCODOL_SERVER
 TARGET=$(addprefix $(BIN_DIR)/,$(TARGETNAME)$(BIN_EXT))
 ASM_SOURCES=$(wildcard $(SRC_DIR)/asmsource/*.asm)
+ifeq ($(PROFILE),listen)
+ASM_SOURCES:=$(filter-out $(SRC_DIR)/asmsource/pluginexports.asm,$(ASM_SOURCES))
+endif
 C_SOURCES=$(wildcard $(SRC_DIR)/*.c) $(foreach d,$(CODOL_DIRS),$(wildcard $(d)/*.c))
 CPP_SOURCES=$(wildcard $(SRC_DIR)/*.cpp) $(foreach d,$(CODOL_DIRS),$(wildcard $(d)/*.cpp))
 ZLIB_SOURCES=$(wildcard $(ZLIB_DIR)/*.c)
