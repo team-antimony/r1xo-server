@@ -9,7 +9,7 @@ main()
 	maps\mp\_explosive_barrels::main();
 	maps\mp\_load::main();
 
-	maps\mp\_compass::setupMiniMap( "compass_map_mp_ambush_sh" );
+	maps\mp\_compass::setupMiniMap( maps\mp\_compass::materialForMap( "mp_ambush_sh" ) );
 	VisionSetNaked( "mp_ambush_sh" );
 
 	game[ "attackers" ] = "allies";

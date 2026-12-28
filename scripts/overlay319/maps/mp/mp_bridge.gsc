@@ -6,7 +6,7 @@ main()
 	maps\mp\_explosive_barrels::main();
 	maps\mp\_load::main();
 
-	maps\mp\_compass::setupMiniMap( "compass_map_mp_bridge" );
+	maps\mp\_compass::setupMiniMap( "compass_map_so_bridge" );
 	VisionSetNaked( "mp_bridge" );
 
 	game[ "attackers" ] = "allies";

@@ -28,12 +28,16 @@ typedef int(__cdecl *fn_s2c_t)(void *, int);
 typedef void(__cdecl *fn_reset_lb_t)(void);
 
 static int g_verbose;
+static int g_minimap_errors;
 
 static void __cdecl on_log(const char *line, void *user) {
   (void)user;
+  if (strstr(line, "Not enough or too many minimap_corner"))
+    g_minimap_errors++;
   if (g_verbose || strstr(line, "boot timing") || strstr(line, "ERROR") ||
       strstr(line, "Error:") || strstr(line, "CoDOL map ") ||
-      strstr(line, "Listen server")) {
+      strstr(line, "Listen server") ||
+      strstr(line, "Not enough or too many minimap_corner")) {
     printf("  [DLL] %s", line);
     if (!line[0] || line[strlen(line) - 1] != '\n')
       putchar('\n');
@@ -296,7 +300,38 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  /* 4b. Forced ERR_DROP fail-fast check: point codol_clientExe at a missing
+  /* 4b. Spawn mp_highrise (dm) — verifies fs:scripts IWD fallback resolves
+   * IWD-only level scripts and minimap setup when loose data/scripts is absent. */
+  memset(&scfg, 0, sizeof(scfg));
+  scfg.struct_size = sizeof(scfg);
+  scfg.mapname = "mp_highrise";
+  scfg.gametype = "dm";
+  scfg.cheats = 0;
+  scfg.maxclients = 18;
+  t0 = GetTickCount();
+  if (!fn_spawn(&scfg) || !wait_map_running(fn_status, "mp_highrise", 60000)) {
+    fprintf(stderr, "FAIL: spawn mp_highrise (dm) failed\n");
+    fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
+    return 1;
+  }
+  printf("OK: spawn mp_highrise (dm) in %lu ms\n",
+         (unsigned long)(GetTickCount() - t0));
+  if (!spsc_getstatus(fn_c2s, fn_s2c, resp, sizeof(resp)) ||
+      !strstr(resp, "mp_highrise")) {
+    fprintf(stderr, "FAIL: SPSC getstatus on mp_highrise failed\n");
+    fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
+    return 1;
+  }
+  if (g_minimap_errors != 0) {
+    fprintf(stderr, "FAIL: saw %d minimap_corner errors\n", g_minimap_errors);
+    fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
+    return 1;
+  }
+
+  /* 4c. Forced ERR_DROP fail-fast check: point codol_clientExe at a missing
    * key file so SV_Map_f enters SV_SpawnServer -> CODOL_LoadMapArchives fails
    * -> Com_Error(ERR_DROP). Must transition to R1_LISTEN_STATE_ERROR within
    * 5 s with last_error populated and survive the setjmp recovery cleanly. */
@@ -340,7 +375,7 @@ int main(int argc, char **argv) {
   printf("OK: ERR_DROP fail-fast verified in %lu ms (state=%d err='%s')\n",
          (unsigned long)(GetTickCount() - t0), st.state, st.last_error);
 
-  /* 4c. 6-zone Survival (coop_survival_mp_mountain) under constrained 32-bit VA:
+  /* 4d. 6-zone Survival (coop_survival_mp_mountain) under constrained 32-bit VA:
    * reserve dummy VA until ~600 MB free remains (simulating live 3.19 client),
    * then spawn coop_survival_mp_mountain and verify it mounts + responds. */
   {
@@ -443,6 +478,13 @@ int main(int argc, char **argv) {
         VirtualFree(va_pads[k], 0, MEM_RELEASE);
     }
     print_va_budget("after constrained coop killserver + pad release");
+  }
+
+  if (g_minimap_errors != 0) {
+    fprintf(stderr, "FAIL: saw %d minimap_corner errors\n", g_minimap_errors);
+    fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
+    return 1;
   }
 
   /* 5. Mode switch to zm_asylum_sh (zm) */

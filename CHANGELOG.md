@@ -7,6 +7,18 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed (Minimaps & Level Scripts):
+  - Restored `"fs:scripts"` as the default `codol_scriptPath` fallback when loose `data/scripts/` is absent so
+    `main/r1xo_svr_scripts.iwd` resolves `mp_highrise` and the other 8 IWD-backed maps (`mp_afghan`, `mp_bog_sh`,
+    `mp_crash_tropical`, `mp_cross_fire`, `mp_estate_tropical`, `mp_fav_tropical`, `mp_overgrown`, `mp_storm_spring`)
+    in `r1-listen.dll`, `C:\ProgramData\r1xo\server`, and release packages. (`src/cscr_parser.cpp`)
+  - Added clean-room 3.19 level scripts for `mp_boomtown`, `mp_cargoship`, `mp_con_spring` (including its retail
+    `compass_map_contingency` `minimap_corner` bounds), `mp_hunted_spring`, and `mp_suburbs`, and fixed missing or
+    wrong compass materials in `mp_overwatch_sh`, `mp_ambush_sh` (`compass_map_mp_convoy` / `compass_map_mp_convoy_cha`),
+    `mp_bridge` (`compass_map_so_bridge`), Survival (`coop_survival_mp_crash_tropical`, `coop_survival_mp_overgrown`),
+    and Zombie Hunter (`mp_deathmarch_chap1_c`, `mp_deathmarch_chap1_d`).
+  - Deduplicated overlaid `minimap_corner` entities and respected `level.requiredMapAspectRatio` in
+    `scripts/overlay319/maps/mp/_compass.gsc`.
 - Fixed: prevent 3.19 slot-1/2/3 splashes (`playercard_splash`, `challenge`, `announcer_line`) from closing active
   slot-0 kill medals (`splash`/`sf_splash`/`sf_top_splash`) after 1 frame via `CG_ShowSplash` (`0x006132B0`), filter
   literal `"null"` column-9 splash sounds, and pre-register `mp_last_stand`, `mp_challenge_complete`, and `mp_level_up`

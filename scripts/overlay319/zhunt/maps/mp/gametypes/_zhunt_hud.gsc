@@ -135,25 +135,13 @@ initMapMarkers()
 
 setupMiniMap()
 {
-    // Chapter 1's base MapEnts and addon each contain the same corner pair.
-    // Deduplicate before using the shared north-relative corner projection.
-    corners = [];
-    foreach ( corner in getEntArray( "minimap_corner", "targetname" ) )
-    {
-        duplicate = false;
-        foreach ( previous in corners )
-            if ( distanceSquared( corner.origin, previous.origin ) == 0 )
-                duplicate = true;
-        if ( !duplicate )
-            corners[corners.size] = corner;
-    }
     map = getDvar( "mapname" );
     // Both Chapter 1 compass images are square with the shorter world
     // axis padded equally on either side of the authored corner pair.
     level.requiredMapAspectRatio = 0;
     if ( map == "mp_deathmarch_chap1" || map == "mp_deathmarch_chap1_b" )
         level.requiredMapAspectRatio = 1;
-    maps\mp\_compass::setupMiniMap( "compass_map_" + map );
+    maps\mp\_compass::setupMiniMap( maps\mp\_compass::materialForMap( map ) );
 }
 
 supplyMarkers( targetname, effectName )

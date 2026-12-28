@@ -1,13 +1,54 @@
 // Clean-room multiplayer minimap bounds setup.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+materialForMap( mapname )
+{
+	if ( !isDefined( mapname ) || mapname == "" )
+		mapname = getDvar( "mapname" );
+	mapname = toLower( mapname );
+
+	if ( mapname == "mp_ambush_sh" )
+	{
+		if ( toLower( getDvar( "g_gametype" ) ) == "cha" )
+			return "compass_map_mp_convoy_cha";
+		return "compass_map_mp_convoy";
+	}
+	if ( mapname == "mp_bridge" )
+		return "compass_map_so_bridge";
+	if ( mapname == "mp_con_spring" )
+		return "compass_map_contingency";
+	if ( mapname == "mp_crash_tropical" )
+		return "compass_map_mp_crash_dlc";
+	if ( mapname == "mp_district" )
+		return "compass_map_mp_citystreets";
+	if ( mapname == "mp_hunted_spring" )
+		return "compass_map_hunted";
+	if ( mapname == "mp_overgrown" )
+		return "compass_map_mp_overgrown_dlc";
+	if ( mapname == "mp_deathmarch_chap1_c" )
+		return "compass_map_mp_deathmarch_chap1_c_1";
+	if ( mapname == "mp_deathmarch_chap1_d" )
+		return "compass_map_mp_deathmarch_chap1_d_1";
+
+	return "compass_map_" + mapname;
+}
+
 setupMiniMap( material )
 {
+	mapname = toLower( getDvar( "mapname" ) );
+	if ( !isDefined( material ) || material == "" || toLower( material ) == ( "compass_map_" + mapname ) )
+		material = materialForMap( mapname );
+
 	requiredMapAspectRatio = getDvarFloat( "scr_RequiredMapAspectratio" );
 	if ( requiredMapAspectRatio <= 0 )
-		requiredMapAspectRatio = 1.0;
+	{
+		if ( isDefined( level.requiredMapAspectRatio ) )
+			requiredMapAspectRatio = level.requiredMapAspectRatio;
+		else
+			requiredMapAspectRatio = 1.0;
+	}
 
-	corners = getEntArray( "minimap_corner", "targetname" );
+	corners = deduplicateCorners( getEntArray( "minimap_corner", "targetname" ) );
 	if ( corners.size != 2 )
 	{
 		if ( !isDefined( level.mapSize ) || level.mapSize <= 0 )
@@ -36,6 +77,30 @@ setupMiniMap( material )
 		level.mapSize = 4000.0;
 
 	setMiniMap( material, nw[ 0 ], nw[ 1 ], se[ 0 ], se[ 1 ] );
+}
+
+deduplicateCorners( rawCorners )
+{
+	corners = [];
+	for ( i = 0; i < rawCorners.size; i++ )
+	{
+		corner = rawCorners[ i ];
+		if ( !hasCornerAt( corners, corner.origin ) )
+			corners[ corners.size ] = corner;
+	}
+	return corners;
+}
+
+hasCornerAt( corners, origin )
+{
+	for ( i = 0; i < corners.size; i++ )
+	{
+		dx = abs( origin[ 0 ] - corners[ i ].origin[ 0 ] );
+		dy = abs( origin[ 1 ] - corners[ i ].origin[ 1 ] );
+		if ( dx < 1.0 && dy < 1.0 )
+			return true;
+	}
+	return false;
 }
 
 computeNorthWestSouthEast( c0, c1, north, west )

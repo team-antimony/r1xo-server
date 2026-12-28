@@ -93,7 +93,7 @@ levelMain( visionName )
 	if ( maps\mp\gametypes\_survival::isSession() )
 	{
 		visionName = getDvar( "codol_sessionMap" );
-		maps\mp\_compass::setupMiniMap( "compass_map_" + getDvar( "mapname" ) );
+		maps\mp\_compass::setupMiniMap( maps\mp\_compass::materialForMap( getDvar( "mapname" ) ) );
 		if ( !isDefined( level._r1_destructibles_init ) )
 		{
 			level._r1_destructibles_init = true;
