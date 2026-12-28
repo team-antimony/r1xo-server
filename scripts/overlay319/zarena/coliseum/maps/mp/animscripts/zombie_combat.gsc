@@ -152,27 +152,43 @@ CanContinueToMelee()
 
 pick_zombie_melee_anim()
 {
-	if ( !isDefined( self.animname ) )
-		return undefined;
-
 	if ( is_true( self.has_legs ) )
 	{
 		speed = self.zombie_move_speed;
 		if ( !isDefined( speed ) )
 			speed = "walk";
 
-		if ( speed == "walk" )
-			pool = pick_pool( level._zombie_melee[ self.animname ], level._zombie_walk_melee[ self.animname ] );
-		else
-			pool = pick_pool( level._zombie_melee[ self.animname ], level._zombie_run_melee[ self.animname ] );
+		if ( isDefined( self.animname ) && isDefined( level._zombie_melee ) )
+		{
+			basePool = level._zombie_melee[ self.animname ];
+			speedPool = undefined;
+			if ( speed == "walk" && isDefined( level._zombie_walk_melee ) )
+				speedPool = level._zombie_walk_melee[ self.animname ];
+			else if ( speed != "walk" && isDefined( level._zombie_run_melee ) )
+				speedPool = level._zombie_run_melee[ self.animname ];
+			chosen = pick_from( pick_pool( basePool, speedPool ) );
+			if ( isDefined( chosen ) )
+				return chosen;
+		}
 
-		return pick_from( pool );
+		// Fall back to _zombie_anims::zombie_anims_init() tables populated by zombie_init.gsc.
+		group = "attack_walk";
+		if ( speed != "walk" )
+			group = "attack_run";
+		chosen = maps\mp\gametypes\_zombie_anims::zombie_random_anim( group );
+		if ( !isDefined( chosen ) )
+			chosen = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "attack_stand" );
+		return chosen;
 	}
 
-	if ( isDefined( self.a.gib_ref ) && self.a.gib_ref == "no_legs" )
-		return pick_from( level._zombie_stumpy_melee[ self.animname ] );
+	if ( isDefined( self.animname ) && isDefined( self.a.gib_ref ) && self.a.gib_ref == "no_legs" && isDefined( level._zombie_stumpy_melee ) )
+	{
+		chosen = pick_from( level._zombie_stumpy_melee[ self.animname ] );
+		if ( isDefined( chosen ) )
+			return chosen;
+	}
 
-	if ( isDefined( level._zombie_melee_crawl ) && isDefined( level._zombie_melee_crawl[ self.animname ] ) )
+	if ( isDefined( self.animname ) && isDefined( level._zombie_melee_crawl ) && isDefined( level._zombie_melee_crawl[ self.animname ] ) )
 		return pick_from( level._zombie_melee_crawl[ self.animname ] );
 
 	if ( randomInt( 2 ) == 0 )

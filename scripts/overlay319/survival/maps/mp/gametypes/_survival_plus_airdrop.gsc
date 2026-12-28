@@ -72,7 +72,7 @@ activate( key )
 	hud.alignY = "bottom";
 	hud.x = 6;
 	hud.y = -92;
-	hud.font = "4";
+	hud.font = "big";
 	hud.fontScale = 1.15;
 	hud.color = ( 0.12, 0.57, 0.90 );
 	hud.glowColor = ( 0.04, 0.16, 0.23 );

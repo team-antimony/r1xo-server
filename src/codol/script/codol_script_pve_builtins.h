@@ -3,6 +3,13 @@
 #ifndef CODOL_SCRIPT_PVE_BUILTINS_H
 #define CODOL_SCRIPT_PVE_BUILTINS_H
 
+#include <stdint.h>
+
 void CODOL_RegisterPveBuiltins(void);
+/* Retail 3.19 gate-12 (ps+14388, 16x13-bit -> sub_52BA80 -> cg+0x192FD4) backing
+ * codol_publishZhuntHud(slot, value) in zhunt matches. */
+void CODOL_ZhuntHudResetAll(void);
+void CODOL_ZhuntHudResetClient(int client);
+void CODOL_ZhuntFillGate12(int client, uint16_t out[16], uint16_t *mask);
 
 #endif

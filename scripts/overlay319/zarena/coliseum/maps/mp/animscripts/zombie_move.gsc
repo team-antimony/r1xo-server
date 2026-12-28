@@ -67,6 +67,8 @@ MoveCrawl()
 {
 	crawlAnim = self.crawl_anim;
 	if ( !isDefined( crawlAnim ) )
+		crawlAnim = maps\mp\gametypes\_zombie_anims::zombie_random_anim( "crawl" );
+	if ( !isDefined( crawlAnim ) )
 	{
 		wait( 0.05 );
 		return;
@@ -84,5 +86,22 @@ current_run_anim()
 	if ( isDefined( self.run_noncombatanim ) )
 		return self.run_noncombatanim;
 
-	return self.run_combatanim;
+	if ( isDefined( self.run_combatanim ) )
+		return self.run_combatanim;
+
+	// Fall back to _zombie_anims::zombie_anims_init() tables populated by zombie_init.gsc.
+	speed = "walk";
+	if ( isDefined( self.zombie_move_speed ) )
+		speed = self.zombie_move_speed;
+	if ( !isDefined( self.zombie_cached_clip ) || !isDefined( self.zombie_cached_speed ) || self.zombie_cached_speed != speed )
+	{
+		group = "walk";
+		if ( speed == "run" )
+			group = "run";
+		else if ( speed == "sprint" || speed == "super_sprint" )
+			group = "sprint";
+		self.zombie_cached_clip = maps\mp\gametypes\_zombie_anims::zombie_random_anim( group );
+		self.zombie_cached_speed = speed;
+	}
+	return self.zombie_cached_clip;
 }

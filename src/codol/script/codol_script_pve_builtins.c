@@ -8,6 +8,7 @@
 #include "codol_backend_tokens.h"
 #include "codol_sv_state.h"
 #include "bg_public.h"
+#include "cvar.h"
 #include "cscr_stringlist.h"
 #include "scr_vm.h"
 #include "scr_vm_functions.h"
@@ -328,13 +329,65 @@ static void CODOL_Scr_SpawnDoorClips(scr_entref_t ref)
 
 /* ---- Zombie Hunter (zhunt) HUD / boss / weapon / reward hooks ---------- */
 
+/* Retail 3.19 sub_671D80 / sub_52BA80: ps+14388 holds 16x13-bit HUD slots
+ * copied into cg+0x192FD4 + 16*slot; 0x1FFF (8191) explicitly clears a slot. */
+static uint16_t zhunt_gate12_slots[MAX_CLIENTS][16];
+static uint16_t zhunt_gate12_mask[MAX_CLIENTS];
+
+void CODOL_ZhuntHudResetAll(void)
+{
+    memset(zhunt_gate12_slots, 0, sizeof(zhunt_gate12_slots));
+    memset(zhunt_gate12_mask, 0, sizeof(zhunt_gate12_mask));
+}
+
+void CODOL_ZhuntHudResetClient(int client)
+{
+    if (client < 0 || client >= MAX_CLIENTS)
+        return;
+    memset(zhunt_gate12_slots[client], 0, sizeof(zhunt_gate12_slots[client]));
+    zhunt_gate12_mask[client] = 0;
+}
+
+void CODOL_ZhuntFillGate12(int client, uint16_t out[16], uint16_t *mask)
+{
+    const cvar_t *gt;
+    uint16_t m;
+    unsigned i;
+    if (!out || !mask || client < 0 || client >= MAX_CLIENTS)
+        return;
+    gt = Cvar_FindVar("g_gametype");
+    if (!gt || !gt->string || Q_stricmp(gt->string, "zhunt") != 0)
+        return;
+    m = zhunt_gate12_mask[client];
+    if (!m)
+        return;
+    for (i = 0; i < 16u; ++i) {
+        if (m & (1u << i))
+            out[i] = zhunt_gate12_slots[client][i];
+    }
+    *mask = m;
+}
+
 static void CODOL_Scr_PublishZhuntHud(scr_entref_t ref)
 {
-    (void)ref;
+    int slot, value;
     if (Scr_GetNumParam() != 2) {
         Scr_Error("Usage: <player> codol_publishZhuntHud( <slot>, <value> )");
         return;
     }
+    if (ref.classnum != 0 || ref.entnum >= MAX_CLIENTS || !g_entities[ref.entnum].r.inuse ||
+        !g_entities[ref.entnum].client)
+        return;
+    slot = Scr_GetInt(0);
+    value = Scr_GetInt(1);
+    if (slot < 0 || slot >= 16)
+        return;
+    if (value < 0)
+        value = 0;
+    if (value > 0x1FFF)
+        value = 0x1FFF;
+    zhunt_gate12_slots[ref.entnum][slot] = (uint16_t)value;
+    zhunt_gate12_mask[ref.entnum] |= (uint16_t)(1u << slot);
 }
 
 static void CODOL_Scr_PublishZhuntPlayer(scr_entref_t ref)

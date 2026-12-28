@@ -34,6 +34,63 @@ inf_setup()
 }
 
 
+inf_configureMode( objText, hintText )
+{
+	if ( getDvar( "mapname" ) == "mp_background" )
+		return;
+
+	maps\mp\gametypes\_globallogic::init();
+	maps\mp\gametypes\_callbacksetup::SetupCallbacks();
+	maps\mp\gametypes\_globallogic::SetupCallbacks();
+
+	registerTimeLimitDvar( level.gameType, 5, 0, 1440 );
+	registerScoreLimitDvar( level.gameType, 0, 0, 5000 );
+	registerRoundLimitDvar( level.gameType, 1, 0, 10 );
+	registerWinLimitDvar( level.gameType, 1, 0, 10 );
+	registerNumLivesDvar( level.gameType, 0, 0, 10 );
+	registerHalfTimeDvar( level.gameType, 0, 0, 0 );
+
+	level.teamBased = true;
+	level.inf_objText = objText;
+	level.inf_hintText = hintText;
+	level.onStartGameType = ::inf_startDefaultGameType;
+	inf_setup();
+
+	game["dialog"]["gametype"] = "tm_death";
+}
+
+
+inf_startDefaultGameType()
+{
+	setClientNameMode( "auto_change" );
+
+	if ( !isDefined( game["switchedsides"] ) )
+		game["switchedsides"] = false;
+
+	setObjectiveText( "allies", level.inf_objText );
+	setObjectiveText( "axis", level.inf_objText );
+	setObjectiveScoreText( "allies", level.inf_objText );
+	setObjectiveScoreText( "axis", level.inf_objText );
+	setObjectiveHintText( "allies", level.inf_hintText );
+	setObjectiveHintText( "axis", level.inf_hintText );
+
+	level.spawnMins = ( 0, 0, 0 );
+	level.spawnMaxs = ( 0, 0, 0 );
+	maps\mp\gametypes\_spawnlogic::placeSpawnPoints( "mp_tdm_spawn_allies_start" );
+	maps\mp\gametypes\_spawnlogic::placeSpawnPoints( "mp_tdm_spawn_axis_start" );
+	maps\mp\gametypes\_spawnlogic::addSpawnPoints( "allies", "mp_tdm_spawn" );
+	maps\mp\gametypes\_spawnlogic::addSpawnPoints( "axis", "mp_tdm_spawn" );
+
+	level.mapCenter = maps\mp\gametypes\_spawnlogic::findBoxCenter( level.spawnMins, level.spawnMaxs );
+	setMapCenter( level.mapCenter );
+
+	allowed[0] = level.gameType;
+	maps\mp\gametypes\_gameobjects::main( allowed );
+
+	inf_start();
+}
+
+
 inf_start()
 {
 	level thread inf_chooseFirstInfected();

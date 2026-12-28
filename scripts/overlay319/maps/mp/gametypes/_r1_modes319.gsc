@@ -213,7 +213,7 @@ r1m_endFFAByScore( reason )
 // A small text line top left, hidden in killcams and after the game (gun.gsc's HUD, one element).
 r1m_hudLine( y )
 {
-	if ( self.isbot )
+	if ( isDefined( self.isbot ) && self.isbot )
 		return undefined;
 	el = self createFontString( "small", 1.6 );
 	el setPoint( "TOP LEFT", "TOP LEFT", 115, y );

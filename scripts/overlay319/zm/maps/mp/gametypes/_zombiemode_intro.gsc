@@ -170,7 +170,7 @@ story()
 		line.horzAlign = "fullscreen";
 		line.vertAlign = "fullscreen";
 		// Original numeric family4 selects the embedded Chinese ZongYi face.
-		line.font = "4";
+		line.font = "big";
 		line.fontScale = 1.8;
 		line.color = ( 0.2, 0.65, 1 );
 		line.glowColor = ( 0, 0, 0 );

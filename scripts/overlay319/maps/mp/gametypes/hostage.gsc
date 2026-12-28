@@ -298,34 +298,31 @@ hostage_rescued( rescuer )
 	self hide();
 	level.hostagesLeft--;
 	if ( level.hostagesLeft <= 0 || hostage_isOvertime() )
-		hostage_endRound( game["attackers"] );
+		hostage_endRound( game["attackers"], game["strings"]["score_limit_reached"] );
 }
 
-hostage_endRound( winner )
+hostage_endRound( winner, reason )
 {
 	if ( isDefined( level.hostageRoundOver ) )
 		return;
 	level.hostageRoundOver = true;
 
-	if ( hostage_isOvertime() )
-	{
-		thread maps\mp\gametypes\_gamelogic::endGame( winner, game["strings"]["round_draw"] );
-		return;
-	}
+	if ( !isDefined( reason ) )
+		reason = game["strings"]["round_draw"];
 	// each round goes to its winner; the engine's round and win limits end the match (3.19 rules). The old
 	// setDvar( "scr_hostage_roundlimit", 3 ) for an overtime round came after the watched-dvar cache, so it did
 	// not take effect that match and leaked into the next one.
-	thread maps\mp\gametypes\_gamelogic::endGame( winner, game["strings"]["round_draw"] );
+	thread maps\mp\gametypes\_gamelogic::endGame( winner, reason );
 }
 
 onDeadEvent( team )
 {
 	if ( team == "all" )
-		hostage_endRound( game["defenders"] );
+		hostage_endRound( game["defenders"], game["strings"]["round_draw"] );
 	else if ( team == game["attackers"] )
-		hostage_endRound( game["defenders"] );
+		hostage_endRound( game["defenders"], game["strings"][ team + "_eliminated" ] );
 	else
-		hostage_endRound( game["attackers"] );
+		hostage_endRound( game["attackers"], game["strings"][ team + "_eliminated" ] );
 }
 
 onOneLeftEvent( team )
@@ -334,5 +331,5 @@ onOneLeftEvent( team )
 
 onTimeLimit()
 {
-	hostage_endRound( game["defenders"] );
+	hostage_endRound( game["defenders"], game["strings"]["time_limit_reached"] );
 }

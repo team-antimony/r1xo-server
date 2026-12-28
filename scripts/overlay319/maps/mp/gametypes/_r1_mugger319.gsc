@@ -169,8 +169,25 @@ mugger_onPlayerKilled( eInflictor, attacker, iDamage, sMeansOfDeath, sWeapon, vD
 	mugger_dropPile( self.origin, n );
 }
 
+mugger_prunePiles()
+{
+	if ( !isDefined( level.muggerPiles ) )
+	{
+		level.muggerPiles = [];
+		return;
+	}
+	kept = [];
+	for ( i = 0; i < level.muggerPiles.size; i++ )
+	{
+		if ( isDefined( level.muggerPiles[i] ) )
+			kept[kept.size] = level.muggerPiles[i];
+	}
+	level.muggerPiles = kept;
+}
+
 mugger_dropPile( origin, n )
 {
+	mugger_prunePiles();
 	pile = spawn( "script_model", origin + ( 0, 0, 14 ) );
 	pile setModel( level.muggerModel );
 	pile.muggerCount = n;

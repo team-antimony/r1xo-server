@@ -45,6 +45,8 @@ coliseum_set_dvar( name, value )
 init()
 {
 	precacheShader( "black" );
+	if ( !isDefined( level.gameEnded ) )
+		level.gameEnded = false;
 	level.zarena_difficulty = getDvarInt( "g_difficulty" );
 	round_table = getDvar( "zarena_round_table" );
 	level.col_mode_key = maps\mp\gametypes\_zarena_coliseum_waves::resolve_mode_key( round_table, level.zarena_difficulty );

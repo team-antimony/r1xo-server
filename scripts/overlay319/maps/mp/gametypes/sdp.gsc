@@ -921,11 +921,18 @@ sdp_buy()
 		}
 		self takeWeapon( weapon );
 	}
-	if ( !bought || !self getWeaponsListPrimaries().size )
+	primaries = self getWeaponsListPrimaries();
+	if ( !bought || !primaries.size )
 	{
 		self giveWeapon( level.sdpFree );
 		self giveMaxAmmo( level.sdpFree );
+		self setSpawnWeapon( level.sdpFree );
 		self switchToWeapon( level.sdpFree );
+	}
+	else if ( self getCurrentWeapon() == "none" || !self hasWeapon( self getCurrentWeapon() ) )
+	{
+		self setSpawnWeapon( primaries[0] );
+		self switchToWeapon( primaries[0] );
 	}
 	self sdp_updateHud();
 }

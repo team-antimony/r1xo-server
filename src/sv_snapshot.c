@@ -69,6 +69,7 @@
 #include "codol_qa_gamestate.h"
 #include "codol_script_objectives.h"
 #include "codol_script_dmz.h"
+#include "codol_script_pve_builtins.h"
 #include "codol_script_host.h"
 #include "codol_qa_inventory.h"
 #include "codol_sv_frame.h"
@@ -4104,6 +4105,9 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
               CODOL_HostGetZarenaSkills(zslot, snap.zarena_skills);
               CODOL_DmzFillGate12((int)placement.client_num, snap.dmz_gate12,
                                   &snap.dmz_gate12_mask);
+              if (!snap.dmz_gate12_mask)
+                CODOL_ZhuntFillGate12((int)placement.client_num, snap.dmz_gate12,
+                                      &snap.dmz_gate12_mask);
             }
             {
               static const cvar_t *delta_cvar;

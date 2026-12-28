@@ -6,6 +6,7 @@
 #include "codol_physics_native.h"
 #include "codol_provenance.h"
 #include "codol_stream_model.h"
+#include "codol_sv_state.h"
 #include "codol_xanim_native.h"
 #include "codol_xmodel.h"
 #include "codol_xmodel_native.h"
@@ -417,60 +418,103 @@ int CODOL_InstallEngineClipMap(const char *path) {
      * Overlay it before the clipmap is assembled, so the merged trigger
      * arrays reach CODOL_AppendNativeTriggers as one contiguous range. */
     const char *session = CODOL_SessionMapName();
+    char auto_addon[128];
+    const char *addon_name = NULL;
+    int addon_required = 0;
     if (session && *session && strcmp(session, name)) {
-      codol_map_entities_t addon = {0}, merged = {0};
-      status = CODOL_LoadMountedAddonMapEntities(session, &addon);
-      if (status < 0) {
-        Com_PrintError(CON_CHANNEL_SERVER,
-                       "CoDOL collision %s: addon entities maps/mp/%s.mapents "
-                       "are present but unreadable\n",
-                       name, session);
-        goto fail;
+      addon_name = session;
+      addon_required = 1;
+    } else {
+      const char *zone = CODOL_ServerZoneType();
+      if (zone && (!Q_stricmp(zone, "zarena") || !Q_stricmp(zone, "zhunt") ||
+                   !Q_stricmp(zone, "dmz"))) {
+        int n = snprintf(auto_addon, sizeof(auto_addon), "%s_addon_%s", zone,
+                         name);
+        if (n > 0 && (size_t)n < sizeof(auto_addon))
+          addon_name = auto_addon;
       }
-      if (status == 0) {
-        Com_PrintWarning(
-            CON_CHANNEL_SERVER,
-            "CoDOL collision %s: no addon_map_ents maps/mp/%s.mapents in any "
-            "mounted zone; "
-            "this match will only see the base multiplayer entities\n",
-            name, session);
+    }
+    if (addon_name && *addon_name) {
+      codol_map_entities_t addon = {0}, merged = {0};
+      status = CODOL_LoadMountedAddonMapEntities(addon_name, &addon);
+      if (status < 0) {
+        if (addon_required) {
+          Com_PrintError(CON_CHANNEL_SERVER,
+                         "CoDOL collision %s: addon entities maps/mp/%s.mapents "
+                         "are present but unreadable\n",
+                         name, addon_name);
+          goto fail;
+        }
+        Com_PrintWarning(CON_CHANNEL_SERVER,
+                         "CoDOL collision %s: auto addon maps/mp/%s.mapents "
+                         "could not be parsed; continuing with base entities\n",
+                         name, addon_name);
+      } else if (status == 0) {
+        if (addon_required) {
+          Com_PrintWarning(
+              CON_CHANNEL_SERVER,
+              "CoDOL collision %s: no addon_map_ents maps/mp/%s.mapents in any "
+              "mounted zone; "
+              "this match will only see the base multiplayer entities\n",
+              name, addon_name);
+        }
       } else {
         unsigned base_models = source.entities.model_count;
         size_t base_text = source.entities.text_size;
         if (!CODOL_MergeMapEntities(&source.entities, &addon, &merged)) {
           CODOL_FreeMapEntities(&addon);
-          Com_PrintError(CON_CHANNEL_SERVER,
-                         "CoDOL collision %s: addon entities "
-                         "maps/mp/%s.mapents could not be composed\n",
-                         name, session);
-          goto fail;
-        }
-        if (addon.addon_submodel_count > source.leaves.submodel_count) {
-          unsigned base_submodels = source.leaves.submodel_count;
-          if (!CODOL_MergeAddonSubmodels(&source, &addon)) {
-            CODOL_FreeMapEntities(&merged);
-            CODOL_FreeMapEntities(&addon);
+          if (addon_required) {
             Com_PrintError(CON_CHANNEL_SERVER,
-                           "CoDOL collision %s: addon brush models from "
-                           "maps/mp/%s.mapents could not be merged\n",
-                           name, session);
+                           "CoDOL collision %s: addon entities "
+                           "maps/mp/%s.mapents could not be composed\n",
+                           name, addon_name);
             goto fail;
           }
-          Com_Printf(CON_CHANNEL_SERVER,
-                     "CoDOL collision %s: addon %s brush models merged "
-                     "(%u -> %u)\n",
-                     name, session, base_submodels,
-                     source.leaves.submodel_count);
+          Com_PrintWarning(CON_CHANNEL_SERVER,
+                           "CoDOL collision %s: auto addon maps/mp/%s.mapents "
+                           "could not be composed; continuing with base "
+                           "entities\n",
+                           name, addon_name);
+        } else {
+          int merge_ok = 1;
+          if (addon.addon_submodel_count > source.leaves.submodel_count) {
+            unsigned base_submodels = source.leaves.submodel_count;
+            if (!CODOL_MergeAddonSubmodels(&source, &addon)) {
+              CODOL_FreeMapEntities(&merged);
+              CODOL_FreeMapEntities(&addon);
+              if (addon_required) {
+                Com_PrintError(CON_CHANNEL_SERVER,
+                               "CoDOL collision %s: addon brush models from "
+                               "maps/mp/%s.mapents could not be merged\n",
+                               name, addon_name);
+                goto fail;
+              }
+              Com_PrintWarning(CON_CHANNEL_SERVER,
+                               "CoDOL collision %s: auto addon brush models "
+                               "from maps/mp/%s.mapents could not be merged; "
+                               "continuing with base entities\n",
+                               name, addon_name);
+              merge_ok = 0;
+            } else {
+              Com_Printf(CON_CHANNEL_SERVER,
+                         "CoDOL collision %s: addon %s brush models merged "
+                         "(%u -> %u)\n",
+                         name, addon_name, base_submodels,
+                         source.leaves.submodel_count);
+            }
+          }
+          if (merge_ok) {
+            Com_Printf(CON_CHANNEL_SERVER,
+                       "CoDOL collision %s: addon %s overlaid, entity text %u "
+                       "-> %u bytes, trigger models %u + %u = %u\n",
+                       name, addon_name, (unsigned)base_text,
+                       (unsigned)merged.text_size, base_models,
+                       addon.model_count, merged.model_count);
+            CODOL_FreeMapEntities(&addon);
+            CODOL_FreeMapEntities(&source.entities);
+            source.entities = merged;
+          }
         }
-        Com_Printf(CON_CHANNEL_SERVER,
-                   "CoDOL collision %s: addon %s overlaid, entity text %u -> "
-                   "%u bytes, trigger models %u + %u = %u\n",
-                   name, session, (unsigned)base_text,
-                   (unsigned)merged.text_size, base_models, addon.model_count,
-                   merged.model_count);
-        CODOL_FreeMapEntities(&addon);
-        CODOL_FreeMapEntities(&source.entities);
-        source.entities = merged;
       }
     }
     status = CODOL_BuildEngineClipMap(name, &source, &native);

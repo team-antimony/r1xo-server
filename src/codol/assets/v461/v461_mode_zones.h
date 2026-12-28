@@ -38,6 +38,26 @@ static inline const v461_mode_zones_t *V461_ModeZones(const char *category)
 static inline int V461_ModeAllowsMap(const v461_mode_zones_t *mode,
                                     const char *map)
 {
+    if (!mode || !map || !map[0])
+        return 0;
+    if (strcmp(mode->mode, "zhunt") == 0) {
+        static const char *const zhunt_maps[] = {
+            "mp_deathmarch_chap1",
+            "mp_deathmarch_chap1_b",
+            "mp_deathmarch_chap1_c",
+            "mp_deathmarch_chap1_d",
+            "mp_deathmarch_chap3_a",
+            "mp_deathmarch_chap3_b",
+            "mp_deathmarch_chap4_a",
+            "mp_deathmarch_chap4_b",
+        };
+        size_t i;
+        for (i = 0; i < sizeof(zhunt_maps) / sizeof(zhunt_maps[0]); ++i) {
+            if (strcmp(map, zhunt_maps[i]) == 0)
+                return 1;
+        }
+        return 0;
+    }
     return strcmp(map, mode->map) == 0 ||
            (mode->second_map && strcmp(map, mode->second_map) == 0);
 }
@@ -47,15 +67,22 @@ static inline size_t V461_ModeZoneNames(const v461_mode_zones_t *mode,
                                       char names[][V461_MODE_ZONE_NAME_MAX])
 {
     size_t n = 0;
+    const char *subzone;
     if (!V461_ModeAllowsMap(mode, map)) {
         return 0;
     }
 
+    subzone = mode->subzone;
+    /* Retail 1649370 sub_484370 (VA 0xdda6b8): mp_deathmarch_chap4_a loads
+     * common_gametype_zhunt_humanoid instead of common_gametype_zhunt_zombie. */
+    if (strcmp(mode->mode, "zhunt") == 0 && strcmp(map, "mp_deathmarch_chap4_a") == 0)
+        subzone = "zhunt_humanoid";
+
     snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "common_gametype_%s", mode->zone);
     snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "localized_common_gametype_%s", mode->zone);
-    if (mode->subzone) {
-        snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "common_gametype_%s", mode->subzone);
-        snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "localized_common_gametype_%s", mode->subzone);
+    if (subzone) {
+        snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "common_gametype_%s", subzone);
+        snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "localized_common_gametype_%s", subzone);
     }
     snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "%s_const", map);
     snprintf(names[n++], V461_MODE_ZONE_NAME_MAX, "%s_load", map);

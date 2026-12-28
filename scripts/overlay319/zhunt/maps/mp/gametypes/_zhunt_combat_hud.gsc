@@ -22,7 +22,7 @@ showKillCount()
 		counter.hud.alignY = "middle";
 		counter.hud.x = -44;
 		counter.hud.y = -57;
-		counter.hud.font = "4";
+		counter.hud.font = "big";
 		counter.hud.fontScale = 1;
 		counter.hud.foreground = true;
 		counter.hud.hidewheninmenu = true;

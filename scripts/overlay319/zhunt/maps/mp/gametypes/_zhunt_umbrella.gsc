@@ -95,7 +95,7 @@ showWarning()
 	// The first glyph starts to the right of the icon at every HUD scale.
 	text = self warningElement( -88, 121 );
 	text.alignX = "left";
-	text.font = "4";
+	text.font = "big";
 	text.fontScale = 1.4;
 	text.color = ( 0.88, 0.90, 0.85 );
 	text.alpha = 0.64;

@@ -91,7 +91,7 @@ showChapter()
 		line.vertAlign = "fullscreen";
 		line.alignX = "left";
 		line.alignY = "bottom";
-		line.font = "4";
+		line.font = "big";
 		line.fontScale = 1.5;
 		line.color = ( 0.8, 0.9, 0.75 );
 		line.foreground = true;

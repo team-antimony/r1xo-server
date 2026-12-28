@@ -144,7 +144,7 @@ cac_getPerk( classIndex, perkIndex )
 
 cac_getKillstreak( classIndex, streakIndex )
 {
-	if ( !codol_hasLoadoutClass( classIndex ) )
+	if ( !codol_hasLoadoutClass( classIndex ) || !self codol_hasProfileUpload() )
 		return "none";
 	return self codol_getLoadoutKillstreak( classIndex, streakIndex );
 }

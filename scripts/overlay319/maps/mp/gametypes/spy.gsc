@@ -109,6 +109,14 @@ onStartGameType()
 
 getSpawnPoint()
 {
+	if ( isDefined( self.spyRevivedAt ) )
+	{
+		revivePoint = spawnStruct();
+		revivePoint.origin = self.spyRevivedAt;
+		revivePoint.angles = self.angles;
+		self.spyRevivedAt = undefined;
+		return revivePoint;
+	}
 	return r1m_getSpawnPointDM();
 }
 
@@ -343,19 +351,19 @@ spy_watchWin()
 		}
 		if ( spies == 0 )
 		{
-			spy_endFor( false );
+			spy_endFor( false, game["strings"]["axis_eliminated"] );
 			return;
 		}
 		if ( innocents == 0 )
 		{
-			spy_endFor( true );
+			spy_endFor( true, game["strings"]["allies_eliminated"] );
 			return;
 		}
 	}
 }
 
 // free-for-all end: the winner shown is the best player of the winning side
-spy_endFor( spiesWin )
+spy_endFor( spiesWin, reason )
 {
 	best = undefined;
 	foreach ( player in level.players )
@@ -365,7 +373,7 @@ spy_endFor( spiesWin )
 		if ( !isDefined( best ) || player.pers["score"] > best.pers["score"] )
 			best = player;
 	}
-	thread maps\mp\gametypes\_gamelogic::endGame( best, game["strings"]["round_draw"] );
+	thread maps\mp\gametypes\_gamelogic::endGame( best, reason );
 }
 
 onDeadEvent( team )
@@ -380,5 +388,5 @@ onTimeLimit()
 		thread maps\mp\gametypes\_gamelogic::endGame( undefined, game["strings"]["time_limit_reached"] );
 		return;
 	}
-	spy_endFor( false );
+	spy_endFor( false, game["strings"]["time_limit_reached"] );
 }

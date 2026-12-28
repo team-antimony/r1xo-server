@@ -223,7 +223,7 @@ phase( state )
 			player.zm_extraction_timer = player make_hud( 37, -82.5, 0.90 );
 			player.zm_extraction_timer.alignX = "center";
 			player.zm_extraction_timer.alignY = "middle";
-			player.zm_extraction_timer.font = "1"; // Agency FB Regular
+			player.zm_extraction_timer.font = "bigfixed"; // g_he_font[1] (Agency FB Regular on 3.19)
 			player.zm_extraction_timer.color = ( 0, 0, 0 );
 		}
 		if ( state == "portal_charge" )

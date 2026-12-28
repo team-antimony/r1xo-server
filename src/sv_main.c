@@ -3681,8 +3681,8 @@ void SV_InitCvarsOnce(void){
         "Rank XP multiplier; zero disables XP persistence");
     codol_zoneType = Cvar_RegisterString("codol_zoneType", "mp", CVAR_LATCH,
         "CoDOL asset category: mp, coop, zm or zarena; distinct from g_gametype");
-    codol_animlistMask = Cvar_RegisterInt("codol_animlistMask", 0, 0, 31, 0,
-        "Animation classes at next full map load: human=1 dog=2 civilian=4 zombie=8 zombie_dog=16; requires matching client assets");
+    codol_animlistMask = Cvar_RegisterInt("codol_animlistMask", 0, 0, 63, 0,
+        "Animation classes at next full map load: human=1 dog=2 civilian=4 zombie=8 zombie_dog=16 zombie_arena=32; requires matching client assets");
     /* Not CVAR_LATCH: it is read once per spawn, from the value the lobby set
      * over rcon just before `map`, and an unset value means "none". */
     codol_sessionMap = Cvar_RegisterString("codol_sessionMap", "", 0,
@@ -6031,8 +6031,29 @@ static void SV_CoDOLResolveAssetCategory(const char *mapname)
     else
     {
         /* (3) then (4).  Never the previous match's value. */
-        resolved = proven ? proven : "mp";
-        source = proven ? "map name" : "default";
+        if(proven)
+        {
+            resolved = proven;
+            source = "map name";
+        }
+        else if(sv_g_gametype && sv_g_gametype->string &&
+                !Q_stricmp(sv_g_gametype->string, "zhunt"))
+        {
+            resolved = "zhunt";
+            source = "g_gametype";
+        }
+        else if(sv_g_gametype && sv_g_gametype->string &&
+                (!Q_stricmp(sv_g_gametype->string, "dmz") ||
+                 !Q_stricmp(sv_g_gametype->string, "tdmz")))
+        {
+            resolved = "dmz";
+            source = "g_gametype";
+        }
+        else
+        {
+            resolved = "mp";
+            source = "default";
+        }
     }
 
     /* Contradictions.  An mp_* level zone with category coop is NOT one: that

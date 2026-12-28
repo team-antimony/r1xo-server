@@ -112,13 +112,13 @@ dmz_set_callbacks( teamBased )
 	level.onTimeLimit = ::dmz_onTimeLimit;
 	level.onPlayerKilled = ::dmz_onPlayerKilled;
 	level.onSpawnPlayer = ::dmz_onSpawnPlayer;
+	level.giveSpawnLoadout = ::dmz_prepareDeploymentLoadout;
 	if ( teamBased )
 	{
 		game["dialog"]["gametype"] = "tm_death";
 		return;
 	}
 	game["dialog"]["gametype"] = "freeforall";
-	level.giveSpawnLoadout = ::dmz_prepareDeploymentLoadout;
 	level.onClientDeployment = ::dmz_deployClient;
 	level.onPrematchCountdown = ::dmz_prematchCountdown;
 	level.deferBotSpawn = true;
@@ -426,7 +426,7 @@ dmz_onSpawnPlayer()
 		self r1m_afterLoadout( ::dmz_giveStart );
 	if ( level.dmzHypoxiaActive )
 		self allowSprint( false );
-	if ( !self isBot() && !gameFlag( "prematch_done" ) )
+	if ( !level.teamBased && !self isBot() && !gameFlag( "prematch_done" ) )
 		self thread dmz_dropZoneSelect();
 }
 
@@ -1120,6 +1120,8 @@ dmz_circle()
 	gameFlagWait( "prematch_done" );
 	if ( !level.teamBased )
 		printConsole( "CoDOL DMZ: combat started\n" );
+	else
+		codol_dmzsetmatchstat( 4, 0 );
 
 	dmz_circleInit();
 	stages = level.dmzStageDamage.size;
