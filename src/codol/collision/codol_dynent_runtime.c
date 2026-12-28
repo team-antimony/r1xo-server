@@ -22,6 +22,7 @@
 #include "cm_local.h"
 // clang-format on
 #include "codol_dynent_runtime.h"
+#include "codol_events.h"
 #include "qcommon_io.h"
 #include "xassets/fx.h"
 #include "xassets/xmodel.h"
@@ -32,13 +33,20 @@
 extern int G_FindConfigstringIndex(const char *name,int first,int max,int create,
     const char *label);
 extern gentity_t *G_TempEntity(const float *origin,int event);
+extern void __cdecl CM_TransformedBoxTraceRotated(
+    trace_t *results, const float *start, const float *end, const float *mins,
+    const float *maxs, unsigned int model, int brushmask, const float *origin,
+    const float (*matrix)[3]);
 
 typedef struct {
   const DynEntityDef *def;
+  vec3_t axis[3];
   float mins[3];
   float maxs[3];
   int health;
   int max_health;
+  uint16_t submodel;
+  qboolean has_submodel;
   qboolean active;
   qboolean damageable;
 } dynent_runtime_entry_t;
@@ -69,21 +77,34 @@ void CODOL_DynEntRuntimeShutdown(void) { free_runtime(); }
  * cm.cmodels first (physicsBrushModel as the second candidate). cm.brushes is
  * kept only as a fallback for records that do not name a valid submodel. */
 static qboolean dynent_brush_bounds(const DynEntityDef *def, float *mins,
-                                    float *maxs) {
+                                    float *maxs, uint16_t *submodel_out,
+                                    qboolean *has_submodel_out) {
   unsigned index;
+  if (submodel_out)
+    *submodel_out = 0;
+  if (has_submodel_out)
+    *has_submodel_out = qfalse;
   if (!def)
     return qfalse;
   if (cm.cmodels) {
     index = def->brushModel;
-    if (index < cm.numSubModels) {
+    if (index > 0 && index < cm.numSubModels) {
       VectorCopy(cm.cmodels[index].mins, mins);
       VectorCopy(cm.cmodels[index].maxs, maxs);
+      if (submodel_out)
+        *submodel_out = (uint16_t)index;
+      if (has_submodel_out)
+        *has_submodel_out = qtrue;
       return qtrue;
     }
     index = def->physicsBrushModel;
-    if (index < cm.numSubModels) {
+    if (index > 0 && index < cm.numSubModels) {
       VectorCopy(cm.cmodels[index].mins, mins);
       VectorCopy(cm.cmodels[index].maxs, maxs);
+      if (submodel_out)
+        *submodel_out = (uint16_t)index;
+      if (has_submodel_out)
+        *has_submodel_out = qtrue;
       return qtrue;
     }
   }
@@ -102,6 +123,28 @@ static qboolean dynent_brush_bounds(const DynEntityDef *def, float *mins,
     }
   }
   return qfalse;
+}
+
+static void rotated_local_aabb(const float *local_mins, const float *local_maxs,
+                               const float *origin, const vec3_t axis[3],
+                               float *out_mins, float *out_maxs) {
+  int c, j;
+  for (j = 0; j < 3; ++j) {
+    out_mins[j] = 1e30f;
+    out_maxs[j] = -1e30f;
+  }
+  for (c = 0; c < 8; ++c) {
+    float lx = (c & 1) ? local_maxs[0] : local_mins[0];
+    float ly = (c & 2) ? local_maxs[1] : local_mins[1];
+    float lz = (c & 4) ? local_maxs[2] : local_mins[2];
+    for (j = 0; j < 3; ++j) {
+      float w = origin[j] + lx * axis[0][j] + ly * axis[1][j] + lz * axis[2][j];
+      if (w < out_mins[j])
+        out_mins[j] = w;
+      if (w > out_maxs[j])
+        out_maxs[j] = w;
+    }
+  }
 }
 int CODOL_DynEntRuntimeInit(void) {
   unsigned category, index;
@@ -122,6 +165,7 @@ int CODOL_DynEntRuntimeInit(void) {
       const DynEntityDef *def = cm.dynEntDefList[category] + index;
       dynent_runtime_entry_t *entry = runtime_entries[category] + index;
       vec3_t axis[3];
+  (void)axis;
       float local_mins[3], local_maxs[3];
       int b;
       entry->def = def;
@@ -129,31 +173,39 @@ int CODOL_DynEntRuntimeInit(void) {
       entry->health = def->health;
       /* Type 1 is movable clutter; 2 and 3 are destructible. */
       entry->damageable = (def->type == 2 || def->type == 3) && def->health > 0;
+      QuatToAxis(def->quat, entry->axis);
       if (category == 0) {
         XModel *model = def->xModel;
         if (!model)
           continue;
-        QuatToAxis(def->quat, axis);
-        if (XModelGetStaticBounds(model, axis, local_mins, local_maxs)) {
+        if (XModelGetStaticBounds(model, entry->axis, local_mins, local_maxs)) {
           /* XModelGetStaticBounds already applies the axis. */
         } else {
           VectorCopy(model->mins, local_mins);
           VectorCopy(model->maxs, local_maxs);
         }
-      } else {
-        if (!dynent_brush_bounds(def, local_mins, local_maxs))
+        if (!finite3(local_mins) || !finite3(local_maxs))
           continue;
-      }
-      if (!finite3(local_mins) || !finite3(local_maxs))
-        continue;
-      for (b = 0; b < 3; ++b) {
-        entry->mins[b] = local_mins[b] + def->origin[b];
-        entry->maxs[b] = local_maxs[b] + def->origin[b];
-        if (entry->mins[b] > entry->maxs[b]) {
-          float t = entry->mins[b];
-          entry->mins[b] = entry->maxs[b];
-          entry->maxs[b] = t;
+        for (b = 0; b < 3; ++b) {
+          entry->mins[b] = local_mins[b] + def->origin[b];
+          entry->maxs[b] = local_maxs[b] + def->origin[b];
+          if (entry->mins[b] > entry->maxs[b]) {
+            float t = entry->mins[b];
+            entry->mins[b] = entry->maxs[b];
+            entry->maxs[b] = t;
+          }
         }
+      } else {
+        if (!dynent_brush_bounds(def, local_mins, local_maxs, &entry->submodel,
+                                 &entry->has_submodel))
+          continue;
+        if (!finite3(local_mins) || !finite3(local_maxs))
+          continue;
+        /* Retail 3.19 (0x4BE030 / 0x4BE0C0 -> 0x6682E0) transforms brush
+         * dynents by QuatToAxis(def->quat) around def->origin. Compute the
+         * rotated world-space AABB for broadphase and radius-damage queries. */
+        rotated_local_aabb(local_mins, local_maxs, def->origin, entry->axis,
+                           entry->mins, entry->maxs);
       }
       entry->active = qtrue;
     }
@@ -263,12 +315,49 @@ void CODOL_DynEntTrace(trace_t *trace, const float *start, const float *end,
       int contents;
       if (!entry->active)
         continue;
+      if (category == 1u && entry->has_submodel) {
+        float pad_mins[3], pad_maxs[3], prev_frac;
+        unsigned char prev_startsolid;
+        int b;
+        if (is_box) {
+          contents = entry->def->contents;
+          if (!contents)
+            continue;
+          if (contentmask && !(contents & contentmask))
+            continue;
+        }
+        for (b = 0; b < 3; ++b) {
+          pad_mins[b] = entry->mins[b] - 1.0f;
+          pad_maxs[b] = entry->maxs[b] + 1.0f;
+        }
+        if (!sweep_aabb(start, end, mins ? mins : vec3_origin,
+                        maxs ? maxs : vec3_origin, pad_mins, pad_maxs,
+                        &fraction, normal, &startsolid))
+          continue;
+        if (!startsolid && fraction > trace->fraction)
+          continue;
+        prev_frac = trace->fraction;
+        prev_startsolid = trace->startsolid;
+        CM_TransformedBoxTraceRotated(
+            trace, start, end, mins ? mins : vec3_origin,
+            maxs ? maxs : vec3_origin, (unsigned int)entry->submodel,
+            contentmask, entry->def->origin, (const float (*)[3])entry->axis);
+        if (trace->fraction < prev_frac ||
+            (!prev_startsolid && trace->startsolid)) {
+          trace->hitType = TRACE_HITTYPE_DYNENT_BRUSH;
+          trace->hitId = (uint16_t)index;
+          if (trace->fraction <= 0.0f)
+            return;
+        }
+        continue;
+      }
       contents = entry->def->contents;
       if (!contents)
         continue;
       if (contentmask && !(contents & contentmask))
         continue;
-      if (!sweep_aabb(start, end, mins, maxs, entry->mins, entry->maxs,
+      if (!sweep_aabb(start, end, mins ? mins : vec3_origin,
+                      maxs ? maxs : vec3_origin, entry->mins, entry->maxs,
                       &fraction, normal, &startsolid))
         continue;
       if (fraction > trace->fraction ||
@@ -419,6 +508,19 @@ int CODOL_DynEntRadiusDamage(const float *origin, void *attacker,
         continue;
       if (apply_damage(entry, (int)damage))
         ++hits;
+    }
+  }
+  if (hits > 0 && isfinite(radius) && radius > 0.0f && isfinite(maxDamage) &&
+      maxDamage > 0.0f) {
+    gentity_t *ev = G_TempEntity(origin, CODOL_EV_RADIUSDAMAGE);
+    if (ev) {
+      int dmin = (isfinite(minDamage) && minDamage > 0.0f) ? (int)minDamage : 0;
+      int dmax = (int)maxDamage;
+      if (dmax < dmin)
+        dmax = dmin;
+      ev->s.lerp.u.radiusDamage.range = radius;
+      ev->s.lerp.u.radiusDamage.damageMin = dmin;
+      ev->s.lerp.u.radiusDamage.damageMax = dmax;
     }
   }
   return hits;

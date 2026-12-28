@@ -106,6 +106,17 @@ struct LerpEntityStateExplosion
 #endif
 };
 
+#ifdef CODOL_SERVER
+/* Retail 3.19 EV_RADIUSDAMAGE (134) / C1 event 98 payload (CG_EntityEvent
+ * 0x00532910 case 134): es+0x58 float range, +0x5c int min, +0x60 int max. */
+struct LerpEntityStateRadiusDamage
+{
+  float range;
+  int damageMin;
+  int damageMax;
+};
+#endif
+
 struct LerpEntityStateBulletHit
 {
   vec3_t start;
@@ -187,6 +198,7 @@ union LerpEntityStateTypeUnion
   struct LerpEntityStateScriptMover scriptMover;
   struct LerpEntityStateActor actor;
   struct LerpEntityStatePlane plane;
+  struct LerpEntityStateRadiusDamage radiusDamage;
 #endif
   struct LerpEntityStateTurret turret;
   struct LerpEntityStateLoopFx loopFx;

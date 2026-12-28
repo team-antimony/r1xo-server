@@ -78,8 +78,43 @@ setup_destructibles( cached )
 			self ScriptModelPlayAnim( "chicken_cage_loop_02" );
 	}
 
+	if ( isDefined( self.target ) )
+		self thread setup_collision_brushes();
+
 	self SetCanDamage( true );
 	self thread destructible_think();
+}
+
+setup_collision_brushes()
+{
+	linked = GetEntArray( self.target, "targetname" );
+	for ( i = 0; i < linked.size; i++ )
+	{
+		brush = linked[ i ];
+		if ( !isDefined( brush ) || !isDefined( brush.script_destruct_collision ) )
+			continue;
+
+		if ( brush.script_destruct_collision == "pre" )
+			self thread watch_pre_collision_brush( brush );
+		else if ( brush.script_destruct_collision == "post" )
+			self thread watch_post_collision_brush( brush );
+	}
+}
+
+watch_pre_collision_brush( brush )
+{
+	self waittill( "exploded" );
+	if ( isDefined( brush ) )
+		brush Delete();
+}
+
+watch_post_collision_brush( brush )
+{
+	brush NotSolid();
+	self waittill( "exploded" );
+	waittillframeend;
+	if ( isDefined( brush ) )
+		brush Solid();
 }
 
 health_for( type, isVehicle, isChicken )
@@ -130,40 +165,83 @@ final_model_for( type, isVehicle )
 	if ( isDefined( isVehicle ) && isVehicle )
 		return wreck_model_for_type( type );
 
-	model = undefined;
+	model = toy_final_model_for( type );
+	if ( !isDefined( model ) )
+		model = toy_final_model_extra_for( type );
+	if ( isDefined( model ) && codol_isModelMounted( model ) )
+		return model;
+	return undefined;
+}
+
+toy_final_model_for( type )
+{
 	switch ( type )
 	{
 		case "toy_wall_fan":
-			model = "cs_wallfan1_dmg";
-			break;
+			return "cs_wallfan1_dmg";
 		case "toy_filecabinet":
-			model = "com_filecabinetblackclosed_des";
-			break;
+			return "com_filecabinetblackclosed_des";
 		case "toy_tubetv_tv1":
-			model = "com_tv1_d";
-			break;
+			return "com_tv1_d";
 		case "toy_tubetv_tv2":
-			model = "com_tv2_d";
-			break;
+			return "com_tv2_d";
 		case "toy_tv_flatscreen_wallmount_01":
-			model = "ma_flatscreen_tv_wallmount_broken_01";
-			break;
+			return "ma_flatscreen_tv_wallmount_broken_01";
 		case "toy_tv_flatscreen_wallmount_02":
 		case "toy_tv_flatscreen_wallmount_02_static":
-			model = "ma_flatscreen_tv_wallmount_broken_02";
-			break;
+			return "ma_flatscreen_tv_wallmount_broken_02";
+		case "toy_electricbox2":
+			return "me_electricbox2_dest";
 		case "toy_electricbox4":
-			model = "me_electricbox4_dest";
-			break;
+			return "me_electricbox4_dest";
 		case "toy_airconditioner":
-			model = "com_ex_airconditioner_dam";
-			break;
+			return "com_ex_airconditioner_dam";
 		case "toy_light_ceiling_fluorescent":
-			model = "me_lightfluohang_double_destroyed";
-			break;
+			return "me_lightfluohang_double_destroyed";
+		case "toy_light_ceiling_fluorescent_single":
+			return "me_lightfluohang_single_destroyed";
+		case "toy_propane_tank02":
+			if ( codol_isModelMounted( "com_propane_tank02_des" ) )
+				return "com_propane_tank02_des";
+			return "com_propane_tank02_DES";
+		case "toy_propane_tank02_small":
+			if ( codol_isModelMounted( "com_propane_tank02_small_des" ) )
+				return "com_propane_tank02_small_des";
+			return "com_propane_tank02_small_DES";
 	}
-	if ( isDefined( model ) && codol_isModelMounted( model ) )
-		return model;
+	return undefined;
+}
+
+toy_final_model_extra_for( type )
+{
+	switch ( type )
+	{
+		case "toy_copier":
+			return "prop_photocopier_destroyed";
+		case "toy_oxygen_tank_01":
+			return "machinery_oxygen_tank01_des";
+		case "toy_oxygen_tank_02":
+			return "machinery_oxygen_tank02_des";
+		case "destructible_electrical_transformer_large":
+			return "com_electrical_transformer_large_des";
+		case "toy_trashbin_01":
+			return "com_trashbin01_dmg";
+		case "toy_trashbin_02":
+			return "com_trashbin02_dmg";
+		case "toy_recyclebin_01":
+			return "com_recyclebin01_dmg";
+		case "toy_trashcan_metal_closed":
+			return "com_trashcan_metal_closed_dmg";
+		case "toy_generator":
+		case "toy_generator_on":
+			return "machinery_generator_des";
+		case "toy_firehydrant":
+			return "com_firehydrant_dest";
+		case "toy_newspaper_stand_red":
+			return "ma_newsstand_red_dest";
+		case "toy_newspaper_stand_blue":
+			return "ma_newsstand_blue_dest";
+	}
 	return undefined;
 }
 

@@ -195,7 +195,8 @@ int CODOL_EventParameterToWire(unsigned event,uint32_t parameter,uint32_t *out)
         *out=parameter; return 1;
     case EV_EARTHQUAKE:
     case EV_PHYS_EXPLOSION_SPHERE:
-        /* C1 538a05/54556a keep eventParm zero; typed payload is es58..60. */
+    case CODOL_EV_RADIUSDAMAGE:
+        /* C1 538a05/54556a and 3.19 case 134 keep eventParm zero; typed payload is es58..60. */
         if(parameter) return -1;
         *out=0; return 1;
     case EV_STOPSOUNDS:

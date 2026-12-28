@@ -7,6 +7,22 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed (Destructible & DynEnt Collision): Fixed destructible props and brush `DynEnt`s (e.g. `mp_highrise`
+  cubicle panels, oxygen tanks, propane tanks, photocopiers, and transformers) keeping stale collision after
+  destruction:
+  - Rotated category-1 `DYNENT_DRAW_BRUSH` world-space AABBs by `QuatToAxis(def->quat)` and traced submodels via
+    `CM_TransformedBoxTraceRotated` (`0x4BE030`/`0x4BE0C0` -> `0x6682E0`) in
+    `src/codol/collision/codol_dynent_runtime.c`.
+  - Forwarded melee hits on `TRACE_HITTYPE_DYNENT_MODEL` / `TRACE_HITTYPE_DYNENT_BRUSH` in
+    `src/codol/collision/codol_glass_world.c` to `CODOL_DynEntBulletDamage` so knife hits clear server collision in
+    lockstep with client `DynEntCl_MeleeEvent` (`0x4BC1D0`).
+  - Added `CODOL_EV_RADIUSDAMAGE` (C1 event `98` / 3.19 event `134` `EV_RADIUSDAMAGE`, `es+0x58` range, `+0x5c`
+    minDamage, `+0x60` maxDamage) in `CODOL_DynEntRadiusDamage` so splash-destroyed `DynEnt`s also unlink in client
+    prediction (`CG_EntityEvent` `0x532910` `case 134`).
+  - Added `script_destruct_collision` (`"pre"` delete / `"post"` `NotSolid`->`Solid`) clip-brush lifecycle handling
+    and mounted retail 3.19 destroyed wreck models (`com_propane_tank02_des`, `prop_photocopier_destroyed`,
+    `machinery_oxygen_tank01/02_des`, `com_electrical_transformer_large_des`, `com_trashbin02_dmg`, etc.) in
+    `scripts/overlay319/common_scripts/_destructible.gsc`.
 - Fixed (Minimaps & Level Scripts):
   - Restored `"fs:scripts"` as the default `codol_scriptPath` fallback when loose `data/scripts/` is absent so
     `main/r1xo_svr_scripts.iwd` resolves `mp_highrise` and the other 8 IWD-backed maps (`mp_afghan`, `mp_bog_sh`,

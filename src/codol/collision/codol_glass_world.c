@@ -9,6 +9,7 @@
 #include "cm_public.h"
 #include "cm_local.h"
 #include "qcommon.h"
+#include "codol_dynent_runtime.h"
 #include "codol_glass_world.h"
 #include <math.h>
 #include <string.h>
@@ -262,7 +263,16 @@ void CODOL_GlassExplosionDamage(const float *origin,float maximum,float minimum,
 }
 void CODOL_GlassMeleeDamage(const struct trace_s *trace,const float *position,const float *direction)
 {
-    if (!trace || trace->hitType!=TRACE_HITTYPE_GLASS || !trace->hitId ||
+    if (!trace) return;
+    if (trace->hitType==TRACE_HITTYPE_DYNENT_MODEL ||
+        trace->hitType==TRACE_HITTYPE_DYNENT_BRUSH) {
+        /* Retail 3.19 CG_EntityEvent case 61 (DynEntCl_MeleeEvent 0x4BC1D0)
+         * damages and unlinks meleed dynents on the client; mirror on server
+         * so knife hits clear server collision in lockstep. */
+        CODOL_DynEntBulletDamage(trace,150);
+        return;
+    }
+    if (trace->hitType!=TRACE_HITTYPE_GLASS || !trace->hitId ||
         !CODOL_GlassWorldEnsureMap()) return;
     CODOL_GlassBulletDamage(trace,melee_damage->integer,position,direction);
 }

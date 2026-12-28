@@ -215,6 +215,7 @@ static int entity_seed(void *context,const entityState_t *source,codol_snapshot_
     switch((int)source->eType) {
     case ET_EVENTS+EV_EARTHQUAKE:
     case ET_EVENTS+EV_PHYS_EXPLOSION_SPHERE:
+    case ET_EVENTS+CODOL_EV_RADIUSDAMAGE:
         return CODOL_OverlayEnginePhysicsEvent(&out->state,source);
     case ET_EVENTS+EV_OBITUARY:
         return CODOL_OverlayObituary(&out->state,source);

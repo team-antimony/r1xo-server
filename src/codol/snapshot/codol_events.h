@@ -31,4 +31,9 @@ int CODOL_PlayerFireEventToWire(unsigned engine_event,unsigned hand,unsigned las
 #define CODOL_EV_COMPASS_DISC_COLOR 146
 #define CODOL_EV_COMPASS_DISC_RADIUS 147
 #define CODOL_EV_COMPASS_DISC_DELETE 148
+/* CoDOL-only internal event mirroring C1 event 98 / 3.19 event 134
+ * (EV_RADIUSDAMAGE): broadcasts splash damage to client DynEntCl_ExplosionEvent
+ * (0x00532910 case 134 -> sub_4BC960) so client brush dynent collision unlinks
+ * in lockstep with server CODOL_DynEntRadiusDamage. */
+#define CODOL_EV_RADIUSDAMAGE 149
 #endif

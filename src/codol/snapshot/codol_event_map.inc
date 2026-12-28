@@ -87,6 +87,7 @@
     case EV_PHYS_EXPLOSION_SPHERE: return 95;
     case EV_PHYS_EXPLOSION_CYLINDER: return 96;
     case EV_PHYS_EXPLOSION_JOLT: return 97;
+    case CODOL_EV_RADIUSDAMAGE: return 98;
     case EV_PHYS_JITTER: return 99;
     case EV_EARTHQUAKE: return 100;
     case EV_GRENADE_SUICIDE: return 101;

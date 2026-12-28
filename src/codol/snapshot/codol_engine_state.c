@@ -3361,6 +3361,15 @@ int CODOL_OverlayEnginePhysicsEvent(codol_entity_state_t *wire,
         !entity_float(&out, 0x05c, p->outerRadius) ||
         !entity_float(&out, 0x060, p->magnitude))
       return 0;
+  } else if (es->eType == ET_EVENTS + CODOL_EV_RADIUSDAMAGE) {
+    const struct LerpEntityStateRadiusDamage *r = &es->lerp.u.radiusDamage;
+    if (!isfinite(r->range) || r->range <= 0.0f || r->damageMin < 0 ||
+        r->damageMax < r->damageMin)
+      return 0;
+    if (!entity_float(&out, 0x058, r->range) ||
+        !put_entity(&out, 0x05c, (uint32_t)r->damageMin) ||
+        !put_entity(&out, 0x060, (uint32_t)r->damageMax))
+      return 0;
   } else
     return 0;
   if (!put_entity(&out, 0x0ac, 0))
