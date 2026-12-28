@@ -3375,6 +3375,8 @@ __cdecl void SV_Shutdown( const char *finalmsg ) {
     if ( codol_loadedZoneType[0] && codol_categoryTeardown && finalmsg &&
          (Q_stricmp(finalmsg, "killserver") == 0 ||
           Q_stricmp(finalmsg, "EXE_SERVERQUIT") == 0 ||
+          Q_stricmp(finalmsg, "Server disconnected") == 0 ||
+          Q_stricmpn(finalmsg, "Server crashed:", 15) == 0 ||
           strstr(finalmsg, "recovered") != NULL) ) {
         codol_categoryTeardown(codol_loadedZoneType, "");
         codol_loadedZoneType[0] = '\0';

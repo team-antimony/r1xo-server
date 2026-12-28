@@ -32,6 +32,7 @@ static int g_verbose;
 static void __cdecl on_log(const char *line, void *user) {
   (void)user;
   if (g_verbose || strstr(line, "boot timing") || strstr(line, "ERROR") ||
+      strstr(line, "Error:") || strstr(line, "CoDOL map ") ||
       strstr(line, "Listen server")) {
     printf("  [DLL] %s", line);
     if (!line[0] || line[strlen(line) - 1] != '\n')
@@ -89,9 +90,14 @@ static int wait_map_running(fn_status_t fn_status, const char *expected_map,
     r1_listen_status_t st;
     memset(&st, 0, sizeof(st));
     st.struct_size = sizeof(st);
-    if (fn_status(&st) && st.state == R1_LISTEN_STATE_RUNNING &&
-        _stricmp(st.mapname, expected_map) == 0) {
-      return 1;
+    if (fn_status(&st)) {
+      if (st.state == R1_LISTEN_STATE_RUNNING &&
+          _stricmp(st.mapname, expected_map) == 0) {
+        return 1;
+      }
+      if (st.state == R1_LISTEN_STATE_ERROR) {
+        return 0;
+      }
     }
     Sleep(50);
   }
@@ -288,6 +294,155 @@ int main(int argc, char **argv) {
     fn_shutdown();
     SetCurrentDirectoryA(orig_cwd);
     return 1;
+  }
+
+  /* 4b. Forced ERR_DROP fail-fast check: point codol_clientExe at a missing
+   * key file so SV_Map_f enters SV_SpawnServer -> CODOL_LoadMapArchives fails
+   * -> Com_Error(ERR_DROP). Must transition to R1_LISTEN_STATE_ERROR within
+   * 5 s with last_error populated and survive the setjmp recovery cleanly. */
+  fn_killserver();
+  Sleep(200);
+  memset(&scfg, 0, sizeof(scfg));
+  scfg.struct_size = sizeof(scfg);
+  scfg.mapname = "mp_mountain";
+  scfg.gametype = "dm";
+  scfg.cheats = 0;
+  scfg.maxclients = 18;
+  scfg.pre_commands = "set codol_clientExe \"C:\\\\r1xo_nonexistent_key.bin\"";
+  t0 = GetTickCount();
+  if (!fn_spawn(&scfg)) {
+    fprintf(stderr, "FAIL: spawn ERR_DROP test refused\n");
+    fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
+    return 1;
+  }
+  for (;;) {
+    memset(&st, 0, sizeof(st));
+    st.struct_size = sizeof(st);
+    fn_status(&st);
+    if (st.state == R1_LISTEN_STATE_ERROR)
+      break;
+    if (GetTickCount() - t0 > 5000) {
+      fprintf(stderr, "FAIL: ERR_DROP did not transition to ERROR state within 5s (state=%d err='%s')\n",
+              st.state, st.last_error);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    Sleep(25);
+  }
+  if (!strstr(st.last_error, "CoDOL map archive loading failed")) {
+    fprintf(stderr, "FAIL: unexpected ERR_DROP last_error: '%s'\n", st.last_error);
+    fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
+    return 1;
+  }
+  printf("OK: ERR_DROP fail-fast verified in %lu ms (state=%d err='%s')\n",
+         (unsigned long)(GetTickCount() - t0), st.state, st.last_error);
+
+  /* 4c. 6-zone Survival (coop_survival_mp_mountain) under constrained 32-bit VA:
+   * reserve dummy VA until ~600 MB free remains (simulating live 3.19 client),
+   * then spawn coop_survival_mp_mountain and verify it mounts + responds. */
+  {
+    void *va_pads[128];
+    int va_pad_count = 0;
+    MEMORYSTATUSEX ms;
+    memset(va_pads, 0, sizeof(va_pads));
+    for (; va_pad_count < 128; ) {
+      SIZE_T chunk = 64u * 1024u * 1024u;
+      void *p;
+      memset(&ms, 0, sizeof(ms));
+      ms.dwLength = sizeof(ms);
+      GlobalMemoryStatusEx(&ms);
+      if (ms.ullAvailVirtual <= 640ull * 1024ull * 1024ull)
+        break;
+      p = VirtualAlloc(NULL, chunk, MEM_RESERVE, PAGE_NOACCESS);
+      if (!p) {
+        chunk = 16u * 1024u * 1024u;
+        p = VirtualAlloc(NULL, chunk, MEM_RESERVE, PAGE_NOACCESS);
+      }
+      if (!p)
+        break;
+      va_pads[va_pad_count++] = p;
+    }
+    print_va_budget("constrained before coop_survival_mp_mountain");
+    memset(&scfg, 0, sizeof(scfg));
+    scfg.struct_size = sizeof(scfg);
+    scfg.mapname = "mp_mountain";
+    scfg.gametype = "coop";
+    scfg.cheats = 1;
+    scfg.maxclients = 4;
+    scfg.pre_commands = "reset codol_clientExe\nset codol_sessionMap \"coop_survival_mp_mountain\"\nset fs_game coop";
+    t0 = GetTickCount();
+    if (!fn_spawn(&scfg) || !wait_map_running(fn_status, "mp_mountain", 60000)) {
+      int k;
+      memset(&st, 0, sizeof(st));
+      st.struct_size = sizeof(st);
+      fn_status(&st);
+      fprintf(stderr, "FAIL: constrained coop_survival_mp_mountain failed (state=%d err='%s')\n",
+              st.state, st.last_error);
+      for (k = 0; k < va_pad_count; ++k)
+        VirtualFree(va_pads[k], 0, MEM_RELEASE);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    printf("OK: constrained coop_survival_mp_mountain in %lu ms\n",
+           (unsigned long)(GetTickCount() - t0));
+    print_va_budget("constrained after coop_survival_mp_mountain");
+    if (!spsc_getstatus(fn_c2s, fn_s2c, resp, sizeof(resp)) || !strstr(resp, "mp_mountain")) {
+      int k;
+      fprintf(stderr, "FAIL: SPSC getstatus for constrained mp_mountain failed\n");
+      for (k = 0; k < va_pad_count; ++k)
+        VirtualFree(va_pads[k], 0, MEM_RELEASE);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+
+    /* Switch directly to coop_survival_mp_cross_fire while still VA-constrained */
+    memset(&scfg, 0, sizeof(scfg));
+    scfg.struct_size = sizeof(scfg);
+    scfg.mapname = "mp_cross_fire";
+    scfg.gametype = "coop";
+    scfg.cheats = 1;
+    scfg.maxclients = 4;
+    scfg.pre_commands = "set codol_sessionMap \"coop_survival_mp_cross_fire\"\nset fs_game coop";
+    t0 = GetTickCount();
+    if (!fn_spawn(&scfg) || !wait_map_running(fn_status, "mp_cross_fire", 60000)) {
+      int k;
+      memset(&st, 0, sizeof(st));
+      st.struct_size = sizeof(st);
+      fn_status(&st);
+      fprintf(stderr, "FAIL: constrained coop_survival_mp_cross_fire failed (state=%d err='%s')\n",
+              st.state, st.last_error);
+      for (k = 0; k < va_pad_count; ++k)
+        VirtualFree(va_pads[k], 0, MEM_RELEASE);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    printf("OK: constrained coop_survival_mp_cross_fire in %lu ms\n",
+           (unsigned long)(GetTickCount() - t0));
+    print_va_budget("constrained after coop_survival_mp_cross_fire");
+    if (!spsc_getstatus(fn_c2s, fn_s2c, resp, sizeof(resp)) || !strstr(resp, "mp_cross_fire")) {
+      int k;
+      fprintf(stderr, "FAIL: SPSC getstatus for constrained mp_cross_fire failed\n");
+      for (k = 0; k < va_pad_count; ++k)
+        VirtualFree(va_pads[k], 0, MEM_RELEASE);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+
+    fn_killserver();
+    Sleep(300);
+    {
+      int k;
+      for (k = 0; k < va_pad_count; ++k)
+        VirtualFree(va_pads[k], 0, MEM_RELEASE);
+    }
+    print_va_budget("after constrained coop killserver + pad release");
   }
 
   /* 5. Mode switch to zm_asylum_sh (zm) */

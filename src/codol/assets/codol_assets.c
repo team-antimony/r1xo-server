@@ -11,28 +11,28 @@ static uint32_t u32(const uint8_t *p)
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-int CODOL_OpenZoneImage(codol_zone_t *out, const void *data, size_t size)
+static int validate_zone_image(codol_zone_t *z, const uint8_t *bytes, size_t size)
 {
-    codol_zone_t z = {0}; const uint8_t *bytes = data;
     size_t pos, pointers, end; uint32_t i;
-    if (!out || !bytes || size < 0x38 || size > CODOL_ASSET_LIMIT || u32(bytes) != size - 0x28)
+    if (!z || !bytes || size < 0x38 || size > CODOL_ASSET_LIMIT || u32(bytes) != size - 0x28)
         return 0;
-    z.string_count = u32(bytes + 0x28); z.asset_count = u32(bytes + 0x30);
-    for (i = 0; i < 8; ++i) z.block_size[i] = u32(bytes + 8 + i * 4);
+    memset(z, 0, sizeof(*z));
+    z->string_count = u32(bytes + 0x28); z->asset_count = u32(bytes + 0x30);
+    for (i = 0; i < 8; ++i) z->block_size[i] = u32(bytes + 8 + i * 4);
     pointers = 0x38;
-    if (z.string_count > (size - pointers) / 4) return 0;
-    pos = pointers + z.string_count * 4;
-    for (i = 0; i < z.string_count; ++i) {
+    if (z->string_count > (size - pointers) / 4) return 0;
+    pos = pointers + z->string_count * 4;
+    for (i = 0; i < z->string_count; ++i) {
         if (u32(bytes + pointers + 4 * i) == UINT32_MAX) {
             const uint8_t *term = memchr(bytes + pos, 0, size - pos);
             if (!term) return 0;
             pos = (size_t)(term - bytes) + 1;
         }
     }
-    z.table_offset = pos;
-    if (z.asset_count > (size - pos) / 16) return 0;
-    end = pos + z.asset_count * 16;
-    for (i = 0; i < z.asset_count; ++i) {
+    z->table_offset = pos;
+    if (z->asset_count > (size - pos) / 16) return 0;
+    end = pos + z->asset_count * 16;
+    for (i = 0; i < z->asset_count; ++i) {
         const uint8_t *entry = bytes + pos + i * 16;
         uint32_t offset = u32(entry + 4), extent = u32(entry + 12);
         /* Every asset extent tiles the stream, so pointers never become native
@@ -42,6 +42,21 @@ int CODOL_OpenZoneImage(codol_zone_t *out, const void *data, size_t size)
         end += extent;
     }
     if (end != size) return 0;
+    return 1;
+}
+
+int CODOL_AdoptZoneImage(codol_zone_t *out, uint8_t *owned_data, size_t size)
+{
+    codol_zone_t z = {0};
+    if (!out || !validate_zone_image(&z, owned_data, size)) return 0;
+    z.data = owned_data; z.size = size;
+    *out = z; return 1;
+}
+
+int CODOL_OpenZoneImage(codol_zone_t *out, const void *data, size_t size)
+{
+    codol_zone_t z = {0};
+    if (!out || !validate_zone_image(&z, (const uint8_t *)data, size)) return 0;
     z.data = malloc(size);
     if (!z.data) return 0;
     memcpy(z.data, data, size); z.size = size;
@@ -58,8 +73,9 @@ int CODOL_OpenZoneFile(codol_zone_t *out, const char *path)
     }
     data = malloc(length ? (size_t)length : 1);
     if (data && fread(data, 1, length, file) == (size_t)length)
-        ok = CODOL_OpenZoneImage(out, data, length);
-    free(data); fclose(file); return ok;
+        ok = CODOL_AdoptZoneImage(out, data, (size_t)length);
+    if (!ok) free(data);
+    fclose(file); return ok;
 }
 
 void CODOL_CloseZone(codol_zone_t *zone)
@@ -121,16 +137,62 @@ static void deallocate(voidpf opaque, voidpf ptr) { (void)opaque; free(ptr); }
 int CODOL_Inflate(const uint8_t *in, size_t input_size, uint8_t **out,
                   size_t *output_size, size_t exact_size, int padded)
 {
-    z_stream stream = {0}; uint8_t *buffer; size_t capacity;
+    z_stream stream = {0}; uint8_t *buffer = NULL; size_t capacity;
     int code, ok = 0;
     if (!in || !out || !output_size || input_size > CODOL_ASSET_LIMIT ||
         exact_size > CODOL_ASSET_LIMIT) return 0;
-    capacity = exact_size ? exact_size : 65536;
-    buffer = malloc(capacity + 1);
-    if (!buffer) return 0;
     stream.zalloc = allocate; stream.zfree = deallocate;
     stream.next_in = (Bytef *)in; stream.avail_in = input_size;
-    if (inflateInit(&stream) != Z_OK) { free(buffer); return 0; }
+    if (inflateInit(&stream) != Z_OK) return 0;
+    if (!exact_size) {
+        /* Peek the first 64 bytes: IW/CoDOL fastfile streams begin with u32(body)
+         * where total uncompressed size == body + 0x28. Pre-allocating the exact
+         * size avoids 64->128->256 MB realloc doubling and 32-bit VA holes. */
+        uint8_t probe[64];
+        for (;;) {
+            stream.next_out = probe + stream.total_out;
+            stream.avail_out = sizeof(probe) - stream.total_out;
+            code = inflate(&stream, Z_NO_FLUSH);
+            if (code == Z_STREAM_END) {
+                if (padded || stream.avail_in == 0) {
+                    buffer = malloc(stream.total_out + 1);
+                    if (buffer) {
+                        memcpy(buffer, probe, stream.total_out);
+                        buffer[stream.total_out] = 0;
+                        *out = buffer; *output_size = stream.total_out;
+                        ok = 1;
+                    }
+                }
+                inflateEnd(&stream);
+                return ok;
+            }
+            if (code != Z_OK || (!stream.avail_in && stream.avail_out)) {
+                inflateEnd(&stream);
+                return 0;
+            }
+            if (stream.total_out == sizeof(probe)) break;
+        }
+        capacity = 65536;
+        if (stream.total_out >= 0x38) {
+            uint32_t body = u32(probe), sc = u32(probe + 0x28);
+            if (body <= CODOL_ASSET_LIMIT - 0x28) {
+                size_t hint = (size_t)body + 0x28;
+                if (hint >= 0x38 && sc <= (hint - 0x38) / 4 && hint > capacity)
+                    capacity = hint;
+            }
+        }
+        buffer = malloc(capacity + 1);
+        if (!buffer && capacity != 65536) {
+            capacity = 65536;
+            buffer = malloc(capacity + 1);
+        }
+        if (!buffer) { inflateEnd(&stream); return 0; }
+        memcpy(buffer, probe, stream.total_out);
+    } else {
+        capacity = exact_size;
+        buffer = malloc(capacity + 1);
+        if (!buffer) { inflateEnd(&stream); return 0; }
+    }
     for (;;) {
         stream.next_out = buffer + stream.total_out;
         /* One spare byte detects streams claiming fewer output bytes than they produce. */
@@ -153,6 +215,11 @@ int CODOL_Inflate(const uint8_t *in, size_t input_size, uint8_t **out,
         if (code != Z_OK || (!stream.avail_in && stream.avail_out)) break;
     }
     if (ok) {
+        if (!exact_size && capacity > stream.total_out &&
+            capacity - stream.total_out >= 65536) {
+            uint8_t *shrunk = realloc(buffer, stream.total_out + 1);
+            if (shrunk) buffer = shrunk;
+        }
         buffer[stream.total_out] = 0;
         *out = buffer; *output_size = stream.total_out;
     } else free(buffer);

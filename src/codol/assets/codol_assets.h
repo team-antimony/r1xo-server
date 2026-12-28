@@ -39,6 +39,10 @@ typedef struct {
 
 /* Open copies/owns the zone image. Failed opens leave the output untouched. */
 int CODOL_OpenZoneImage(codol_zone_t *out, const void *data, size_t size);
+/* Validate and adopt an already heap-allocated (malloc) zone image without
+ * copying. On success `out` owns `owned_data` (freed by CODOL_CloseZone);
+ * on failure `out` is untouched and the caller still owns `owned_data`. */
+int CODOL_AdoptZoneImage(codol_zone_t *out, uint8_t *owned_data, size_t size);
 int CODOL_OpenZoneFile(codol_zone_t *out, const char *path);
 void CODOL_CloseZone(codol_zone_t *zone);
 int CODOL_ZoneAsset(const codol_zone_t *zone, unsigned index,
@@ -214,6 +218,11 @@ int CODOL_OpenFastFile(codol_zone_t *out, const char *path,
  * successes allocate `out->data` exactly as the path form does. */
 int CODOL_OpenFastFileImage(codol_zone_t *out, const uint8_t *raw, size_t size,
                             const char *client_exe);
+/* Ownership-transferring variant: `raw` must be malloc-allocated and is always
+ * freed by this call (immediately after inflate, before adopting `out->data`).
+ * Signed IWff0100 containers decrypt in-place to avoid peak 32-bit VA spikes. */
+int CODOL_OpenFastFileImageOwned(codol_zone_t *out, uint8_t *raw, size_t size,
+                                 const char *client_exe);
 /* Reason the last CODOL_OpenFastFile returned 0 (static text). */
 const char *CODOL_FastFileOpenFailure(void);
 

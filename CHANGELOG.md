@@ -7,6 +7,24 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed (In-process Listen Server 32-bit VA & `ERR_DROP` Recovery): Eliminated 32-bit virtual-address exhaustion and
+  75 s stall timeouts when loading multi-zone `coop_survival_*` maps (`mp_cross_fire`, `mp_mountain`) inside
+  `r1-listen.dll`:
+  - Added `CODOL_AdoptZoneImage()`, header-sized `CODOL_Inflate()`, and `CODOL_OpenFastFileImageOwned()` (in-place
+    signed `IWff0100` AES-CTR decrypt + immediate `free(raw)` before adopting `out->data`), cutting peak single-zone
+    open VA by ~190 MB (`codol_assets.{h,c}`, `codol_fastfile.c`, `codol_asset_commands.c`, `v461_ncs.c`).
+  - Made `CODOL_BeginZoneReplay()` allocate XFile load blocks lazily and skip allocating zero-only block 2
+    (`codol_load_blocks.c`), opened zone sources largest-first in `mount_sources()` while keeping exact `0..count-1`
+    override precedence (`codol_load_blocks.h`, `codol_asset_registry.c`, `codol_asset_commands.c`), skipped duplicate
+    Group-1 IIPS `common_gametype_mp` mounts under `R1_PROFILE_LISTEN` (~90 MB saved on MP), flushed orphaned Group-0
+    generation caches in `CODOL_ReleaseRetiredArchives()` (~160 MB committed / ~254 MB VA leak across map switches),
+    and compacted Win32/CRT heaps in `CODOL_UnloadCategoryAssets()`.
+  - Wrapped `R1_ListenProcessCommands()` in a valid `setjmp(*abortframe)` with `Cbuf_Init()` reset on `ERR_DROP`
+    (`src/codol/listen/r1_listen.c`), extended `SV_Shutdown` Group-1 teardown under `R1_PROFILE_LISTEN` to
+    `"Server crashed:"` / `"Server disconnected"` (`src/sv_main.c`), enriched `CoDOL map mount failed` diagnostics
+    with zone basename and `CODOL_FastFileOpenFailure()`, and added `ERR_DROP` fail-fast (`78 ms`) plus back-to-back
+    constrained-VA `coop_survival_mp_mountain` / `coop_survival_mp_cross_fire` regression checks to
+    `tests/test_r1_listen_host.c`.
 - Added (In-process Listen Server & Fast v461 Boot Caches):
   - Added versioned, CRC32-checked, atomic binary disk caches (`codol_v461Cache`, default `1`) for `V461_NcsBuild`
     (`v461_ncs.c`), `V461_MarketEnsureLoaded` (`v461_attach.c`), and `V461_TablesBuild` (`v461_tables.c`) keyed by

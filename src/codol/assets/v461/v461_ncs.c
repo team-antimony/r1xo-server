@@ -394,8 +394,7 @@ int V461_OpenZone(const v461_ncs_paths_t *paths, const char *zone_name,
    * shadow the patched IIPS archives. */
   if (!is_map_zone && exe[0] && V461_IfsIsConfigured() &&
       V461_IfsReadZoneImage(zone_name, &image, &length)) {
-    ok = CODOL_OpenFastFileImage(out, image, length, exe);
-    free(image);
+    ok = CODOL_OpenFastFileImageOwned(out, image, length, exe);
     image = NULL;
     length = 0;
     if (ok && out->version == V461_FF_VERSION)
@@ -416,8 +415,7 @@ int V461_OpenZone(const v461_ncs_paths_t *paths, const char *zone_name,
 
   if (!exe[0] || !V461_IfsReadZoneImage(zone_name, &image, &length))
     return 0;
-  ok = CODOL_OpenFastFileImage(out, image, length, exe);
-  free(image);
+  ok = CODOL_OpenFastFileImageOwned(out, image, length, exe);
   if (ok && out->version != V461_FF_VERSION) {
     CODOL_CloseZone(out);
     return 0;

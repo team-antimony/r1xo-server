@@ -200,6 +200,7 @@ typedef struct {
   const char *label; /* provenance label; must outlive the mount call */
   codol_zone_open_fn open;
   void *context; /* opener context, e.g. the client key path */
+  size_t size_hint; /* optional byte-size hint so largest zones open first */
 } codol_zone_source_t;
 int CODOL_MountZoneSources(const codol_zone_source_t *, size_t, const char *,
                            size_t *, unsigned *);

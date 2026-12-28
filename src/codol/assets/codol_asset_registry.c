@@ -733,7 +733,9 @@ static int mount_sources(const codol_zone_source_t *sources, size_t count,
                          unsigned *failed_asset, int prepare, unsigned group,
                          int append) {
   archive_t *pending = NULL, *tail = NULL;
-  size_t i;
+  archive_t **entries = NULL;
+  unsigned char *visited = NULL;
+  size_t i = 0, step;
   if (failed_asset)
     *failed_asset = UINT32_MAX;
   if (!sources || !count) {
@@ -741,12 +743,34 @@ static int mount_sources(const codol_zone_source_t *sources, size_t count,
       *failed_index = 0;
     return 0;
   }
-  for (i = 0; i < count; ++i) {
+  entries = calloc(count, sizeof(*entries));
+  visited = calloc(count, 1);
+  if (!entries || !visited) {
+    free(entries);
+    free(visited);
+    if (failed_index)
+      *failed_index = 0;
+    return 0;
+  }
+  /* Open largest zones first (by size_hint, ties in ascending index order) so
+   * large fastfiles land in unfragmented 32-bit VA before smaller zones split
+   * free blocks, then link entries[0..count-1] in exact original precedence. */
+  for (step = 0; step < count; ++step) {
     archive_t *entry;
-    const char *label = sources[i].label  ? sources[i].label
-                        : sources[i].path ? sources[i].path
-                                          : sources[i].name;
+    const char *label;
+    size_t best = count, k;
     int opened = 0;
+    for (k = 0; k < count; ++k) {
+      if (visited[k])
+        continue;
+      if (best == count || sources[k].size_hint > sources[best].size_hint)
+        best = k;
+    }
+    i = best;
+    visited[i] = 1;
+    label = sources[i].label  ? sources[i].label
+            : sources[i].path ? sources[i].path
+                              : sources[i].name;
     if (!label)
       goto fail;
     if (CODOL_Without("CODOL_WITHOUT_ZONES", label)) {
@@ -790,15 +814,22 @@ static int mount_sources(const codol_zone_source_t *sources, size_t count,
     entry->group = group;
     snprintf(entry->source, sizeof(entry->source), "%s", label);
     note_use("zone", 0, label, entry, "");
-    if (!tail)
-      tail = entry;
-    entry->next = pending;
-    pending = entry;
+    entries[i] = entry;
 #if defined(R1_PROFILE_LISTEN) && defined(_WIN32)
-    if (i + 1u < count && (!com_sv_running || !com_sv_running->boolean))
+    if (step + 1u < count && (!com_sv_running || !com_sv_running->boolean))
       Sleep(1);
 #endif
   }
+  for (i = 0; i < count; ++i) {
+    if (!entries[i])
+      continue;
+    if (!tail)
+      tail = entries[i];
+    entries[i]->next = pending;
+    pending = entries[i];
+  }
+  free(entries);
+  free(visited);
   if (group)
     retire_archive_group_list(group);
   /* A new archive can replace any named dependency used by a composed
@@ -823,14 +854,17 @@ static int mount_sources(const codol_zone_source_t *sources, size_t count,
 fail:
   if (failed_index)
     *failed_index = i;
-  while (pending) {
-    archive_t *entry = pending;
-    pending = entry->next;
+  for (step = 0; step < count; ++step) {
+    archive_t *entry = entries[step];
+    if (!entry)
+      continue;
     free(entry->dependency_index);
     CODOL_FreeLoadBlocks(&entry->blocks);
     CODOL_CloseZone(&entry->zone);
     free(entry);
   }
+  free(entries);
+  free(visited);
   return 0;
 }
 /* Path callers keep their array API; translate once into sources. */
@@ -4815,7 +4849,7 @@ void CODOL_ResetReferenceStringTables(void) {
  * retired generation can be released without tearing down the startup group.
  * Callers must first drop everything that borrows from this archive: composed
  * weapon cores, weapon sound bindings, script profiles and model animations. */
-static void free_archive(archive_t *entry) {
+static void flush_archive_caches(archive_t *entry) {
   unsigned kind;
   for (kind = 0; kind < CODOL_CACHE_KIND_COUNT; ++kind) {
     while (entry->cache[kind]) {
@@ -4824,12 +4858,15 @@ static void free_archive(archive_t *entry) {
       free_cached_asset(node);
     }
   }
-  free(entry->script_strings);
   while (entry->table_misses) {
     table_miss_t *miss = entry->table_misses;
     entry->table_misses = miss->next;
     free(miss);
   }
+}
+static void free_archive(archive_t *entry) {
+  flush_archive_caches(entry);
+  free(entry->script_strings);
   free(entry->dependency_index);
   CODOL_FreeLoadBlocks(&entry->blocks);
   CODOL_CloseZone(&entry->zone);
@@ -4849,12 +4886,19 @@ static void free_archive(archive_t *entry) {
  * CODOL_UnloadCategoryAssets is the entry point that sequences all of them. */
 unsigned CODOL_ReleaseRetiredArchives(void) {
   unsigned count = 0;
+  archive_t *live;
   while (retired_archives) {
     archive_t *entry = retired_archives;
     retired_archives = entry->next;
     free_archive(entry);
     ++count;
   }
+  /* Also drop per-match caches (streamed XModels, effects, native weapons,
+   * XAnims, sounds, rawfiles, stringtables) on the permanently mounted Group-0
+   * archives: generation-keyed entries (MODEL/EFFECT) are already orphaned on
+   * every map change and otherwise accumulate ~100-160 MB across map switches. */
+  for (live = archives; live; live = live->next)
+    flush_archive_caches(live);
   return count;
 }
 void CODOL_UnmountArchives(void) {

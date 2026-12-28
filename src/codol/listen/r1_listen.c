@@ -344,9 +344,23 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
     }
 
     /* Run queued commands (including map loads) at BELOW_NORMAL priority so
-     * zone decompression does not starve the client's D3D9 render thread. */
+     * zone decompression does not starve the client's D3D9 render thread.
+     * Install a valid Com_Error abortframe around command execution so an
+     * ERR_DROP inside Cbuf_Execute() (e.g. map archive failure) never
+     * longjmps into an already-returned Com_Frame() stack frame. */
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-    R1_ListenProcessCommands();
+    {
+      jmp_buf *cmd_abort = (jmp_buf *)Sys_GetValue(2);
+      if (!cmd_abort || setjmp(*cmd_abort) == 0) {
+        R1_ListenProcessCommands();
+      } else {
+        Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
+        com_errorEntered = qfalse;
+        Sys_LeaveCriticalSection(CRITSECT_COM_ERROR);
+        Cbuf_Init();
+        InterlockedExchange(&g_spawn_pending, 0);
+      }
+    }
     if (g_shutdown_requested)
       break;
     cur_prio = (com_sv_running && com_sv_running->boolean)

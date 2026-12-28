@@ -27,8 +27,8 @@ void CODOL_FreeLoadBlocks(codol_load_blocks_t *s) {
     memset(s, 0, sizeof(*s));
 }
 
-int CODOL_InitLoadBlocks(codol_load_blocks_t *out, const uint8_t *source, size_t size,
-                         const uint32_t capacities[8], unsigned active) {
+static int init_load_blocks_impl(codol_load_blocks_t *out, const uint8_t *source, size_t size,
+                                 const uint32_t capacities[8], unsigned active, int lazy) {
     codol_load_blocks_t s = {0};
     size_t total = 0;
     unsigned i;
@@ -39,11 +39,16 @@ int CODOL_InitLoadBlocks(codol_load_blocks_t *out, const uint8_t *source, size_t
     }
     for (i = 0; i < 8; ++i) {
         s.capacity[i] = capacities[i];
-        if (capacities[i] && !(s.data[i] = calloc(capacities[i], 1))) { CODOL_FreeLoadBlocks(&s); return 0; }
+        if (!lazy && capacities[i] && !(s.data[i] = calloc(capacities[i], 1))) { CODOL_FreeLoadBlocks(&s); return 0; }
     }
     s.source = source; s.source_size = size; s.active = active;
     *out = s;
     return 1;
+}
+
+int CODOL_InitLoadBlocks(codol_load_blocks_t *out, const uint8_t *source, size_t size,
+                         const uint32_t capacities[8], unsigned active) {
+    return init_load_blocks_impl(out, source, size, capacities, active, 0);
 }
 
 int CODOL_PushLoadBlock(codol_load_blocks_t *s, unsigned block) {
@@ -68,13 +73,16 @@ static int reserve(codol_load_blocks_t *s, unsigned block, size_t length, unsign
     if (!s || !reference || block >= 8 || !alignment || alignment > 128 || (alignment & (alignment - 1))) return 0;
     if (s->position[block] > s->capacity[block] || s->capacity[block] > 0x10000000u) return 0;
     p = (s->position[block] + alignment - 1) & ~(size_t)(alignment - 1);
-    if (p >= 0x10000000u || p > s->capacity[block] || length > s->capacity[block] - p ||
-        (length && !s->data[block])) return 0;
+    if (p >= 0x10000000u || p > s->capacity[block] || length > s->capacity[block] - p) return 0;
+    if (length && apply && block != 2 && !s->data[block]) {
+        s->data[block] = calloc(s->capacity[block], 1);
+        if (!s->data[block]) return 0;
+    }
     if (read && block != 2 && (s->source_position > s->source_size ||
         length > s->source_size - s->source_position || (length && !s->source))) return 0;
     if (length && apply) {
         if (read && block != 2) memcpy(s->data[block] + p, s->source + s->source_position, length);
-        else memset(s->data[block] + p, 0, length);
+        else if (s->data[block]) memset(s->data[block] + p, 0, length);
     }
     if (read && block != 2) s->source_position += length;
     s->position[block] = p + length;
@@ -1477,7 +1485,7 @@ int CODOL_BeginZoneReplay(const codol_zone_t *zone, codol_load_blocks_t *out) {
         if (zone->block_size[i] > 0x10000000u) return 0;
         capacities[i] = (zone->block_size[i] + 4095u) & ~4095u;
     }
-    if (!CODOL_InitLoadBlocks(&s, zone->data, zone->size, capacities, 0)) return 0;
+    if (!init_load_blocks_impl(&s, zone->data, zone->size, capacities, 0, 1)) return 0;
     s.version = zone->version; s.source_position = 56;
     rd = (codol_block_reader_t){&s, 1, 0};
     br_push(&rd, 3);

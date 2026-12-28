@@ -45,6 +45,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <malloc.h>
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 typedef struct {
   unsigned presets, maps, failed, geometries, brushes, types[8], other_types;
@@ -319,9 +324,32 @@ static int codol_open_ifs_zone(codol_zone_t *out, const char *name,
   if (V461_IfsResolveZone(name, ifs, sizeof(ifs), member, sizeof(member)))
     Com_Printf(CON_CHANNEL_SYSTEM, "3.19 IIPS: %s.ff (%u bytes) from %s\n",
                name, (unsigned)length, ifs);
-  ok = CODOL_OpenFastFileImage(out, image, length, client_exe);
-  free(image);
+  ok = CODOL_OpenFastFileImageOwned(out, image, length, client_exe);
   return ok;
+}
+static size_t file_size_hint(const char *os_path) {
+  if (!os_path || !*os_path)
+    return 0;
+#ifdef _WIN32
+  {
+    WIN32_FILE_ATTRIBUTE_DATA info;
+    if (!GetFileAttributesExA(os_path, GetFileExInfoStandard, &info) ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+      return 0;
+    return info.nFileSizeHigh ? (size_t)CODOL_ASSET_LIMIT
+                              : (size_t)info.nFileSizeLow;
+  }
+#else
+  {
+    FILE *f = fopen(os_path, "rb");
+    long len;
+    if (!f)
+      return 0;
+    len = (fseek(f, 0, SEEK_END) == 0) ? ftell(f) : -1;
+    fclose(f);
+    return len > 0 ? (size_t)len : 0;
+  }
+#endif
 }
 static void codol_path_source(codol_zone_source_t *src, const char *path,
                               char *label, size_t label_sz) {
@@ -329,6 +357,7 @@ static void codol_path_source(codol_zone_source_t *src, const char *path,
   src->path = path;
   snprintf(label, label_sz, "%s", path);
   src->label = label;
+  src->size_hint = file_size_hint(path);
 }
 /* A built-in 3.19 zone from an .ifs archive, without extracting it. The key
  * path is only the opener's context: resolution works without it, so existence
@@ -337,16 +366,35 @@ static int codol_ifs_source(codol_zone_source_t *src, const char *name,
                             const char *client_exe, char *label,
                             size_t label_sz) {
   char ifs[128], member[256];
+  const cvar_t *iips;
+  size_t hint = 0;
   if (!V461_IfsIsConfigured())
     return 0;
   if (!V461_IfsResolveZone(name, ifs, sizeof(ifs), member, sizeof(member)))
     return 0;
+  iips = Cvar_FindVar("codol_319IipsPath");
+  if (iips && iips->string && iips->string[0]) {
+    char ifs_path[MAX_OSPATH];
+    int n = snprintf(ifs_path, sizeof(ifs_path), "%s/IIPS/IIPSDownload/%s",
+                     iips->string, ifs);
+    if (n > 0 && (size_t)n < sizeof(ifs_path)) {
+      hint = file_size_hint(ifs_path);
+      if (hint && name) {
+        size_t nlen = strlen(name);
+        if (!strncmp(name, "localized_", 10) ||
+            (nlen > 5 && !strcmp(name + nlen - 5, "_load")) ||
+            (nlen > 6 && !strcmp(name + nlen - 6, "_const")))
+          hint /= 64;
+      }
+    }
+  }
   memset(src, 0, sizeof(*src));
   src->name = name;
   src->open = codol_open_ifs_zone;
   src->context = (void *)client_exe;
   snprintf(label, label_sz, "IIPS:%s", ifs);
   src->label = label;
+  src->size_hint = hint;
   return 1;
 }
 static int codol_safe_zone_name(const char *name) {
@@ -581,6 +629,10 @@ void CODOL_UnloadCategoryAssets(const char *from_type) {
   }
   CODOL_ResetComposedWeapons();
   freed = CODOL_ReleaseRetiredArchives();
+#ifdef _WIN32
+  _heapmin();
+  HeapCompact(GetProcessHeap(), 0);
+#endif
   Com_Printf(CON_CHANNEL_SYSTEM,
              "CoDOL category assets unloaded (%s): %u retired archives freed\n",
              from_type ? from_type : "?", freed);
@@ -1087,13 +1139,42 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   /* Captured before the mount: CODOL_ReplaceRuntimeZoneSources moves the old
    * group aside, it does not free it, and it cannot fail after that point
    * (every zone is opened and replayed first). */
+#if defined(R1_PROFILE_LISTEN) && R1_PROFILE_LISTEN
+  /* In-process listen server: Group 0 already mounted stock IIPS
+   * common_gametype_mp + localized_common_gametype_mp at startup. When an MP
+   * match resolves those exact two IIPS zones again with no mod.ff override,
+   * skip the duplicate Group-1 mount (~90 MB resident 32-bit VA saved). */
+  if (!strcmp(zone_type, "mp") && !has_mod_ff && count > 2 &&
+      CODOL_MountedArchiveCount(0) >= 9 &&
+      sources[0].open == codol_open_ifs_zone &&
+      sources[1].open == codol_open_ifs_zone) {
+    memmove(&sources[0], &sources[2], (count - 2) * sizeof(sources[0]));
+    count -= 2;
+  }
+#endif
   Q_strncpyz(previous_zone, mounted_zone, sizeof(previous_zone));
   category_changed = *previous_zone && strcmp(previous_zone, zone_type) != 0;
   if (!CODOL_ReplaceRuntimeZoneSources(sources, count, key_path, 1, &failed,
                                        &asset)) {
-    Com_PrintError(
-        CON_CHANNEL_SYSTEM, "CoDOL map mount failed: %s (asset %u)\n",
-        count && failed < count ? sources[failed].label : "<no zones>", asset);
+    const char *zname =
+        (count && failed < count && sources[failed].name) ? sources[failed].name
+                                                          : "";
+    const char *zlabel =
+        (count && failed < count && sources[failed].label) ? sources[failed].label
+                                                           : "<no zones>";
+    if (asset == UINT32_MAX) {
+      const char *why = CODOL_FastFileOpenFailure();
+      Com_PrintError(
+          CON_CHANNEL_SYSTEM,
+          "CoDOL map mount failed: %s%s%s (open: %s)\n",
+          zname, zname[0] ? " / " : "", zlabel,
+          (why && why[0]) ? why : "open/alloc failed");
+    } else {
+      Com_PrintError(
+          CON_CHANNEL_SYSTEM,
+          "CoDOL map mount failed: %s%s%s (asset %u)\n",
+          zname, zname[0] ? " / " : "", zlabel, asset);
+    }
     return 0;
   }
   /* A same-category map change keeps the previous behaviour exactly: nothing
