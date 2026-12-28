@@ -317,6 +317,55 @@ int main(int argc, char **argv) {
   }
   printf("OK: spawn mp_highrise (dm) in %lu ms\n",
          (unsigned long)(GetTickCount() - t0));
+
+  /* 4b-burst: Simulate a 2.0 s client 100 Hz usercmd burst (200 x 88-byte C2S
+   * packets) during a server hitch without sleeping. The C2S ring must accept
+   * all 200 packets without overflowing, NET_Sleep must drain them cleanly,
+   * and the S2C ring must buffer >= 63 disconnect OOB replies (> 32 max
+   * netchan fragments) before the following SPSC getstatus succeeds. */
+  {
+    unsigned char burst_pkt[0x58];
+    int k, pushed = 0, drained = 0;
+    DWORD drain_start, last_rx = 0;
+    memset(burst_pkt, 0, sizeof(burst_pkt));
+    fn_reset_lb();
+    for (k = 0; k < 200; ++k) {
+      if (!fn_c2s(burst_pkt, (int)sizeof(burst_pkt)))
+        break;
+      ++pushed;
+    }
+    if (pushed != 200) {
+      fprintf(stderr,
+              "FAIL: C2S burst overflowed at %d/200 packets (88 B each)\n",
+              pushed);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    drain_start = GetTickCount();
+    while (GetTickCount() - drain_start < 500) {
+      int got = 0;
+      while (fn_s2c(resp, sizeof(resp) - 1) > 0) {
+        ++drained;
+        got = 1;
+        last_rx = GetTickCount();
+      }
+      if (!got && drained > 0 && GetTickCount() - last_rx >= 50)
+        break;
+      Sleep(5);
+    }
+    if (drained < 63) {
+      fprintf(stderr,
+              "FAIL: S2C ring drained only %d reply packets (expected >= 63)\n",
+              drained);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    printf("OK: C2S 200-packet burst accepted (%d/200) and S2C drained %d replies\n",
+           pushed, drained);
+  }
+
   if (!spsc_getstatus(fn_c2s, fn_s2c, resp, sizeof(resp)) ||
       !strstr(resp, "mp_highrise")) {
     fprintf(stderr, "FAIL: SPSC getstatus on mp_highrise failed\n");

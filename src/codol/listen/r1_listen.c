@@ -35,32 +35,67 @@ extern void NET_Shutdown(void);
 extern cvar_t *com_sv_running;
 extern qboolean com_errorEntered;
 
-#define R1_LISTEN_RING_SLOTS 32u
-#define R1_LISTEN_RING_MASK (R1_LISTEN_RING_SLOTS - 1u)
-#define R1_LISTEN_PKT_MAX 32768u
+/* Right-sized power-of-two SPSC loopback rings keeping the ~2.00 MB .bss
+ * footprint (0 extra 32-bit VA):
+ *  - C2S: 256 slots x 4096 B (1.00 MB; 255 usable slots = 2.55 s at 100 Hz
+ *    max_packets, 2x retail 0x005B2C10 CL_WritePacket's 2048 B msg buffer).
+ *  - S2C: 64 slots x 16448 B (1.004 MB; 63 usable slots > CODOL_MAX_FRAGMENTS
+ *    32 for full CODOL_NetchanSubmit bursts, > SV_OUTPUTBUF_LENGTH 16384 + OOB). */
+#define R1_LISTEN_C2S_SLOTS 256u
+#define R1_LISTEN_C2S_MASK (R1_LISTEN_C2S_SLOTS - 1u)
+#define R1_LISTEN_C2S_PKT_MAX 4096u
+
+#define R1_LISTEN_S2C_SLOTS 64u
+#define R1_LISTEN_S2C_MASK (R1_LISTEN_S2C_SLOTS - 1u)
+#define R1_LISTEN_S2C_PKT_MAX 16448u
 
 typedef struct {
+  volatile LONG lock;
   volatile uint32_t head;
   volatile uint32_t tail;
-  uint32_t lens[R1_LISTEN_RING_SLOTS];
-  uint8_t data[R1_LISTEN_RING_SLOTS][R1_LISTEN_PKT_MAX];
+  uint32_t mask;
+  uint32_t pkt_max;
+  uint32_t *lens;
+  uint8_t *data;
 } r1_spsc_ring_t;
 
-static r1_spsc_ring_t g_c2s_ring;
-static r1_spsc_ring_t g_s2c_ring;
+static uint32_t g_c2s_lens[R1_LISTEN_C2S_SLOTS];
+static uint8_t g_c2s_data[R1_LISTEN_C2S_SLOTS][R1_LISTEN_C2S_PKT_MAX];
+static r1_spsc_ring_t g_c2s_ring = {
+    0, 0u, 0u, R1_LISTEN_C2S_MASK, R1_LISTEN_C2S_PKT_MAX, g_c2s_lens,
+    &g_c2s_data[0][0]};
+
+static uint32_t g_s2c_lens[R1_LISTEN_S2C_SLOTS];
+static uint8_t g_s2c_data[R1_LISTEN_S2C_SLOTS][R1_LISTEN_S2C_PKT_MAX];
+static r1_spsc_ring_t g_s2c_ring = {
+    0, 0u, 0u, R1_LISTEN_S2C_MASK, R1_LISTEN_S2C_PKT_MAX, g_s2c_lens,
+    &g_s2c_data[0][0]};
+
+static inline void ring_lock(r1_spsc_ring_t *r) {
+  while (InterlockedCompareExchange(&r->lock, 1, 0) != 0)
+    __asm__ __volatile__("pause" ::: "memory");
+}
+
+static inline void ring_unlock(r1_spsc_ring_t *r) {
+  InterlockedExchange(&r->lock, 0);
+}
 
 static int ring_push(r1_spsc_ring_t *r, const void *src, int len) {
   uint32_t head, tail, next;
-  if (!src || len <= 0 || (uint32_t)len > R1_LISTEN_PKT_MAX)
+  if (!src || len <= 0 || (uint32_t)len > r->pkt_max)
     return 0;
-  head = __atomic_load_n(&r->head, __ATOMIC_RELAXED);
-  tail = __atomic_load_n(&r->tail, __ATOMIC_ACQUIRE);
-  next = (head + 1u) & R1_LISTEN_RING_MASK;
-  if (next == tail)
+  ring_lock(r);
+  head = r->head;
+  tail = r->tail;
+  next = (head + 1u) & r->mask;
+  if (next == tail) {
+    ring_unlock(r);
     return 0; /* ring full: drop like UDP */
-  memcpy(r->data[head], src, (size_t)len);
+  }
+  memcpy(r->data + ((size_t)head * r->pkt_max), src, (size_t)len);
   r->lens[head] = (uint32_t)len;
-  __atomic_store_n(&r->head, next, __ATOMIC_RELEASE);
+  r->head = next;
+  ring_unlock(r);
   return 1;
 }
 
@@ -68,27 +103,35 @@ static int ring_pop(r1_spsc_ring_t *r, void *dst, int cap) {
   uint32_t tail, head, len;
   if (!dst || cap <= 0)
     return 0;
-  tail = __atomic_load_n(&r->tail, __ATOMIC_RELAXED);
-  head = __atomic_load_n(&r->head, __ATOMIC_ACQUIRE);
-  if (tail == head)
+  ring_lock(r);
+  tail = r->tail;
+  head = r->head;
+  if (tail == head) {
+    ring_unlock(r);
     return 0;
+  }
   len = r->lens[tail];
   if (len > (uint32_t)cap)
     len = (uint32_t)cap;
-  memcpy(dst, r->data[tail], len);
-  __atomic_store_n(&r->tail, (tail + 1u) & R1_LISTEN_RING_MASK,
-                   __ATOMIC_RELEASE);
+  memcpy(dst, r->data + ((size_t)tail * r->pkt_max), len);
+  r->tail = (tail + 1u) & r->mask;
+  ring_unlock(r);
   return (int)len;
 }
 
-static int ring_has_data(const r1_spsc_ring_t *r) {
-  return __atomic_load_n(&r->head, __ATOMIC_ACQUIRE) !=
-         __atomic_load_n(&r->tail, __ATOMIC_ACQUIRE);
+static int ring_has_data(r1_spsc_ring_t *r) {
+  int has;
+  ring_lock(r);
+  has = (r->head != r->tail);
+  ring_unlock(r);
+  return has;
 }
 
 static void ring_reset(r1_spsc_ring_t *r) {
-  __atomic_store_n(&r->head, 0u, __ATOMIC_RELEASE);
-  __atomic_store_n(&r->tail, 0u, __ATOMIC_RELEASE);
+  ring_lock(r);
+  r->head = 0u;
+  r->tail = 0u;
+  ring_unlock(r);
 }
 
 #define R1_LISTEN_CMD_SLOTS 32
