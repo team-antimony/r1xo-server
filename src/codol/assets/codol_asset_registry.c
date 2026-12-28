@@ -29,6 +29,12 @@
 #include "codol_xmodel_native.h"
 #include "codol_xsurface.h"
 #include "world.h"
+#if defined(R1_PROFILE_LISTEN) && defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include "cvar.h"
+extern cvar_t *com_sv_running;
+#endif
 #include <limits.h>
 #include <math.h>
 #include <stdarg.h>
@@ -788,6 +794,10 @@ static int mount_sources(const codol_zone_source_t *sources, size_t count,
       tail = entry;
     entry->next = pending;
     pending = entry;
+#if defined(R1_PROFILE_LISTEN) && defined(_WIN32)
+    if (i + 1u < count && (!com_sv_running || !com_sv_running->boolean))
+      Sleep(1);
+#endif
   }
   if (group)
     retire_archive_group_list(group);

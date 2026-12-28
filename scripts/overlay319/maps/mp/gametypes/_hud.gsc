@@ -86,6 +86,8 @@ fontPulse( player )
 	player endon( "disconnect" );
 	player endon( "joined_team" );
 	player endon( "joined_spectators" );
+	if ( player == level )
+		level endon( "match_start_timer_beginning" );
 
 	self changeFontScaleOverTime( self.inFrames * 0.05 );
 	self.fontScale = self.maxFontScale;

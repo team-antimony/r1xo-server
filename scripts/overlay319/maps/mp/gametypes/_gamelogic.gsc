@@ -979,7 +979,6 @@ matchStartTimerPC()
 
 matchStartTimer_Internal( countTime, matchStartTimer )
 {
-	waittillframeend; // wait till cleanup of previous start timer if multiple happen at once
 	visionSetNaked( "mpIntro", 0 );
 	
 	level endon( "match_start_timer_beginning" );
@@ -998,6 +997,7 @@ matchStartTimer_Internal( countTime, matchStartTimer )
 matchStartTimer( type, duration )
 {
 	level notify( "match_start_timer_beginning" );
+	waittillframeend; // wait for previous timer's fontPulse and HUD elements to finish cleanup
 
 	// CoDOL 3.19 round-start HUD: grayscale mpIntro vision, centered team name
 	// in team blue + team emblem above, small white prompt, and large blue timer.
@@ -1015,7 +1015,7 @@ matchStartTimer( type, duration )
 	
 	matchStartTimer = createServerFontString( "hudbig", 1.15 );
 	matchStartTimer setPoint( "CENTER", "CENTER", 0, 26 );
-	matchStartTimer.sort = 1001;
+	matchStartTimer.sort = 1002;
 	matchStartTimer.color = (0.28, 0.65, 1.0);
 	matchStartTimer.foreground = false;
 	matchStartTimer.hidewheninmenu = true;
@@ -1035,6 +1035,7 @@ matchStartTimer( type, duration )
 		visionSetNaked( getDvar( "mapname" ), 1.0 );
 	}
 	
+	matchStartTimer notify( "fontPulse" );
 	matchStartTimer destroyElem();
 	matchStartText destroyElem();
 	destroyMatchStartTeamHeaders( teamHeaders );

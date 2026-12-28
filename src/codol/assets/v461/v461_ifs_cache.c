@@ -738,7 +738,6 @@ int V461_IfsIsConfigured(void) {
 typedef struct {
   char name[MAX_PATH];
   uint64_t size;
-  uint64_t mtime;
 } ifs_fp_item_t;
 
 static int cmp_ifs_fp_item(const void *a, const void *b) {
@@ -786,21 +785,22 @@ uint64_t V461_IfsArchiveFingerprint(void) {
         str_to_lower(items[cnt].name);
         items[cnt].size = ((uint64_t)fd.nFileSizeHigh << 32) |
                           (uint64_t)fd.nFileSizeLow;
-        items[cnt].mtime = ((uint64_t)fd.ftLastWriteTime.dwHighDateTime << 32) |
-                           (uint64_t)fd.ftLastWriteTime.dwLowDateTime;
         ++cnt;
       } while (FindNextFileA(h, &fd));
       FindClose(h);
     }
   }
 
+  /* Retail 3.19 IIPS touches ftLastWriteTime on ff_*.ifs archives on boot
+   * without changing their immutable contents, so key only on archive count,
+   * sorted lowercase filename, and byte size. */
   if (cnt > 0u) {
     qsort(items, cnt, sizeof(*items), cmp_ifs_fp_item);
+    fp = V461_BinCacheFnv64Str(fp, "v461_ifs_fp_v2");
     fp = V461_BinCacheFnv64U32(fp, (uint32_t)cnt);
     for (i = 0; i < cnt; ++i) {
       fp = V461_BinCacheFnv64Str(fp, items[i].name);
       fp = V461_BinCacheFnv64U64(fp, items[i].size);
-      fp = V461_BinCacheFnv64U64(fp, items[i].mtime);
     }
   } else {
     fp = 0;

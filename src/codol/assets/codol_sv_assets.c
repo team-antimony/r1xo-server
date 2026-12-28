@@ -458,17 +458,36 @@ static int CODOL_RefreshIndexedNames(unsigned native_base,unsigned wire_base,uns
         unsigned handle=SV_GetConfigstringIndex(native_base+index);
         const char *name=(handle && handle!=sv.emptyConfigString) ? SL_ConvertToString(handle) : "";
         const char *old=CODOL_GetConfigstring(bank,wire_base+index),*p;
+        char clean[1024];
+        size_t len;
+        int trimmed=0;
         int recipient;
         if(!name) return 0;
-        if((!old && !*name) || (old && !strcmp(old,name))) continue;
-        for(p=name;*p;++p)
-            if((unsigned char)*p<=32 || *p==127 || *p=='"' || *p==';' || *p=='\\') return 0;
-        if(!CODOL_SetConfigstring(bank,wire_base+index,name)) return 0;
+        len=strlen(name);
+        if(len>=sizeof(clean)) return 0;
+        memcpy(clean,name,len+1);
+        while(len>0 && clean[len-1]==' ') {
+            clean[--len]='\0';
+            trimmed=1;
+        }
+        if((!old && !*clean) || (old && !strcmp(old,clean))) continue;
+        if(trimmed) {
+            Com_PrintWarning(CON_CHANNEL_SERVER,"CoDOL asset CS %u (wire %u): trimmed trailing space from '%s'\n",native_base+index,wire_base+index,name);
+        }
+        for(p=clean;*p;++p)
+            if((unsigned char)*p<=32 || *p==127 || *p=='"' || *p==';' || *p=='\\') {
+                Com_PrintWarning(CON_CHANNEL_SERVER,"CoDOL asset CS %u (wire %u): invalid token char 0x%02x in '%s'\n",native_base+index,wire_base+index,(unsigned char)*p,clean);
+                return 0;
+            }
+        if(!CODOL_SetConfigstring(bank,wire_base+index,clean)) {
+            Com_PrintWarning(CON_CHANNEL_SERVER,"CoDOL asset CS %u (wire %u): CODOL_SetConfigstring failed for '%s'\n",native_base+index,wire_base+index,clean);
+            return 0;
+        }
         /* These namespaces preserve native indices, including explicit clears. */
         for(recipient=0;recipient<sv_maxclients->integer;++recipient) {
             client_t *target=&svs.clients[recipient];
             if(target->state>=CS_PRIMED && target->gamestateSent)
-                SV_SendServerCommandNoLoss(target,"d %u %s",wire_base+index,name);
+                SV_SendServerCommandNoLoss(target,"d %u %s",wire_base+index,clean);
         }
     }
     return 1;

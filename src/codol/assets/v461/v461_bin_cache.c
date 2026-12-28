@@ -13,6 +13,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#include <dirent.h>
 #include <errno.h>
 #include <unistd.h>
 #endif
@@ -330,6 +331,77 @@ int V461_BinCacheLoad(const char *filename, uint32_t magic, uint32_t schema,
   return 1;
 }
 
+static void prune_stale_singleton_caches(const char *dir,
+                                         const char *keep_filename) {
+  static const char *const prefixes[] = {"v461_attach_", "v461_tables_",
+                                         "v461_ncs_base_"};
+  const char *matched_prefix = NULL;
+  size_t prefix_len = 0, i;
+  char full[640];
+
+  if (!dir || !dir[0] || !keep_filename || !keep_filename[0])
+    return;
+  for (i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); ++i) {
+    size_t plen = strlen(prefixes[i]);
+    if (strncmp(keep_filename, prefixes[i], plen) == 0) {
+      matched_prefix = prefixes[i];
+      prefix_len = plen;
+      break;
+    }
+  }
+  if (!matched_prefix)
+    return;
+
+#ifdef _WIN32
+  {
+    char pattern[640];
+    WIN32_FIND_DATAA fd;
+    HANDLE h;
+    (void)prefix_len;
+    if (snprintf(pattern, sizeof(pattern), "%s\\%s*.bin", dir,
+                 matched_prefix) >= (int)sizeof(pattern))
+      return;
+    h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE)
+      return;
+    do {
+      if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        continue;
+      if (_stricmp(fd.cFileName, keep_filename) == 0)
+        continue;
+      if (snprintf(full, sizeof(full), "%s\\%s", dir, fd.cFileName) <
+          (int)sizeof(full)) {
+        DeleteFileA(full);
+      }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+  }
+#else
+  {
+    DIR *dp = opendir(dir);
+    struct dirent *de;
+    if (!dp)
+      return;
+    while ((de = readdir(dp)) != NULL) {
+      size_t nlen = strlen(de->d_name);
+      if (nlen < prefix_len + 4u)
+        continue;
+      if (strncmp(de->d_name, matched_prefix, prefix_len) != 0)
+        continue;
+      if (strcmp(de->d_name + nlen - 4u, ".bin") != 0)
+        continue;
+      if (strcmp(de->d_name, keep_filename) == 0)
+        continue;
+      if (snprintf(full, sizeof(full), "%s/%s", dir, de->d_name) <
+          (int)sizeof(full)) {
+        remove(full);
+      }
+    }
+    closedir(dp);
+  }
+#endif
+}
+
 int V461_BinCacheSave(const char *filename, uint32_t magic, uint32_t schema,
                       uint64_t fingerprint, const void *buf, size_t len) {
   char dir[512], path[640], tmp[704];
@@ -389,6 +461,7 @@ int V461_BinCacheSave(const char *filename, uint32_t magic, uint32_t schema,
     return 0;
   }
 #endif
+  prune_stale_singleton_caches(dir, filename);
   return 1;
 }
 

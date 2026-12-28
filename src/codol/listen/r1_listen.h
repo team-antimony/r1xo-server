@@ -78,6 +78,7 @@ void R1_ListenProcessCommands(void);
 int R1_ListenRecvFromClient(void *buf, int buf_cap);
 int R1_ListenSendToClient(const void *data, int len);
 void R1_ListenLogLine(const char *msg);
+void R1_ListenNoteError(const char *msg);
 __attribute__((noreturn)) void R1_ListenLongjmpExit(int exit_code);
 __attribute__((noreturn)) void R1_ListenHandleFatal(const char *msg);
 #endif

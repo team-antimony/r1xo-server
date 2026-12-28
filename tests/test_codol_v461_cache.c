@@ -171,6 +171,32 @@ static void test_disk_roundtrip_and_invalidation(void) {
   CHECK(!V461_BinCacheLoad(fname, magic, schema, fp, &loaded, &loaded_len),
         "truncated cache file rejected");
 
+  /* Saving a new singleton cache must prune stale siblings with the same
+   * singleton prefix while leaving per-map caches untouched. */
+  {
+    const char *old_tbl = "v461_tables_0000000000000001.bin";
+    const char *new_tbl = "v461_tables_0000000000000002.bin";
+    const char *map_ncs = "v461_ncs_mp_nuked_0000000000000001.bin";
+    CHECK(V461_BinCacheSave(old_tbl, magic, schema, fp, payload, sizeof(payload)),
+          "save old singleton table cache");
+    CHECK(V461_BinCacheSave(map_ncs, magic, schema, fp, payload, sizeof(payload)),
+          "save per-map ncs cache");
+    CHECK(V461_BinCacheSave(new_tbl, magic, schema, fp, payload, sizeof(payload)),
+          "save new singleton table cache");
+    CHECK(!V461_BinCacheLoad(old_tbl, magic, schema, fp, &loaded, &loaded_len),
+          "stale singleton table cache pruned");
+    CHECK(V461_BinCacheLoad(new_tbl, magic, schema, fp, &loaded, &loaded_len),
+          "new singleton table cache kept");
+    free(loaded);
+    loaded = NULL;
+    CHECK(V461_BinCacheLoad(map_ncs, magic, schema, fp, &loaded, &loaded_len),
+          "per-map ncs cache untouched by singleton pruning");
+    free(loaded);
+    loaded = NULL;
+    remove_file(dir, new_tbl);
+    remove_file(dir, map_ncs);
+  }
+
   remove_file(dir, fname);
   V461_BinCacheSetTestDir(NULL);
 #ifdef _WIN32

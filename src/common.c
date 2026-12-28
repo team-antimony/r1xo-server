@@ -1364,6 +1364,11 @@ void QDECL Com_Error(int code, const char *fmt, ...) {
 
   if (code == ERR_DISCONNECT || code == ERR_SERVERDISCONNECT) {
     SV_Shutdown("Server disconnected");
+#ifdef R1_PROFILE_LISTEN
+    if (code == ERR_SERVERDISCONNECT) {
+      R1_ListenNoteError(com_errorMessage);
+    }
+#endif
     // make sure we can get at our local stuff
     /*FS_PureServerSetLoadedPaks("", "");*/
     com_errorEntered = qfalse;
@@ -1374,6 +1379,9 @@ void QDECL Com_Error(int code, const char *fmt, ...) {
                "********************\nERROR: %s\n********************\n",
                com_errorMessage);
     SV_Shutdown(va("Server crashed: %s", com_errorMessage));
+#ifdef R1_PROFILE_LISTEN
+    R1_ListenNoteError(com_errorMessage);
+#endif
     /*FS_PureServerSetLoadedPaks("", "");*/
     com_errorEntered = qfalse;
     mainThreadInError = qfalse;

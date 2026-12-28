@@ -102,6 +102,7 @@ static CRITICAL_SECTION g_state_lock;
 static volatile LONG g_lock_ready;
 static volatile LONG g_shutdown_requested;
 static volatile LONG g_inited;
+static volatile LONG g_spawn_pending;
 
 static char g_cfg_base_path[MAX_PATH];
 static char g_cfg_iips_path[MAX_PATH];
@@ -181,7 +182,7 @@ static void refresh_status_from_engine(void) {
     if (running) {
       g_status.state = R1_LISTEN_STATE_RUNNING;
       g_status.last_error[0] = '\0';
-    } else if (g_status.state != R1_LISTEN_STATE_ERROR) {
+    } else if (g_status.state != R1_LISTEN_STATE_ERROR && !g_spawn_pending) {
       g_status.state = R1_LISTEN_STATE_IDLE;
     }
   }
@@ -411,6 +412,7 @@ void R1_ListenProcessCommands(void) {
     Cbuf_AddText(cmd);
     Cbuf_AddText("\n");
     Cbuf_Execute();
+    InterlockedExchange(&g_spawn_pending, 0);
   }
 }
 
@@ -426,6 +428,15 @@ void R1_ListenLogLine(const char *msg) {
   r1_listen_log_cb_t cb = g_log_cb;
   if (cb && msg)
     cb(msg, g_log_user);
+}
+
+void R1_ListenNoteError(const char *msg) {
+  if (!g_inited)
+    return;
+  r1_listen_reset_loopback();
+  InterlockedExchange(&g_spawn_pending, 0);
+  set_state(R1_LISTEN_STATE_ERROR,
+            (msg && msg[0]) ? msg : "Server error");
 }
 
 __attribute__((noreturn)) void R1_ListenLongjmpExit(int exit_code) {
@@ -456,6 +467,7 @@ int __cdecl r1_listen_init(const r1_listen_init_cfg_t *cfg) {
     return 1; /* already initialized */
 
   g_shutdown_requested = 0;
+  g_spawn_pending = 0;
   g_cmd_head = 0;
   g_cmd_tail = 0;
   g_fatal_msg[0] = '\0';
@@ -514,7 +526,10 @@ int __cdecl r1_listen_spawn(const r1_listen_spawn_cfg_t *cfg) {
     return 0;
 
   r1_listen_reset_loopback();
-  set_state(R1_LISTEN_STATE_IDLE, "");
+  EnterCriticalSection(&g_state_lock);
+  InterlockedExchange(&g_spawn_pending, 1);
+  set_state_locked(R1_LISTEN_STATE_IDLE, "");
+  LeaveCriticalSection(&g_state_lock);
 
   if (cfg->pre_commands && cfg->pre_commands[0]) {
     pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%s\n",
@@ -532,7 +547,11 @@ int __cdecl r1_listen_spawn(const r1_listen_spawn_cfg_t *cfg) {
     pos += snprintf(buf + pos, sizeof(buf) - (size_t)pos, "%s %s\n",
                     cfg->cheats ? "devmap" : "map", cfg->mapname);
   }
-  return enqueue_cmd(buf);
+  if (!enqueue_cmd(buf)) {
+    InterlockedExchange(&g_spawn_pending, 0);
+    return 0;
+  }
+  return 1;
 }
 
 int __cdecl r1_listen_exec(const char *cmd) {
