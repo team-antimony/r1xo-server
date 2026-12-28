@@ -42,7 +42,41 @@ init()
 	game["strings"]["side_switch"] = &"MP_SWITCHING_SIDES";
 	game["strings"]["match_bonus"] = &"MP_MATCH_BONUS_IS";
 	
+	codolPreregisterSplashSounds();
+
 	level thread onPlayerConnect();
+}
+
+
+// Pre-register common splash sound aliases in CS_SOUNDS during level init so
+// the first medal/challenge/promotion in a match is already in the initial
+// gamestate and neither cold-faults a mid-kill 'd' configstring nor splits
+// the 8-command reliable snapshot budget between 'w' and 'p'.
+codolPreregisterSplashSounds()
+{
+	ent = spawn( "script_origin", ( 0, 0, 0 ) );
+	if ( !isDefined( ent ) )
+		return;
+
+	sounds = [];
+	sounds[0] = "mp_last_stand";
+	sounds[1] = "mp_challenge_complete";
+	sounds[2] = "mp_level_up";
+
+	for ( i = 0; i < sounds.size; i++ )
+	{
+		if ( soundExists( sounds[i] ) )
+			ent playLoopSound( sounds[i] );
+	}
+
+	ent stopLoopSound();
+	ent delete();
+}
+
+
+codolIsPlayableSplashSound( sound )
+{
+	return isDefined( sound ) && sound != "" && toLower( sound ) != "null";
 }
 
 
@@ -141,12 +175,17 @@ initNotifyMessage()
 	self.doingSplash[1] = undefined;
 	self.doingSplash[2] = undefined;
 	self.doingSplash[3] = undefined;
+	self.codolProtectedSplashActive = false;
 
 	self.splashQueue = [];
 	self.splashQueue[0] = [];
 	self.splashQueue[1] = [];
 	self.splashQueue[2] = [];
 	self.splashQueue[3] = [];
+
+	self.codolProtectedSplashActive = false;
+	self.codolProtectedSplashUntil = 0;
+	self.codolDeferredSplashDrain = false;
 }
 
 
@@ -206,6 +245,12 @@ dispatchNotify( slot )
 	if ( isDefined( self.doingSplash[slot] ) || !self.splashQueue[slot].size )
 		return;
 
+	if ( slot != 0 && !level.gameEnded && self codolProtectedSplashVisible() )
+	{
+		self codolScheduleDeferredSplashDrain();
+		return;
+	}
+
 	nextNotifyData = self.splashQueue[slot][0];
 	for ( i = 1; i < self.splashQueue[slot].size; i++ )
 		self.splashQueue[slot][i-1] = self.splashQueue[slot][i];
@@ -232,10 +277,70 @@ codolNoteClientSplash( duration )
 }
 
 
+// Retail 3.19 CG_ShowSplash (0x00613140 @ 0x006132B0..0x006132CE) closes
+// "splash", "sf_splash", and "sf_top_splash" on EVERY incoming 'w' command
+// regardless of slot -- even slot 1 ("challenge"), slot 2 ("playercard_splash"),
+// or slot 3 ("announcer_line"). Hold non-slot-0 'w' dispatches while one of
+// those three menus is active on slot 0; menus like "killstreak" are unaffected
+// and continue displaying alongside announcer_line simultaneously.
+codolMenuClosedByEverySplashCmd( menuName )
+{
+	return isDefined( menuName ) && ( menuName == "splash" || menuName == "sf_splash" || menuName == "sf_top_splash" );
+}
+
+
+codolNoteProtectedSplashWindow( duration )
+{
+	until = getTime() + int( duration * 1000 );
+	self.codolProtectedSplashActive = true;
+	if ( !isDefined( self.codolProtectedSplashUntil ) || self.codolProtectedSplashUntil < until )
+		self.codolProtectedSplashUntil = until;
+}
+
+
+codolProtectedSplashVisible()
+{
+	if ( isDefined( self.doingSplash ) && isDefined( self.doingSplash[0] ) && isDefined( self.codolProtectedSplashActive ) && self.codolProtectedSplashActive )
+		return true;
+
+	return isDefined( self.codolProtectedSplashUntil ) && getTime() < self.codolProtectedSplashUntil;
+}
+
+
+codolScheduleDeferredSplashDrain()
+{
+	if ( isDefined( self.codolDeferredSplashDrain ) && self.codolDeferredSplashDrain )
+		return;
+
+	self.codolDeferredSplashDrain = true;
+	self thread codolDrainDeferredSplashQueues();
+}
+
+
+codolDrainDeferredSplashQueues()
+{
+	self endon( "disconnect" );
+
+	while ( !level.gameEnded && self codolProtectedSplashVisible() )
+		wait ( 0.05 );
+
+	self.codolDeferredSplashDrain = false;
+	self dispatchNotify( 1 );
+	self dispatchNotify( 2 );
+}
+
+
 codolFinishNotify( slot )
 {
+	if ( slot == 0 )
+		self.codolProtectedSplashActive = false;
 	self.doingSplash[slot] = undefined;
 	self dispatchNotify( slot );
+	if ( slot == 0 && !self codolProtectedSplashVisible() )
+	{
+		self dispatchNotify( 1 );
+		self dispatchNotify( 2 );
+	}
 }
 
 
@@ -251,6 +356,9 @@ codolFinishNotify( slot )
 // The official tutorial videos show exactly this for streak-ready, inbound and
 // objective lines ("Captain" / "Counter-UAV standing by").  Aliases without a
 // subtitle get no caption.
+// On 3.19, CG_ShowSplash (0x006132B0) closes "splash"/"sf_splash"/"sf_top_splash"
+// on any 'w' command regardless of slot, so defer announcer_line until an active
+// slot-0 medal finishes.
 codolAnnouncerLine( alias )
 {
 	if ( self.isbot )
@@ -259,12 +367,37 @@ codolAnnouncerLine( alias )
 	if ( !isDefined( soundAliasSubtitle( alias ) ) )
 		return;
 
+	if ( self codolProtectedSplashVisible() )
+	{
+		self thread codolShowAnnouncerLineDeferred();
+		return;
+	}
+
 	// No C1 menu reads a splash record for this row. Slot 3 is the one no
 	// other C1 splash menu uses (0 splash/killstreak, 1 challenge, 2 card)
 	// that C1 still expires: its per-frame splash timer 0x44e390 walks slots
 	// 0..3 only and closes each slot's column-11 menu when start + duration
 	// passes, so a slot-4 announcer_line menu would never close.
 	self ShowHudSplash( "announcer_line", 3 );
+}
+
+
+codolShowAnnouncerLineDeferred()
+{
+	self notify( "codol_announcer_line_defer" );
+	self endon( "codol_announcer_line_defer" );
+	self endon( "disconnect" );
+
+	deadline = getTime() + 1500;
+	while ( self codolProtectedSplashVisible() )
+	{
+		if ( getTime() >= deadline || level.gameEnded )
+			return;
+		wait ( 0.05 );
+	}
+
+	if ( !level.gameEnded )
+		self ShowHudSplash( "announcer_line", 3 );
 }
 
 
@@ -337,7 +470,7 @@ showNotifyMessage( notifyData )
 	
 	self thread resetOnCancel();
 
-	if ( isDefined( notifyData.sound ) )
+	if ( codolIsPlayableSplashSound( notifyData.sound ) )
 		self playLocalSound( notifyData.sound );
 
 	if ( isDefined( notifyData.leaderSound ) )
@@ -594,6 +727,7 @@ playerCardSplashNotify( splashRef, player, optionalNumber )
 {
 	self endon ( "disconnect" );
 	waittillframeend;
+	wait ( 0.05 );
 
 	if ( level.gameEnded )
 		return;
@@ -676,6 +810,11 @@ actionNotifyMessage( actionData )
 		if ( isDefined( actionData.actionSlot ) )
 			self setActionSlotHelp( actionData.actionSlot );
 		
+		duration = stringToFloat( tableLookup( "mp/splashTable.csv", 0, actionData.name, 4 ) );
+		if ( !isDefined( duration ) || duration <= 0 )
+			duration = 2.0;
+		menuName = tableLookup( "mp/splashTable.csv", 0, actionData.name, 11 );
+
 		if ( isDefined( actionData.optionalNumber ) )
 			self ShowHudSplash( actionData.name, actionData.slot, actionData.optionalNumber );
 		else
@@ -683,12 +822,11 @@ actionNotifyMessage( actionData )
 	
 		self.doingSplash[ slot ] = actionData;
 	
-		duration = stringToFloat( tableLookup( "mp/splashTable.csv", 0, actionData.name, 4 ) );
-		if ( !isDefined( duration ) || duration <= 0 )
-			duration = 2.0;
 		self codolNoteClientSplash( duration );
+		if ( slot == 0 && codolMenuClosedByEverySplashCmd( menuName ) )
+			self codolNoteProtectedSplashWindow( duration );
 		
-		if ( isDefined( actionData.sound ) && actionData.sound != "" )
+		if ( codolIsPlayableSplashSound( actionData.sound ) )
 			self playLocalSound( actionData.sound );
 	
 		if ( isDefined( actionData.leaderSound ) )
@@ -773,6 +911,7 @@ resetNotify()
 	self.doingSplash[1] = undefined;
 	self.doingSplash[2] = undefined;
 	self.doingSplash[3] = undefined;
+	self.codolProtectedSplashActive = false;
 
 	// Keep queued rewards. The original workers convert rank/challenge entries
 	// to postgame state when gameEnded is set; do not strand that queue.

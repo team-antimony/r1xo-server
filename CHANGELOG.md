@@ -7,6 +7,10 @@ history from the previous scheme; the CoD4x server history follows them.
 
 ## Unreleased
 
+- Fixed: prevent 3.19 slot-1/2/3 splashes (`playercard_splash`, `challenge`, `announcer_line`) from closing active
+  slot-0 kill medals (`splash`/`sf_splash`/`sf_top_splash`) after 1 frame via `CG_ShowSplash` (`0x006132B0`), filter
+  literal `"null"` column-9 splash sounds, and pre-register `mp_last_stand`, `mp_challenge_complete`, and `mp_level_up`
+  in `CS_SOUNDS` during level init. (`scripts/overlay319/maps/mp/gametypes/_hud_message.gsc`)
 - Fixed (In-process Listen Server 32-bit VA & `ERR_DROP` Recovery): Eliminated 32-bit virtual-address exhaustion and
   75 s stall timeouts when loading multi-zone `coop_survival_*` maps (`mp_cross_fire`, `mp_mountain`) inside
   `r1-listen.dll`:
