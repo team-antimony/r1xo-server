@@ -46,6 +46,21 @@ int main(void)
     assert(!memcmp(&before,&scale,sizeof(scale)));
     bindings.font_scale_from=before.from; bindings.font_scale_start=before.start; bindings.font_scale_duration=before.duration;
     assert(CODOL_BuildEngineHudElement(&wire,&player.ps.hud.archival[0],&bindings));
+    {
+        /* AGENTS.md §2 protected baseline: HUD fonts 0..15 (font8..font15) valid, -1/16 rejected. */
+        hudelem_t font_probe = player.ps.hud.archival[0];
+        int fidx;
+        for (fidx = 0; fidx <= 15; ++fidx) {
+            font_probe.font = fidx;
+            assert(CODOL_BuildEngineHudElement(&wire, &font_probe, &bindings));
+            assert(field(&wire, 0x24) == (uint32_t)fidx);
+        }
+        font_probe.font = -1;
+        assert(!CODOL_BuildEngineHudElement(&wire, &font_probe, &bindings));
+        font_probe.font = 16;
+        assert(!CODOL_BuildEngineHudElement(&wire, &font_probe, &bindings));
+        assert(CODOL_BuildEngineHudElement(&wire,&player.ps.hud.archival[0],&bindings));
+    }
     { float f; uint32_t bits=field(&wire,0x18); memcpy(&f,&bits,4); assert(f==2); }
     assert(field(&wire,0x1c)==2000 && field(&wire,0x20)==1000);
     detached=player.ps.hud; assert(!CODOL_GetHudFontScale(&detached.archival[0],&scale));

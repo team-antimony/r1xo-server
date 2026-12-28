@@ -359,9 +359,19 @@ $(foreach d,$(CODOL_DIRS),$(eval $(call CODOL_AREA_RULES,$(d))))
 compile-db:
 	python3 tools/gen_compile_db.py
 
+UNAME_S := $(shell uname -s 2>/dev/null)
+ifneq (,$(filter Windows_NT,$(OS)))
+PYTHON ?= python
+else ifneq (,$(findstring MSYS,$(UNAME_S))$(findstring MINGW,$(UNAME_S)))
+PYTHON ?= python
+else
+PYTHON ?= python3
+endif
+
 lint:
-	python3 tools/lint_codol.py
-	python3 tools/lint_gsc.py scripts/r1
+	$(PYTHON) tools/lint_codol.py
+	$(PYTHON) tools/lint_gsc.py scripts/r1
+	$(PYTHON) tools/lint_gsc.py --syntax-only --allow-println --allow-legacy-numeric-font scripts/overlay319
 
 ################################
 # A rule to build assemler code.
@@ -467,7 +477,7 @@ test-codol-atomic-file: | $(OBJ_DIR)
 	$(CC) -m32 -O1 -g -D_GNU_SOURCE -Isrc/codol/net tests/test_codol_atomic_file.c src/codol/net/codol_atomic_file.c -o $(OBJ_DIR)/test_codol_atomic_file$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_atomic_file$(BIN_EXT)
 
-test-codol: test-external test-codol-weapon-state-map test-codol-missile test-codol-match-status test-codol-radius-distance test-codol-peer-pool test-codol-session-reservation test-codol-atomic-file | $(OBJ_DIR)
+test-codol: test-external test-codol-weapon-state-map test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-baseline test-codol-missile test-codol-match-status test-codol-radius-distance test-codol-peer-pool test-codol-session-reservation test-codol-atomic-file | $(OBJ_DIR)
 	$(CC) -m32 -msse2 -O1 -g -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) -ffunction-sections -fdata-sections tests/test_codol_pure.c src/codol/net/codol_pure.c src/sv_client.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_pure
 	./$(OBJ_DIR)/test_codol_pure
 	$(CC) -m32 -O1 -g $(CODOL_INC) tests/test_codol_stats.c src/codol/stats/codol_stats.c src/codol/stats/codol_profile_updates.c -o $(OBJ_DIR)/test_codol_stats
@@ -650,6 +660,33 @@ test-codol: test-external test-codol-weapon-state-map test-codol-missile test-co
 	$(CC) -m32 -O1 -ffunction-sections -fdata-sections -DCODOL_SERVER -D_GNU_SOURCE $(CODOL_INC) tests/test_codol_stream_fs.c src/codol/assets/codol_sv_xmodel.c src/codol/assets/codol_stream_model.c -Wl,--gc-sections -o $(OBJ_DIR)/test_codol_stream_fs$(BIN_EXT)
 	./$(OBJ_DIR)/test_codol_stream_fs$(BIN_EXT)
 	python3 tests/test_codol_iwd_crypto.py
+endif
+
+# Standalone portable 32-bit C & Python tests (run on both Windows MSYS2 and Linux/CI).
+.PHONY: test-codol-weapon-state-map-portable
+test-codol-weapon-state-map-portable: | $(OBJ_DIR)
+	$(CC) -m32 -O1 -g $(CODOL_INC) tests/test_codol_319_weapon_state_map.c src/codol/r319/codol_319_weapon_state_map.c -o $(OBJ_DIR)/test_codol_319_weapon_state_map$(BIN_EXT)
+	./$(OBJ_DIR)/test_codol_319_weapon_state_map$(BIN_EXT)
+
+.PHONY: test-codol-v461-cache
+test-codol-v461-cache: | $(OBJ_DIR)
+	$(CC) -m32 -O1 -g -Wall -Wextra -Werror $(CODOL_INC) tests/test_codol_v461_cache.c src/codol/assets/v461/v461_bin_cache.c -o $(OBJ_DIR)/test_codol_v461_cache$(BIN_EXT)
+	./$(OBJ_DIR)/test_codol_v461_cache$(BIN_EXT)
+
+.PHONY: test-codol-baseline
+test-codol-baseline: | $(OBJ_DIR)
+	$(CC) -m32 -O1 -g -Wall -Wextra -Werror -DCODOL_SERVER $(CODOL_INC) tests/test_codol_baseline_319_c.c src/codol/r319/codol_319_weapon_state_map.c -o $(OBJ_DIR)/test_codol_baseline_319_c$(BIN_EXT)
+	./$(OBJ_DIR)/test_codol_baseline_319_c$(BIN_EXT)
+	$(PYTHON) tests/test_codol_baseline_319.py
+
+.PHONY: test-codol-portable
+test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-baseline
+	$(PYTHON) tools/verify_script_provenance.py --skip-if-missing --ratchet-known
+	$(PYTHON) tests/oracle_319/test_oracle_319.py
+	$(PYTHON) tests/test_codol_dmz_wire.py
+ifeq ($(PYTHON),python3)
+	$(PYTHON) tests/test_codol_stream_models.py
+	$(PYTHON) tests/test_codol_iwd_crypto.py
 endif
 
 # Differential/golden test for the 3.19 PM_Weapon modules, including one

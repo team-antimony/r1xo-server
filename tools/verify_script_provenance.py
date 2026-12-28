@@ -99,6 +99,15 @@ def classify_native_zip(nat_zip: Path, ref_2697: dict[str, str]):
     return tier1a, tier1b, tier2
 
 
+KNOWN_LEGACY_TIER2 = frozenset({
+    "maps/mp/equipment/_bouncingbetty.gsc",
+    "maps/mp/gametypes/_deathicons.gsc",
+    "maps/mp/gametypes/borg.gsc",
+    "maps/mp/gametypes/cha.gsc",
+    "zm/aitype/zombie_dog.gsc",
+})
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Verify 3-tier GSC provenance in r1xo-server.")
     ap.add_argument("--scripts-dir", type=Path, default=ROOT / "scripts" / "overlay319")
@@ -107,9 +116,16 @@ def main() -> int:
     ap.add_argument("--ref-2697", type=Path, default=DEFAULT_2697_DIR)
     ap.add_argument("--threshold", type=float, default=0.50)
     ap.add_argument("--json-out", type=Path, default=None)
+    ap.add_argument("--skip-if-missing", action="store_true",
+                    help="Exit 0 with SKIP notice when local native-scripts.zip is absent (CI runners)")
+    ap.add_argument("--ratchet-known", action="store_true",
+                    help="Fail on any missing SPDX or any Tier-2 violation outside the 5 tracked legacy backlog files")
     args = ap.parse_args()
 
     if not args.native_zip.exists():
+        if args.skip_if_missing:
+            print(f"SKIP: native-scripts.zip not found at {args.native_zip}")
+            return 0
         print(f"ERROR: native-scripts.zip not found at {args.native_zip}", file=sys.stderr)
         return 2
 
@@ -197,13 +213,19 @@ def main() -> int:
     print(f"  Independent clean-room / r1xo:       {report['independent_clean_room']}")
     print(f"  Tier 2 VIOLATIONS:                   {len(report['tier2_violations'])}")
 
+    hard_tier2 = []
     for v in report["tier1a_missing_spdx"]:
         print(f"  FAIL [MISSING_SPDX] {v['path']} (overlap={v['overlap']})")
     for v in report["tier2_violations"]:
-        print(f"  FAIL [TIER2_OVERLAP] {v['path']} vs {v['tier2_match']} "
-              f"(non-2697 overlap={v['non_2697_overlap']}, matched={v['matched_lines']})")
+        if args.ratchet_known and v["path"] in KNOWN_LEGACY_TIER2:
+            print(f"  WARN [KNOWN_BACKLOG] {v['path']} vs {v['tier2_match']} "
+                  f"(non-2697 overlap={v['non_2697_overlap']}, matched={v['matched_lines']})")
+        else:
+            hard_tier2.append(v)
+            print(f"  FAIL [TIER2_OVERLAP] {v['path']} vs {v['tier2_match']} "
+                  f"(non-2697 overlap={v['non_2697_overlap']}, matched={v['matched_lines']})")
 
-    return 1 if (report["tier2_violations"] or report["tier1a_missing_spdx"]) else 0
+    return 1 if (hard_tier2 or report["tier1a_missing_spdx"]) else 0
 
 
 if __name__ == "__main__":

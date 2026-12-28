@@ -38,16 +38,11 @@ jobs:
 
       - name: Run 32-bit native 3.19 unit and wire tests
         run: |
-          make test-codol-pmweapon-diff
-          make test-codol-weapon-state-map
-          make test-codol-altfire
+          make test-codol-portable
           make test-codol-match-status
           make test-codol-radius-distance
           make test-codol-peer-pool
           make test-codol-atomic-file
-          python3 tests/oracle_319/test_oracle_319.py
-          python3 tests/test_codol_stream_models.py
-          python3 tests/test_codol_iwd_crypto.py
 
   build-windows:
     runs-on: windows-2022
@@ -76,17 +71,15 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\BUILD-CODOL-DEBUG.ps1 -Jobs 4
 
-      - name: Run 3.19 PM_Weapon & snapshot oracle tests (Win32)
+      - name: Run 3.19 PM_Weapon, baseline & snapshot oracle tests (Win32)
         shell: pwsh
         run: |
           $env:PATH = 'C:\msys64\mingw32\bin;C:\msys64\usr\bin;' + $env:PATH
           $env:TMP = Join-Path $PWD 'obj\_tmp'
           $env:TEMP = $env:TMP
-          & C:\msys64\usr\bin\make.exe test-codol-pmweapon-diff
+          New-Item -ItemType Directory -Force $env:TMP | Out-Null
+          & C:\msys64\usr\bin\make.exe test-codol-portable
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & C:\msys64\usr\bin\make.exe test-codol-altfire
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tests/oracle_319/test_oracle_319.py
 
       - uses: actions/upload-artifact@v4
         with:
