@@ -1243,6 +1243,8 @@ void Scr_AddStockMethods() {
   Scr_AddMethod("canmantle", CODOL_Scr_CanMantle, 0);
   Scr_AddMethod("forcemantle", CODOL_Scr_ForceMantle, 0);
   Scr_AddMethod("laststandrevive", CODOL_Scr_LastStandRevive, 0);
+  Scr_AddMethod("codol_enterLastStand", CODOL_Scr_EnterLastStand, 0);
+  Scr_AddMethod("codol_setActorWeapon", CODOL_Scr_SetActorWeapon, 0);
   Scr_AddMethod("playerhide", CODOL_Scr_PlayerHide, 0);
   Scr_AddMethod("worldpointinreticle_circle",
                 CODOL_Scr_WorldPointInReticleCircle, 0);

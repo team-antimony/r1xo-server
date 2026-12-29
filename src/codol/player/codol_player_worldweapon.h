@@ -15,6 +15,9 @@ int CODOL_PlayerWorldWeaponOwner(unsigned entity);
 unsigned CODOL_PlayerWorldWeaponEntity(unsigned client, unsigned hand);
 /* The tag name that world gun entity is linked to on its player, NULL when none. */
 const char *CODOL_PlayerWorldWeaponTag(unsigned entity);
+/* Attach or clear a linked 3.19 script_model world weapon on an AI actor's tag_weapon_right. */
+struct gentity_s;
+int CODOL_SetActorWorldWeapon(struct gentity_s *actor, const char *weapon_name);
 /* Re-arms the per-(cause,tag) entity-link warnings. A link that cannot be
  * published is otherwise invisible, and the previous global eight-message cap
  * was exhausted during boot by one repeating tag. */

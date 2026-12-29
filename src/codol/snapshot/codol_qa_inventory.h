@@ -38,8 +38,14 @@ void CODOL_QAClientSentGamestate(int client);
 /* 3.19.26.22 weapon numbers (codol_319_csmap.h) <-> engine weapons, by name. */
 int CODOL_319WeaponToEngineOwned(const playerState_t *ps, unsigned id319);
 int CODOL_319WeaponFromEngine(unsigned engine);
+/* Precompose a 3.19 weapon with its declared default parts so its composed slot is
+ * announced before first use (players' Last Stand pistols, Survival/PvE actor guns). */
+int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part);
 /* the 3.19 number a player's engine weapon goes out as (a composed 3.19 weapon when the server composes it) */
 int CODOL_319WeaponForClient(int client, unsigned engine);
+/* the 3.19 number a linked world-gun mover goes out as: player client's composed gun when
+ * owner >= 0, else the default-parts composed 3.19 gun for an actor/world mover. */
+int CODOL_319WeaponForWorldGun(int owner, unsigned engine);
 /* Per-client alias between server's reserved composed alt-fire slot (parent + 1) and the slot
  * the 3.19 client actually allocated for that alt-fire (e.g. after gamestate precomposed weapons). */
 void CODOL_319RecordClientAltWire(int client, unsigned server_alt, unsigned client_alt);

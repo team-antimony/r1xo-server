@@ -271,8 +271,8 @@ setupActor( type, body )
 	else
 		self character\character_so_survival::main( type );
 
-	self attachSurvivalWeapon( type );
 	self setupActorCombatBand( type );
+	self attachSurvivalWeapon( type );
 }
 
 survivalFireRange( type )
@@ -312,12 +312,18 @@ survivalFireWeapon( type )
 attachSurvivalWeapon( type )
 {
 	wmodel = survivalWeaponModel( type );
-	if ( !isDefined( wmodel ) || wmodel == "" || wmodel == "tag_origin" )
+	if ( isDefined( wmodel ) && wmodel != "" && wmodel != "tag_origin" &&
+	     isDefined( level.survival_weapon_models ) && isDefined( level.survival_weapon_models[ wmodel ] ) )
+	{
+		self attach( wmodel, "tag_weapon_right", true );
+		self.survival_weapon_model = wmodel;
 		return;
-	if ( !isDefined( level.survival_weapon_models ) || !isDefined( level.survival_weapon_models[ wmodel ] ) )
-		return;
-	self attach( wmodel, "tag_weapon_right", true );
-	self.survival_weapon_model = wmodel;
+	}
+	if ( !self.survival_shield && isDefined( self.survival_fire_weapon ) &&
+	     self.survival_fire_weapon != "" && self.survival_fire_weapon != "defaultweapon_mp" )
+	{
+		self codol_setActorWeapon( self.survival_fire_weapon );
+	}
 }
 
 survivalWeaponModel( type )
@@ -382,6 +388,7 @@ precacheActor( type, body )
 		if ( isDefined( fweapon ) && !isDefined( level.survival_fire_weapons[ fweapon ] ) )
 		{
 			precacheItem( fweapon );
+			codol_getActorWeaponRecipe( fweapon );
 			level.survival_fire_weapons[ fweapon ] = true;
 		}
 	}
@@ -667,22 +674,41 @@ survivalFireBurst( target, cfg )
 		scale = scale * 1.35;
 	spread = cfg.spread * scale;
 
+	self.survival_firing = true;
+	self notify( "survival_fire_burst" );
 	for ( shot = 0; shot < cfg.rounds; shot++ )
 	{
 		if ( !isAlive( self ) || !( target combatStanding() ) )
+		{
+			self.survival_firing = false;
 			return;
+		}
 		eye = self getEye();
 		aim = target getShootAtPos();
 		dir = vectorNormalize( aim - eye );
 		muzzle = eye + dir * 24;
 		if ( !bulletTracePassed( muzzle, aim, false, self ) )
+		{
+			self.survival_firing = false;
 			return;
+		}
 		jitter = ( randomFloatRange( 0 - spread, spread ), randomFloatRange( 0 - spread, spread ), randomFloatRange( 0 - spread * 0.6, spread * 0.6 ) );
 		magicBullet( self.survival_fire_weapon, muzzle, aim + jitter, self );
 		self.survival_last_sight = getTime();
 		self.survival_peek_fired = true;
+		self notify( "survival_shot_fired" );
 		if ( shot + 1 < cfg.rounds )
 			wait( cfg.shotDelay );
+	}
+	self.survival_firing = false;
+	if ( !isDefined( self.survival_burst_count ) )
+		self.survival_burst_count = 0;
+	self.survival_burst_count++;
+	if ( self.survival_burst_count >= 4 )
+	{
+		self.survival_burst_count = 0;
+		self.survival_reload_pending = true;
+		self notify( "survival_reload" );
 	}
 }
 
@@ -692,6 +718,8 @@ survivalTryMelee( target, reach, dmg )
 		return false;
 	if ( distanceSquared( self.origin, target.origin ) > reach * reach )
 		return false;
+	self.survival_melee_swing = getTime();
+	self notify( "survival_melee" );
 	if ( target combatStanding() )
 		target doDamage( dmg, self.origin, self, self );
 	return true;
@@ -765,6 +793,21 @@ survivalCombatThink()
 	}
 }
 
+spawnWaveJuggernauts( juggernauts, difficulty )
+{
+	spawned = 0;
+	if ( juggernauts == "" )
+		return 0;
+	jugs = strTok( juggernauts, " " );
+	for ( i = 0; i < jugs.size; i++ )
+	{
+		classname = classForToken( jugs[ i ] );
+		if ( isDefined( classname ) && isDefined( spawnEnemy( classname, difficulty ) ) )
+			spawned++;
+	}
+	return spawned;
+}
+
 spawnWaveEnemies( wave )
 {
 	table = waveTable();
@@ -796,36 +839,21 @@ spawnWaveEnemies( wave )
 			codolprintln( "CoDOL survival: wave " + wave + " unknown token " + tokens[ i ] );
 			continue;
 		}
-
 		count = 1;
 		if ( i < counts.size && counts[ i ] != "" )
 			count = int( counts[ i ] );
-
 		for ( j = 0; j < count; j++ )
 			if ( isDefined( spawnEnemy( classname, difficulty ) ) )
 				spawned++;
 	}
 
-	// Juggernaut targets are one actor each (jug_regular jug_regular ...).
-	if ( juggernauts != "" )
-	{
-		jugs = strTok( juggernauts, " " );
-		for ( i = 0; i < jugs.size; i++ )
-		{
-			classname = classForToken( jugs[ i ] );
-			if ( isDefined( classname ) && isDefined( spawnEnemy( classname, difficulty ) ) )
-				spawned++;
-		}
-	}
-
-	// Aerial support: counted and reported, never silently dropped.
+	spawned += spawnWaveJuggernauts( juggernauts, difficulty );
 	if ( aerial != "" )
 	{
 		air = strTok( aerial, " " );
 		level.survival_aerial_pending = level.survival_aerial_pending + air.size;
 		codolprintln( "CoDOL survival: wave " + wave + " air support x" + air.size + " not spawned (no vehicle driver port)" );
 	}
-
 	codolprintln( "CoDOL survival: wave " + wave + " spawned " + spawned + " enemies (" + difficulty + ")" );
 	return spawned;
 }

@@ -102,6 +102,107 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         self.assertIn("recordChallengeProgress(", match)
         self.assertIn("endMatch(", match)
 
+    def test_default_and_actor_weapon_recipes_precompose_319(self):
+        pve = read_text("src/codol/script/codol_script_pve_builtins.c")
+        self.assertIn(
+            "CODOL_319PrecomposeGun",
+            pve,
+            "codol_getDefaultWeapon must precompose the 3.19 default-parts weapon slot",
+        )
+        host = read_text("src/codol/script/codol_script_host.c")
+        self.assertIn(
+            "CODOL_319PrecomposeGun",
+            host,
+            "codol_getActorWeaponRecipe must precompose default-parts 3.19 weapons",
+        )
+
+    def test_actor_world_weapons_supported_in_worldweapon_and_snapshot(self):
+        ww = read_text("src/codol/player/codol_player_worldweapon.c")
+        self.assertIn(
+            "CODOL_SetActorWorldWeapon",
+            ww,
+            "codol_player_worldweapon.c must manage linked script_model world guns for ET_ACTOR",
+        )
+        snap = read_text("src/sv_snapshot.c")
+        self.assertIn(
+            "CODOL_319WeaponForWorldGun",
+            snap,
+            "sv_snapshot.c must resolve 3.19 composed world-gun slots for both players and actors",
+        )
+        surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
+        self.assertIn(
+            "codol_setActorWeapon",
+            surv,
+            "_survival.gsc must attach real 3.19 composed world weapons onto soldiers",
+        )
+
+    def test_generic_human_blend_nodes_registered_for_production(self):
+        ma = read_text("src/codol/assets/codol_model_animation.c")
+        self.assertIn(
+            "stand_and_crouch",
+            ma,
+            "codol_model_animation.c must register generic_human blend nodes for developer==0 resolution",
+        )
+        self.assertIn("add_fire", ma)
+        self.assertIn("exposed_aiming", ma)
+
+    def test_coop_soldier_animscripts_have_smooth_stance_transitions_and_combat(self):
+        move = read_text("scripts/overlay319/coop/animscripts/coop_soldier_move.gsc")
+        self.assertIn("%stand_2_run_f_2", move)
+        self.assertIn("%crouch_2run_f", move)
+        self.assertIn("%run_n_gun_f", move)
+        self.assertIn("%riotshield_crouchwalk_f", move)
+        stop = read_text("scripts/overlay319/coop/animscripts/coop_soldier_stop.gsc")
+        self.assertIn("%exposed_stand_2_crouch", stop)
+        self.assertIn("%exposed_crouch_2_stand", stop)
+        self.assertIn("%run_2_stand_f_6", stop)
+        self.assertIn("%exposed_crouch_aim_5", stop)
+        combat = read_text("scripts/overlay319/coop/animscripts/coop_soldier_combat.gsc")
+        self.assertIn("%stand_2_melee_1", combat)
+        self.assertIn("%riotshield_basha_attack", combat)
+        pain = read_text("scripts/overlay319/coop/animscripts/coop_soldier_pain.gsc")
+        self.assertIn("%exposed_crouch_pain_chest", pain)
+        death = read_text("scripts/overlay319/coop/animscripts/coop_soldier_death.gsc")
+        self.assertIn("%exposed_crouch_death_fetal", death)
+        for rel in (
+            "scripts/overlay319/coop/animscripts/coop_soldier_init.gsc",
+            "scripts/overlay319/coop/animscripts/coop_soldier_move.gsc",
+            "scripts/overlay319/coop/animscripts/coop_soldier_stop.gsc",
+            "scripts/overlay319/coop/animscripts/coop_soldier_combat.gsc",
+            "scripts/overlay319/coop/animscripts/coop_soldier_pain.gsc",
+            "scripts/overlay319/coop/animscripts/coop_soldier_death.gsc",
+        ):
+            lines = (ROOT / rel).read_text(encoding="utf-8", errors="replace").splitlines(True)
+            errs = lint_gsc.lint_lines(lines, rel, forbid_numeric_font=True)
+            self.assertEqual([], errs, f"GSC lint errors in {rel}: {errs}")
+
+    def test_survival_laststand_uses_engine_pm_laststand_composed_pistol_and_vfx(self):
+        ls_c = read_text("src/codol/script/codol_script_laststand.c")
+        self.assertIn(
+            "CODOL_Scr_EnterLastStand",
+            ls_c,
+            "codol_script_laststand.c must expose codol_enterLastStand for true PM_LASTSTAND",
+        )
+        vm = read_text("src/scr_vm_main.c")
+        self.assertIn("codol_enterLastStand", vm)
+        ls = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc")
+        self.assertIn("codol_enterLastStand()", ls)
+        self.assertIn("laststandrevive()", ls)
+        self.assertIn("codol_getDefaultWeapon(", ls)
+        self.assertIn("takeAllWeapons()", ls)
+        self.assertIn("visionSetNakedForPlayer(", ls)
+        self.assertIn("setBlurForPlayer(", ls)
+        self.assertNotIn(
+            'self iprintlnbold( "DOWNED!',
+            ls,
+            "must not double-print DOWNED banner over the downed HUD",
+        )
+        lines = (ROOT / "scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc").read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines(True)
+        errs = lint_gsc.lint_lines(lines, "_survival_laststand.gsc", forbid_numeric_font=True)
+        self.assertEqual([], errs, f"GSC lint errors in _survival_laststand.gsc: {errs}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

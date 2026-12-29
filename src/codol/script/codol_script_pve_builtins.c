@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_script_pve_builtins.h"
 #include "codol_script_profile_loadout.h"
+#include "codol_qa_inventory.h"
 #include "codol_backend_tokens.h"
 #include "codol_sv_state.h"
 #include "bg_public.h"
@@ -104,7 +105,10 @@ static void CODOL_Scr_GetDefaultWeapon(void)
         return;
     }
     fallback = Scr_GetString(0);
-    Scr_AddString(fallback ? fallback : "ak47_mp");
+    if (!fallback || !fallback[0])
+        fallback = "ak47_mp";
+    CODOL_319PrecomposeGun(fallback, NULL);
+    Scr_AddString(fallback);
 }
 
 static void CODOL_Scr_WeaponSourceAvailable(void)

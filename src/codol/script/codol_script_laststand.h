@@ -35,10 +35,13 @@ qboolean CODOL_Martyrdom_IsEnabled(const struct gentity_s *ent);
  * the ClientEndFrame pm_type override, re-enables normal damage handling and
  * re-arms the entry gate for the next lethal hit.  Safe on a player who is
  * not downed. */
+void CODOL_LastStand_Enter(struct gentity_s *ent);
 void CODOL_LastStand_Revive(struct gentity_s *ent);
 
 /* <player> laststandrevive() */
 void CODOL_Scr_LastStandRevive(scr_entref_t ref);
+/* <player> codol_enterLastStand() */
+void CODOL_Scr_EnterLastStand(scr_entref_t ref);
 
 #ifdef __cplusplus
 }

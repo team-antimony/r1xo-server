@@ -9,7 +9,7 @@ main()
 	if ( !isDefined( self.a ) )
 		self.a = spawnStruct();
 	self.a.pose = "stand";
-	self.a.movement = "run";
+	self.a.movement = "stop";
 
 	self.animplaybackrate = 1.0;
 	self.moveplaybackrate = 1.0;
@@ -17,5 +17,13 @@ main()
 		self.moveplaybackrate = self.survival_speed;
 
 	self.safetochangescript = true;
-	self setFlaggedAnimKnobAll( "initanim", %cqb_stand_idle, %body, 1, 0.1, self.animplaybackrate );
+	if ( isDefined( self.survival_shield ) && self.survival_shield )
+	{
+		self.a.pose = "crouch";
+		self setFlaggedAnimKnobAll( "initanim", %riotshield_crouch_aim_5, %body, 1, 0.15, self.animplaybackrate );
+	}
+	else
+	{
+		self setFlaggedAnimKnobAll( "initanim", %cqb_stand_idle, %body, 1, 0.15, self.animplaybackrate );
+	}
 }

@@ -118,6 +118,13 @@ qboolean CODOL_Martyrdom_IsEnabled(const gentity_t *ent)
         (state->abilities.masks[0]&UINT32_C(0x00000400)) ? qtrue : qfalse;
 }
 
+void CODOL_LastStand_Enter(gentity_t *ent)
+{
+    if(!ent || !ent->client) return;
+    ent->client->lastStand = 1;
+    ent->client->lastStandTime = level.time + CODOL_LASTSTAND_GRACE_MSEC;
+}
+
 void CODOL_LastStand_Revive(gentity_t *ent)
 {
     if(!ent || !ent->client) return;
@@ -155,5 +162,30 @@ void CODOL_Scr_LastStandRevive(scr_entref_t ref)
     }
 
     CODOL_LastStand_Revive(ent);
+}
+
+/* <player> codol_enterLastStand() - enters native PM_LASTSTAND (pm_type 7, viewHeight 22). */
+void CODOL_Scr_EnterLastStand(scr_entref_t ref)
+{
+    gentity_t *ent;
+
+    if(ref.classnum)
+    {
+        Scr_ObjectError("not an entity");
+        return;
+    }
+    if(ref.entnum >= MAX_GENTITIES)
+    {
+        Scr_ObjectError(va("entity %i is not a player", ref.entnum));
+        return;
+    }
+    ent = &g_entities[ref.entnum];
+    if(!ent->client)
+    {
+        Scr_ObjectError(va("entity %i is not a player", ref.entnum));
+        return;
+    }
+
+    CODOL_LastStand_Enter(ent);
 }
 

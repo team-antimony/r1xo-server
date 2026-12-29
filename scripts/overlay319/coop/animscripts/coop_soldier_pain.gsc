@@ -17,8 +17,30 @@ main()
 
 	self orientmode( "face motion" );
 	self animmode( "gravity" );
-	self setFlaggedAnimKnobAllRestart( "painanim", %exposed_pain_face, %body, 1, 0.12, 1.0 );
-	len = getAnimLength( %exposed_pain_face );
+
+	animClip = %exposed_pain_face;
+	if ( isDefined( self.survival_shield ) && self.survival_shield )
+	{
+		animClip = %riotshield_crouch_pain;
+	}
+	else if ( isDefined( self.a ) && isDefined( self.a.pose ) && self.a.pose == "crouch" )
+	{
+		if ( randomInt( 2 ) == 0 )
+			animClip = %exposed_crouch_pain_chest;
+		else
+			animClip = %exposed_crouch_pain_flinch;
+	}
+	else if ( isDefined( self.a ) && isDefined( self.a.movement ) && self.a.movement == "run" )
+	{
+		animClip = %run_pain_stomach_stumble;
+	}
+	else if ( randomInt( 2 ) == 1 )
+	{
+		animClip = %stand_exposed_extendedpain_chest;
+	}
+
+	self setFlaggedAnimKnobAllRestart( "painanim", animClip, %body, 1, 0.12, 1.0 );
+	len = getAnimLength( animClip );
 	if ( !isDefined( len ) || len <= 0.1 )
 		len = 0.55;
 	wait( len );

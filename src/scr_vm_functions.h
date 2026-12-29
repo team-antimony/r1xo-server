@@ -564,6 +564,8 @@ void CODOL_Scr_EnablePlayerUse(scr_entref_t);
 void CODOL_Scr_CanMantle(scr_entref_t);
 void CODOL_Scr_ForceMantle(scr_entref_t);
 void CODOL_Scr_LastStandRevive(scr_entref_t);
+void CODOL_Scr_EnterLastStand(scr_entref_t);
+void CODOL_Scr_SetActorWeapon(scr_entref_t);
 void CODOL_Scr_PlayerHide(scr_entref_t);
 void CODOL_Scr_WorldPointInReticleCircle(scr_entref_t);
 void CODOL_Scr_SetAC130Ambience(void);

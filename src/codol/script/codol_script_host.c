@@ -13,6 +13,7 @@
  * loads, then only read, so neither the recorders nor the accessors allocate. */
 #include "codol_script_host.h"
 #include "codol_script_dmz.h"
+#include "codol_qa_inventory.h"
 #include "scr_vm_functions.h"
 #include "server.h"
 #include <stdio.h>
@@ -278,16 +279,18 @@ void CODOL_Scr_HostGbkText(void) {
   Scr_AddString(host_gbk_text(Scr_GetInt(0)));
 }
 
-/* codol_getActorWeaponRecipe( base ): the composed default-parts name a zarena
- * actor is given. The default-parts composer is not wired for actors yet, so
- * this reports the base name unchanged; the callers treat `recipe == base` as
- * "no composed recipe" and skip the gun rather than precache a bare body. */
+/* codol_getActorWeaponRecipe( base ): precompose the 3.19 default-parts slot for
+ * an actor's base weapon so its linked world-gun mover renders all modular parts. */
 void CODOL_Scr_HostActorWeaponRecipe(void) {
+  const char *base;
   if (Scr_GetNumParam() != 1) {
     Scr_Error("Usage: codol_getActorWeaponRecipe( <base weapon> )");
     return;
   }
-  Scr_AddString(Scr_GetString(0));
+  base = Scr_GetString(0);
+  if (base && base[0])
+    CODOL_319PrecomposeGun(base, NULL);
+  Scr_AddString(base ? base : "");
 }
 
 /* codol_groundMaterial( origin ): the surface under a point, the same trace

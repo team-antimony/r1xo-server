@@ -93,6 +93,13 @@ typedef struct {
 } codol_dog_anim_ref_t;
 static codol_dog_anim_ref_t s_dog_refs[CODOL_DOG_ANIM_REFS];
 static unsigned s_dog_ref_count;
+/* 3.19 production builds (developer == 0) strip debugAnimNames on generic_human
+ * trees too. Pre-register the core blend-node heads against "generic_human"
+ * before Scr_PrecacheAnimTrees() so CODOL_ServerAnimNameByAnims() resolves
+ * every knob/additive root without falling back to NULL and dropping commands. */
+#define CODOL_HUMAN_BLEND_REFS 16u
+static codol_dog_anim_ref_t s_human_refs[CODOL_HUMAN_BLEND_REFS];
+static unsigned s_human_ref_count;
 static codol_model_anim_t s_entities[CODOL_MODEL_ANIMATION_ENTITIES];
 static unsigned s_entity_trees[CODOL_MODEL_ANIMATION_ENTITIES];
 
@@ -159,6 +166,8 @@ void CODOL_ResetModelAnimations(void)
     memset(s_animlist_refs, 0, sizeof(s_animlist_refs));
     s_dog_ref_count = 0;
     memset(s_dog_refs, 0, sizeof(s_dog_refs));
+    s_human_ref_count = 0;
+    memset(s_human_refs, 0, sizeof(s_human_refs));
     memset(s_entities, 0, sizeof(s_entities));
     memset(s_entity_trees, 0, sizeof(s_entity_trees));
 }
@@ -294,6 +303,11 @@ const char *CODOL_ServerAnimNameByAnims(const void *anims_in, unsigned index)
             if(resolved && (resolved >> 16) == t && (resolved & 0xffffu) == index && s_dog_refs[i].anim)
                 return s_dog_refs[i].anim;
         }
+        for(i = 0; i < s_human_ref_count; ++i) {
+            uint32_t resolved = s_human_refs[i].resolved;
+            if(resolved && (resolved >> 16) == t && (resolved & 0xffffu) == index && s_human_refs[i].anim)
+                return s_human_refs[i].anim;
+        }
         break;
     }
     if(anims->size && index < anims->size) {
@@ -337,6 +351,14 @@ int CODOL_FindAnimInServerTree(unsigned server_tree, const char *name, unsigned 
         uint32_t resolved = s_dog_refs[i].resolved;
         if(!resolved || (resolved >> 16) != server_tree ||
            !same_name(s_dog_refs[i].anim, name)) continue;
+        if((resolved & 0xffffu) > CODOL_MODEL_ANIM_INDEX_MASK) return 0;
+        if(index) *index = resolved & 0xffffu;
+        return 1;
+    }
+    for(i = 0; i < s_human_ref_count; ++i) {
+        uint32_t resolved = s_human_refs[i].resolved;
+        if(!resolved || (resolved >> 16) != server_tree ||
+           !same_name(s_human_refs[i].anim, name)) continue;
         if((resolved & 0xffffu) > CODOL_MODEL_ANIM_INDEX_MASK) return 0;
         if(index) *index = resolved & 0xffffu;
         return 1;
@@ -641,6 +663,8 @@ unsigned CODOL_RegisterServerAnimListReferences(void)
     int dog_in_animlists = 0;
     s_dog_ref_count = 0;
     memset(s_dog_refs, 0, sizeof(s_dog_refs));
+    s_human_ref_count = 0;
+    memset(s_human_refs, 0, sizeof(s_human_refs));
     CODOL_DogClipBindingsReset();
     for(i = 0; i < s_animlist_entries; ++i) {
         codol_animlist_ref_t *ref = &s_animlist_refs[i];
@@ -673,6 +697,29 @@ unsigned CODOL_RegisterServerAnimListReferences(void)
             Scr_FindAnim("dog", clip, &s_dog_refs[s_dog_ref_count].resolved,
                          CODOL_MODEL_ANIM_SERVER_REALM);
             s_dog_ref_count++;
+            registered++;
+        }
+    }
+    if(server_declares_tree("generic_human")) {
+        static const char *const human_blends[] = {
+            "body",
+            "stand_and_crouch",
+            "walk_and_run_loops",
+            "exposed_modern",
+            "exposed_aiming",
+            "add_fire"
+        };
+        for(i = 0; i < sizeof(human_blends) / sizeof(human_blends[0]) &&
+            s_human_ref_count < CODOL_HUMAN_BLEND_REFS; ++i) {
+            if(V461_NcsCategoryCount(V461_CAT_ANI) > 0 &&
+               CODOL_319AnimId(human_blends[i]) <= 0)
+                continue;
+            s_human_refs[s_human_ref_count].anim = human_blends[i];
+            s_human_refs[s_human_ref_count].resolved = 0;
+            Scr_FindAnim("generic_human", human_blends[i],
+                         &s_human_refs[s_human_ref_count].resolved,
+                         CODOL_MODEL_ANIM_SERVER_REALM);
+            s_human_ref_count++;
             registered++;
         }
     }

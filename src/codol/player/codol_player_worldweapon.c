@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_player_worldweapon.h"
 #include "codol_entitystate_ext.h"
+#include "codol_qa_inventory.h"
 #include "codol_weapon_native.h"
 #include "codol_weapon_state.h"
 #include "codol_bomb.h"
 #include "codol_bot.h"
 #include "codol_animation_tables.h"
+#include "scr_vm_functions.h"
 #include "g_shared.h"
 #include "server.h"
 #include "bg.h"
@@ -28,6 +30,13 @@ typedef struct {
 } worldweapon_owner_t;
 static worldweapon_owner_t owners[MAX_CLIENTS];
 
+typedef struct {
+    int active,generation;
+    unsigned weapon;
+    worldweapon_child_t child;
+} actor_worldweapon_t;
+static actor_worldweapon_t actor_owners[MAX_GENTITIES];
+
 static gentity_t *child_entity(const worldweapon_child_t *ref)
 {
     gentity_t *ent;
@@ -44,21 +53,37 @@ static void clear_owner(unsigned client)
         if(ent)G_FreeEntity(ent);
     }
 }
+static void clear_actor_owner(unsigned entnum)
+{
+    actor_worldweapon_t old;
+    gentity_t *ent;
+    if(entnum>=MAX_GENTITIES)return;
+    old=actor_owners[entnum];
+    memset(&actor_owners[entnum],0,sizeof(actor_owners[entnum]));
+    ent=child_entity(&old.child);
+    if(ent)G_FreeEntity(ent);
+}
 void CODOL_ResetPlayerWorldWeapons(void)
 {
     /* Map reset owns destruction of all entities; do not walk a reset pool. */
     memset(owners,0,sizeof(owners));
+    memset(actor_owners,0,sizeof(actor_owners));
     /* A new map re-registers tag names and renumbers entities, so a link that
      * failed on the old map must be able to report again on the new one. */
     CODOL_ResetEntityLinkReports();
 }
 void CODOL_ResetPlayerWorldWeaponEntity(unsigned number)
 {
-    unsigned client,hand;
+    unsigned client,hand,i;
     if(number<MAX_CLIENTS)clear_owner(number);
+    else if(number<MAX_GENTITIES && (actor_owners[number].active || actor_owners[number].child.number))
+        clear_actor_owner(number);
     for(client=0;client<MAX_CLIENTS;++client)for(hand=0;hand<2;++hand)
         if(owners[client].child[hand].number==number+1)
             memset(&owners[client].child[hand],0,sizeof(owners[client].child[hand]));
+    for(i=MAX_CLIENTS;i<MAX_GENTITIES;++i)
+        if(actor_owners[i].child.number==number+1)
+            memset(&actor_owners[i].child,0,sizeof(actor_owners[i].child));
 }
 /* the entity number of client's world gun in hand 0 / 1, 0 when it has none (3.19 client info +916 / +920) */
 unsigned CODOL_PlayerWorldWeaponEntity(unsigned client,unsigned hand)
@@ -292,7 +317,74 @@ void CODOL_UpdatePlayerWorldWeapons(void)
             SV_LinkEntity(child);
         }
     }
+    for(client=MAX_CLIENTS;client<ENTITYNUM_WORLD;++client) {
+        actor_worldweapon_t *as=&actor_owners[client];
+        gentity_t *actor=&g_entities[client];
+        gentity_t *child;
+        if(!as->active && !as->child.number)continue;
+        if(!actor->r.inuse || actor->useCount!=as->generation ||
+            actor->health<=0 || (actor->r.svFlags&SVF_NOCLIENT) ||
+            !as->weapon || as->weapon>=(unsigned)BG_GetNumWeapons()) {
+            clear_actor_owner(client);
+            continue;
+        }
+        child=child_entity(&as->child);
+        if(!child) {
+            unsigned tag=SL_FindString("tag_weapon_right");
+            child=spawn_worldweapon(actor,as->weapon,tag);
+            if(!child)continue;
+            as->child.number=child->s.number+1;
+            as->child.generation=child->useCount;
+        }
+        G_GeneralLink(child);
+        SV_LinkEntity(child);
+    }
     capture_entity_links();
+}
+
+int CODOL_SetActorWorldWeapon(gentity_t *actor,const char *weapon_name)
+{
+    unsigned entnum,weapon;
+    if(!actor || !actor->r.inuse)return 0;
+    entnum=(unsigned)actor->s.number;
+    if(entnum<MAX_CLIENTS || entnum>=ENTITYNUM_WORLD)return 0;
+    if(!weapon_name || !weapon_name[0] || !Q_stricmp(weapon_name,"none")) {
+        clear_actor_owner(entnum);
+        return 1;
+    }
+    weapon=(unsigned)G_GetWeaponIndexForName(weapon_name);
+    if(!weapon || weapon>=(unsigned)BG_GetNumWeapons())return 0;
+    CODOL_319PrecomposeGun(weapon_name,NULL);
+    if(actor_owners[entnum].active &&
+       actor_owners[entnum].generation==actor->useCount &&
+       actor_owners[entnum].weapon==weapon)
+        return 1;
+    clear_actor_owner(entnum);
+    actor_owners[entnum].active=1;
+    actor_owners[entnum].generation=actor->useCount;
+    actor_owners[entnum].weapon=weapon;
+    return 1;
+}
+
+void CODOL_Scr_SetActorWeapon(scr_entref_t ref)
+{
+    gentity_t *ent;
+    const char *weapon_name;
+    if(ref.classnum || ref.entnum>=MAX_GENTITIES) {
+        Scr_ObjectError("not an entity");
+        return;
+    }
+    ent=&g_entities[ref.entnum];
+    if(!ent->r.inuse) {
+        Scr_ObjectError("not an entity");
+        return;
+    }
+    if(Scr_GetNumParam()!=1) {
+        Scr_Error("Usage: <actor> codol_setActorWeapon( <weaponName> )");
+        return;
+    }
+    weapon_name=Scr_GetString(0);
+    Scr_AddInt(CODOL_SetActorWorldWeapon(ent,weapon_name) ? 1 : 0);
 }
 
 /* Read-only paired diagnostic for C1 CalcMuzzlePoint. The owner cache alone

@@ -1202,11 +1202,14 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
         unsigned link_info = 0;
         float link_origin[3], link_angles[3];
         int owner = -1;
+        int link_parent = -1;
         const char *tag_name = NULL;
         if (CODOL_EntityStateLink(es, &link_info, link_origin, link_angles) &&
             (link_info & 0xFFFFu) > 0) {
           unsigned parent = (link_info & 0xFFFFu) - 1u;
           unsigned c1_tag = (link_info >> 16) & 0xFFu;
+          if (parent < ENTITYNUM_WORLD)
+            link_parent = (int)parent;
           if (parent < MAX_CLIENTS)
             owner = (int)parent;
           if (c1_tag > 0 && c1_tag < CODOL_TAG_SLOTS)
@@ -1217,10 +1220,12 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
         if (!archived) {
           if (owner < 0)
             owner = CODOL_PlayerWorldWeaponOwner((unsigned)es->number);
+          if (link_parent < 0 && owner >= 0)
+            link_parent = owner;
           if (!tag_name || !tag_name[0])
             tag_name = CODOL_PlayerWorldWeaponTag((unsigned)es->number);
         }
-        int w = owner >= 0 ? CODOL_319WeaponForClient(owner, engine_weapon) : 0;
+        int w = CODOL_319WeaponForWorldGun(owner, engine_weapon);
         if (w <= 0 || w > 0x7FF)
           w = CODOL_319WeaponFromEngine(engine_weapon);
         if (owner >= 0)
@@ -1234,21 +1239,23 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
          * published at 12248 + 253.. (codol_configstrings.c). Unlinked, the gun
          * followed the hand at snapshot rate and lagged behind the body's bob
          * (2026-11-18). codol_319WorldGunLink 0 sends it unlinked. */
-        if (owner >= 0) {
+        if (link_parent >= 0) {
           int tag = CODOL_319LinkTag(tag_name);
           uint32_t word = sv_319_get(e, 236);
-          if (owner == viewed_client && tag <= 0)
+          if (owner >= 0 && owner == viewed_client && tag <= 0)
             return 0; /* unlinked it would hang at the camera */
           /* The gun of the player this view looks through (yourself, or whom
            * you follow) always goes out linked: 3.19's mover draw (cgame
            * 0x522040) skips a gun whose parent is the view player unless the
            * camera is third person, and draws it on that player's hand
-           * otherwise. Left out, a third-person spectator saw the followed
-           * player empty-handed (2026-11-18). */
-          if ((owner == viewed_client || SV_QA_FLAG("codol_319WorldGunLink")) &&
+           * otherwise. Actor world guns (link_parent >= MAX_CLIENTS) also link
+           * to tag_weapon_right so soldiers visibly hold their modular firearms. */
+          if (((owner >= 0 && owner == viewed_client) ||
+               link_parent >= MAX_CLIENTS ||
+               SV_QA_FLAG("codol_319WorldGunLink")) &&
               tag > 0)
             word = (word & ~(UINT32_C(0xFFFFFF) | (UINT32_C(2) << 24))) |
-                   (uint32_t)(owner + 1) | (uint32_t)tag << 16;
+                   (uint32_t)(link_parent + 1) | (uint32_t)tag << 16;
           else
             word &= ~(UINT32_C(0xFFFFFF) | (UINT32_C(2) << 24));
           sv_319_set(e, 236, word);
@@ -5140,13 +5147,13 @@ static void SV_CodolAddCachedWorldWeapons(int from_num_entities,
                                           int from_first_entity, int clientNum,
                                           snapshotEntityNumbers_t *eNums) {
   static byte present[MAX_GENTITIES];
-  static byte player_present[MAX_CLIENTS];
+  static byte parent_present[MAX_GENTITIES];
   int maxCachedSnapshotEntities = sizeof(svs.cachedSnapshotEntities) /
                                   sizeof(svs.cachedSnapshotEntities[0]);
   int i, e, added = 0;
 
   Com_Memset(present, 0, sizeof(present));
-  Com_Memset(player_present, 0, sizeof(player_present));
+  Com_Memset(parent_present, 0, sizeof(parent_present));
   for (i = 0; i < eNums->numSnapshotEntities; i++) {
     int slot = eNums->snapshotEntities[i];
     if (slot >= 0 && slot < MAX_GENTITIES) {
@@ -5154,9 +5161,8 @@ static void SV_CodolAddCachedWorldWeapons(int from_num_entities,
           &svs.cachedSnapshotEntities[(slot + from_first_entity) %
                                       maxCachedSnapshotEntities];
       present[slot] = 1;
-      if (aent->s.eType == ET_PLAYER && aent->s.number >= 0 &&
-          aent->s.number < MAX_CLIENTS) {
-        player_present[aent->s.number] = 1;
+      if (aent->s.number >= 0 && aent->s.number < MAX_GENTITIES) {
+        parent_present[aent->s.number] = 1;
       }
     }
   }
@@ -5180,7 +5186,7 @@ static void SV_CodolAddCachedWorldWeapons(int from_num_entities,
       continue;
     }
     parent = SV_CodolLinkParent(&aent->s);
-    if (parent < 0 || parent >= MAX_CLIENTS || !player_present[parent]) {
+    if (parent < 0 || parent >= MAX_GENTITIES || !parent_present[parent]) {
       continue;
     }
     present[e] = 1;

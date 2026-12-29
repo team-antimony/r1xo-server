@@ -9,8 +9,34 @@ main()
 	self stopsounds();
 	self animmode( "gravity" );
 
-	self setFlaggedAnimKnobAllRestart( "deathanim", %exposed_death, %body, 1, 0.15, 1.0 );
-	len = getAnimLength( %exposed_death );
+	animClip = %exposed_death;
+	if ( isDefined( self.a ) && isDefined( self.a.pose ) && self.a.pose == "crouch" )
+	{
+		if ( randomInt( 2 ) == 0 )
+			animClip = %exposed_crouch_death_fetal;
+		else
+			animClip = %exposed_crouch_death_twist;
+	}
+	else if ( isDefined( self.a ) && isDefined( self.a.movement ) && self.a.movement == "run" )
+	{
+		if ( randomInt( 2 ) == 0 )
+			animClip = %run_death_facedown;
+		else
+			animClip = %run_death_roll;
+	}
+	else
+	{
+		pick = randomInt( 3 );
+		if ( pick == 0 )
+			animClip = %stand_death_fallside;
+		else if ( pick == 1 )
+			animClip = %stand_death_chest_stunned;
+		else
+			animClip = %stand_death_head_straight_back;
+	}
+
+	self setFlaggedAnimKnobAllRestart( "deathanim", animClip, %body, 1, 0.15, 1.0 );
+	len = getAnimLength( animClip );
 	if ( !isDefined( len ) || len <= 0.1 )
 		len = 1.4;
 

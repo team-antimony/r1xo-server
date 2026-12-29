@@ -1,4 +1,4 @@
-// Clean-room Survival Last Stand, Self-Revive, Co-op Revive, and Bleedout.
+// Clean-room Survival Last Stand, Self-Revive, Co-op Revive, Downed VFX, and Bleedout.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 init()
@@ -7,6 +7,18 @@ init()
 	level.survival_revive_time = 3.5;
 	level.survival_self_revive_time = 4.0;
 	level.survival_revive_radius = 96;
+
+	// Precompose downed pistols at level init so their 3.19 composed slots are
+	// already announced in the initial gamestate before any player goes down.
+	level.survival_downed_pistol = "";
+	if ( codol_isWeaponMounted( "usp_mp" ) )
+		level.survival_downed_pistol = codol_getDefaultWeapon( "usp_mp" );
+	else if ( codol_isWeaponMounted( "beretta_mp" ) )
+		level.survival_downed_pistol = codol_getDefaultWeapon( "beretta_mp" );
+	if ( level.survival_downed_pistol != "" )
+		precacheItem( level.survival_downed_pistol );
+
+	precacheShellShock( "damage_mp" );
 }
 
 standing()
@@ -153,6 +165,95 @@ checkTeamWipe()
 		level thread maps\mp\gametypes\_survival_match::endMatch( false );
 }
 
+saveInventory()
+{
+	inv = spawnStruct();
+	inv.current = self getCurrentWeapon();
+	inv.weapons = [];
+	inv.clips = [];
+	inv.stocks = [];
+	list = self getWeaponsListAll();
+	if ( !isDefined( list ) )
+		return inv;
+	for ( i = 0; i < list.size; i++ )
+	{
+		w = list[ i ];
+		if ( !isDefined( w ) || w == "" || w == "none" )
+			continue;
+		idx = inv.weapons.size;
+		inv.weapons[ idx ] = w;
+		inv.clips[ idx ] = self getWeaponAmmoClip( w );
+		inv.stocks[ idx ] = self getWeaponAmmoStock( w );
+	}
+	return inv;
+}
+
+restoreInventory( inv )
+{
+	self takeAllWeapons();
+	if ( !isDefined( inv ) || !isDefined( inv.weapons ) || inv.weapons.size == 0 )
+		return;
+	firstPrimary = undefined;
+	for ( i = 0; i < inv.weapons.size; i++ )
+	{
+		w = inv.weapons[ i ];
+		if ( !isDefined( w ) || w == "" || w == "none" )
+			continue;
+		self giveWeapon( w );
+		if ( isDefined( inv.clips[ i ] ) )
+			self setWeaponAmmoClip( w, inv.clips[ i ] );
+		if ( isDefined( inv.stocks[ i ] ) )
+			self setWeaponAmmoStock( w, inv.stocks[ i ] );
+		if ( !isDefined( firstPrimary ) )
+			firstPrimary = w;
+	}
+	target = inv.current;
+	if ( !isDefined( target ) || target == "" || target == "none" || !self hasWeapon( target ) )
+		target = firstPrimary;
+	if ( isDefined( target ) && target != "" && self hasWeapon( target ) )
+	{
+		self setSpawnWeapon( target );
+		self switchToWeapon( target );
+	}
+}
+
+applyDownedVfx()
+{
+	self visionSetNakedForPlayer( "cheat_bw", 0.35 );
+	self setBlurForPlayer( 3.5, 0.35 );
+	self shellShock( "damage_mp", 1.2 );
+
+	if ( isDefined( self.survival_downed_vignette ) )
+		self.survival_downed_vignette destroy();
+	vig = newClientHudElem( self );
+	vig.horzAlign = "fullscreen";
+	vig.vertAlign = "fullscreen";
+	vig.x = 0;
+	vig.y = 0;
+	vig.sort = 1;
+	vig.archived = false;
+	vig.hidewheninmenu = true;
+	vig.foreground = false;
+	vig.color = ( 0.72, 0.06, 0.06 );
+	vig.alpha = 0.22;
+	vig setShader( "white", 640, 480 );
+	self.survival_downed_vignette = vig;
+}
+
+clearDownedVfx()
+{
+	restoreVision = getDvar( "mapname" );
+	if ( isDefined( level.coop_vision ) && level.coop_vision != "" )
+		restoreVision = level.coop_vision;
+	self visionSetNakedForPlayer( restoreVision, 0.25 );
+	self setBlurForPlayer( 0, 0.25 );
+	if ( isDefined( self.survival_downed_vignette ) )
+	{
+		self.survival_downed_vignette destroy();
+		self.survival_downed_vignette = undefined;
+	}
+}
+
 enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon )
 {
 	if ( level.gameEnded || ( isDefined( self.survival_downed ) && self.survival_downed ) )
@@ -160,28 +261,47 @@ enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon )
 
 	self.survival_downed = true;
 	self.health = 100;
-	self.survival_saved_weapon = self getCurrentWeapon();
+	self.survival_saved_inv = self saveInventory();
+
+	// Enter true native PM_LASTSTAND (pm_type 7, eye height 22, ground crawl).
+	self codol_enterLastStand();
+	self disableOffhandWeapons();
+	self allowAds( false );
 	self allowSprint( false );
 	self allowJump( false );
-	self setStance( "prone" );
 	self setMoveSpeedScale( 0.25 );
 
-	pistol = undefined;
-	if ( codol_isWeaponMounted( "usp_mp" ) )
-		pistol = "usp_mp";
+	self takeAllWeapons();
+	pistol = "";
+	if ( isDefined( level.survival_downed_pistol ) && level.survival_downed_pistol != "" )
+		pistol = level.survival_downed_pistol;
+	else if ( codol_isWeaponMounted( "usp_mp" ) )
+		pistol = codol_getDefaultWeapon( "usp_mp" );
 	else if ( codol_isWeaponMounted( "beretta_mp" ) )
-		pistol = "beretta_mp";
-	if ( isDefined( pistol ) )
+		pistol = codol_getDefaultWeapon( "beretta_mp" );
+
+	if ( pistol != "" )
 	{
-		if ( !self hasWeapon( pistol ) )
-			self giveWeapon( pistol );
+		self giveWeapon( pistol );
+		self setWeaponAmmoClip( pistol, 12 );
 		self giveMaxAmmo( pistol );
+		self setSpawnWeapon( pistol );
 		self switchToWeapon( pistol );
 	}
 
-	self iprintlnbold( "DOWNED! Hold [F] to Self-Revive or wait for a teammate." );
+	self applyDownedVfx();
 	self thread bleedoutLoop();
+	self thread cleanupOnMatchEnd();
 	checkTeamWipe();
+}
+
+cleanupOnMatchEnd()
+{
+	self endon( "disconnect" );
+	self endon( "survival_revived" );
+	level waittill( "game_ended" );
+	self clearDownedHud();
+	self clearDownedVfx();
 }
 
 clearDownedHud()
@@ -205,14 +325,20 @@ revivePlayer( reviver )
 	self.survival_downed = false;
 	self notify( "survival_revived" );
 	self clearDownedHud();
+	self clearDownedVfx();
+	self laststandrevive();
 	self.maxhealth = level.coop_player_health;
 	self.health = self.maxhealth;
+	self enableOffhandWeapons();
+	self allowAds( true );
 	self allowSprint( true );
 	self allowJump( true );
 	self setMoveSpeedScale( 1.0 );
-	if ( isDefined( self.survival_saved_weapon ) && self.survival_saved_weapon != "" &&
-		self hasWeapon( self.survival_saved_weapon ) )
-		self switchToWeapon( self.survival_saved_weapon );
+	if ( isDefined( self.survival_saved_inv ) )
+	{
+		self restoreInventory( self.survival_saved_inv );
+		self.survival_saved_inv = undefined;
+	}
 	if ( isDefined( reviver ) && reviver == self )
 		self iprintlnbold( "Self-Revive complete!" );
 	else
@@ -231,7 +357,7 @@ setupDownedHud()
 	else
 		self.survival_downed_label setText( "DOWNED - BLEEDING OUT" );
 
-	self.survival_downed_timer = self reviveProgressElem( 0, 44 );
+	self.survival_downed_timer = self reviveProgressElem( 0, 46 );
 	self.survival_downed_timer.font = "bigfixed";
 	self.survival_downed_timer.fontScale = 1.25;
 	self.survival_downed_timer.color = ( 1, 0.85, 0.25 );
@@ -242,14 +368,35 @@ finishBleedout()
 {
 	self.survival_downed = false;
 	self.survival_bled_out = true;
+	self clearDownedHud();
+	self clearDownedVfx();
+	self laststandrevive();
 	self.deaths++;
 	self.sessionstate = "spectator";
 	self.health = 0;
+	self enableOffhandWeapons();
+	self allowAds( true );
 	self allowSprint( true );
 	self allowJump( true );
 	self setMoveSpeedScale( 1.0 );
 	self iprintlnbold( "You bled out!" );
 	checkTeamWipe();
+}
+
+pulseDownedVignette( pulseTick )
+{
+	if ( !isDefined( self.survival_downed_vignette ) )
+		return;
+	if ( pulseTick % 16 == 0 )
+	{
+		self.survival_downed_vignette fadeOverTime( 0.4 );
+		self.survival_downed_vignette.alpha = 0.28;
+	}
+	else if ( pulseTick % 16 == 8 )
+	{
+		self.survival_downed_vignette fadeOverTime( 0.4 );
+		self.survival_downed_vignette.alpha = 0.14;
+	}
 }
 
 bleedoutLoop()
@@ -261,10 +408,14 @@ bleedoutLoop()
 
 	self setupDownedHud();
 	remaining = level.survival_bleedout_time;
+	lastSec = int( remaining );
+	pulseTick = 0;
 	hold = 0.0;
 	hud = undefined;
 	while ( remaining > 0 && isDefined( self.survival_downed ) && self.survival_downed && !level.gameEnded )
 	{
+		pulseTick++;
+		self pulseDownedVignette( pulseTick );
 		if ( isDefined( self.survival_self_revive ) && self.survival_self_revive && self useButtonPressed() )
 		{
 			if ( !isDefined( hud ) )
@@ -284,8 +435,12 @@ bleedoutLoop()
 			hud = undefined;
 			hold = 0.0;
 			remaining -= 0.05;
-			if ( isDefined( self.survival_downed_timer ) )
-				self.survival_downed_timer setValue( int( remaining + 0.99 ) );
+			sec = int( remaining + 0.99 );
+			if ( sec != lastSec && isDefined( self.survival_downed_timer ) )
+			{
+				lastSec = sec;
+				self.survival_downed_timer setValue( sec );
+			}
 		}
 		wait( 0.05 );
 	}

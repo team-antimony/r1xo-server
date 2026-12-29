@@ -1167,10 +1167,10 @@ int CODOL_319PrecomposeGunEx(const char *gun, const char *const *attach_names, u
 {
     int plain, akimbo319 = 0;
     if (!gun || !gun[0]) return 0;
-    BG_WeaponDefEnsureLoaded();
     plain = CODOL_319WeaponId(gun);
     if (plain <= 0) return 0;
     if (akimbo_part && akimbo_part[0]) {
+        BG_WeaponDefEnsureLoaded();
         /* as CODOL_319WeaponForClient numbers it: the client's own slot of the part that sets +3820, else the hash */
         akimbo319 = CODOL_319AttachSlotSetting((unsigned)plain, 3820u);
         if (akimbo319 <= 0) akimbo319 = CODOL_319PartIndex(akimbo_part);
@@ -1189,6 +1189,21 @@ int CODOL_319PrecomposeGunEx(const char *gun, const char *const *attach_names, u
 int CODOL_319PrecomposeGun(const char *gun, const char *akimbo_part)
 {
     return CODOL_319PrecomposeGunEx(gun, NULL, 0, 0, akimbo_part);
+}
+
+int CODOL_319WeaponForWorldGun(int owner, unsigned engine)
+{
+    int plain, slot;
+    if (owner >= 0 && owner < MAX_CLIENTS) {
+        int w = CODOL_319WeaponForClient(owner, engine);
+        if (w > 0 && w <= 0x7FF) return w;
+    }
+    plain = CODOL_319WeaponFromEngine(engine);
+    if (plain <= 0) return 0;
+    slot = compose_default319(plain, 0);
+    if (slot > 0 && slot <= 0x7FF && CODOL_QAAnnouncedUsable(300000 + slot))
+        return slot;
+    return plain;
 }
 int CODOL_319WeaponForClient(int client, unsigned engine)
 {
