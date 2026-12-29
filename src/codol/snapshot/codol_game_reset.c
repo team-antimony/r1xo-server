@@ -33,6 +33,7 @@ void CODOL_ResetGameInput(void)
     CODOL_ResetAllScoreStats();
     CODOL_DmzResetAll();
     CODOL_ZhuntHudResetAll();
+    CODOL_SurvivalHudResetAll();
     CODOL_ResetAllSpectateDefaults();
     CODOL_ClearCapturedClientAbilities();
     CODOL_ResetClientCharacters();
@@ -53,6 +54,7 @@ void CODOL_ResetClientInput(unsigned client)
     CODOL_ResetScoreStats(client);
     CODOL_DmzResetClient((int)client);
     CODOL_ZhuntHudResetClient((int)client);
+    CODOL_SurvivalHudResetClient((int)client);
     CODOL_ResetSpectateDefaults(client);
     CODOL_ResetClientWeaponState(client);
     CODOL_ClearPublishedClientAbilities(client);

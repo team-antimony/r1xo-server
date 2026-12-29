@@ -684,6 +684,7 @@ test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweap
 	$(PYTHON) tools/verify_script_provenance.py --skip-if-missing --ratchet-known
 	$(PYTHON) tests/oracle_319/test_oracle_319.py
 	$(PYTHON) tests/test_codol_dmz_wire.py
+	$(PYTHON) tests/test_survival_pve_319.py
 ifeq ($(PYTHON),python3)
 	$(PYTHON) tests/test_codol_stream_models.py
 	$(PYTHON) tests/test_codol_iwd_crypto.py

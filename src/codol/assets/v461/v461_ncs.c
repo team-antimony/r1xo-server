@@ -71,7 +71,7 @@ static v461_ncs_state_t g_live_state; /* base + gametype + map */
 static unsigned g_live_gen;
 
 #define V461_NCS_CACHE_MAGIC 0x4E435334u /* "NCS4" */
-#define V461_NCS_CACHE_SCHEMA 1u
+#define V461_NCS_CACHE_SCHEMA 2u
 
 static void free_state(v461_ncs_state_t *st);
 static void rebuild_cstypes(v461_ncs_state_t *st);
@@ -626,6 +626,7 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
     }
   } else {
     codol_zone_t z;
+    int gt_loaded = 0;
     /* Retail 3.19 loads common_gametype_<cat> before localized_common_gametype_<cat>
      * (matching base_zones[] and r1-mod_ncs319.tsv: hnt 857..859 from common_gametype_mp,
      * 860..863 from localized_common_gametype_mp). */
@@ -634,6 +635,27 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
     if (V461_OpenZone(paths, zname, 1, &z)) {
       apply_zone_ncs(&g_live_state, &z);
       CODOL_CloseZone(&z);
+      gt_loaded = 1;
+    } else if (!strcmp(cat, "coop") && strcmp(cat_zone, "survival") != 0) {
+      /* Fallback to common_gametype_survival if common_gametype_coop is absent in IIPS. */
+      memset(&z, 0, sizeof(z));
+      if (V461_OpenZone(paths, "common_gametype_survival", 1, &z)) {
+        apply_zone_ncs(&g_live_state, &z);
+        CODOL_CloseZone(&z);
+        gt_loaded = 1;
+      }
+    }
+    if (!gt_loaded &&
+        (!strcmp(cat_zone, "mp") || !strcmp(cat_zone, "survival") ||
+         !strcmp(cat_zone, "zm") || !strcmp(cat_zone, "zombie_arena") ||
+         !strcmp(cat_zone, "dmz") || !strcmp(cat_zone, "td") ||
+         !strcmp(cat_zone, "zombie_hunter"))) {
+#ifdef CODOL_SERVER
+      Com_PrintWarning(CON_CHANNEL_SERVER,
+                       "V461_NcsBuild: required zone '%s' could not be opened; refusing to cache incomplete NCS\n",
+                       zname);
+#endif
+      return 0;
     }
     snprintf(zname, sizeof(zname), "localized_common_gametype_%s", cat_zone);
     memset(&z, 0, sizeof(z));
@@ -655,6 +677,13 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
       if (V461_OpenZone(paths, session, 1, &z)) {
         apply_zone_ncs(&g_live_state, &z);
         CODOL_CloseZone(&z);
+      } else {
+#ifdef CODOL_SERVER
+        Com_PrintWarning(CON_CHANNEL_SERVER,
+                         "V461_NcsBuild: required zone '%s' could not be opened; refusing to cache incomplete NCS\n",
+                         session);
+#endif
+        return 0;
       }
     }
 
@@ -686,6 +715,13 @@ int V461_NcsBuild(const v461_ncs_paths_t *paths, const char *zone_type,
       if (V461_OpenZone(paths, map, 1, &z)) {
         apply_zone_ncs(&g_live_state, &z);
         CODOL_CloseZone(&z);
+      } else {
+#ifdef CODOL_SERVER
+        Com_PrintWarning(CON_CHANNEL_SERVER,
+                         "V461_NcsBuild: required zone '%s' could not be opened; refusing to cache incomplete NCS\n",
+                         map);
+#endif
+        return 0;
       }
     }
   }
@@ -769,7 +805,21 @@ int V461_FillPathsFromCvars(v461_ncs_paths_t *out, char *exe_buf,
              CODOL_DefaultClientKeyPath(base->string, exe_buf, exe_buf_sz)) {
     out->client_exe = exe_buf;
   } else {
+    const cvar_t *iips = Cvar_FindVar("codol_319IipsPath");
+    char cand[512];
     out->client_exe = "";
+    if (iips && iips->string[0] && exe_buf && exe_buf_sz) {
+      if (snprintf(cand, sizeof(cand), "%s\\codoMP_client_shipRetail.exe",
+                   iips->string) < (int)sizeof(cand) &&
+          CODOL_ResolveKeySource(cand, "", exe_buf, exe_buf_sz)) {
+        out->client_exe = exe_buf;
+      } else if (snprintf(cand, sizeof(cand),
+                          "%s\\..\\client_shipRetail\\codoMP_client_shipRetail.exe",
+                          iips->string) < (int)sizeof(cand) &&
+                 CODOL_ResolveKeySource(cand, "", exe_buf, exe_buf_sz)) {
+        out->client_exe = exe_buf;
+      }
+    }
   }
   return 1;
 #else

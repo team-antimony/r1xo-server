@@ -126,6 +126,13 @@ freely, subject to the following restrictions:
   bridge helpers and `coliseum/maps/mp/za_coliseum.gsc`, and `19` `survival/aitype/` spawner bindings) were
   independently authored clean-room under `AGPL-3.0-or-later` (plus Tier-1B `2697` `_zombiemode_utility.gsc`),
   verified with `0` Tier-2 violations by `tools/verify_script_provenance.py`.
+- **Survival & PvE hardening (2026-12-28):** modified Tier-1A `scripts/overlay319/survival/maps/mp/gametypes/_survival_economy.gsc`
+  (replace invalid numeric HUD font `"1"` with named `"bigfixed"`, use `setHintString`, guard optional wallet FX, and
+  publish live wallet cash via `codol_publishSurvivalWallet`) and `_survival_backpack.gsc` (decouple from MP `_class`
+  using `common_scripts\_codol_equipment`). Independently authored clean-room `AGPL-3.0-or-later` modules:
+  `scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc`,
+  `scripts/overlay319/survival/maps/mp/gametypes/_survival_match.gsc`, and PvE-isolated `_r1_main.gsc` overrides under
+  `scripts/overlay319/{coop,zm,zarena,zhunt}/maps/mp/gametypes/`.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the
   git repository, verified by SHA-256 during release packaging, and no copyright is asserted over it by `r1xo`.

@@ -1,4 +1,5 @@
 // Modified for r1xo-server (2026-12): guard optional survival models with codol_isModelMounted and drop MP-only killstreakTable lookup.
+// Modified for r1xo-server (2026-12-28): replace invalid numeric hudelem font "1" with named font "bigfixed" and publish live wallet cash on change.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 initMountedTurrets()
@@ -25,6 +26,7 @@ debitMountedRound( turret )
 	if ( !isDefined( self.survival_cash ) || self.survival_cash < price )
 		return false;
 	self.survival_cash -= price;
+	self codol_publishSurvivalWallet( self.survival_cash, 0 );
 	return true;
 }
 
@@ -33,7 +35,7 @@ playerReady()
 	// Apply the price after native use selection retains the gun's icon and target.
 	foreach ( turret in level.survival_mounted_turrets )
 		if ( isDefined( turret ) )
-			turret setPlayerHintString( self, &"SURVIVAL_TURRET_MONEY_HINT", turret.survival_turret_round_price );
+			turret setHintString( &"SURVIVAL_TURRET_MONEY_HINT", turret.survival_turret_round_price );
 	if ( !isDefined( self.survival_multiplier_quarters ) )
 	{
 		self.survival_multiplier_quarters = 4;
@@ -91,8 +93,11 @@ dropWallet()
 	pickup = spawn( "trigger_radius", origin, 0, 48, 72 );
 	pickup.survival_wallet = wallet;
 	pickup.targetname = "pve_survival_cash";
-	pickup.survival_wallet_fx = spawnFx( level.survival_wallet_glow, hover );
-	triggerFx( pickup.survival_wallet_fx );
+	if ( isDefined( level.survival_wallet_glow ) )
+	{
+		pickup.survival_wallet_fx = spawnFx( level.survival_wallet_glow, hover );
+		triggerFx( pickup.survival_wallet_fx );
+	}
 	pickup thread collectWallet();
 	pickup thread expireWallet();
 	pickup thread removeWalletOnMatchEnd();
@@ -192,7 +197,10 @@ bounty( event )
 	if ( boost > 0 )
 		self addMultiplier( int( boost * 4 ) );
 	if ( cash > 0 )
+	{
 		self.survival_cash += self scaledCash( cash );
+		self codol_publishSurvivalWallet( self.survival_cash, 0 );
+	}
 	if ( event == "cash_pickup_event" || event == "coin_dropper_pickup" )
 		self thread restartCashMeter();
 }
@@ -277,7 +285,7 @@ showKillReward( cash, score )
 	if ( !isDefined( self.survival_kill_reward_hud ) )
 	{
 		self.survival_kill_reward_hud = [];
-		self.survival_kill_reward_hud[0] = self killRewardHud( -29, "1", 1.5, ( 0.10, 0.69, 0.54 ), &"SURVIVAL_CURRENCY" );
+		self.survival_kill_reward_hud[0] = self killRewardHud( -29, "bigfixed", 1.5, ( 0.10, 0.69, 0.54 ), &"SURVIVAL_CURRENCY" );
 		self.survival_kill_reward_hud[1] = self killRewardHud( 32, "default", 1.25, ( 0.2, 0.6, 1 ), &"MP_PLUS" );
 		self.survival_kill_cash_total = 0;
 		self.survival_kill_score_total = 0;

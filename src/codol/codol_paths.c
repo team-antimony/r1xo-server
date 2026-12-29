@@ -523,8 +523,11 @@ const char *CODOL_DefaultClientExe(char *buf, size_t cap) {
   buf[0] = '\0';
   if (game && game[0]) {
     join_path(buf, cap, game, "codoMP_client_shipRetail.exe");
-    if (!path_is_file(buf))
-      buf[0] = '\0';
+    if (!path_is_file(buf)) {
+      join_path(buf, cap, game, "..\\codoMP_client_shipRetail.exe");
+      if (!path_is_file(buf))
+        buf[0] = '\0';
+    }
   }
   return buf;
 }

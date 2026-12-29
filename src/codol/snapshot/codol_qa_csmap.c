@@ -103,6 +103,21 @@ static char *constants[QA_CS_COUNT];
 static char *dynamic[QA_CS_COUNT];
 
 static unsigned loaded_v461_gen;
+static unsigned qa_hud_team_placed[5];
+static void load(void);
+static void reset_dynamic_state(void);
+
+static void ensure_ncs_current(void)
+{
+    if (!loaded) {
+        load();
+        return;
+    }
+    if (V461_NcsIsLoaded() && V461_NcsGeneration() != loaded_v461_gen) {
+        reset_dynamic_state();
+        load();
+    }
+}
 
 static void sync_from_v461_if_loaded(void)
 {
@@ -258,6 +273,7 @@ static unsigned qa_replicated_value_slot(unsigned j)
     const char *name = CODOL_GetEffectiveConfigstring(CODOL_ServerConfigstrings(),
         CODOL_ServerInheritedConfigstrings(), CODOL_CS_DVAR_NAMES + j);
     unsigned k;
+    ensure_ncs_current();
     if (!repl_loaded) load_replicated();
     if (!name || !name[0]) return 0;
     for (k = 0; k < QA_REPL_MAX; ++k)
@@ -297,6 +313,7 @@ static int qa_lookup(unsigned c1_index, unsigned qa_base, unsigned *qa_slot)
         CODOL_ServerInheritedConfigstrings(), c1_index);
     unsigned qa = 0;
     if (!name || !name[0]) return 0;
+    ensure_ncs_current();
     if (c1_index < CODOL_MAX_CONFIGSTRINGS && cache[c1_index].generation == qa_names_generation &&
         !strcmp(cache[c1_index].name, name)) {
         qa = cache[c1_index].qa;
@@ -320,7 +337,7 @@ static int qa_translate(unsigned c1_index, const char *value, unsigned *qa_index
 {
     int r;
     unsigned i, first, last;
-    if (!loaded) load();
+    ensure_ncs_current();
     if (already_constant) *already_constant = 0;
     if (!qa_index || !value) return 0;
     if (c1_index == CODOL_CS_SLOWMOTION) { *qa_index = CODOL_QA_CS_SLOWMOTION; return 1; }
@@ -788,7 +805,7 @@ size_t CODOL_QAOverlayServerConfigstrings(char **values, const unsigned char *qa
 static unsigned qa_max_constant_weapon(void)
 {
     unsigned i, max_id = 0;
-    if (!loaded) load();
+    ensure_ncs_current();
     for (i = 1; i < 900 && QA_WEAPON_BASE + i < QA_CS_COUNT; ++i)
         if (constants[QA_WEAPON_BASE + i]) max_id = i;
     return max_id;
@@ -1134,7 +1151,7 @@ static const char *qa_weapon_count_value(void)
 const char *CODOL_QAWeaponName(unsigned qa_id)
 {
     unsigned index = QA_WEAPON_BASE + qa_id;
-    if (!loaded) load();
+    ensure_ncs_current();
     if (!qa_id || qa_id >= 900) return NULL;
     return constants[index] ? constants[index] : dynamic[index];
 }
@@ -1160,7 +1177,7 @@ static int qa_weapon_slot_is(unsigned id, const char *name)
 int CODOL_QAWeaponIdForName(const char *name)
 {
     unsigned i, h, k, slot;
-    if (!loaded) load();
+    ensure_ncs_current();
     if (!name || !name[0]) return 0;
     h = qa_name_hash(name);
     for (k = 0; k < 8; ++k) {
@@ -1229,7 +1246,7 @@ int CODOL_QADecodeBase64Name(const char *in, char *out, size_t out_size)
 const char *CODOL_QAMenuName(unsigned qa_slot)
 {
     unsigned index = 4291 + qa_slot;
-    if (!loaded) load();
+    ensure_ncs_current();
     if (qa_slot >= 64) return NULL;
     return constants[index] ? constants[index] : dynamic[index];
 }
@@ -1286,21 +1303,20 @@ static unsigned qa_place_hud_string(unsigned c1_index)
             {"MP_MILITIA_NAME", "MP_MILITIA_SHORT_NAME"}, {"MP_SEALS_UDT_NAME", "MP_SEALS_UDT_SHORT_NAME"},
             {"MP_US_ARMY_NAME", "MP_US_ARMY_SHORT_NAME"},
         };
-        static unsigned placed_slot[sizeof(team) / sizeof(team[0])];
         unsigned t;
         for (t = 0; t < sizeof(team) / sizeof(team[0]); ++t)
             if (!strcmp(name, team[t][0])) {
                 /* placed once: the lookup by the renamed string never finds it again and re-sent the "d" on every
                  * frame (545 reliable commands in a minute, 2026-11-17) */
-                if (placed_slot[t]) return placed_slot[t];
+                if (qa_hud_team_placed[t]) return qa_hud_team_placed[t];
                 name = team[t][1];
                 if (qa_translate(c1_index, name, &qa, &constant, 1) && qa > 952 && qa <= 952 + 1023) {
                     if (!constant) {
                         Com_sprintf(cmd, sizeof(cmd), "%cd %u %s", 2, qa, name);
                         SV_GameSendServerCommand(-1, 1, cmd);
                     }
-                    placed_slot[t] = qa - 952;
-                    return placed_slot[t];
+                    qa_hud_team_placed[t] = qa - 952;
+                    return qa_hud_team_placed[t];
                 }
                 return 0;
             }
@@ -1365,6 +1381,29 @@ int CODOL_QATranslateHud(codol_hud_state_t *hud, unsigned *missing)
     }
     if (missing) *missing = lost;
     return 1;
+}
+
+static void reset_dynamic_state(void)
+{
+    unsigned i;
+    for (i = 0; i < QA_CS_COUNT; ++i) {
+        free(dynamic[i]);
+        dynamic[i] = NULL;
+    }
+    memset(qa_name_cache, 0, sizeof(qa_name_cache));
+    memset(qa_hud_team_placed, 0, sizeof(qa_hud_team_placed));
+    repl_loaded = 0;
+    composed_loaded = 0;
+    composed_count = 0;
+    variant_count = 0;
+    ++qa_names_generation;
+}
+
+void CODOL_QACsmapResetForSpawn(void)
+{
+    reset_dynamic_state();
+    if (V461_NcsIsLoaded() && V461_NcsGeneration() != loaded_v461_gen)
+        sync_from_v461_if_loaded();
 }
 
 int CODOL_QALookupSlot(unsigned c1_index, unsigned qa_base, unsigned *qa_slot)

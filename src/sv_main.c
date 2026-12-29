@@ -6327,6 +6327,7 @@ void SV_SpawnServer(const char *mapname)
         codol_sessionMapInstaller(SV_CoDOLSessionMapName());
     if(!CODOL_LoadMapArchives(mapname,codol_zoneType->string))
         Com_Error(ERR_DROP,"CoDOL map archive loading failed: %s",mapname);
+    CODOL_QACsmapResetForSpawn();
     Q_strncpyz(codol_loadedZoneType, codol_zoneType->string, sizeof(codol_loadedZoneType));
     Q_strncpyz(codol_loadedMapName, mapname, sizeof(codol_loadedMapName));
     {

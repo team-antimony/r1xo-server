@@ -90,13 +90,8 @@ void CODOL_Scr_MagicBullet(void)
     if (explicitOwner)
     {
         owner = Scr_GetEntity(3);
-        if (!owner)
+        if (!owner || !owner->r.inuse)
         {
-            return;
-        }
-        if (!owner->client)
-        {
-            Scr_Error("Owner must be a player.");
             return;
         }
     }
@@ -135,11 +130,10 @@ void CODOL_Scr_MagicBullet(void)
 
     if (weapDef->weapType == WEAPTYPE_BULLET)
     {
-        /* Aimed shot along the given line, not a spread cone. */
-        /* IW4 498159 passes NULL weaponEnt. Bullet_Fire440389 maps that
-         * to its world trace index; retained Bullet_Fire_20 does the same.
-         * Damage attribution still uses the separate owner argument. */
-        Bullet_Fire(owner, 0.0f, &params, NULL, level.time);
+        /* Aimed shot along the given line, not a spread cone.
+         * Pass explicitOwner as weaponEnt so Bullet_Fire ignores the shooter's
+         * own entity hitbox (AI actors otherwise intercept their own shots). */
+        Bullet_Fire(owner, 0.0f, &params, explicitOwner ? owner : NULL, level.time);
         magicbullet_publish_shot(start, weaponIndex);
         return;
     }

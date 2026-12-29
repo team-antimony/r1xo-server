@@ -35,6 +35,7 @@
 init()
 {
 	level.survival = true;
+	level.coop_survival_plus = ( getDvarInt( "scr_survival_plus" ) != 0 );
 	level.survival_wave = 0;
 	level.survival_waves = 20;
 	level.survival_enemies = [];
@@ -46,6 +47,63 @@ init()
 	level.survival_spawn_templates = [];
 	level.survival_non_spawners = 0;
 	level.survival_aerial_pending = 0;
+	level.survival_lockers = getEntArray( "kiosk_locker", "targetname" );
+	level.survival_radar_slots = 32;
+	level.survival_radar_used = [];
+
+	precacheString( &"SURVIVAL_CURRENCY" );
+	precacheString( &"MP_PLUS" );
+	precacheString( &"SURVIVAL_TURRET_MONEY_HINT" );
+
+	maps\mp\gametypes\_survival_laststand::init();
+	maps\mp\gametypes\_survival_match::init();
+	maps\mp\gametypes\_survival_economy::initMountedTurrets();
+	maps\mp\gametypes\_survival_kiosk::init();
+	maps\mp\gametypes\_survival_support::init();
+	maps\mp\gametypes\_survival_backpack::init();
+}
+
+playerReady()
+{
+	if ( !isDefined( self.survival_cash ) )
+		self.survival_cash = 500;
+	self codol_publishSurvivalWallet( self.survival_cash, 0 );
+	self maps\mp\gametypes\_survival_laststand::playerReady();
+	self maps\mp\gametypes\_survival_economy::playerReady();
+	self maps\mp\gametypes\_survival_support::playerReady();
+	self thread maps\mp\gametypes\_survival_kiosk::watch();
+}
+
+addRadar( icon, friendly )
+{
+	if ( !isDefined( level.survival_radar_slots ) || level.survival_radar_slots <= 0 )
+		return;
+	if ( isDefined( self.survival_radar_obj ) )
+		return;
+	for ( slot = 0; slot < level.survival_radar_slots; slot++ )
+	{
+		if ( !isDefined( level.survival_radar_used[ slot ] ) )
+		{
+			level.survival_radar_used[ slot ] = self;
+			self.survival_radar_obj = slot;
+			objective_add( slot, "active", self.origin );
+			if ( isDefined( icon ) && icon != "" )
+				objective_icon( slot, icon );
+			objective_onentity( slot, self );
+			return;
+		}
+	}
+}
+
+removeRadar()
+{
+	if ( !isDefined( self.survival_radar_obj ) )
+		return;
+	slot = self.survival_radar_obj;
+	self.survival_radar_obj = undefined;
+	objective_delete( slot );
+	if ( isDefined( level.survival_radar_used ) )
+		level.survival_radar_used[ slot ] = undefined;
 }
 
 isCanine( type )
@@ -57,11 +115,7 @@ isCanine( type )
 
 combatStanding()
 {
-	if ( !isDefined( self ) || !isAlive( self ) )
-		return false;
-	if ( isDefined( self.sessionstate ) && self.sessionstate != "playing" )
-		return false;
-	return true;
+	return self maps\mp\gametypes\_survival_laststand::standing();
 }
 
 nearestPlayer( origin, standingOnly )
@@ -294,7 +348,7 @@ survivalWeaponCandidates( type )
 {
 	// Verified from retail 3.19 common_mp.ff (ncs_mdl_common_mp) via probe_zone319:
 	// 3.19 rifles/SMGs are modular composed ("*") weapons with no standalone XModel;
-	// these are the real mounted weapon props in ncs_mdl_common_mp.
+	// attach only role-appropriate mounted weapon props (no sci-fi store props).
 	m = [];
 	if ( type == "riotshield" || type == "jug_riotshield" )
 		m[ m.size ] = "weapon_riot_shield_mp";
@@ -302,10 +356,6 @@ survivalWeaponCandidates( type )
 		m[ m.size ] = "wea_rpg_rpg_blk_stow";
 	else if ( type == "demolitionist" )
 		m[ m.size ] = "wea_at4_at4_blk_stow";
-	m[ m.size ] = "wea_mg4ss_prop";
-	m[ m.size ] = "wea_rpg_rpg_blk_stow";
-	m[ m.size ] = "wea_at4_at4_blk_stow";
-	m[ m.size ] = "weapon_riot_shield_mp";
 	return m;
 }
 
@@ -525,11 +575,28 @@ spawnEnemy( classname, difficulty )
 survivalTrackDeath()
 {
 	entNum = self getEntityNumber();
-	self waittill( "death" );
+	enemyType = self.survival_type;
+	self waittill( "death", attacker, damage, sMeansOfDeath, sWeapon, vDir, sHitLoc );
 	if ( isDefined( level.survival_live ) )
 		level.survival_live[ entNum ] = undefined;
 	if ( level.survival_remaining > 0 )
 		level.survival_remaining--;
+	if ( isDefined( attacker ) && isPlayer( attacker ) && isDefined( attacker.survival_cash ) )
+	{
+		bountyStr = tableLookup( "mp/survival_ai_types.csv", 0, enemyType, 10 );
+		bountyBase = 100;
+		if ( isDefined( bountyStr ) && bountyStr != "" && int( bountyStr ) > 0 )
+			bountyBase = int( bountyStr );
+		cashEarned = attacker maps\mp\gametypes\_survival_economy::creditKill( bountyBase, sHitLoc, sWeapon, sMeansOfDeath );
+		attacker codol_publishSurvivalWallet( attacker.survival_cash, 0 );
+		attacker thread maps\mp\gametypes\_survival_economy::showKillReward( cashEarned, bountyBase );
+		attacker.kills++;
+		attacker.score += bountyBase;
+		headshot = isDefined( sHitLoc ) && ( sHitLoc == "head" || sHitLoc == "helmet" );
+		attacker maps\mp\gametypes\_survival_medals::actorKilled( self, headshot, sMeansOfDeath, sWeapon );
+		if ( randomInt( 4 ) == 0 )
+			self maps\mp\gametypes\_survival_economy::dropWallet();
+	}
 }
 
 survivalClosestPlayer( origin )
@@ -607,11 +674,11 @@ survivalFireBurst( target, cfg )
 		eye = self getEye();
 		aim = target getShootAtPos();
 		dir = vectorNormalize( aim - eye );
-		muzzle = eye + dir * 18;
+		muzzle = eye + dir * 24;
 		if ( !bulletTracePassed( muzzle, aim, false, self ) )
 			return;
 		jitter = ( randomFloatRange( 0 - spread, spread ), randomFloatRange( 0 - spread, spread ), randomFloatRange( 0 - spread * 0.6, spread * 0.6 ) );
-		magicBullet( self.survival_fire_weapon, muzzle, aim + jitter );
+		magicBullet( self.survival_fire_weapon, muzzle, aim + jitter, self );
 		self.survival_last_sight = getTime();
 		self.survival_peek_fired = true;
 		if ( shot + 1 < cfg.rounds )
@@ -787,6 +854,41 @@ waitForLivingPlayer()
 	wait( 2.0 );
 }
 
+announceWave( wave )
+{
+	if ( !isDefined( level.players ) )
+		return;
+	for ( i = 0; i < level.players.size; i++ )
+	{
+		if ( isDefined( level.players[ i ] ) )
+			level.players[ i ] iprintlnbold( "WAVE " + wave );
+	}
+}
+
+awardWaveClear( wave )
+{
+	maps\mp\gametypes\_survival_economy::settleWave();
+	if ( !isDefined( level.players ) )
+		return;
+	bonus = 500 + wave * 100;
+	for ( i = 0; i < level.players.size; i++ )
+	{
+		p = level.players[ i ];
+		if ( !isDefined( p ) )
+			continue;
+		if ( isDefined( p.survival_cash ) )
+		{
+			p.survival_cash += bonus;
+			p codol_publishSurvivalWallet( p.survival_cash, 0 );
+		}
+		if ( isDefined( p.survival_bled_out ) && p.survival_bled_out )
+		{
+			p.survival_bled_out = false;
+			p thread maps\mp\gametypes\_coopmode::spawnPlayer();
+		}
+	}
+}
+
 survivalLoop()
 {
 	level endon( "game_ended" );
@@ -816,14 +918,19 @@ survivalLoop()
 
 		level.survival_wave = wave;
 		level.survival_enemies = [];
-
+		maps\mp\gametypes\_survival_economy::beginWave();
+		announceWave( wave );
 		spawnWaveEnemies( wave );
 
 		// Hold the wave until every spawned enemy is gone.
 		while ( livingEnemies() > 0 && !( isDefined( level.gameEnded ) && level.gameEnded ) )
 			wait( 2 );
 
+		if ( isDefined( level.gameEnded ) && level.gameEnded )
+			return;
+
 		codolprintln( "CoDOL survival: wave " + wave + " cleared" );
+		awardWaveClear( wave );
 
 		if ( wave < level.survival_waves )
 			wait( level.survival_intermission );
@@ -831,6 +938,8 @@ survivalLoop()
 
 	level.survival_complete = true;
 	codolprintln( "CoDOL survival: all waves cleared" );
+	if ( getDvarInt( "scr_survival_unlimited_waves" ) == 0 )
+		level thread maps\mp\gametypes\_survival_match::endMatch( true );
 }
 
 start()

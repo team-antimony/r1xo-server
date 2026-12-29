@@ -429,6 +429,11 @@ spawnPlayer()
 	self enableOffhandWeapons();
 
 	self giveStartingLoadout();
+	if ( maps\mp\gametypes\_survival::isSession() && !isDefined( self.survival_initialized ) )
+	{
+		self.survival_initialized = true;
+		self maps\mp\gametypes\_survival::playerReady();
+	}
 	self notify( "spawned_player" );
 }
 
@@ -564,6 +569,17 @@ Callback_PlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, s
 	if ( !isAlive( self ) || ( isDefined( self.sessionstate ) && self.sessionstate != "playing" ) )
 		return;
 
+	if ( maps\mp\gametypes\_survival::isSession() )
+	{
+		if ( isDefined( self.survival_downed ) && self.survival_downed )
+			return;
+		if ( iDamage >= self.health )
+		{
+			self maps\mp\gametypes\_survival_laststand::enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon );
+			return;
+		}
+	}
+
 	self finishPlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, sWeapon, vPoint, vDir, sHitLoc, timeOffset );
 }
 
@@ -575,12 +591,24 @@ Callback_PlayerKilled( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, v
 	self.sessionstate = "dead";
 	self.deaths++;
 
+	if ( maps\mp\gametypes\_survival::isSession() )
+	{
+		maps\mp\gametypes\_survival_laststand::checkTeamWipe();
+		return;
+	}
+
 	self thread respawnPlayer();
 }
 
 // The firing range has no downed/bleed-out state: a lethal hit is a death and
 // a short respawn, which is what a no-lives practice mode does.
+// Survival intercepts lethal hits into Last Stand (self-revive / co-op revive / wipe).
 Callback_PlayerLastStand( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset, deathAnimDuration )
 {
+	if ( maps\mp\gametypes\_survival::isSession() )
+	{
+		self maps\mp\gametypes\_survival_laststand::enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon );
+		return;
+	}
 	self Callback_PlayerKilled( eInflictor, eAttacker, iDamage, sMeansOfDeath, sWeapon, vDir, sHitLoc, timeOffset, deathAnimDuration );
 }

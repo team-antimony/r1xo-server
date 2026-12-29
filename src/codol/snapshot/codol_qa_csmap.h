@@ -81,6 +81,10 @@ int CODOL_QALookupSlot(unsigned c1_index, unsigned qa_base, unsigned *qa_slot);
 struct codol_hud_state_s;
 int CODOL_QATranslateHud(struct codol_hud_state_s *hud, unsigned *missing);
 
+/* Reset per-map dynamic configstring allocations and re-sync against the active
+ * v461 NCS generation on SV_SpawnServer / category transitions. */
+void CODOL_QACsmapResetForSpawn(void);
+
 const char *CODOL_QAPartNameOf(unsigned index);
 #ifdef __cplusplus
 }

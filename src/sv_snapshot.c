@@ -3032,6 +3032,8 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
           placement.stats_mask = 7;
           CODOL_DmzFillPlayerStats(ps->clientNum, ps, placement.stats,
                                    &placement.stats_mask);
+          CODOL_SurvivalFillWalletStats(ps->clientNum, placement.stats,
+                                        &placement.stats_mask);
         }
         /* held weapon, offhand and the inventory tail in QA numbering */
         {
@@ -4108,6 +4110,9 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
               if (!snap.dmz_gate12_mask)
                 CODOL_ZhuntFillGate12((int)placement.client_num, snap.dmz_gate12,
                                       &snap.dmz_gate12_mask);
+              if (!snap.dmz_gate12_mask)
+                CODOL_SurvivalFillGate12((int)placement.client_num, snap.dmz_gate12,
+                                         &snap.dmz_gate12_mask);
             }
             {
               static const cvar_t *delta_cvar;

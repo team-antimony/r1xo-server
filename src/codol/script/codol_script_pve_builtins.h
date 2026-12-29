@@ -11,5 +11,11 @@ void CODOL_RegisterPveBuiltins(void);
 void CODOL_ZhuntHudResetAll(void);
 void CODOL_ZhuntHudResetClient(int client);
 void CODOL_ZhuntFillGate12(int client, uint16_t out[16], uint16_t *mask);
+/* Retail 3.19 Survival HUD wallet (ps.stats[5..7] = ps+440..448, 30-bit cash
+ * (stats[5]<<15)+stats[6]) and multiplier ring (gate-12 slots 8..10). */
+void CODOL_SurvivalHudResetAll(void);
+void CODOL_SurvivalHudResetClient(int client);
+void CODOL_SurvivalFillWalletStats(int client, int32_t stats[17], unsigned *stats_mask);
+void CODOL_SurvivalFillGate12(int client, uint16_t out[16], uint16_t *mask);
 
 #endif

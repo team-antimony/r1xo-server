@@ -242,8 +242,9 @@ def run_case(name: str, server_root: Path, exe: Path, out_dir: Path,
         else:
             time.sleep(settle_s)
             st = getstatus(port)
-            if f"\\mapname\\{map_name}" not in st.lower():
-                issues.append(f"getstatus did not confirm mapname={map_name}: {st[:160]!r}")
+            expected_map = map_name.removeprefix("coop_survival_").lower()
+            if f"\\mapname\\{expected_map}" not in st.lower():
+                issues.append(f"getstatus did not confirm mapname={expected_map}: {st[:160]!r}")
 
             for cmd, expect_map in (transitions or []):
                 expected_inits += 1

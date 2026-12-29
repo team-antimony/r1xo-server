@@ -193,15 +193,13 @@ look( kind )
 		break;
 
 	case "armored":
-
 		l.bodies[ 0 ] = "fullbody_juggernaut_c";
-
+		l.heads = armored_heads();
 		break;
 
 	case "armored_blk":
-
 		l.bodies[ 0 ] = "fullbody_juggernaut_c_blk";
-
+		l.heads = armored_heads();
 		break;
 
 	case "jug_regular":
@@ -279,86 +277,79 @@ civ_heads()
 
 
 composite_heads()
-
 {
-
 	h = [];
-
 	h[ 0 ] = "head_composite_a";
-
 	h[ 1 ] = "head_composite_b";
-
 	return h;
-
 }
 
+armored_heads()
+{
+	h = [];
+	h[ 0 ] = "head_opforce_fsb_a";
+	h[ 1 ] = "head_opforce_fsb_b";
+	h[ 2 ] = "head_shadow_co_b";
+	h[ 3 ] = "head_shadow_co_c";
+	h[ 4 ] = "head_composite_a";
+	h[ 5 ] = "head_composite_b";
+	return h;
+}
 
+is_one_piece_body( modelName )
+{
+	if ( !isDefined( modelName ) )
+		return false;
+	return modelName == "body_complete_sp_juggernaut" ||
+		modelName == "fullbody_juggernaut_explosive_so" ||
+		modelName == "mp_fullbody_juggernaut_explosive_so" ||
+		modelName == "fullbody_juggernaut_novisor_b";
+}
 
 main( kind )
-
 {
-
 	l = look( kind );
-
 	bodies = codescripts\character::mountedArray( l.bodies );
-
 	if ( !bodies.size )
-
 	{
-
 		self setModel( l.fallback );
-
 		self.headModel = undefined;
-
 		return;
-
 	}
-
 	self setModel( bodies[ randomInt( bodies.size ) ] );
-
 	self attachGear( kind );
-
 }
 
-
-
 attachGear( kind )
-
 {
-
 	l = look( kind );
-
-	if ( l.heads.size )
-
-		codescripts\character::attachHead( "alias_so_survival_" + kind, l.heads );
-
+	heads = l.heads;
+	if ( isDefined( self.model ) && isSubStr( self.model, "body_work_civ_male_" ) && kind == "easy" )
+		heads = civ_heads();
+	mounted = codescripts\character::mountedArray( heads );
+	if ( !mounted.size && !is_one_piece_body( self.model ) )
+		mounted = codescripts\character::mountedArray( armored_heads() );
+	if ( !mounted.size && !is_one_piece_body( self.model ) )
+		mounted = codescripts\character::mountedArray( civ_heads() );
+	if ( mounted.size )
+		codescripts\character::attachHead( "alias_so_survival_" + kind, mounted );
 	else
-
 		self.headModel = undefined;
-
 	if ( isDefined( l.extra ) && codescripts\character::modelMounted( l.extra ) )
-
 		self attach( l.extra, "j_spine4", true );
-
 }
 
 
 
 precache( kind )
-
 {
-
 	l = look( kind );
-
 	precacheModel( l.fallback );
-
 	codescripts\character::precacheModelArray( l.bodies );
-
 	codescripts\character::precacheModelArray( l.heads );
-
+	codescripts\character::precacheModelArray( armored_heads() );
+	codescripts\character::precacheModelArray( civ_heads() );
 	if ( isDefined( l.extra ) )
-
 		codescripts\character::precacheMounted( l.extra );
-
 }
 

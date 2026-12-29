@@ -570,21 +570,114 @@ static void CODOL_Scr_BlackHat(scr_entref_t ref)
     Scr_AddString("");
 }
 
+/* Retail 3.19 Survival HUD state:
+ * - Wallet cash: 30-bit currency in ps.stats[5] (ps+440, hi 15 bits) and
+ *   ps.stats[6] (ps+444, lo 15 bits), verified at 0x006D6820 & 0x00671D80.
+ *   ps.stats[7] (ps+448) carries available kiosk perk choice count.
+ * - Multiplier ring: Gate-12 slots 8 (quarters), 9 (totalTenths), 10 (holdTenths),
+ *   verified at 0x0070BFF0 (sub_70BFF0, triggered by client dvar "3439"). */
+static unsigned char survival_wallet_active[MAX_CLIENTS];
+static uint32_t survival_wallet_cash[MAX_CLIENTS];
+static uint16_t survival_wallet_choices[MAX_CLIENTS];
+static uint16_t survival_gate12_slots[MAX_CLIENTS][16];
+static uint16_t survival_gate12_mask[MAX_CLIENTS];
+
+void CODOL_SurvivalHudResetAll(void)
+{
+    memset(survival_wallet_active, 0, sizeof(survival_wallet_active));
+    memset(survival_wallet_cash, 0, sizeof(survival_wallet_cash));
+    memset(survival_wallet_choices, 0, sizeof(survival_wallet_choices));
+    memset(survival_gate12_slots, 0, sizeof(survival_gate12_slots));
+    memset(survival_gate12_mask, 0, sizeof(survival_gate12_mask));
+}
+
+void CODOL_SurvivalHudResetClient(int client)
+{
+    if (client < 0 || client >= MAX_CLIENTS)
+        return;
+    survival_wallet_active[client] = 0;
+    survival_wallet_cash[client] = 0;
+    survival_wallet_choices[client] = 0;
+    memset(survival_gate12_slots[client], 0, sizeof(survival_gate12_slots[client]));
+    survival_gate12_mask[client] = 0;
+}
+
+void CODOL_SurvivalFillWalletStats(int client, int32_t stats[17], unsigned *stats_mask)
+{
+    uint32_t cash;
+    if (!stats || !stats_mask || client < 0 || client >= MAX_CLIENTS)
+        return;
+    if (!survival_wallet_active[client])
+        return;
+    cash = survival_wallet_cash[client];
+    stats[5] = (int32_t)((cash >> 15) & 0x7FFFu);
+    stats[6] = (int32_t)(cash & 0x7FFFu);
+    stats[7] = (int32_t)(survival_wallet_choices[client] & 0x7FFFu);
+    *stats_mask |= (1u << 5) | (1u << 6) | (1u << 7);
+}
+
+void CODOL_SurvivalFillGate12(int client, uint16_t out[16], uint16_t *mask)
+{
+    uint16_t m;
+    unsigned i;
+    if (!out || !mask || client < 0 || client >= MAX_CLIENTS)
+        return;
+    m = survival_gate12_mask[client];
+    if (!m)
+        return;
+    for (i = 0; i < 16u; ++i) {
+        if (m & (1u << i))
+            out[i] = survival_gate12_slots[client][i];
+    }
+    *mask = m;
+}
+
 static void CODOL_Scr_PublishSurvivalMultiplier(scr_entref_t ref)
 {
-    (void)ref;
+    int quarters, total_tenths, hold_tenths;
     if (Scr_GetNumParam() != 3) {
         Scr_Error("Usage: <player> codol_publishSurvivalMultiplier( <quarters>, <totalTenths>, <holdTenths> )");
         return;
     }
+    if (ref.classnum != 0 || ref.entnum >= MAX_CLIENTS || !g_entities[ref.entnum].r.inuse ||
+        !g_entities[ref.entnum].client)
+        return;
+    quarters = Scr_GetInt(0);
+    total_tenths = Scr_GetInt(1);
+    hold_tenths = Scr_GetInt(2);
+    if (quarters < 0) quarters = 0;
+    if (quarters > 0x1FFF) quarters = 0x1FFF;
+    if (total_tenths < 0) total_tenths = 0;
+    if (total_tenths > 0x1FFF) total_tenths = 0x1FFF;
+    if (hold_tenths < 0) hold_tenths = 0;
+    if (hold_tenths > 0x1FFF) hold_tenths = 0x1FFF;
+    survival_gate12_slots[ref.entnum][8] = (uint16_t)quarters;
+    survival_gate12_slots[ref.entnum][9] = (uint16_t)total_tenths;
+    survival_gate12_slots[ref.entnum][10] = (uint16_t)hold_tenths;
+    survival_gate12_mask[ref.entnum] |= (uint16_t)((1u << 8) | (1u << 9) | (1u << 10));
 }
 
 static void CODOL_Scr_PublishSurvivalWallet(scr_entref_t ref)
 {
-    (void)ref;
-    if (Scr_GetNumParam() != 0 && Scr_GetNumParam() != 2) {
+    int argc = Scr_GetNumParam();
+    if (argc != 0 && argc != 2) {
         Scr_Error("Usage: <player> codol_publishSurvivalWallet( [<cash>, <choices>] )");
         return;
+    }
+    if (ref.classnum == 0 && ref.entnum < MAX_CLIENTS && g_entities[ref.entnum].r.inuse &&
+        g_entities[ref.entnum].client) {
+        if (argc == 2) {
+            int cash = Scr_GetInt(0);
+            int choices = Scr_GetInt(1);
+            if (cash < 0) cash = 0;
+            if ((uint32_t)cash > 0x3FFFFFFFu) cash = 0x3FFFFFFF;
+            if (choices < 0) choices = 0;
+            if (choices > 0x7FFF) choices = 0x7FFF;
+            survival_wallet_cash[ref.entnum] = (uint32_t)cash;
+            survival_wallet_choices[ref.entnum] = (uint16_t)choices;
+            survival_wallet_active[ref.entnum] = 1;
+        }
+        /* 0-arg restore keeps the live cash active on the HUD. */
     }
     Scr_AddInt(1);
 }

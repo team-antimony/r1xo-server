@@ -1,3 +1,4 @@
+// Modified for r1xo-server (2026-12-28): decouple from MP maps\mp\gametypes\_class so coop_survival stays isolated from MP _gamelogic/_weapons.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 init()
@@ -114,10 +115,11 @@ give()
 	{
 		knife = self codol_getLoadoutItem( self.class_num, "meleeWpn" );
 		blade = self codol_getLoadoutItem( self.class_num, "swordWpn" );
-		self maps\mp\gametypes\_class::giveMeleeWeapon( knife, blade, self.class_num );
+		if ( isDefined( knife ) && knife != "" && knife != "none" && codol_isWeaponMounted( knife ) )
+			self codol_setMeleeKnife( knife );
 		self applyPveSet( self.class_num, blade );
-		equipment = self maps\mp\gametypes\_class::codol_readEquipment( self.class_num );
-		self maps\mp\gametypes\_class::codol_giveEquipment( equipment, false );
+		equipment = self common_scripts\_codol_equipment::codol_readEquipment( self.class_num );
+		self common_scripts\_codol_equipment::codol_giveEquipment( equipment );
 	}
 	self.currentWeaponAtSpawn = selected;
 	self setSpawnWeapon( selected );
@@ -126,7 +128,6 @@ give()
 	{
 		self giveSurvivalClassPerks();
 		self codol_applyProfileCharacter( "tf", selected );
-		self thread maps\mp\gametypes\_class::trackRiotShield();
 		codolPrintLn( "CoDOL survival backpack: class " + self.class_num + " weapon [" + selected + "]" );
 	}
 }
@@ -236,10 +237,8 @@ giveSurvivalClassPerks()
 		item = self codol_getLoadoutPerk( self.class_num, slot );
 		if ( !isDefined( item ) || item == "none" || item == "specialty_null" )
 			continue;
-		pair = self maps\mp\gametypes\_class::codolPerkGrantPair( item );
-		foreach ( perk in pair )
-			if ( perk != "specialty_null" && tableLookupRowNum( "mp/coPerkStatsTable.csv", 1, perk ) >= 0 )
-				selected[perk] = true;
+		if ( tableLookupRowNum( "mp/coPerkStatsTable.csv", 1, item ) >= 0 )
+			selected[item] = true;
 	}
 	if ( isDefined( self.survival_class_perks ) )
 	{
