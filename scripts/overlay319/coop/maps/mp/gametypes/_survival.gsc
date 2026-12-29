@@ -722,9 +722,12 @@ survivalTrackDeath()
 			bountyBase = int( bountyStr );
 		cashEarned = attacker maps\mp\gametypes\_survival_economy::creditKill( bountyBase, sHitLoc, sWeapon, sMeansOfDeath );
 		attacker codol_publishSurvivalWallet( attacker.survival_cash, -1 );
-		attacker thread maps\mp\gametypes\_survival_economy::showKillReward( cashEarned, bountyBase );
+		killScore = 30;
+		if ( isDefined( enemyType ) && getSubStr( enemyType, 0, 4 ) == "jug_" )
+			killScore = 100;
+		attacker thread maps\mp\gametypes\_survival_economy::showKillReward( cashEarned, killScore );
 		attacker.kills++;
-		attacker.score += bountyBase;
+		attacker.score += killScore;
 		headshot = isDefined( sHitLoc ) && ( sHitLoc == "head" || sHitLoc == "helmet" );
 		attacker maps\mp\gametypes\_survival_medals::actorKilled( self, headshot, sMeansOfDeath, sWeapon );
 		if ( randomInt( 4 ) == 0 )
@@ -905,7 +908,7 @@ survivalCombatThink()
 			wait( 0.25 );
 			continue;
 		}
-		if ( self survivalTryMelee( target, 68, 35 ) )
+		if ( !( isDefined( self.survival_firing ) && self.survival_firing ) && self survivalTryMelee( target, 68, 35 ) )
 		{
 			wait( 0.95 );
 			continue;
@@ -917,7 +920,8 @@ survivalCombatThink()
 			wait( 0.2 );
 			continue;
 		}
-		if ( distanceSquared( self.origin, target.origin ) <= rangeSq && self canSee( target ) )
+		distSq = distanceSquared( self.origin, target.origin );
+		if ( distSq > 68 * 68 && distSq <= rangeSq && self canSee( target ) )
 		{
 			self survivalFireBurst( target, cfg );
 			wait( cfg.burstDelay );
@@ -1025,25 +1029,32 @@ announceWave( wave )
 	banner.alignX = "center";
 	banner.alignY = "top";
 	banner.x = 0;
-	banner.y = 82;
-	banner.font = "objective";
-	banner.fontScale = 1.65;
+	banner.y = 66;
+	banner.font = "hudbig";
+	banner.fontScale = 0.85;
 	banner.color = ( 0.35, 0.80, 1.0 );
-	banner.alpha = 1;
+	banner.alpha = 0;
 	banner.archived = false;
 	banner.hidewheninmenu = true;
 	banner setText( &"SURVIVAL_WAVE_TITLE" );
-	banner thread fadeBannerAfter( 2.5 );
+	banner thread animateBannerInAndFade( 82, 2.5 );
 }
 
-fadeBannerAfter( delay )
+animateBannerInAndFade( targetY, holdDelay )
 {
-	wait( delay );
+	wait( 0.05 );
 	if ( !isDefined( self ) )
 		return;
-	self fadeOverTime( 0.5 );
+	self fadeOverTime( 0.3 );
+	self.alpha = 1;
+	self moveOverTime( 0.3 );
+	self.y = targetY;
+	wait( holdDelay );
+	if ( !isDefined( self ) )
+		return;
+	self fadeOverTime( 0.45 );
 	self.alpha = 0;
-	wait( 0.5 );
+	wait( 0.45 );
 	if ( isDefined( self ) )
 		self destroy();
 }
@@ -1101,16 +1112,16 @@ awardWaveClear( wave )
 	clearBanner.alignX = "center";
 	clearBanner.alignY = "top";
 	clearBanner.x = 0;
-	clearBanner.y = 82;
-	clearBanner.font = "objective";
-	clearBanner.fontScale = 1.5;
+	clearBanner.y = 66;
+	clearBanner.font = "hudbig";
+	clearBanner.fontScale = 0.85;
 	clearBanner.color = ( 0.35, 0.90, 0.60 );
-	clearBanner.alpha = 1;
+	clearBanner.alpha = 0;
 	clearBanner.archived = false;
 	clearBanner.hidewheninmenu = true;
 	clearBanner.label = &"SURVIVAL_WAVE_SUCCESS_TITLE";
 	clearBanner setValue( wave );
-	clearBanner thread fadeBannerAfter( 2.5 );
+	clearBanner thread animateBannerInAndFade( 82, 2.2 );
 
 	if ( !isDefined( level.players ) )
 		return;
@@ -1179,7 +1190,12 @@ survivalLoop()
 		awardWaveClear( wave );
 
 		if ( wave < level.survival_waves )
-			showWaveCountdown( wave + 1, level.survival_intermission );
+		{
+			wait( 3.0 );
+			if ( isDefined( level.gameEnded ) && level.gameEnded )
+				return;
+			showWaveCountdown( wave + 1, max( 1, level.survival_intermission - 3 ) );
+		}
 	}
 
 	level.survival_complete = true;

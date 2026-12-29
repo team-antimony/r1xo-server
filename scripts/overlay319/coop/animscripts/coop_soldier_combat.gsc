@@ -35,16 +35,27 @@ main()
 		else
 		{
 			self.a.pose = "stand";
-			self setFlaggedAnimKnobAllRestart( "meleeanim", %stand_2_melee_1, %body, 1, 0.15, 1.0 );
-			len = getAnimLength( %stand_2_melee_1 );
-			if ( !isDefined( len ) || len <= 0.2 )
-				len = 0.7;
-			wait( len * 0.85 );
-			self.safetochangescript = true;
-			self setFlaggedAnimKnobAll( "combatanim", %exposed_aim_5, %body, 1, 0.18, 1.0 );
-			if ( isDefined( self.survival_firing ) && self.survival_firing )
-				self setAnimRestart( %exposed_shoot_auto_v2, 1, 0.08, 1.0 );
-			wait( 0.35 );
+			firing = isDefined( self.survival_firing ) && self.survival_firing;
+			meleeRecent = isDefined( self.survival_melee_swing ) && ( getTime() - self.survival_melee_swing < 400 );
+			if ( meleeRecent && !firing )
+			{
+				self setFlaggedAnimKnobAllRestart( "meleeanim", %stand_2_melee_1, %body, 1, 0.15, 1.0 );
+				len = getAnimLength( %stand_2_melee_1 );
+				if ( !isDefined( len ) || len <= 0.2 )
+					len = 0.7;
+				wait( len * 0.85 );
+				self.safetochangescript = true;
+				self setFlaggedAnimKnobAll( "combatanim", %exposed_aim_5, %body, 1, 0.18, 1.0 );
+				wait( 0.2 );
+			}
+			else
+			{
+				self.safetochangescript = true;
+				self setFlaggedAnimKnobAll( "combatanim", %exposed_aim_5, %body, 1, 0.18, 1.0 );
+				if ( firing )
+					self setAnimRestart( %exposed_shoot_auto_v2, 1, 0.08, 1.0 );
+				wait( 0.2 );
+			}
 		}
 	}
 }

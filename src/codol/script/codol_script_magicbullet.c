@@ -51,6 +51,7 @@ extern gentity_t *CODOL_Weapon_RocketLauncher_FireScript(gentity_t *ent, int wea
 extern gentity_t *Weapon_GrenadeLauncher_Fire(gentity_t *ent, int weapon,
                                              unsigned char mode, void *fireParams);
 extern gentity_t *G_TempEntity(const float *origin, int event);
+extern void __cdecl G_AddEvent(gentity_t *ent, int event, int eventParm);
 
 /* IW4 498081..4980ad creates event 30 at the copied start position, sets
  * the weapon and clears its parameter. Event-name table 795748 starts with
@@ -59,13 +60,24 @@ extern gentity_t *G_TempEntity(const float *origin, int event);
 static void magicbullet_publish_shot(const float start[3], const float dir[3],
                                      int weapon, gentity_t *owner)
 {
-    gentity_t *event = G_TempEntity(start, EV_FIRE_WEAPON);
-    if(!event) return;
-    event->s.weapon = weapon;
-    event->s.otherEntityNum = owner ? owner->s.number : ENTITYNUM_NONE;
-    vectoangles(dir, event->s.lerp.apos.trBase);
-    event->s.eventParm = 0;
-    event->s.eventParms[event->s.eventSequence & 3] = 0;
+    if (owner && owner->s.eType == ET_ACTOR)
+    {
+        if (weapon > 0 && owner->s.weapon == 0)
+            owner->s.weapon = weapon;
+        /* Fire EV_FIRE_WEAPON directly on the actor entity so retail cgame plays
+         * both the held weapon's tag_flash muzzle flash and 3D gunfire audio. */
+        G_AddEvent(owner, EV_FIRE_WEAPON, 0);
+        return;
+    }
+    {
+        gentity_t *event = G_TempEntity(start, EV_FIRE_WEAPON);
+        if(!event) return;
+        event->s.weapon = weapon;
+        event->s.otherEntityNum = owner ? owner->s.number : ENTITYNUM_NONE;
+        vectoangles(dir, event->s.lerp.apos.trBase);
+        event->s.eventParm = 0;
+        event->s.eventParms[event->s.eventSequence & 3] = 0;
+    }
 }
 
 void CODOL_Scr_MagicBullet(void)

@@ -414,6 +414,42 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         self.assertIn('"hudsmall"', hud_body)
         self.assertIn('"hudbig"', hud_body)
 
+    def test_survival_kiosk_restores_openpopupmenu_for_cursor_lock(self):
+        kiosk = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_kiosk.gsc")
+        open_start = kiosk.index("\nopen( station )")
+        open_end = kiosk.index("\nclose()", open_start)
+        open_body = kiosk[open_start:open_end]
+        self.assertIn("self openMenu( menu ) == 1", open_body)
+        self.assertIn(
+            "self openpopupMenu( menu ) != 1",
+            open_body,
+            "_survival_kiosk.gsc open() must call openpopupMenu( menu ) after openMenu( menu ) to lock POV and show cursor",
+        )
+
+    def test_survival_revive_hold_visible_and_listens_for_menuresponse(self):
+        ls = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc")
+        self.assertIn("elem.hidewheninmenu = false;", ls, "revive progress HUD must stay visible while respawnpopupmenurevive is open")
+        self.assertIn('self setDontTarget( true );', ls, "enterDowned must call setDontTarget(true) so C++ codol_actor drops downed player")
+        self.assertGreaterEqual(ls.count('self setDontTarget( false );'), 2, "revivePlayer and finishBleedout must restore setDontTarget(false)")
+        self.assertIn('waittill( "menuresponse", menu, response )', ls, "_survival_laststand.gsc must handle use_token menuresponse from respawnpopupmenurevive")
+
+    def test_survival_soldier_no_melee_while_firing_and_actor_muzzle_flash(self):
+        combat = read_text("scripts/overlay319/coop/animscripts/coop_soldier_combat.gsc")
+        self.assertIn("survival_melee_swing", combat, "coop_soldier_combat.gsc must only play melee anim when an actual melee swing was triggered, not while shooting")
+        mb = read_text("src/codol/script/codol_script_magicbullet.c")
+        self.assertIn("G_AddEvent(owner, EV_FIRE_WEAPON, 0)", mb, "magicBullet with ET_ACTOR owner must fire EV_FIRE_WEAPON on the actor for tag_flash muzzle flash")
+
+    def test_survival_wave_banner_no_overlap_and_score_30_animated(self):
+        surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
+        self.assertIn("showKillReward( cashEarned, killScore )", surv)
+        self.assertIn("killScore = 30;", surv, "Survival standard enemy kill score must be +30, not +100")
+        loop_start = surv.index("survivalLoop()")
+        loop_body = surv[loop_start:]
+        self.assertIn("wait( 3.0 );", loop_body, "survivalLoop must wait for wave-clear banner to finish before showing next-wave countdown")
+        econ = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_economy.gsc")
+        self.assertIn('"hudbig"', econ)
+        self.assertIn("wait( 0.05 );", econ, "showKillReward must yield one snapshot frame before moveOverTime so upward float animates visibly")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

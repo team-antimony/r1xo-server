@@ -5,7 +5,7 @@ init()
 {
 	level.survival_bleedout_time = 30.0;
 	level.survival_revive_time = 3.5;
-	level.survival_self_revive_time = 2.5;
+	level.survival_self_revive_time = 0.75;
 	level.survival_self_revive_cost = 1000;
 	level.survival_revive_radius = 96;
 
@@ -70,7 +70,7 @@ reviveProgressElem( x, y )
 	elem.x = x;
 	elem.y = y;
 	elem.archived = false;
-	elem.hidewheninmenu = true;
+	elem.hidewheninmenu = false;
 	elem.foreground = true;
 	return elem;
 }
@@ -328,6 +328,7 @@ enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon )
 
 	self.survival_downed = true;
 	self.ignoreme = true;
+	self setDontTarget( true );
 	self.health = 100;
 	self.survival_saved_inv = self saveInventory();
 
@@ -393,6 +394,7 @@ revivePlayer( reviver )
 		return;
 	self.survival_downed = false;
 	self.ignoreme = false;
+	self setDontTarget( false );
 	self notify( "survival_revived" );
 	self clearDownedHud();
 	self clearDownedVfx();
@@ -443,6 +445,7 @@ finishBleedout()
 {
 	self.survival_downed = false;
 	self.ignoreme = false;
+	self setDontTarget( false );
 	self.survival_bled_out = true;
 	self clearDownedHud();
 	self clearDownedVfx();
@@ -478,6 +481,37 @@ pulseDownedVignette( pulseTick )
 	}
 }
 
+watchReviveTokenMenuResponse()
+{
+	self endon( "disconnect" );
+	self endon( "survival_revived" );
+	self endon( "survival_bleedout_done" );
+	level endon( "survival_over" );
+	level endon( "game_ended" );
+
+	for ( ;; )
+	{
+		self waittill( "menuresponse", menu, response );
+		if ( !isDefined( self.survival_downed ) || !self.survival_downed )
+			return;
+		if ( isDefined( response ) && ( response == "use_token" || response == "use_rampage_token" ) )
+			self.survival_token_menu_requested = true;
+	}
+}
+
+tryMenuRevive( hud )
+{
+	if ( !self canSelfRevive() || !( isDefined( self.survival_token_menu_requested ) && self.survival_token_menu_requested ) )
+		return false;
+	self.survival_token_menu_requested = false;
+	if ( !self consumeSelfRevive() )
+		return false;
+	destroyReviveProgress( hud );
+	self notify( "survival_bleedout_done" );
+	self revivePlayer( self );
+	return true;
+}
+
 bleedoutLoop()
 {
 	self endon( "disconnect" );
@@ -485,7 +519,9 @@ bleedoutLoop()
 	level endon( "survival_over" );
 	level endon( "game_ended" );
 
+	self.survival_token_menu_requested = false;
 	self setupDownedHud();
+	self thread watchReviveTokenMenuResponse();
 	remaining = level.survival_bleedout_time;
 	lastSec = int( remaining );
 	pulseTick = 0;
@@ -495,6 +531,8 @@ bleedoutLoop()
 	{
 		pulseTick++;
 		self pulseDownedVignette( pulseTick );
+		if ( self tryMenuRevive( hud ) )
+			return;
 		if ( self canSelfRevive() && self useButtonPressed() )
 		{
 			if ( !isDefined( hud ) )
@@ -503,6 +541,7 @@ bleedoutLoop()
 			if ( hold >= level.survival_self_revive_time && self consumeSelfRevive() )
 			{
 				destroyReviveProgress( hud );
+				self notify( "survival_bleedout_done" );
 				self revivePlayer( self );
 				return;
 			}
@@ -524,6 +563,7 @@ bleedoutLoop()
 	}
 	destroyReviveProgress( hud );
 	self clearDownedHud();
+	self notify( "survival_bleedout_done" );
 
 	if ( !level.gameEnded && isDefined( self.survival_downed ) && self.survival_downed )
 		self finishBleedout();

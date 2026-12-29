@@ -289,8 +289,8 @@ showKillReward( cash, score )
 	if ( !isDefined( self.survival_kill_reward_hud ) )
 	{
 		self.survival_kill_reward_hud = [];
-		self.survival_kill_reward_hud[0] = self killRewardHud( -29, "bigfixed", 1.5, ( 0.10, 0.69, 0.54 ), &"SURVIVAL_CURRENCY" );
-		self.survival_kill_reward_hud[1] = self killRewardHud( 32, "default", 1.25, ( 0.2, 0.6, 1 ), &"MP_PLUS" );
+		self.survival_kill_reward_hud[0] = self killRewardHud( -32, "hudbig", 0.75, ( 0.25, 0.90, 0.55 ), &"SURVIVAL_CURRENCY" );
+		self.survival_kill_reward_hud[1] = self killRewardHud( 34, "hudsmall", 1.0, ( 0.45, 0.80, 1.0 ), &"MP_PLUS" );
 		self.survival_kill_cash_total = 0;
 		self.survival_kill_score_total = 0;
 	}
@@ -302,13 +302,16 @@ showKillReward( cash, score )
 	self.survival_kill_reward_hud[1] setValue( self.survival_kill_score_total );
 	foreach ( popup in self.survival_kill_reward_hud )
 	{
-		popup.y = -42;
-		popup fadeOverTime( 0.001 );
+		popup.y = -28;
 		popup.alpha = 1;
-		popup moveOverTime( 0.85 );
-		popup.y = -62;
 	}
-	wait 1;
+	wait( 0.05 );
+	foreach ( popup in self.survival_kill_reward_hud )
+	{
+		popup moveOverTime( 0.85 );
+		popup.y = -76;
+	}
+	wait 0.95;
 	self.survival_kill_cash_total = 0;
 	self.survival_kill_score_total = 0;
 	foreach ( popup in self.survival_kill_reward_hud )
