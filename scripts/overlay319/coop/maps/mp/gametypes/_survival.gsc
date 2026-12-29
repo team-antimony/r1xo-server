@@ -54,6 +54,11 @@ init()
 	precacheString( &"SURVIVAL_CURRENCY" );
 	precacheString( &"MP_PLUS" );
 	precacheString( &"SURVIVAL_TURRET_MONEY_HINT" );
+	precacheString( &"SURVIVAL_WAVE_COUNTER_HARD" );
+	precacheString( &"SURVIVAL_NEXT_WAVE_PART1" );
+	precacheString( &"SURVIVAL_NEXT_WAVE_PART2" );
+	precacheString( &"SURVIVAL_WAVE_TITLE" );
+	precacheString( &"SURVIVAL_WAVE_SUCCESS_TITLE" );
 
 	maps\mp\gametypes\_survival_laststand::init();
 	maps\mp\gametypes\_survival_match::init();
@@ -65,13 +70,107 @@ init()
 
 playerReady()
 {
+	self.dogs_dont_instant_kill = true;
 	if ( !isDefined( self.survival_cash ) )
 		self.survival_cash = 500;
 	self codol_publishSurvivalWallet( self.survival_cash, self maps\mp\gametypes\_survival_kiosk::availablePerks().size );
+	self initSurvivalCornerHud();
 	self maps\mp\gametypes\_survival_laststand::playerReady();
 	self maps\mp\gametypes\_survival_economy::playerReady();
 	self maps\mp\gametypes\_survival_support::playerReady();
 	self thread maps\mp\gametypes\_survival_kiosk::watch();
+}
+
+initSurvivalCornerHud()
+{
+	if ( isDefined( self.isbot ) && self.isbot )
+		return;
+	if ( !isDefined( self.survival_hud_wave ) )
+	{
+		w = newClientHudElem( self );
+		w.horzAlign = "left";
+		w.vertAlign = "bottom";
+		w.alignX = "left";
+		w.alignY = "bottom";
+		w.x = 18;
+		w.y = -48;
+		w.font = "objective";
+		w.fontScale = 1.45;
+		w.color = ( 0.25, 0.78, 1.0 );
+		w.alpha = 1;
+		w.archived = false;
+		w.hidewheninmenu = true;
+		w.label = &"SURVIVAL_WAVE_COUNTER_HARD";
+		w setValue( max( 1, level.survival_wave ) );
+		self.survival_hud_wave = w;
+	}
+	if ( !isDefined( self.survival_hud_cash ) )
+	{
+		c = newClientHudElem( self );
+		c.horzAlign = "left";
+		c.vertAlign = "bottom";
+		c.alignX = "left";
+		c.alignY = "bottom";
+		c.x = 18;
+		c.y = -18;
+		c.font = "bigfixed";
+		c.fontScale = 1.65;
+		c.color = ( 0.20, 0.90, 0.55 );
+		c.alpha = 1;
+		c.archived = false;
+		c.hidewheninmenu = true;
+		c.label = &"SURVIVAL_CURRENCY";
+		c setValue( int( self.survival_cash ) );
+		self.survival_hud_cash = c;
+	}
+}
+
+updateCornerCash()
+{
+	if ( isDefined( self.survival_hud_cash ) && isDefined( self.survival_cash ) )
+		self.survival_hud_cash setValue( int( self.survival_cash ) );
+}
+
+updateCornerWave( wave )
+{
+	if ( !isDefined( level.players ) )
+		return;
+	for ( i = 0; i < level.players.size; i++ )
+	{
+		p = level.players[ i ];
+		if ( isDefined( p ) && isDefined( p.survival_hud_wave ) )
+			p.survival_hud_wave setValue( wave );
+	}
+}
+
+playSpawnIntroCamera( spawnpoint )
+{
+	self endon( "disconnect" );
+	self endon( "death" );
+	if ( isDefined( self.isbot ) && self.isbot )
+		return;
+	if ( !isDefined( spawnpoint ) )
+		return;
+	self.survival_intro_done = true;
+
+	cam = spawn( "script_model", spawnpoint.origin + ( 0, 0, 1200 ) );
+	cam setModel( "tag_origin" );
+	cam.angles = ( 90, spawnpoint.angles[ 1 ], 0 );
+
+	self freezeControls( true );
+	self disableWeapons();
+	self playerLinkToAbsolute( cam, "tag_origin" );
+	wait( 0.25 );
+	cam moveTo( spawnpoint.origin + ( 0, 0, 60 ), 1.75, 0.3, 0.6 );
+	cam rotateTo( spawnpoint.angles, 1.75, 0.4, 0.5 );
+	wait( 1.8 );
+
+	self unlink();
+	self setOrigin( spawnpoint.origin );
+	self setPlayerAngles( spawnpoint.angles );
+	self freezeControls( false );
+	self enableWeapons();
+	cam delete();
 }
 
 addRadar( icon, friendly )
@@ -211,6 +310,7 @@ setupCanineActor( type, body )
 	self setEngagementMinDist( 0, 0 );
 	self setEngagementMaxDist( 100, 300 );
 	self.meleeattackdist = 80;
+	self.meleeDamage = 35;
 }
 
 setupActorCombatBand( type )
@@ -886,18 +986,100 @@ waitForLivingPlayer()
 
 announceWave( wave )
 {
-	if ( !isDefined( level.players ) )
+	updateCornerWave( wave );
+	banner = newHudElem();
+	banner.horzAlign = "center";
+	banner.vertAlign = "top";
+	banner.alignX = "center";
+	banner.alignY = "top";
+	banner.x = 0;
+	banner.y = 82;
+	banner.font = "objective";
+	banner.fontScale = 1.65;
+	banner.color = ( 0.35, 0.80, 1.0 );
+	banner.alpha = 1;
+	banner.archived = false;
+	banner.hidewheninmenu = true;
+	banner setText( &"SURVIVAL_WAVE_TITLE" );
+	banner thread fadeBannerAfter( 2.5 );
+}
+
+fadeBannerAfter( delay )
+{
+	wait( delay );
+	if ( !isDefined( self ) )
 		return;
-	for ( i = 0; i < level.players.size; i++ )
-	{
-		if ( isDefined( level.players[ i ] ) )
-			level.players[ i ] iprintlnbold( "WAVE " + wave );
-	}
+	self fadeOverTime( 0.5 );
+	self.alpha = 0;
+	wait( 0.5 );
+	if ( isDefined( self ) )
+		self destroy();
+}
+
+showWaveCountdown( nextWave, seconds )
+{
+	level endon( "game_ended" );
+	if ( seconds <= 0 )
+		return;
+
+	hdr = newHudElem();
+	hdr.horzAlign = "center";
+	hdr.vertAlign = "top";
+	hdr.alignX = "center";
+	hdr.alignY = "top";
+	hdr.x = 0;
+	hdr.y = 74;
+	hdr.font = "objective";
+	hdr.fontScale = 1.4;
+	hdr.color = ( 0.35, 0.80, 1.0 );
+	hdr.alpha = 1;
+	hdr.archived = false;
+	hdr.hidewheninmenu = true;
+	hdr.label = &"SURVIVAL_NEXT_WAVE_PART1";
+	hdr setValue( nextWave );
+
+	tmr = newHudElem();
+	tmr.horzAlign = "center";
+	tmr.vertAlign = "top";
+	tmr.alignX = "center";
+	tmr.alignY = "top";
+	tmr.x = 0;
+	tmr.y = 96;
+	tmr.font = "bigfixed";
+	tmr.fontScale = 1.35;
+	tmr.color = ( 0.85, 0.95, 1.0 );
+	tmr.alpha = 1;
+	tmr.archived = false;
+	tmr.hidewheninmenu = true;
+	tmr setTimer( seconds );
+
+	wait( seconds );
+	if ( isDefined( hdr ) )
+		hdr destroy();
+	if ( isDefined( tmr ) )
+		tmr destroy();
 }
 
 awardWaveClear( wave )
 {
 	maps\mp\gametypes\_survival_economy::settleWave();
+	clearBanner = newHudElem();
+	clearBanner.horzAlign = "center";
+	clearBanner.vertAlign = "top";
+	clearBanner.alignX = "center";
+	clearBanner.alignY = "top";
+	clearBanner.x = 0;
+	clearBanner.y = 82;
+	clearBanner.font = "objective";
+	clearBanner.fontScale = 1.5;
+	clearBanner.color = ( 0.35, 0.90, 0.60 );
+	clearBanner.alpha = 1;
+	clearBanner.archived = false;
+	clearBanner.hidewheninmenu = true;
+	clearBanner.label = &"SURVIVAL_WAVE_SUCCESS_TITLE";
+	clearBanner setValue( wave );
+	clearBanner thread fadeBannerAfter( 2.5 );
+
 	if ( !isDefined( level.players ) )
 		return;
 	bonus = 500 + wave * 100;
@@ -910,6 +1092,7 @@ awardWaveClear( wave )
 		{
 			p.survival_cash += bonus;
 			p codol_publishSurvivalWallet( p.survival_cash, -1 );
+			p updateCornerCash();
 		}
 		if ( isDefined( p.survival_bled_out ) && p.survival_bled_out )
 		{
@@ -940,6 +1123,7 @@ survivalLoop()
 	// Do not spawn Wave 1 while the server is empty; wait until a player has
 	// spawned in so pointIsClear() excludes the player's spawn point.
 	waitForLivingPlayer();
+	showWaveCountdown( 1, 5 );
 
 	for ( wave = 1; wave <= level.survival_waves; wave++ )
 	{
@@ -963,7 +1147,7 @@ survivalLoop()
 		awardWaveClear( wave );
 
 		if ( wave < level.survival_waves )
-			wait( level.survival_intermission );
+			showWaveCountdown( wave + 1, level.survival_intermission );
 	}
 
 	level.survival_complete = true;

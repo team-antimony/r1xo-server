@@ -20,6 +20,10 @@ init()
 		precacheItem( level.survival_downed_pistol );
 
 	precacheShellShock( "damage_mp" );
+	precacheMenu( "respawnpopupmenurevive" );
+	precacheString( &"SPLASHES_DOWNED" );
+	precacheString( &"MPUI_BLEEDING_OUT" );
+	precacheString( &"MPUI_BEING_REVIVED" );
 }
 
 standing()
@@ -149,6 +153,7 @@ consumeSelfRevive()
 	{
 		self.survival_cash -= level.survival_self_revive_cost;
 		self codol_publishSurvivalWallet( self.survival_cash, -1 );
+		self maps\mp\gametypes\_survival::updateCornerCash();
 		return true;
 	}
 	return false;
@@ -333,6 +338,7 @@ cleanupOnMatchEnd()
 
 clearDownedHud()
 {
+	self closeMenu( "respawnpopupmenurevive" );
 	if ( isDefined( self.survival_downed_label ) )
 	{
 		self.survival_downed_label destroy();
@@ -378,20 +384,26 @@ setupDownedHud()
 	self clearDownedHud();
 	self.survival_downed_label = self reviveProgressElem( 0, 26 );
 	self.survival_downed_label.font = "objective";
-	self.survival_downed_label.fontScale = 1.4;
+	self.survival_downed_label.fontScale = 1.6;
 	self.survival_downed_label.color = ( 1, 0.25, 0.2 );
-	if ( isDefined( self.survival_self_revives ) && self.survival_self_revives > 0 )
-		self.survival_downed_label setText( "DOWNED - HOLD [F] TO SELF-REVIVE (KIT READY)" );
-	else if ( self canSelfRevive() )
-		self.survival_downed_label setText( "DOWNED - HOLD [F] TO SELF-REVIVE ($" + level.survival_self_revive_cost + ")" );
-	else
-		self.survival_downed_label setText( "DOWNED - BLEEDING OUT" );
+	self.survival_downed_label setText( &"SPLASHES_DOWNED" );
 
-	self.survival_downed_timer = self reviveProgressElem( 0, 46 );
-	self.survival_downed_timer.font = "bigfixed";
-	self.survival_downed_timer.fontScale = 1.25;
-	self.survival_downed_timer.color = ( 1, 0.85, 0.25 );
+	self.survival_downed_timer = self reviveProgressElem( 0, 44 );
+	self.survival_downed_timer.font = "objective";
+	self.survival_downed_timer.fontScale = 1.45;
+	self.survival_downed_timer.color = ( 1.0, 0.85, 0.20 );
+	self.survival_downed_timer.label = &"MPUI_BLEEDING_OUT";
 	self.survival_downed_timer setValue( int( level.survival_bleedout_time ) );
+
+	if ( !( isDefined( self.isbot ) && self.isbot ) )
+	{
+		ordinary = 0;
+		if ( isDefined( self.survival_self_revives ) )
+			ordinary = self.survival_self_revives;
+		tokInfo = "0," + ordinary + ",0,99,1,1,1";
+		self setClientDvar( "ui_tok_info", tokInfo );
+		self openMenuNoMouse( "respawnpopupmenurevive" );
+	}
 }
 
 finishBleedout()
@@ -452,7 +464,7 @@ bleedoutLoop()
 		if ( self canSelfRevive() && self useButtonPressed() )
 		{
 			if ( !isDefined( hud ) )
-				hud = self createReviveProgress( int( level.survival_self_revive_time * 1000 ), true, "SELF-REVIVING..." );
+				hud = self createReviveProgress( int( level.survival_self_revive_time * 1000 ), true, &"MPUI_BEING_REVIVED" );
 			hold += 0.05;
 			if ( hold >= level.survival_self_revive_time && self consumeSelfRevive() )
 			{

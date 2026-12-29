@@ -27,6 +27,7 @@ debitMountedRound( turret )
 		return false;
 	self.survival_cash -= price;
 	self codol_publishSurvivalWallet( self.survival_cash, -1 );
+	self maps\mp\gametypes\_survival::updateCornerCash();
 	return true;
 }
 
@@ -200,6 +201,7 @@ bounty( event )
 	{
 		self.survival_cash += self scaledCash( cash );
 		self codol_publishSurvivalWallet( self.survival_cash, -1 );
+		self maps\mp\gametypes\_survival::updateCornerCash();
 	}
 	if ( event == "cash_pickup_event" || event == "coin_dropper_pickup" )
 		self thread restartCashMeter();
@@ -263,6 +265,7 @@ creditKill( base, hitLoc, weapon, meansOfDeath, escort )
 		base *= 0.2;
 	self.survival_cash += self scaledCash( base );
 	self codol_publishSurvivalWallet( self.survival_cash, -1 );
+	self maps\mp\gametypes\_survival::updateCornerCash();
 	if ( !isDefined( escort ) && !isDefined( level.survival_first_blood ) )
 	{
 		// The first normal kill is paid at the old rate, then grants x0.25.
@@ -299,8 +302,11 @@ showKillReward( cash, score )
 	self.survival_kill_reward_hud[1] setValue( self.survival_kill_score_total );
 	foreach ( popup in self.survival_kill_reward_hud )
 	{
+		popup.y = -42;
 		popup fadeOverTime( 0.001 );
 		popup.alpha = 1;
+		popup moveOverTime( 0.85 );
+		popup.y = -62;
 	}
 	wait 1;
 	self.survival_kill_cash_total = 0;

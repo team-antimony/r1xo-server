@@ -217,7 +217,7 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         ls = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc")
         self.assertIn("canSelfRevive()", ls)
         self.assertIn("survival_revive_grace_until", ls)
-        self.assertIn("SELF-REVIVING...", ls)
+        self.assertIn("MPUI_BEING_REVIVED", ls)
         kiosk = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_kiosk.gsc")
         self.assertIn(
             "self codol_publishSurvivalWallet( self.survival_cash,",
@@ -287,6 +287,25 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
             2,
             "sv_snapshot.c must call CODOL_SurvivalFillWalletStats in both live and dump 3.19 snapshot paths",
         )
+
+    def test_survival_retail_hud_intro_countdown_dog_cap_and_revive_popup(self):
+        surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
+        self.assertIn("self.dogs_dont_instant_kill = true;", surv)
+        self.assertIn("self.meleeDamage = 35;", surv)
+        self.assertIn("SURVIVAL_WAVE_COUNTER_HARD", surv)
+        self.assertIn("SURVIVAL_NEXT_WAVE_PART1", surv)
+        self.assertIn("SURVIVAL_WAVE_TITLE", surv)
+        self.assertIn("playSpawnIntroCamera(", surv)
+        coop = read_text("scripts/overlay319/coop/maps/mp/gametypes/_coopmode.gsc")
+        self.assertIn("playSpawnIntroCamera( spawnpoint )", coop)
+        econ = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_economy.gsc")
+        self.assertIn("popup moveOverTime(", econ)
+        self.assertIn("updateCornerCash()", econ)
+        ls = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc")
+        self.assertIn("SPLASHES_DOWNED", ls)
+        self.assertIn("MPUI_BLEEDING_OUT", ls)
+        self.assertIn('openMenuNoMouse( "respawnpopupmenurevive" )', ls)
+        self.assertIn('setClientDvar( "ui_tok_info"', ls)
 
 
 if __name__ == "__main__":

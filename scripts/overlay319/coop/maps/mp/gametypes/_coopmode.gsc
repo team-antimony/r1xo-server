@@ -433,6 +433,7 @@ spawnPlayer()
 	{
 		self.survival_initialized = true;
 		self maps\mp\gametypes\_survival::playerReady();
+		self thread maps\mp\gametypes\_survival::playSpawnIntroCamera( spawnpoint );
 	}
 	self notify( "spawned_player" );
 }

@@ -473,12 +473,10 @@ open( station )
 	// Retail 3.19 routes legacy .menu cursor draw (0x604600), mouse hover (0x60B630),
 	// and click dispatch (0x60B400) only when dvar "2711" is 1.
 	self setClientDvar( "2711", "1" );
-	// Acquire UI input, then activate the kiosk through the retail popup path.
+	// Acquire UI input and open the kiosk menu once (avoid double-opening via openpopupMenu).
 	opened = reset == 1 && self openMenu( menu ) == 1;
-	if ( !opened || self openpopupMenu( menu ) != 1 )
+	if ( !opened )
 	{
-		if ( opened )
-			self closeMenu( menu );
 		self setClientDvar( "2711", "0" );
 		self clearSupportStatus();
 		self restoreWallet();
@@ -675,6 +673,7 @@ debit( index )
 	price = level.survival_kiosk_price[index];
 	self.survival_cash -= price;
 	self codol_publishSurvivalWallet( self.survival_cash, self availablePerks().size );
+	self maps\mp\gametypes\_survival::updateCornerCash();
 	self.survival_kiosk_wallet_cash = self.survival_cash;
 	if ( isDefined( level.coop_survival_plus ) && level.coop_survival_plus )
 		self maps\mp\gametypes\_survival_match::recordChallengeProgress( "ch_survival_spend_cash", price );
