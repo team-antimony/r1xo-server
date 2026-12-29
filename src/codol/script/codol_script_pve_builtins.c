@@ -282,11 +282,17 @@ static void CODOL_Scr_HideFromPlayer(scr_entref_t ref)
 
 static void CODOL_Scr_SetAdditionalPerk(scr_entref_t ref)
 {
-    (void)ref;
     if (Scr_GetNumParam() != 1) {
         Scr_Error("Usage: <player> codol_setAdditionalPerk( <perk> )");
         return;
     }
+    if (ref.classnum != 0 || ref.entnum >= MAX_CLIENTS ||
+        !g_entities[ref.entnum].r.inuse || !g_entities[ref.entnum].client) {
+        Scr_AddInt(0);
+        return;
+    }
+    PlayerCmd_SetPerk(ref);
+    Scr_AddInt(1);
 }
 
 static void CODOL_Scr_ClearCharacter(scr_entref_t ref)
@@ -675,10 +681,11 @@ static void CODOL_Scr_PublishSurvivalWallet(scr_entref_t ref)
             int choices = Scr_GetInt(1);
             if (cash < 0) cash = 0;
             if ((uint32_t)cash > 0x3FFFFFFFu) cash = 0x3FFFFFFF;
-            if (choices < 0) choices = 0;
-            if (choices > 0x7FFF) choices = 0x7FFF;
             survival_wallet_cash[ref.entnum] = (uint32_t)cash;
-            survival_wallet_choices[ref.entnum] = (uint16_t)choices;
+            if (choices >= 0) {
+                if (choices > 0x7FFF) choices = 0x7FFF;
+                survival_wallet_choices[ref.entnum] = (uint16_t)choices;
+            }
             survival_wallet_active[ref.entnum] = 1;
         }
         /* 0-arg restore keeps the live cash active on the HUD. */

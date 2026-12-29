@@ -26,7 +26,7 @@ debitMountedRound( turret )
 	if ( !isDefined( self.survival_cash ) || self.survival_cash < price )
 		return false;
 	self.survival_cash -= price;
-	self codol_publishSurvivalWallet( self.survival_cash, 0 );
+	self codol_publishSurvivalWallet( self.survival_cash, -1 );
 	return true;
 }
 
@@ -199,7 +199,7 @@ bounty( event )
 	if ( cash > 0 )
 	{
 		self.survival_cash += self scaledCash( cash );
-		self codol_publishSurvivalWallet( self.survival_cash, 0 );
+		self codol_publishSurvivalWallet( self.survival_cash, -1 );
 	}
 	if ( event == "cash_pickup_event" || event == "coin_dropper_pickup" )
 		self thread restartCashMeter();
@@ -262,6 +262,7 @@ creditKill( base, hitLoc, weapon, meansOfDeath, escort )
 		maps\mp\_utility::isKillstreakWeapon( weapon ) ) )
 		base *= 0.2;
 	self.survival_cash += self scaledCash( base );
+	self codol_publishSurvivalWallet( self.survival_cash, -1 );
 	if ( !isDefined( escort ) && !isDefined( level.survival_first_blood ) )
 	{
 		// The first normal kill is paid at the old rate, then grants x0.25.

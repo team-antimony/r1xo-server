@@ -67,7 +67,7 @@ playerReady()
 {
 	if ( !isDefined( self.survival_cash ) )
 		self.survival_cash = 500;
-	self codol_publishSurvivalWallet( self.survival_cash, 0 );
+	self codol_publishSurvivalWallet( self.survival_cash, self maps\mp\gametypes\_survival_kiosk::availablePerks().size );
 	self maps\mp\gametypes\_survival_laststand::playerReady();
 	self maps\mp\gametypes\_survival_economy::playerReady();
 	self maps\mp\gametypes\_survival_support::playerReady();
@@ -595,7 +595,7 @@ survivalTrackDeath()
 		if ( isDefined( bountyStr ) && bountyStr != "" && int( bountyStr ) > 0 )
 			bountyBase = int( bountyStr );
 		cashEarned = attacker maps\mp\gametypes\_survival_economy::creditKill( bountyBase, sHitLoc, sWeapon, sMeansOfDeath );
-		attacker codol_publishSurvivalWallet( attacker.survival_cash, 0 );
+		attacker codol_publishSurvivalWallet( attacker.survival_cash, -1 );
 		attacker thread maps\mp\gametypes\_survival_economy::showKillReward( cashEarned, bountyBase );
 		attacker.kills++;
 		attacker.score += bountyBase;
@@ -909,7 +909,7 @@ awardWaveClear( wave )
 		if ( isDefined( p.survival_cash ) )
 		{
 			p.survival_cash += bonus;
-			p codol_publishSurvivalWallet( p.survival_cash, 0 );
+			p codol_publishSurvivalWallet( p.survival_cash, -1 );
 		}
 		if ( isDefined( p.survival_bled_out ) && p.survival_bled_out )
 		{

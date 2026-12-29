@@ -7103,6 +7103,8 @@ void CODOL_DebugDump319Snap_f(void) {
       placement.stats[2] = (int16_t)ps->stats[2];
       CODOL_DmzFillPlayerStats(ps->clientNum, ps, placement.stats,
                                &placement.stats_mask);
+      CODOL_SurvivalFillWalletStats(ps->clientNum, placement.stats,
+                                    &placement.stats_mask);
       have_ps = 1;
     }
     memset(&clients[nclients], 0, sizeof(clients[nclients]));

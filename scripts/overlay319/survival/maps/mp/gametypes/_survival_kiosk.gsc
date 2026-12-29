@@ -1,3 +1,4 @@
+// Modified for r1xo-server (2026-12-28): toggle retail legacy-menu cursor/input dvar "2711" around Survival kiosk menus.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 init()
@@ -469,12 +470,16 @@ open( station )
 		self closeMenu( menu );
 		self closeInGameMenu();
 	}
+	// Retail 3.19 routes legacy .menu cursor draw (0x604600), mouse hover (0x60B630),
+	// and click dispatch (0x60B400) only when dvar "2711" is 1.
+	self setClientDvar( "2711", "1" );
 	// Acquire UI input, then activate the kiosk through the retail popup path.
 	opened = reset == 1 && self openMenu( menu ) == 1;
 	if ( !opened || self openpopupMenu( menu ) != 1 )
 	{
 		if ( opened )
 			self closeMenu( menu );
+		self setClientDvar( "2711", "0" );
 		self clearSupportStatus();
 		self restoreWallet();
 		return false;
@@ -503,6 +508,7 @@ close()
 		self.survival_kiosk_station = undefined;
 		self.survival_kiosk_change = undefined;
 	}
+	self setClientDvar( "2711", "0" );
 	self clearSupportStatus();
 	self restoreWallet();
 }
@@ -853,6 +859,7 @@ handle( menu, response )
 	{
 		if ( self canBuy( 91 ) )
 		{
+			self setClientDvar( "2711", "0" );
 			self closepopupMenu();
 			self closeMenu( menu );
 			self.survival_kiosk_change = true;

@@ -231,6 +231,63 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
             "_survival_match.gsc endMatch() must switch players to intermission to hide spectator controls",
         )
 
+    def test_survival_kiosk_toggles_legacy_cursor_dvar_2711(self):
+        kiosk = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_kiosk.gsc")
+        self.assertIn(
+            'self setClientDvar( "2711", "1" );',
+            kiosk,
+            "_survival_kiosk.gsc open() must enable retail legacy-menu cursor/input dvar 2711",
+        )
+        self.assertGreaterEqual(
+            kiosk.count('self setClientDvar( "2711", "0" );'),
+            2,
+            "_survival_kiosk.gsc must clear dvar 2711 on close() and changeclass handoff",
+        )
+
+    def test_survival_set_additional_perk_grants_perk_and_returns_true(self):
+        pve = read_text("src/codol/script/codol_script_pve_builtins.c")
+        start = pve.index("static void CODOL_Scr_SetAdditionalPerk")
+        end = pve.index("static void CODOL_Scr_ClearCharacter", start)
+        body = pve[start:end]
+        self.assertIn(
+            "PlayerCmd_SetPerk(ref);",
+            body,
+            "CODOL_Scr_SetAdditionalPerk must grant the perk via PlayerCmd_SetPerk",
+        )
+        self.assertIn(
+            "Scr_AddInt(1);",
+            body,
+            "CODOL_Scr_SetAdditionalPerk must return 1 so _survival_kiosk buyPerks does not mark perks full",
+        )
+
+    def test_survival_wallet_preserves_perk_choices_and_publishes_on_kill_and_dump(self):
+        pve = read_text("src/codol/script/codol_script_pve_builtins.c")
+        self.assertIn(
+            "if (choices >= 0)",
+            pve,
+            "CODOL_Scr_PublishSurvivalWallet must preserve existing choices when called with choices < 0",
+        )
+        econ = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_economy.gsc")
+        start = econ.index("creditKill(")
+        end = econ.index("showKillReward(", start)
+        self.assertIn(
+            "codol_publishSurvivalWallet",
+            econ[start:end],
+            "_survival_economy.gsc creditKill() must publish updated cash to the Survival HUD wallet",
+        )
+        surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
+        self.assertIn(
+            "availablePerks().size",
+            surv,
+            "_survival.gsc playerReady() must publish initial availablePerks().size (not 0)",
+        )
+        snap = read_text("src/sv_snapshot.c")
+        self.assertGreaterEqual(
+            snap.count("CODOL_SurvivalFillWalletStats("),
+            2,
+            "sv_snapshot.c must call CODOL_SurvivalFillWalletStats in both live and dump 3.19 snapshot paths",
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

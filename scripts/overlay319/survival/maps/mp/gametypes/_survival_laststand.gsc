@@ -148,7 +148,7 @@ consumeSelfRevive()
 	if ( isDefined( self.survival_cash ) && self.survival_cash >= level.survival_self_revive_cost )
 	{
 		self.survival_cash -= level.survival_self_revive_cost;
-		self codol_publishSurvivalWallet( self.survival_cash, 0 );
+		self codol_publishSurvivalWallet( self.survival_cash, -1 );
 		return true;
 	}
 	return false;
