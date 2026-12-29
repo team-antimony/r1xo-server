@@ -439,10 +439,10 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         mb = read_text("src/codol/script/codol_script_magicbullet.c")
         self.assertIn("G_AddEvent(owner, EV_FIRE_WEAPON, 0)", mb, "magicBullet with ET_ACTOR owner must fire EV_FIRE_WEAPON on the actor for tag_flash muzzle flash")
 
-    def test_survival_wave_banner_no_overlap_and_score_30_animated(self):
+    def test_survival_wave_banner_no_overlap_and_score_reward_animated(self):
         surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
-        self.assertIn("showKillReward( cashEarned, killScore )", surv)
-        self.assertIn("killScore = 30;", surv, "Survival standard enemy kill score must be +30, not +100")
+        self.assertIn("showKillReward( cashEarned, bountyBase )", surv)
+        self.assertIn("attacker.score += bountyBase;", surv)
         loop_start = surv.index("survivalLoop()")
         loop_body = surv[loop_start:]
         self.assertIn("wait( 3.0 );", loop_body, "survivalLoop must wait for wave-clear banner to finish before showing next-wave countdown")

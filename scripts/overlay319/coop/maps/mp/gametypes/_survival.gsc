@@ -722,12 +722,9 @@ survivalTrackDeath()
 			bountyBase = int( bountyStr );
 		cashEarned = attacker maps\mp\gametypes\_survival_economy::creditKill( bountyBase, sHitLoc, sWeapon, sMeansOfDeath );
 		attacker codol_publishSurvivalWallet( attacker.survival_cash, -1 );
-		killScore = 30;
-		if ( isDefined( enemyType ) && getSubStr( enemyType, 0, 4 ) == "jug_" )
-			killScore = 100;
-		attacker thread maps\mp\gametypes\_survival_economy::showKillReward( cashEarned, killScore );
+		attacker thread maps\mp\gametypes\_survival_economy::showKillReward( cashEarned, bountyBase );
 		attacker.kills++;
-		attacker.score += killScore;
+		attacker.score += bountyBase;
 		headshot = isDefined( sHitLoc ) && ( sHitLoc == "head" || sHitLoc == "helmet" );
 		attacker maps\mp\gametypes\_survival_medals::actorKilled( self, headshot, sMeansOfDeath, sWeapon );
 		if ( randomInt( 4 ) == 0 )
