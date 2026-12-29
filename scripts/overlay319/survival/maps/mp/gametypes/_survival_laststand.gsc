@@ -5,7 +5,8 @@ init()
 {
 	level.survival_bleedout_time = 30.0;
 	level.survival_revive_time = 3.5;
-	level.survival_self_revive_time = 4.0;
+	level.survival_self_revive_time = 2.5;
+	level.survival_self_revive_cost = 1000;
 	level.survival_revive_radius = 96;
 
 	// Precompose downed pistols at level init so their 3.19 composed slots are
@@ -121,9 +122,36 @@ playerReady()
 {
 	self.survival_downed = false;
 	self.survival_bled_out = false;
-	if ( !isDefined( self.survival_self_revive ) )
-		self.survival_self_revive = true;
+	if ( !isDefined( self.survival_self_revives ) )
+		self.survival_self_revives = 1;
+	self.survival_self_revive = ( self.survival_self_revives > 0 );
 	self thread watchCoopRevive();
+}
+
+canSelfRevive()
+{
+	if ( isDefined( self.survival_self_revives ) && self.survival_self_revives > 0 )
+		return true;
+	if ( isDefined( self.survival_cash ) && self.survival_cash >= level.survival_self_revive_cost )
+		return true;
+	return false;
+}
+
+consumeSelfRevive()
+{
+	if ( isDefined( self.survival_self_revives ) && self.survival_self_revives > 0 )
+	{
+		self.survival_self_revives--;
+		self.survival_self_revive = ( self.survival_self_revives > 0 );
+		return true;
+	}
+	if ( isDefined( self.survival_cash ) && self.survival_cash >= level.survival_self_revive_cost )
+	{
+		self.survival_cash -= level.survival_self_revive_cost;
+		self codol_publishSurvivalWallet( self.survival_cash, 0 );
+		return true;
+	}
+	return false;
 }
 
 anyPlayerStanding()
@@ -150,8 +178,7 @@ anyPlayerRevivable()
 			continue;
 		if ( p standing() )
 			return true;
-		if ( isDefined( p.survival_downed ) && p.survival_downed &&
-			isDefined( p.survival_self_revive ) && p.survival_self_revive )
+		if ( isDefined( p.survival_downed ) && p.survival_downed && p canSelfRevive() )
 			return true;
 	}
 	return false;
@@ -327,6 +354,7 @@ revivePlayer( reviver )
 	self clearDownedHud();
 	self clearDownedVfx();
 	self laststandrevive();
+	self.survival_revive_grace_until = getTime() + 3000;
 	self.maxhealth = level.coop_player_health;
 	self.health = self.maxhealth;
 	self enableOffhandWeapons();
@@ -352,8 +380,10 @@ setupDownedHud()
 	self.survival_downed_label.font = "objective";
 	self.survival_downed_label.fontScale = 1.4;
 	self.survival_downed_label.color = ( 1, 0.25, 0.2 );
-	if ( isDefined( self.survival_self_revive ) && self.survival_self_revive )
-		self.survival_downed_label setText( "DOWNED - HOLD [F] TO SELF-REVIVE" );
+	if ( isDefined( self.survival_self_revives ) && self.survival_self_revives > 0 )
+		self.survival_downed_label setText( "DOWNED - HOLD [F] TO SELF-REVIVE (KIT READY)" );
+	else if ( self canSelfRevive() )
+		self.survival_downed_label setText( "DOWNED - HOLD [F] TO SELF-REVIVE ($" + level.survival_self_revive_cost + ")" );
 	else
 		self.survival_downed_label setText( "DOWNED - BLEEDING OUT" );
 
@@ -372,14 +402,17 @@ finishBleedout()
 	self clearDownedVfx();
 	self laststandrevive();
 	self.deaths++;
-	self.sessionstate = "spectator";
 	self.health = 0;
 	self enableOffhandWeapons();
 	self allowAds( true );
 	self allowSprint( true );
 	self allowJump( true );
 	self setMoveSpeedScale( 1.0 );
-	self iprintlnbold( "You bled out!" );
+	if ( anyPlayerRevivable() )
+	{
+		self.sessionstate = "spectator";
+		self iprintlnbold( "You bled out!" );
+	}
 	checkTeamWipe();
 }
 
@@ -416,15 +449,14 @@ bleedoutLoop()
 	{
 		pulseTick++;
 		self pulseDownedVignette( pulseTick );
-		if ( isDefined( self.survival_self_revive ) && self.survival_self_revive && self useButtonPressed() )
+		if ( self canSelfRevive() && self useButtonPressed() )
 		{
 			if ( !isDefined( hud ) )
-				hud = self createReviveProgress( int( level.survival_self_revive_time * 1000 ), true );
+				hud = self createReviveProgress( int( level.survival_self_revive_time * 1000 ), true, "SELF-REVIVING..." );
 			hold += 0.05;
-			if ( hold >= level.survival_self_revive_time )
+			if ( hold >= level.survival_self_revive_time && self consumeSelfRevive() )
 			{
 				destroyReviveProgress( hud );
-				self.survival_self_revive = false;
 				self revivePlayer( self );
 				return;
 			}

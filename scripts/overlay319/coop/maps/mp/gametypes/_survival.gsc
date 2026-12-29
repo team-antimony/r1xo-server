@@ -633,9 +633,9 @@ survivalBurstConfig( type )
 {
 	cfg = spawnStruct();
 	cfg.rounds = 3;
-	cfg.shotDelay = 0.13;
-	cfg.burstDelay = 1.1;
-	cfg.spread = 28;
+	cfg.shotDelay = 0.16;
+	cfg.burstDelay = 1.4;
+	cfg.spread = 34;
 	if ( type == "sniper" )
 	{
 		cfg.rounds = 1;
@@ -676,6 +676,8 @@ survivalFireBurst( target, cfg )
 
 	self.survival_firing = true;
 	self notify( "survival_fire_burst" );
+	// Brief aim-in beat so the soldier shoulders their weapon before shooting.
+	wait( 0.25 );
 	for ( shot = 0; shot < cfg.rounds; shot++ )
 	{
 		if ( !isAlive( self ) || !( target combatStanding() ) )

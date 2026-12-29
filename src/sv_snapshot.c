@@ -1082,6 +1082,18 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
                           es->otherEntityNum, (int)recipient, p, &p))
       return 0;
     sv_319_set(e, CODOL_319_ES_EVENT_PARM, p);
+    /* Weapon fire temp events (41 EV_FIRE_WEAPON, 42 EV_FIRE_WEAPON_LASTSHOT,
+     * e.g. AI magicBullet): retail CG_EntityEvent reads es->weapon (+216) for
+     * 3D directional fire sound and muzzle flash. Remap engine index -> 3.19 ID. */
+    if ((ev == 41u || ev == 42u) && es->weapon > 0) {
+      int owner = (es->otherEntityNum >= 0 && es->otherEntityNum < MAX_CLIENTS)
+                      ? es->otherEntityNum
+                      : -1;
+      int w = CODOL_319WeaponForWorldGun(owner, (unsigned)es->weapon);
+      if (w <= 0)
+        w = CODOL_319WeaponFromEngine((unsigned)es->weapon);
+      sv_319_set(e, CODOL_319_ES_WEAPON, w > 0 ? (uint32_t)w : 0u);
+    }
     /* Bullet impact / tracer temp events (82 EV_BULLET_TRACER, 83 EV_BULLET_HIT,
      * 86/87 EV_BULLET_HIT_CLIENT_SMALL/LARGE): retail CG_EntityEvent (0x5359e4)
      * passes es->weapon (+216) to sub_59ADB0 to resolve the shooter's WeaponDef

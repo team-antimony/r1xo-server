@@ -56,11 +56,14 @@ extern gentity_t *G_TempEntity(const float *origin, int event);
  * the weapon and clears its parameter. Event-name table 795748 starts with
  * EV_NONE; entry30 at7957c0 names EV_FIRE_WEAPON. Use the native semantic
  * ID so the existing CoDOL event and weapon mapping handles publication. */
-static void magicbullet_publish_shot(const float start[3], int weapon)
+static void magicbullet_publish_shot(const float start[3], const float dir[3],
+                                     int weapon, gentity_t *owner)
 {
     gentity_t *event = G_TempEntity(start, EV_FIRE_WEAPON);
     if(!event) return;
     event->s.weapon = weapon;
+    event->s.otherEntityNum = owner ? owner->s.number : ENTITYNUM_NONE;
+    vectoangles(dir, event->s.lerp.apos.trBase);
     event->s.eventParm = 0;
     event->s.eventParms[event->s.eventSequence & 3] = 0;
 }
@@ -134,7 +137,7 @@ void CODOL_Scr_MagicBullet(void)
          * Pass explicitOwner as weaponEnt so Bullet_Fire ignores the shooter's
          * own entity hitbox (AI actors otherwise intercept their own shots). */
         Bullet_Fire(owner, 0.0f, &params, explicitOwner ? owner : NULL, level.time);
-        magicbullet_publish_shot(start, weaponIndex);
+        magicbullet_publish_shot(start, dir, weaponIndex, explicitOwner ? owner : NULL);
         return;
     }
     if (weapDef->weapType == WEAPTYPE_PROJECTILE)
@@ -146,7 +149,7 @@ void CODOL_Scr_MagicBullet(void)
                 Scr_AddEntity(missile);
                 if(explicitOwner) CODOL_MagicBulletSetOwner(missile, owner);
             }
-            magicbullet_publish_shot(start, weaponIndex);
+            magicbullet_publish_shot(start, dir, weaponIndex, explicitOwner ? owner : NULL);
             return;
         }
         /* IW4 stops at rocket launchers and raises for every other projectile
@@ -171,7 +174,7 @@ void CODOL_Scr_MagicBullet(void)
                 Scr_AddEntity(missile);
                 if(explicitOwner) CODOL_MagicBulletSetOwner(missile, owner);
             }
-            magicbullet_publish_shot(start, weaponIndex);
+            magicbullet_publish_shot(start, dir, weaponIndex, explicitOwner ? owner : NULL);
             return;
         }
         Scr_Error("MagicBullet(): Unhandled projectile weapClass.");

@@ -68,6 +68,10 @@ endMatch( victory )
 			p = level.players[ i ];
 			if ( !isDefined( p ) )
 				continue;
+			p maps\mp\gametypes\_survival_laststand::clearDownedHud();
+			p maps\mp\gametypes\_survival_laststand::clearDownedVfx();
+			p laststandrevive();
+			p.sessionstate = "intermission";
 			p freezeControls( true );
 		}
 	}

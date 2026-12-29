@@ -668,6 +668,8 @@ debit( index )
 {
 	price = level.survival_kiosk_price[index];
 	self.survival_cash -= price;
+	self codol_publishSurvivalWallet( self.survival_cash, self availablePerks().size );
+	self.survival_kiosk_wallet_cash = self.survival_cash;
 	if ( isDefined( level.coop_survival_plus ) && level.coop_survival_plus )
 		self maps\mp\gametypes\_survival_match::recordChallengeProgress( "ch_survival_spend_cash", price );
 	codolPrintLn( "CoDOL Survival kiosk: purchase_" + index + " cash=" + self.survival_cash );
@@ -887,6 +889,21 @@ handle( menu, response )
 		if ( self buyPerks( 94 ) )
 		{
 			self playLocalSound( "kiosk_perk_2" );
+			self close();
+		}
+		else
+			self playLocalSound( "kiosk_invalid_purchase" );
+	}
+	else if ( response == "purchase_95" )
+	{
+		if ( self canBuy( 95 ) )
+		{
+			if ( !isDefined( self.survival_self_revives ) )
+				self.survival_self_revives = 0;
+			self.survival_self_revives++;
+			self.survival_self_revive = true;
+			self debit( 95 );
+			self playLocalSound( "kiosk_perk_1" );
 			self close();
 		}
 		else

@@ -203,6 +203,34 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         errs = lint_gsc.lint_lines(lines, "_survival_laststand.gsc", forbid_numeric_font=True)
         self.assertEqual([], errs, f"GSC lint errors in _survival_laststand.gsc: {errs}")
 
+    def test_enemy_magicbullet_remaps_ev_fire_weapon_for_319_audio(self):
+        snap = read_text("src/sv_snapshot.c")
+        self.assertIn(
+            "ev == 41u || ev == 42u",
+            snap,
+            "sv_snapshot.c must remap es->weapon for EV_FIRE_WEAPON (41) / EV_FIRE_WEAPON_LASTSHOT (42) temp events",
+        )
+        mb = read_text("src/codol/script/codol_script_magicbullet.c")
+        self.assertIn("vectoangles", mb, "magicBullet EV_FIRE_WEAPON temp entity must carry shot direction angles")
+
+    def test_survival_self_revive_cash_sync_and_clean_defeat_intermission(self):
+        ls = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc")
+        self.assertIn("canSelfRevive()", ls)
+        self.assertIn("survival_revive_grace_until", ls)
+        self.assertIn("SELF-REVIVING...", ls)
+        kiosk = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_kiosk.gsc")
+        self.assertIn(
+            "self codol_publishSurvivalWallet( self.survival_cash,",
+            kiosk,
+            "_survival_kiosk.gsc debit() must immediately publish updated cash to HUD wallet",
+        )
+        match = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_match.gsc")
+        self.assertIn(
+            'p.sessionstate = "intermission";',
+            match,
+            "_survival_match.gsc endMatch() must switch players to intermission to hide spectator controls",
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -573,6 +573,8 @@ Callback_PlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, s
 	{
 		if ( isDefined( self.survival_downed ) && self.survival_downed )
 			return;
+		if ( isDefined( self.survival_revive_grace_until ) && getTime() < self.survival_revive_grace_until )
+			return;
 		if ( iDamage >= self.health )
 		{
 			self maps\mp\gametypes\_survival_laststand::enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon );
