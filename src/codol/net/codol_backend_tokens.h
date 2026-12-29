@@ -32,6 +32,9 @@ void CODOL_BackendTokensUsageCounts(unsigned client, int *respawn_used, int *tea
                                     int *ammo_refill_used, int *repair_kit_used);
 void CODOL_BackendTokensResetUsage(unsigned client);
 void CODOL_BackendTokensResetAllUsage(void);
+/* Direct C helpers for synchronous PvE revive-token builtins (zhunt / zarena / coliseum). */
+int CODOL_BackendTokensGetCount(unsigned client, int item_id);
+int CODOL_BackendTokensConsumeImmediate(unsigned client, int item_id, int qty, const char *tag);
 
 /* GSC player methods registered in src/scr_vm_main.c */
 #ifndef SCR_ENTREF_DEFINED

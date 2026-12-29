@@ -126,15 +126,41 @@ playerReady()
 {
 	self.survival_downed = false;
 	self.survival_bled_out = false;
+	if ( !isDefined( self.survival_tokens_spent ) )
+		self.survival_tokens_spent = 0;
 	if ( !isDefined( self.survival_self_revives ) )
 		self.survival_self_revives = 1;
 	self.survival_self_revive = ( self.survival_self_revives > 0 );
 	self thread watchCoopRevive();
 }
 
+reviveTokenCount()
+{
+	count = self codol_getTokenCount( 50000 );
+	if ( !isDefined( count ) || count < 0 )
+		return 0;
+	return int( count );
+}
+
+pushReviveTokenUi()
+{
+	if ( isDefined( self.isbot ) && self.isbot )
+		return;
+	spent = 0;
+	if ( isDefined( self.survival_tokens_spent ) )
+		spent = self.survival_tokens_spent;
+	ordinary = self reviveTokenCount();
+	if ( isDefined( self.survival_self_revives ) && self.survival_self_revives > 0 )
+		ordinary += self.survival_self_revives;
+	tokInfo = spent + "," + ordinary + ",0,99,1,1,1";
+	self setClientDvar( "ui_tok_info", tokInfo );
+}
+
 canSelfRevive()
 {
 	if ( isDefined( self.survival_self_revives ) && self.survival_self_revives > 0 )
+		return true;
+	if ( self reviveTokenCount() > 0 )
 		return true;
 	if ( isDefined( self.survival_cash ) && self.survival_cash >= level.survival_self_revive_cost )
 		return true;
@@ -147,6 +173,15 @@ consumeSelfRevive()
 	{
 		self.survival_self_revives--;
 		self.survival_self_revive = ( self.survival_self_revives > 0 );
+		self pushReviveTokenUi();
+		return true;
+	}
+	if ( self reviveTokenCount() > 0 && self maps\mp\gametypes\_survival::survival_try_consume_respawn_token() )
+	{
+		if ( !isDefined( self.survival_tokens_spent ) )
+			self.survival_tokens_spent = 0;
+		self.survival_tokens_spent++;
+		self pushReviveTokenUi();
 		return true;
 	}
 	if ( isDefined( self.survival_cash ) && self.survival_cash >= level.survival_self_revive_cost )
@@ -292,6 +327,7 @@ enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon )
 		return;
 
 	self.survival_downed = true;
+	self.ignoreme = true;
 	self.health = 100;
 	self.survival_saved_inv = self saveInventory();
 
@@ -356,6 +392,7 @@ revivePlayer( reviver )
 	if ( !isDefined( self.survival_downed ) || !self.survival_downed )
 		return;
 	self.survival_downed = false;
+	self.ignoreme = false;
 	self notify( "survival_revived" );
 	self clearDownedHud();
 	self clearDownedVfx();
@@ -397,11 +434,7 @@ setupDownedHud()
 
 	if ( !( isDefined( self.isbot ) && self.isbot ) )
 	{
-		ordinary = 0;
-		if ( isDefined( self.survival_self_revives ) )
-			ordinary = self.survival_self_revives;
-		tokInfo = "0," + ordinary + ",0,99,1,1,1";
-		self setClientDvar( "ui_tok_info", tokInfo );
+		self pushReviveTokenUi();
 		self openMenuNoMouse( "respawnpopupmenurevive" );
 	}
 }
@@ -409,6 +442,7 @@ setupDownedHud()
 finishBleedout()
 {
 	self.survival_downed = false;
+	self.ignoreme = false;
 	self.survival_bled_out = true;
 	self clearDownedHud();
 	self clearDownedVfx();

@@ -93,10 +93,11 @@ initSurvivalCornerHud()
 		w.alignX = "left";
 		w.alignY = "bottom";
 		w.x = 18;
-		w.y = -48;
-		w.font = "objective";
-		w.fontScale = 1.45;
-		w.color = ( 0.25, 0.78, 1.0 );
+		w.y = -42;
+		w.font = "hudsmall";
+		w.fontScale = 1.0;
+		w.color = ( 0.72, 0.90, 1.0 );
+		w.glowAlpha = 0;
 		w.alpha = 1;
 		w.archived = false;
 		w.hidewheninmenu = true;
@@ -113,9 +114,10 @@ initSurvivalCornerHud()
 		c.alignY = "bottom";
 		c.x = 18;
 		c.y = -18;
-		c.font = "bigfixed";
-		c.fontScale = 1.65;
-		c.color = ( 0.20, 0.90, 0.55 );
+		c.font = "hudbig";
+		c.fontScale = 0.85;
+		c.color = ( 0.25, 0.90, 0.55 );
+		c.glowAlpha = 0;
 		c.alpha = 1;
 		c.archived = false;
 		c.hidewheninmenu = true;
@@ -146,31 +148,55 @@ updateCornerWave( wave )
 playSpawnIntroCamera( spawnpoint )
 {
 	self endon( "disconnect" );
-	self endon( "death" );
 	if ( isDefined( self.isbot ) && self.isbot )
 		return;
-	if ( !isDefined( spawnpoint ) )
+	if ( !isDefined( spawnpoint ) || ( isDefined( level.gameEnded ) && level.gameEnded ) )
 		return;
 	self.survival_intro_done = true;
+	self.survival_intro_active = true;
 
-	cam = spawn( "script_model", spawnpoint.origin + ( 0, 0, 1200 ) );
+	eye = spawnpoint.origin + ( 0, 0, 60 );
+	look = spawnpoint.angles;
+	top = eye + ( 0, 0, 1200 );
+	cam = spawn( "script_model", top );
 	cam setModel( "tag_origin" );
-	cam.angles = ( 90, spawnpoint.angles[ 1 ], 0 );
+	cam.angles = ( 90, look[ 1 ], 0 );
+	self thread cleanupIntroCameraOnExit( cam );
 
+	// Keep the player safely on the ground and use cameraLinkTo instead of
+	// lifting the player hull 1200 units into skybox hurt triggers / fall distance.
 	self freezeControls( true );
 	self disableWeapons();
-	self playerLinkToAbsolute( cam, "tag_origin" );
-	wait( 0.25 );
-	cam moveTo( spawnpoint.origin + ( 0, 0, 60 ), 1.75, 0.3, 0.6 );
-	cam rotateTo( spawnpoint.angles, 1.75, 0.4, 0.5 );
-	wait( 1.8 );
+	self cameraLinkTo( cam, "tag_origin" );
+	wait( 0.2 );
 
-	self unlink();
-	self setOrigin( spawnpoint.origin );
-	self setPlayerAngles( spawnpoint.angles );
+	shoulder = eye + ( 0, 0, 320 );
+	cam moveTo( shoulder, 0.9, 0.35, 0.15 );
+	cam waittill( "movedone" );
+
+	sight = bulletTrace( eye, shoulder, false, self );
+	if ( sight["fraction"] < 1 )
+		cam.origin = eye + ( sight["position"] - eye ) * 0.85;
+	cam moveTo( eye, 0.35, 0, 0.15 );
+	cam rotateTo( look, 0.35, 0.05, 0.15 );
+	cam waittill( "movedone" );
+
+	self cameraUnlink();
+	self setPlayerAngles( look );
 	self freezeControls( false );
 	self enableWeapons();
-	cam delete();
+	self.survival_intro_active = false;
+	self notify( "survival_intro_finished" );
+	if ( isDefined( cam ) )
+		cam delete();
+}
+
+cleanupIntroCameraOnExit( cam )
+{
+	self endon( "survival_intro_finished" );
+	self waittill( "disconnect" );
+	if ( isDefined( cam ) )
+		cam delete();
 }
 
 addRadar( icon, friendly )
@@ -219,7 +245,7 @@ combatStanding()
 
 nearestPlayer( origin, standingOnly )
 {
-	return survivalClosestPlayer( origin );
+	return survivalClosestPlayer( origin, standingOnly );
 }
 
 // The session zone travels on codol_sessionMap; only coop_survival_* missions
@@ -706,18 +732,21 @@ survivalTrackDeath()
 	}
 }
 
-survivalClosestPlayer( origin )
+survivalClosestPlayer( origin, standingOnly )
 {
 	best = undefined;
 	bestDistSq = 999999999;
 	if ( !isDefined( level.players ) )
 		return undefined;
+	requireStanding = isDefined( standingOnly ) && standingOnly;
 	for ( i = 0; i < level.players.size; i++ )
 	{
 		p = level.players[ i ];
 		if ( !isDefined( p ) || !isAlive( p ) )
 			continue;
 		if ( isDefined( p.sessionstate ) && p.sessionstate != "playing" )
+			continue;
+		if ( requireStanding && !( p combatStanding() ) )
 			continue;
 		d = distanceSquared( origin, p.origin );
 		if ( d < bestDistSq )
@@ -816,14 +845,15 @@ survivalFireBurst( target, cfg )
 
 survivalTryMelee( target, reach, dmg )
 {
+	if ( !( target combatStanding() ) )
+		return false;
 	if ( abs( self.origin[ 2 ] - target.origin[ 2 ] ) > 36 )
 		return false;
 	if ( distanceSquared( self.origin, target.origin ) > reach * reach )
 		return false;
 	self.survival_melee_swing = getTime();
 	self notify( "survival_melee" );
-	if ( target combatStanding() )
-		target doDamage( dmg, self.origin, self, self );
+	target doDamage( dmg, self.origin, self, self );
 	return true;
 }
 
@@ -831,7 +861,7 @@ survivalPickTarget()
 {
 	if ( isDefined( self.survival_move_target ) && self.survival_move_target combatStanding() )
 		return self.survival_move_target;
-	return survivalClosestPlayer( self.origin );
+	return survivalClosestPlayer( self.origin, true );
 }
 
 survivalCombatThink()
@@ -851,6 +881,8 @@ survivalCombatThink()
 		target = self survivalPickTarget();
 		if ( !isDefined( target ) )
 		{
+			if ( !self.ignoreall )
+				self setGoalPos( self.origin );
 			wait( 0.35 );
 			continue;
 		}

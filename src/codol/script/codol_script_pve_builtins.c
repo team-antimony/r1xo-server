@@ -4,6 +4,7 @@
  * AGPL-3.0-or-later PvE script suites.
  * SPDX-License-Identifier: AGPL-3.0-or-later */
 #include "codol_script_pve_builtins.h"
+#include "codol_backend_tokens.h"
 #include "codol_script_profile_loadout.h"
 #include "codol_qa_inventory.h"
 #include "codol_backend_tokens.h"
@@ -721,15 +722,37 @@ static void CODOL_Scr_SetupSurvivalKioskCollision(scr_entref_t ref)
 
 static void CODOL_Scr_ZmReviveToken(scr_entref_t ref)
 {
+    gentity_t *ent = pve_entity_from_ref(ref);
     int op;
-    (void)ref;
     if (Scr_GetNumParam() < 1 || Scr_GetNumParam() > 3) {
         Scr_Error("Usage: <player> codol_zmReviveToken( <op> [, <arg1> [, <arg2>]] )");
         return;
     }
+    if (!ent || !ent->client) {
+        Scr_AddInt(-1);
+        return;
+    }
     op = Scr_GetInt(0);
-    /* op 3: rampage offer count; op 6/7: coin consume/refund */
-    Scr_AddInt(op == 3 ? 0 : 1);
+    if (op == 0) {
+        Scr_AddInt(CODOL_BackendTokensGetCount((unsigned)ref.entnum, CODOL_ITEM_RESPAWN_TOKEN));
+        return;
+    }
+    if (op == 3) {
+        Scr_AddInt(CODOL_BackendTokensGetCount((unsigned)ref.entnum, CODOL_ITEM_RENAME_CARD));
+        return;
+    }
+    if (op == 1 || op == 2) {
+        int ok = CODOL_BackendTokensConsumeImmediate((unsigned)ref.entnum, CODOL_ITEM_RESPAWN_TOKEN, 1, "za_coliseum_revive");
+        Scr_AddInt(ok ? 1 : -1);
+        return;
+    }
+    if (op == 4 || op == 5) {
+        int ok = CODOL_BackendTokensConsumeImmediate((unsigned)ref.entnum, CODOL_ITEM_RENAME_CARD, 1, "za_coliseum_rampage");
+        Scr_AddInt(ok ? 1 : -1);
+        return;
+    }
+    /* op 6/7: in-game purchase request/poll */
+    Scr_AddInt(1);
 }
 
 static void CODOL_Scr_ZmBackpackMenuReady(scr_entref_t ref)
@@ -1017,15 +1040,26 @@ static void CODOL_Scr_KillFxOnTag(void)
 
 static void CODOL_Scr_ReviveToken(scr_entref_t ref)
 {
+    gentity_t *ent = pve_entity_from_ref(ref);
     int op;
-    (void)ref;
     if (Scr_GetNumParam() < 1 || Scr_GetNumParam() > 3) {
         Scr_Error("Usage: <player> reviveToken( <op> [, <arg1> [, <arg2>]] )");
         return;
     }
+    if (!ent || !ent->client) {
+        Scr_AddInt(-1);
+        return;
+    }
     op = Scr_GetInt(0);
-    /* op 0: query coin count; op 1+: debit/commit */
-    Scr_AddInt(op == 0 ? 0 : 1);
+    /* op 0: query coin count; op 1/2: debit/commit */
+    if (op == 0) {
+        Scr_AddInt(CODOL_BackendTokensGetCount((unsigned)ref.entnum, CODOL_ITEM_RESPAWN_TOKEN));
+        return;
+    }
+    {
+        int ok = CODOL_BackendTokensConsumeImmediate((unsigned)ref.entnum, CODOL_ITEM_RESPAWN_TOKEN, 1, "zhunt_revive");
+        Scr_AddInt(ok ? 1 : -1);
+    }
 }
 
 static void CODOL_Scr_ReviveTokenPurchase(scr_entref_t ref)

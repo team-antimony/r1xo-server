@@ -572,6 +572,8 @@ Callback_PlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, s
 
 	if ( maps\mp\gametypes\_survival::isSession() )
 	{
+		if ( isDefined( self.survival_intro_active ) && self.survival_intro_active )
+			return;
 		if ( isDefined( self.survival_downed ) && self.survival_downed )
 			return;
 		if ( isDefined( self.survival_revive_grace_until ) && getTime() < self.survival_revive_grace_until )

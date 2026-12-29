@@ -307,6 +307,113 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         self.assertIn('openMenuNoMouse( "respawnpopupmenurevive" )', ls)
         self.assertIn('setClientDvar( "ui_tok_info"', ls)
 
+    def test_revive_token_builtins_backed_by_inventory(self):
+        pve = read_text("src/codol/script/codol_script_pve_builtins.c")
+        zm_start = pve.index("static void CODOL_Scr_ZmReviveToken")
+        zm_end = pve.index("static void CODOL_Scr_ZmBackpackMenuReady", zm_start)
+        zm_body = pve[zm_start:zm_end]
+        self.assertIn(
+            "CODOL_BackendTokensGetCount(",
+            zm_body,
+            "CODOL_Scr_ZmReviveToken must query real token inventory via CODOL_BackendTokensGetCount",
+        )
+        self.assertIn(
+            "CODOL_BackendTokensConsumeImmediate(",
+            zm_body,
+            "CODOL_Scr_ZmReviveToken must debit real token inventory via CODOL_BackendTokensConsumeImmediate",
+        )
+
+        rt_start = pve.index("static void CODOL_Scr_ReviveToken(")
+        rt_end = pve.index("static void CODOL_Scr_ReviveTokenPurchase(", rt_start)
+        rt_body = pve[rt_start:rt_end]
+        self.assertIn(
+            "CODOL_BackendTokensGetCount(",
+            rt_body,
+            "CODOL_Scr_ReviveToken must query real token inventory instead of returning stub 0",
+        )
+        self.assertIn(
+            "CODOL_BackendTokensConsumeImmediate(",
+            rt_body,
+            "CODOL_Scr_ReviveToken must debit real token inventory via CODOL_BackendTokensConsumeImmediate",
+        )
+
+        ls = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc")
+        self.assertIn(
+            "codol_getTokenCount( 50000 )",
+            ls,
+            "_survival_laststand.gsc must query player Respawn Token inventory (50000)",
+        )
+        self.assertIn(
+            "survival_try_consume_respawn_token()",
+            ls,
+            "_survival_laststand.gsc must consume Respawn Token inventory when self-reviving",
+        )
+
+    def test_survival_intro_uses_cameralinkto_and_protects_player(self):
+        surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
+        intro_start = surv.index("playSpawnIntroCamera(")
+        intro_end = surv.index("addRadar(", intro_start)
+        intro_body = surv[intro_start:intro_end]
+        self.assertNotIn(
+            "playerLinkToAbsolute",
+            intro_body,
+            "playSpawnIntroCamera must NOT lift player body 1200 units up with playerLinkToAbsolute (causes spawn fall/hurt death)",
+        )
+        self.assertIn(
+            "cameraLinkTo(",
+            intro_body,
+            "playSpawnIntroCamera must use cameraLinkTo so the player stays safely on the ground",
+        )
+        self.assertIn(
+            "self.survival_intro_active = true;",
+            intro_body,
+            "playSpawnIntroCamera must mark survival_intro_active while the camera descends",
+        )
+        coop = read_text("scripts/overlay319/coop/maps/mp/gametypes/_coopmode.gsc")
+        self.assertIn(
+            "self.survival_intro_active",
+            coop,
+            "_coopmode.gsc Callback_PlayerDamage must ignore damage while survival_intro_active is set",
+        )
+
+    def test_survival_downed_sets_ignoreme_and_ai_stops_melee_looping(self):
+        ls = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc")
+        self.assertIn("self.ignoreme = true;", ls, "enterDowned must set self.ignoreme = true so actors stop melee-looping downed players")
+        self.assertGreaterEqual(
+            ls.count("self.ignoreme = false;"),
+            2,
+            "revivePlayer and finishBleedout must restore self.ignoreme = false",
+        )
+        surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
+        melee_start = surv.index("survivalTryMelee(")
+        melee_end = surv.index("survivalPickTarget(", melee_start)
+        melee_body = surv[melee_start:melee_end]
+        self.assertIn(
+            "if ( !( target combatStanding() ) )",
+            melee_body,
+            "survivalTryMelee must return false immediately when target is downed so actors do not spam melee anims",
+        )
+        pick_start = surv.index("survivalPickTarget(")
+        pick_end = surv.index("survivalCombatThink(", pick_start)
+        self.assertIn(
+            "survivalClosestPlayer( self.origin, true )",
+            surv[pick_start:pick_end],
+            "survivalPickTarget must only target standing players",
+        )
+
+    def test_survival_corner_hud_uses_crisp_fonts(self):
+        surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
+        hud_start = surv.index("initSurvivalCornerHud(")
+        hud_end = surv.index("updateCornerCash(", hud_start)
+        hud_body = surv[hud_start:hud_end]
+        self.assertNotIn(
+            '"bigfixed"',
+            hud_body,
+            "initSurvivalCornerHud must not upscale low-res bigfixed font (produces jagged/fuzzy cash counter)",
+        )
+        self.assertIn('"hudsmall"', hud_body)
+        self.assertIn('"hudbig"', hud_body)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -530,6 +530,72 @@ void CODOL_BackendTokensResetAllUsage(void)
     for (i = 0; i < MAX_CLIENTS; ++i) CODOL_BackendTokensResetUsage(i);
 }
 
+int CODOL_BackendTokensGetCount(unsigned client, int item_id)
+{
+    int slot;
+    if (client >= MAX_CLIENTS) return 0;
+    if (!bt_initialized) CODOL_BackendTokensInit();
+    slot = item_slot(item_id);
+    if (!backend_enabled() || bt_clients[client].uid == 0) {
+        int def_val = cv_backend_offline_tokens ? cv_backend_offline_tokens->integer : 99;
+        if (slot >= 0 && bt_clients[client].cache_valid)
+            return bt_clients[client].counts[slot];
+        return def_val;
+    }
+    if (slot >= 0 && bt_clients[client].cache_valid)
+        return bt_clients[client].counts[slot];
+    return 0;
+}
+
+int CODOL_BackendTokensConsumeImmediate(unsigned client, int item_id, int qty, const char *tag)
+{
+    int slot;
+    char tx_key[BT_TX_KEY_SIZE];
+    if (client >= MAX_CLIENTS || qty <= 0 || qty > 100) return 0;
+    if (!bt_initialized) CODOL_BackendTokensInit();
+    slot = item_slot(item_id);
+    if (!backend_enabled() || bt_clients[client].uid == 0) {
+        int def_val = cv_backend_offline_tokens ? cv_backend_offline_tokens->integer : 99;
+        if (slot >= 0) {
+            if (!bt_clients[client].cache_valid) {
+                int i;
+                for (i = 0; i < BT_MAX_CACHE_ITEMS; ++i)
+                    bt_clients[client].counts[i] = def_val;
+                bt_clients[client].cache_valid = 1;
+            }
+            if (bt_clients[client].counts[slot] < qty)
+                return 0;
+            bt_clients[client].counts[slot] -= qty;
+        }
+        record_usage(client, item_id, qty);
+        return 1;
+    }
+    if (slot < 0 || !bt_clients[client].cache_valid || bt_clients[client].counts[slot] < qty)
+        return 0;
+    bt_clients[client].counts[slot] -= qty;
+    record_usage(client, item_id, qty);
+#ifdef _WIN32
+    {
+        bt_req_t req;
+        snprintf(tx_key, sizeof(tx_key), "m%u:%llu:%u:%s",
+                 bt_match_id, (unsigned long long)bt_clients[client].uid,
+                 ++bt_match_seq, (tag && *tag) ? tag : "tok");
+        memset(&req, 0, sizeof(req));
+        req.kind = BT_REQ_CONSUME;
+        req.client = client;
+        req.uid = bt_clients[client].uid;
+        req.item_id = item_id;
+        req.qty = qty;
+        req.request_id = bt_next_req_id++;
+        Q_strncpyz(req.tx_key, tx_key, sizeof(req.tx_key));
+        enqueue_req(&req);
+    }
+#else
+    (void)tx_key;
+#endif
+    return 1;
+}
+
 static void notify_token_result(unsigned client, int request_id, int ok, int remaining, const char *tx_key)
 {
     unsigned notify;
