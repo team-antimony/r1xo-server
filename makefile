@@ -89,10 +89,10 @@ LINUX_DEBUG_LFLAGS=-g -Wl,-Map,$(BIN_DIR)/$(TARGETNAME).map
 WINDRES_FLAGS=-DCODOL_DEBUG_BUILD=1
 SERVER_ICON=src/win32/r1xo-server-dev.ico
 else
-DCFLAGS=-fno-pie -O2 -fno-strict-aliasing -DNDEBUG -fstack-protector-strong -D_FORTIFY_SOURCE=2 -ffunction-sections
-WIN_DEBUG_LFLAGS=-Wl,--gc-sections
+DCFLAGS=-fno-pie -O2 -fno-strict-aliasing -DNDEBUG -msse4.1 -fno-math-errno -fno-trapping-math -fstack-protector-strong -D_FORTIFY_SOURCE=2 -ffunction-sections -flto=auto
+WIN_DEBUG_LFLAGS=-flto=auto -Wl,--gc-sections
 WIN_DEBUG_LLIBS=
-LINUX_DEBUG_LFLAGS=-Wl,--gc-sections
+LINUX_DEBUG_LFLAGS=-flto=auto -Wl,--gc-sections
 WINDRES_FLAGS=
 SERVER_ICON=src/win32/r1xo-server.ico
 endif

@@ -190,10 +190,10 @@ int CODOL_DiveGroundFrame(struct pmove_t *pm, struct pml_t *pml)
     /* 3.19 Dtp_IsDtp 0x40BE00: horizontal velocity must align with view yaw
      * (dot >= 0.98, dvar "2783") so strafe-canceling sprint cannot launch. */
     {
-        float speed_xy=(float)sqrt((double)(vx*vx+vy*vy));
+        float speed_xy=sqrtf(vx*vx+vy*vy);
         float inv=speed_xy>0.0f ? 1.0f/speed_xy : 1.0f;
         float yaw=ps->viewangles[1]*0.01745329238474369f;
-        float dot=(vx*inv)*(float)cos(yaw)+(vy*inv)*(float)sin(yaw);
+        float dot=(vx*inv)*cosf(yaw)+(vy*inv)*sinf(yaw);
         if(dot<DIVE_MIN_FORWARD_DOT) return 0;
     }
     /* 0x409046: cooldown from ps+0x234; a negative interval passes. */
@@ -203,7 +203,7 @@ int CODOL_DiveGroundFrame(struct pmove_t *pm, struct pml_t *pml)
     /* PM_DiveStart: no forward impulse, only height. */
     ps->groundEntityNum=ENTITYNUM_NONE; pml->walking=0; pml->groundPlane=0;
     ps->jumpTime=now;
-    vz=(float)sqrt((double)ps->gravity*DIVE_HEIGHT)*DIVE_Z_SCALE;
+    vz=sqrtf((float)ps->gravity*DIVE_HEIGHT)*DIVE_Z_SCALE;
     ps->velocity[2]=vz;
     ps->pm_flags|=PMF_DIVETOPRONE;
     /* PM_DiveStart 0x408b6c clears 0x2000, 0x100 and 0x80 together. */

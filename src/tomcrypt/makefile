@@ -1,5 +1,5 @@
 TARGET=libtomcrypt.a
-CFLAGS=-m32 -Wall -Os -s -I. -DLTC_NO_ROLC -DLTC_SOURCE
+CFLAGS=-m32 -msse2 -mfpmath=sse -Wall -O2 -ffunction-sections -I. -DLTC_SOURCE
 
 CC=gcc
 TARGETDIR=../../lib

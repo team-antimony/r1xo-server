@@ -26,8 +26,8 @@ static void wipe(void *p, size_t n) {
     *b++ = 0;
 }
 
-static int ctr(mbedtls_aes_context *aes, const uint8_t iv[16],
-               const uint8_t *in, uint8_t *out, size_t size) {
+static int ctr(mbedtls_aes_context *restrict aes, const uint8_t iv[16],
+               const uint8_t *restrict in, uint8_t *restrict out, size_t size) {
   uint8_t counter[16], stream[16];
   size_t offset, i, n;
   int ok = 0;
