@@ -685,8 +685,13 @@ test-codol-manifest: | $(OBJ_DIR)
 	./$(OBJ_DIR)/test_codol_manifest$(BIN_EXT)
 	$(PYTHON) tests/test_gen_server_manifest.py
 
+.PHONY: test-r1xo-bot-spatial
+test-r1xo-bot-spatial: | $(OBJ_DIR)
+	$(CC) -m32 -O1 -g -Wall -Wextra -Werror -DR1XO_BOT_SPATIAL_STANDALONE $(CODOL_INC) tests/test_r1xo_bot_spatial.c src/codol/player/r1xo_bot_spatial.c -lm -o $(OBJ_DIR)/test_r1xo_bot_spatial$(BIN_EXT)
+	./$(OBJ_DIR)/test_r1xo_bot_spatial$(BIN_EXT)
+
 .PHONY: test-codol-portable
-test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-manifest test-codol-baseline
+test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-manifest test-r1xo-bot-spatial test-codol-baseline
 	$(PYTHON) tools/verify_script_provenance.py --skip-if-missing --ratchet-known
 	$(PYTHON) tests/oracle_319/test_oracle_319.py
 	$(PYTHON) tests/test_codol_dmz_wire.py

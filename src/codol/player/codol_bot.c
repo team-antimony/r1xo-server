@@ -7,6 +7,7 @@
 #include "codol_bot.h"
 #include "codol_bot_nav.h"
 #include "codol_bot_loadout.h"
+#include "r1xo_bot_spatial.h"
 #include "../assets/codol_assets.h"
 #include "codol_game.h"
 #include "codol_weapon_input.h"
@@ -494,6 +495,13 @@ static int pick_roam_goal(bot_t *b,const gentity_t *self,int now)
         float p[3],a=random_range(b,0,359)*PI/180,r=(float)random_range(b,128,384);
         p[0]=b->fight[0]+cosf(a)*r;p[1]=b->fight[1]+sinf(a)*r;p[2]=b->fight[2];
         to=CODOL_BotNavNearest(p);if(to>=0)return to;
+    }
+    if(difficulty){
+        float spGoal[3];
+        if(R1XO_BotSpatialPickGoal(self->client->ps.origin,difficulty->integer,b->random,spGoal)){
+            to=CODOL_BotNavNearest(spGoal);
+            if(to>=0 && !node_claimed(to,self))return to;
+        }
     }
     for(i=0;i<16 && n>0;++i){
         to=random_range(b,0,n-1);if(node_claimed(to,self))continue;
@@ -1124,7 +1132,8 @@ static int pick_retreat_node(bot_t *b,const gentity_t *self,const gentity_t *ene
         if(d<minD||d>maxD||fabsf(p[2]-o[2])>maxDz)continue;
         de=sqrtf(dist2(p,e));
         if(kind==1?de<dEnemy*0.8f:(de<150.0f||de>dEnemy*1.3f+64.0f))continue;
-        score=d-(kind==2&&CODOL_BotNavStance(i)==CODOL_BOT_CROUCH?150.0f:0.0f);
+        score=d-(kind==2&&CODOL_BotNavStance(i)==CODOL_BOT_CROUCH?150.0f:0.0f)
+               -(difficulty?R1XO_BotSpatialHoldBonus(p,difficulty->integer):0.0f);
         if(n==8&&score>=c[7].score)continue;
         j=n<8?n++:7;
         while(j>0&&c[j-1].score>score){c[j]=c[j-1];--j;}
@@ -1349,7 +1358,10 @@ static void movement(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,const
         float target[3];int kind=1;
         if(!heard_point(b,self,now,target)){
             kind=2;
-            if(b->pathIndex<b->pathLength)look_ahead_point(b,self,target);
+            if(!fleeing && difficulty &&
+               R1XO_BotSpatialPreaimTarget(self->client->ps.origin,self->client->ps.viewHeightCurrent,difficulty->integer,target)){
+                /* Pre-aim along the nearest tactical choke sightline. */
+            } else if(b->pathIndex<b->pathLength)look_ahead_point(b,self,target);
             else {target[0]=point[0];target[1]=point[1];target[2]=point[2]+self->client->ps.viewHeightCurrent;}
         }
         aim(b,&self->client->ps,cmd,target,(now-b->lastTime)*0.001f,profile,kind);
@@ -1972,6 +1984,10 @@ static void load_graph(void)
     }
     else Com_Printf(CON_CHANNEL_AI,"CoDOL bot: waypoint graph %s loaded, %d nodes\n",path,count);
     if(!count)Com_PrintWarning(CON_CHANNEL_AI,"CoDOL bot: missing or invalid waypoint graph %s; no bots on this map\n",path);
+    else {
+        cvar_t *mn=Cvar_FindVar("mapname");
+        R1XO_BotSpatialLoadForMap(mn && mn->string && mn->string[0] ? mn->string : path);
+    }
     Scr_AddInt(count);
 }
 /* Bot/human discriminator for callers outside the server area (the C1 pmove
@@ -2186,6 +2202,7 @@ void CODOL_RegisterBotMethods(void)
     difficulty=Cvar_RegisterEnum("sv_botDifficulty",botDifficultyNames,1,0,
         "Training bot difficulty: recruit, regular, hardened, or veteran (exact 1.1.1.13 table)");
     CODOL_RegisterBotLoadoutMethods();
+    R1XO_BotSpatialRegister();
     Scr_AddFunction("loadbotwaypoints",load_graph,0);
     Scr_AddMethod("enablecombatbot",enable,0);
     Scr_AddMethod("setscriptgoal",set_goal,0);Scr_AddMethod("clearscriptgoal",clear_goal,0);Scr_AddMethod("hasscriptgoal",has_goal,0);
