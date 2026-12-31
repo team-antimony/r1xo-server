@@ -51,16 +51,24 @@ def test_oob_rate_limits_and_no_dup_rcon():
 
 def test_release_build_hardening_and_stripping():
     mk = read("Makefile")
-    assert "-fstack-protector-strong" in mk.split("else\nDCFLAGS=")[1].splitlines()[0], (
-        "Release DCFLAGS missing -fstack-protector-strong"
-    )
-    assert "-D_FORTIFY_SOURCE=2" in mk.split("else\nDCFLAGS=")[1].splitlines()[0], (
-        "Release DCFLAGS missing -D_FORTIFY_SOURCE=2"
-    )
-    assert "-ffunction-sections" in mk.split("else\nDCFLAGS=")[1].splitlines()[0], (
-        "Release DCFLAGS missing -ffunction-sections"
-    )
+    rel_line = mk.split("else\nDCFLAGS=")[1].splitlines()[0]
+    for flag in (
+        "-fstack-protector-strong",
+        "-D_FORTIFY_SOURCE=2",
+        "-ffunction-sections",
+        "-msse4.1",
+        "-fno-math-errno",
+        "-fno-trapping-math",
+        "-flto=auto",
+    ):
+        assert flag in rel_line, f"Release DCFLAGS missing {flag}"
+    assert "-fdata-sections" not in rel_line, "Do not use -fdata-sections on MinGW32 PE (bloats .data with .bss)"
+    assert "-ffast-math" not in rel_line, "Never enable -ffast-math globally (breaks isfinite/pmove parity)"
+    assert "-fno-rtti" in mk, "CXXFLAGS missing -fno-rtti"
     assert "strip --strip-debug" in mk, "Release link rule missing strip --strip-debug"
+    assert "-DLTC_NO_ROLC" not in read("src/tomcrypt/makefile"), "tomcrypt must keep x86 ROLC intrinsics enabled"
+    assert "-msse2" in read("src/mbedtls/makefile"), "mbedtls must build with -msse2 -mfpmath=sse"
+    assert 'optimize("-O3")' not in read("src/q_shared.h"), "Do not reintroduce GCC optimize(\"-O3\") attribute"
     rt = read("src/net_reliabletransport.c")
     assert "1024*1024*16" not in rt, "Dead 64 MB testdata array still present in net_reliabletransport.c"
 
