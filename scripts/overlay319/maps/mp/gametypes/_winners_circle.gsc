@@ -354,10 +354,16 @@ resolvePodiumFamily( player )
 
 playPodiumIdle( actor )
 {
+	// Retail common_mp.ff animtrees/player_3rd_person.atr (V461_CAT_ATR id 7)
+	// holds all 154 V461_CAT_ANI post_game_* idle/emote clips; animtrees/player.atr
+	// is the SP first-person tree (0 post_game_* entries). Variant 1 (0x1000)
+	// selects sub_7893F0 (XAnimSetCompleteGoalWeight) so transitions clear prior weights.
 	animName = "post_game_" + actor.podiumRankTag + "_" + actor.podiumFamily + "_idle";
-	if ( actor codol_playV461Anim( animName, "player", 1 ) )
+	if ( actor codol_playV461Anim( animName, "player_3rd_person", 1 ) )
 		return;
-	actor codol_playV461Anim( "post_game_" + actor.podiumRankTag + "_rifle_idle", "player", 1 );
+	if ( actor codol_playV461Anim( "post_game_" + actor.podiumRankTag + "_rifle_idle", "player_3rd_person", 1 ) )
+		return;
+	actor codol_playV461Anim( "post_game_1st_rifle_idle", "player_3rd_person", 1 );
 }
 
 setupCeremonyCameras( stage, topPlayers )
@@ -466,11 +472,11 @@ playSelectedEmote( player, slot )
 	self.emoteBusy = true;
 	enterAnim = "post_game_" + self.podiumRankTag + "_" + self.podiumFamily + "_emote_in";
 	leaveAnim = "post_game_" + self.podiumRankTag + "_" + self.podiumFamily + "_emote_out";
-	if ( self codol_playV461Anim( enterAnim, "player", 0 ) )
+	if ( self codol_playV461Anim( enterAnim, "player_3rd_person", 1 ) )
 		wait 0.6;
-	if ( self codol_playV461Anim( animName, "player", 0 ) )
+	if ( self codol_playV461Anim( animName, "player_3rd_person", 1 ) )
 		wait 2.5;
-	if ( self codol_playV461Anim( leaveAnim, "player", 0 ) )
+	if ( self codol_playV461Anim( leaveAnim, "player_3rd_person", 1 ) )
 		wait 0.6;
 	playPodiumIdle( self );
 	self.emoteBusy = false;

@@ -180,8 +180,10 @@ static unsigned find_client_anim_tree(const char *tree_name)
 {
     unsigned count = CODOL_ClientAnimTreeCount();
     unsigned i;
+    /* Retail common_mp.ff animtrees/player_3rd_person.atr (V461_CAT_ATR id 7)
+     * carries 3rd-person and post_game_* clips; animtrees/player.atr is SP first-person. */
     if(!tree_name || !*tree_name)
-        tree_name = "player";
+        tree_name = "player_3rd_person";
     for(i = 1; i <= count && i <= CODOL_MODEL_ANIM_CLIENT_TREES; ++i) {
         const char *name = CODOL_ClientAnimTreeName(i);
         if(name && !Q_stricmp(name, tree_name))
@@ -194,7 +196,7 @@ void CODOL_ScrCmd_PlayV461Anim(scr_entref_t ref)
 {
     gentity_t *entity = script_model(ref, "codol_playV461Anim");
     const char *anim_name;
-    const char *tree_name = "player";
+    const char *tree_name = "player_3rd_person";
     int variant = 1;
     int ani_id;
     unsigned tree_id;
