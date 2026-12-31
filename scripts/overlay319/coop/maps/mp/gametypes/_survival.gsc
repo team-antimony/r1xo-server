@@ -35,9 +35,14 @@
 init()
 {
 	level.survival = true;
-	level.coop_survival_plus = ( getDvarInt( "scr_survival_plus" ) != 0 );
+	level.coop_survival_plus = ( getDvarInt( "scr_survival_plus_mode" ) != 0 || getDvarInt( "scr_survival_plus" ) != 0 );
+	level.coop_survival_endless = ( getDvarInt( "scr_survival_unlimited_waves" ) != 0 || level.coop_survival_plus );
+	level.coop_survival_hero = ( !level.coop_survival_endless && ( getDvarInt( "scr_survival_hero" ) != 0 || getDvarInt( "scr_coop_difficulty" ) >= 2 || getDvarInt( "g_gameskill" ) >= 2 ) );
 	level.survival_wave = 0;
 	level.survival_waves = 20;
+	level.survival_wave_count = 20;
+	level.survival_cleared = 0;
+	level.survival_map_wave_table = waveTable();
 	level.survival_enemies = [];
 	level.survival_live = [];
 	level.survival_remaining = 0;
@@ -48,6 +53,15 @@ init()
 	level.survival_non_spawners = 0;
 	level.survival_aerial_pending = 0;
 	level.survival_lockers = getEntArray( "kiosk_locker", "targetname" );
+	level.survival_groups = [];
+	soSpawns = getEntArray( "info_player_start_so", "classname" );
+	for ( gIdx = 0; gIdx < soSpawns.size; gIdx++ )
+	{
+		grp = spawnStruct();
+		grp.points = [];
+		grp.points[ 0 ] = soSpawns[ gIdx ];
+		level.survival_groups[ level.survival_groups.size ] = grp;
+	}
 	level.survival_radar_slots = 32;
 	level.survival_radar_used = [];
 
@@ -66,19 +80,47 @@ init()
 	maps\mp\gametypes\_survival_kiosk::init();
 	maps\mp\gametypes\_survival_support::init();
 	maps\mp\gametypes\_survival_backpack::init();
+	maps\mp\gametypes\_survival_equipment::init();
+	maps\mp\gametypes\_r1xo_survival_air::init();
+	maps\mp\gametypes\_r1xo_survival_hud_ext::init();
+
+	if ( level.coop_survival_plus )
+	{
+		maps\mp\gametypes\_survival_plus_enemies::init();
+		maps\mp\gametypes\_survival_plus_events::init();
+		maps\mp\gametypes\_survival_plus_support::init();
+	}
+	else if ( level.coop_survival_endless )
+	{
+		maps\mp\gametypes\_survival_endless::initMapRoster();
+	}
 }
 
 playerReady()
 {
 	self.dogs_dont_instant_kill = true;
 	if ( !isDefined( self.survival_cash ) )
-		self.survival_cash = 500;
+	{
+		startCash = 500;
+		if ( isDefined( level.survival_wave ) && level.survival_wave > 1 )
+			startCash = int( min( 5000, 500 + ( level.survival_wave - 1 ) * 250 ) );
+		self.survival_cash = startCash;
+	}
+	if ( !isDefined( self.survival_armor ) )
+		self.survival_armor = 0;
 	self codol_publishSurvivalWallet( self.survival_cash, self maps\mp\gametypes\_survival_kiosk::availablePerks().size );
 	self initSurvivalCornerHud();
+	self maps\mp\gametypes\_r1xo_survival_hud_ext::initArmorHud();
 	self maps\mp\gametypes\_survival_laststand::playerReady();
 	self maps\mp\gametypes\_survival_economy::playerReady();
 	self maps\mp\gametypes\_survival_support::playerReady();
 	self thread maps\mp\gametypes\_survival_kiosk::watch();
+	self thread maps\mp\gametypes\_survival_equipment::watchThrows();
+	if ( level.coop_survival_plus )
+	{
+		self maps\mp\gametypes\_survival_plus_events::playerReady();
+		self thread maps\mp\gametypes\_survival_kiosk::watchKeyHud();
+	}
 }
 
 initSurvivalCornerHud()
@@ -246,6 +288,95 @@ combatStanding()
 nearestPlayer( origin, standingOnly )
 {
 	return survivalClosestPlayer( origin, standingOnly );
+}
+
+waveSpecialists( table, rowKey )
+{
+	out = [];
+	if ( !isDefined( table ) || table == "" || !isDefined( rowKey ) )
+		return out;
+	types = tableLookup( table, 0, rowKey, 5 );
+	if ( isDefined( types ) && types != "" )
+	{
+		parts = strTok( types, " " );
+		for ( i = 0; i < parts.size; i++ )
+			out[ out.size ] = parts[ i ];
+	}
+	jugs = tableLookup( table, 0, rowKey, 7 );
+	if ( isDefined( jugs ) && jugs != "" )
+	{
+		jparts = strTok( jugs, " " );
+		for ( i = 0; i < jparts.size; i++ )
+			out[ out.size ] = jparts[ i ];
+	}
+	return out;
+}
+
+announce( alias )
+{
+	if ( !isDefined( alias ) || alias == "" || !isDefined( level.players ) )
+		return;
+	for ( i = 0; i < level.players.size; i++ )
+	{
+		p = level.players[ i ];
+		if ( isDefined( p ) && !( isDefined( p.isbot ) && p.isbot ) )
+			p playLocalSound( alias );
+	}
+}
+
+airEntryRoute( player )
+{
+	return maps\mp\gametypes\_r1xo_survival_air::airEntryRoute( player );
+}
+
+spawnGround( type, point )
+{
+	classname = classForToken( type );
+	if ( !isDefined( classname ) )
+		return undefined;
+	difficulty = level.survival_difficulty;
+	if ( !isDefined( difficulty ) || difficulty == "" )
+		difficulty = "regular";
+	enemy = spawnEnemy( classname, difficulty );
+	if ( isDefined( enemy ) && isDefined( point ) && isDefined( point.origin ) )
+	{
+		ang = ( 0, 0, 0 );
+		if ( isDefined( point.angles ) )
+			ang = point.angles;
+		enemy forceteleport( point.origin, ang );
+	}
+	return enemy;
+}
+
+heroWaveSpec( wave )
+{
+	spec = spawnStruct();
+	spec.difficulty = "regular";
+	spec.types = "easy";
+	spec.counts = "12";
+	spec.jugs = "";
+	spec.aerial = "";
+	if ( wave == 1 )      { spec.difficulty = "easy";     spec.types = "easy armored";                 spec.counts = "12 1"; }
+	else if ( wave == 2 ) { spec.difficulty = "easy";     spec.types = "easy dog_reg";                 spec.counts = "12 2"; }
+	else if ( wave == 3 ) { spec.difficulty = "regular";  spec.types = "regular sniper";               spec.counts = "12 1";   spec.aerial = "chopper"; }
+	else if ( wave == 4 ) { spec.difficulty = "regular";  spec.types = "regular armored";              spec.counts = "12 2"; }
+	else if ( wave == 5 ) { spec.difficulty = "regular";  spec.types = "regular dog_reg martyrdom";    spec.counts = "12 4 2"; spec.jugs = "jug_regular"; }
+	else if ( wave == 6 ) { spec.difficulty = "regular";  spec.types = "regular martyrdom armored";    spec.counts = "8 3 2";  spec.aerial = "chopper chopper"; }
+	else if ( wave == 7 ) { spec.difficulty = "hardened"; spec.types = "hardened martyrdom";           spec.counts = "10 2"; }
+	else if ( wave == 8 ) { spec.difficulty = "hardened"; spec.types = "hardened martyrdom dog_reg";   spec.counts = "10 2 2"; spec.jugs = "jug_explosive"; spec.aerial = "chopper"; }
+	else if ( wave == 9 ) { spec.difficulty = "hardened"; spec.types = "hardened dog_splode armored";  spec.counts = "12 2 3"; }
+	else if ( wave == 10 ){ spec.difficulty = "hardened"; spec.types = "hardened armored martyrdom";   spec.counts = "14 2 2"; spec.jugs = "jug_explosive jug_regular"; spec.aerial = "chopper"; }
+	else if ( wave == 11 ){ spec.difficulty = "elite";    spec.types = "elite armored sniper";         spec.counts = "14 4 3"; }
+	else if ( wave == 12 ){ spec.difficulty = "hardened"; spec.types = "hardened martyrdom sniper";    spec.counts = "16 2 2"; spec.jugs = "jug_regular"; }
+	else if ( wave == 13 ){ spec.difficulty = "veteran";  spec.types = "veteran armored dog_reg";      spec.counts = "18 2 2"; spec.aerial = "chopper chopper"; }
+	else if ( wave == 14 ){ spec.difficulty = "elite";    spec.types = "elite martyrdom";              spec.counts = "18 3";   spec.jugs = "jug_explosive"; }
+	else if ( wave == 15 ){ spec.difficulty = "elite";    spec.types = "elite dog_splode armored";     spec.counts = "20 2 3"; spec.jugs = "jug_regular jug_explosive"; spec.aerial = "chopper chopper"; }
+	else if ( wave == 16 ){ spec.difficulty = "elite";    spec.types = "elite dog_splode";             spec.counts = "22 2";   spec.aerial = "chopper chopper"; }
+	else if ( wave == 17 ){ spec.difficulty = "elite";    spec.types = "elite armored";                spec.counts = "22 3";   spec.jugs = "jug_explosive jug_explosive"; spec.aerial = "missile_chopper chopper"; }
+	else if ( wave == 18 ){ spec.difficulty = "elite";    spec.types = "elite armored sniper";         spec.counts = "24 2 2"; spec.aerial = "missile_chopper"; }
+	else if ( wave == 19 ){ spec.difficulty = "elite";    spec.types = "elite martyrdom dog_splode";   spec.counts = "24 2 2"; spec.jugs = "jug_explosive"; spec.aerial = "chopper chopper"; }
+	else                  { spec.difficulty = "elite";    spec.types = "elite armored sniper";         spec.counts = "26 3 4"; spec.jugs = "jug_regular jug_explosive"; spec.aerial = "missile_chopper chopper"; }
+	return spec;
 }
 
 // The session zone travels on codol_sessionMap; only coop_survival_* missions
@@ -698,6 +829,15 @@ spawnEnemy( classname, difficulty )
 	level.survival_enemies[ level.survival_enemies.size ] = enemy;
 	level.survival_live[ enemy getEntityNumber() ] = enemy;
 	level.survival_remaining++;
+	if ( isDefined( level.coop_survival_hero ) && level.coop_survival_hero && isDefined( enemy.health ) && enemy.health > 0 )
+	{
+		enemy.health = int( enemy.health * 1.35 );
+		enemy.maxhealth = enemy.health;
+	}
+	if ( isDefined( level.coop_survival_endless ) && level.coop_survival_endless && isDefined( level.survival_wave ) && level.survival_wave > level.survival_wave_count )
+		enemy maps\mp\gametypes\_survival_endless::scaleHealth( level.survival_wave, enemy.survival_type );
+	if ( isDefined( level.coop_survival_plus ) && level.coop_survival_plus )
+		enemy maps\mp\gametypes\_survival_plus_enemies::track();
 	enemy thread survivalTrackDeath();
 	if ( !isCanine( enemy.survival_type ) && !enemy.survival_shield )
 		enemy thread maps\mp\gametypes\_survival_movement::think();
@@ -710,10 +850,13 @@ survivalTrackDeath()
 	entNum = self getEntityNumber();
 	enemyType = self.survival_type;
 	self waittill( "death", attacker, damage, sMeansOfDeath, sWeapon, vDir, sHitLoc );
+	self removeRadar();
 	if ( isDefined( level.survival_live ) )
 		level.survival_live[ entNum ] = undefined;
 	if ( level.survival_remaining > 0 )
 		level.survival_remaining--;
+	if ( isDefined( self.origin ) )
+		maps\mp\gametypes\_r1xo_survival_hud_ext::maybeDropScavenger( self.origin, attacker );
 	if ( isDefined( attacker ) && isPlayer( attacker ) && isDefined( attacker.survival_cash ) )
 	{
 		bountyStr = tableLookup( "mp/survival_ai_types.csv", 0, enemyType, 10 );
@@ -727,6 +870,9 @@ survivalTrackDeath()
 		attacker.score += bountyBase;
 		headshot = isDefined( sHitLoc ) && ( sHitLoc == "head" || sHitLoc == "helmet" );
 		attacker maps\mp\gametypes\_survival_medals::actorKilled( self, headshot, sMeansOfDeath, sWeapon );
+		attacker maps\mp\gametypes\_survival_match::recordKillChallenge( enemyType, sMeansOfDeath );
+		if ( isDefined( level.coop_survival_plus ) && level.coop_survival_plus )
+			attacker maps\mp\gametypes\_survival_plus_events::recordKill( headshot );
 		if ( randomInt( 4 ) == 0 )
 			self maps\mp\gametypes\_survival_economy::dropWallet();
 	}
@@ -825,6 +971,7 @@ survivalFireBurst( target, cfg )
 		}
 		jitter = ( randomFloatRange( 0 - spread, spread ), randomFloatRange( 0 - spread, spread ), randomFloatRange( 0 - spread * 0.6, spread * 0.6 ) );
 		magicBullet( self.survival_fire_weapon, muzzle, aim + jitter, self );
+		self maps\mp\gametypes\_r1xo_survival_hud_ext::revealOnShot();
 		self.survival_last_sight = getTime();
 		self.survival_peek_fired = true;
 		self notify( "survival_shot_fired" );
@@ -945,14 +1092,52 @@ spawnWaveJuggernauts( juggernauts, difficulty )
 
 spawnWaveEnemies( wave )
 {
-	table = waveTable();
-	types = tableLookup( table, 2, "" + wave, 5 );
-	countsColumn = tableLookup( table, 2, "" + wave, 4 );
-	if ( countsColumn == "" )
-		countsColumn = tableLookup( table, 2, "" + wave, 6 );
-	juggernauts = tableLookup( table, 2, "" + wave, 7 );
-	aerial = tableLookup( table, 2, "" + wave, 8 );
-	difficulty = tableLookup( table, 2, "" + wave, 3 );
+	spawned = 0;
+	if ( isDefined( level.coop_survival_endless ) && level.coop_survival_endless && wave > level.survival_wave_count )
+	{
+		playerCount = maps\mp\gametypes\_survival_endless::wavePlayerCount();
+		roster = maps\mp\gametypes\_survival_endless::groundRoster( wave, min( 2, playerCount ) );
+		if ( isDefined( level.coop_survival_plus ) && level.coop_survival_plus )
+			roster = maps\mp\gametypes\_survival_plus_enemies::highGround( wave, roster );
+		level.survival_difficulty = "elite";
+		for ( i = 0; i < roster.size; i++ )
+		{
+			classname = classForToken( roster[ i ] );
+			if ( isDefined( classname ) && isDefined( spawnEnemy( classname, level.survival_difficulty ) ) )
+				spawned++;
+		}
+		airRoster = maps\mp\gametypes\_survival_endless::airRoster( wave );
+		if ( isDefined( level.coop_survival_plus ) && level.coop_survival_plus )
+			airRoster = maps\mp\gametypes\_survival_plus_enemies::highAir( wave, airRoster );
+		for ( a = 0; a < airRoster.size; a++ )
+		{
+			if ( isDefined( maps\mp\gametypes\_r1xo_survival_air::spawnChopper( airRoster[ a ], wave ) ) )
+				spawned++;
+		}
+		codolprintln( "CoDOL survival: endless wave " + wave + " spawned " + spawned + " hostiles" );
+		return spawned;
+	}
+
+	if ( isDefined( level.coop_survival_hero ) && level.coop_survival_hero )
+	{
+		h = heroWaveSpec( wave );
+		types = h.types;
+		countsColumn = h.counts;
+		juggernauts = h.jugs;
+		aerial = h.aerial;
+		difficulty = h.difficulty;
+	}
+	else
+	{
+		table = waveTable();
+		types = tableLookup( table, 2, "" + wave, 5 );
+		countsColumn = tableLookup( table, 2, "" + wave, 4 );
+		if ( countsColumn == "" )
+			countsColumn = tableLookup( table, 2, "" + wave, 6 );
+		juggernauts = tableLookup( table, 2, "" + wave, 7 );
+		aerial = tableLookup( table, 2, "" + wave, 8 );
+		difficulty = tableLookup( table, 2, "" + wave, 3 );
+	}
 
 	if ( difficulty == "" )
 		difficulty = level.survival_difficulty;
@@ -965,7 +1150,6 @@ spawnWaveEnemies( wave )
 	if ( countsColumn != "" )
 		counts = strTok( countsColumn, " " );
 
-	spawned = 0;
 	for ( i = 0; i < tokens.size; i++ )
 	{
 		classname = classForToken( tokens[ i ] );
@@ -986,8 +1170,11 @@ spawnWaveEnemies( wave )
 	if ( aerial != "" )
 	{
 		air = strTok( aerial, " " );
-		level.survival_aerial_pending = level.survival_aerial_pending + air.size;
-		codolprintln( "CoDOL survival: wave " + wave + " air support x" + air.size + " not spawned (no vehicle driver port)" );
+		for ( a = 0; a < air.size; a++ )
+		{
+			if ( isDefined( maps\mp\gametypes\_r1xo_survival_air::spawnChopper( air[ a ], wave ) ) )
+				spawned++;
+		}
 	}
 	codolprintln( "CoDOL survival: wave " + wave + " spawned " + spawned + " enemies (" + difficulty + ")" );
 	return spawned;
@@ -1165,39 +1352,59 @@ survivalLoop()
 	waitForLivingPlayer();
 	showWaveCountdown( 1, 5 );
 
-	for ( wave = 1; wave <= level.survival_waves; wave++ )
+	wave = 0;
+	for ( ;; )
 	{
+		wave++;
+		if ( !level.coop_survival_endless && wave > level.survival_waves )
+			break;
 		if ( isDefined( level.gameEnded ) && level.gameEnded )
 			return;
 
 		level.survival_wave = wave;
 		level.survival_enemies = [];
 		maps\mp\gametypes\_survival_economy::beginWave();
+		if ( level.coop_survival_plus )
+		{
+			maps\mp\gametypes\_survival_plus_airdrop::waveStarted( wave );
+			maps\mp\gametypes\_survival_plus_events::waveStarted( wave );
+		}
 		announceWave( wave );
 		spawnWaveEnemies( wave );
 
-		// Hold the wave until every spawned enemy is gone.
+		// Hold the wave until every spawned enemy (ground + air) is gone.
 		while ( livingEnemies() > 0 && !( isDefined( level.gameEnded ) && level.gameEnded ) )
 			wait( 2 );
 
 		if ( isDefined( level.gameEnded ) && level.gameEnded )
 			return;
 
+		level.survival_cleared = wave;
 		codolprintln( "CoDOL survival: wave " + wave + " cleared" );
+		if ( level.coop_survival_plus )
+		{
+			maps\mp\gametypes\_survival_plus_events::waveCleared();
+			maps\mp\gametypes\_survival_plus_airdrop::waveCleared( wave );
+		}
+		if ( level.coop_survival_endless )
+			maps\mp\gametypes\_survival_match::recordEndlessMilestone( wave );
 		awardWaveClear( wave );
 
-		if ( wave < level.survival_waves )
+		if ( level.coop_survival_endless || wave < level.survival_waves )
 		{
 			wait( 3.0 );
 			if ( isDefined( level.gameEnded ) && level.gameEnded )
 				return;
-			showWaveCountdown( wave + 1, max( 1, level.survival_intermission - 3 ) );
+			intermission = max( 1, level.survival_intermission - 3 );
+			if ( level.coop_survival_endless && wave >= level.survival_wave_count )
+				intermission = int( maps\mp\gametypes\_survival_endless::countdownTime( wave ) / 1000.0 );
+			showWaveCountdown( wave + 1, intermission );
 		}
 	}
 
 	level.survival_complete = true;
 	codolprintln( "CoDOL survival: all waves cleared" );
-	if ( getDvarInt( "scr_survival_unlimited_waves" ) == 0 )
+	if ( !level.coop_survival_endless && getDvarInt( "scr_survival_unlimited_waves" ) == 0 )
 		level thread maps\mp\gametypes\_survival_match::endMatch( true );
 }
 

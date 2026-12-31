@@ -450,6 +450,73 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         self.assertIn('"hudbig"', econ)
         self.assertIn("wait( 0.05 );", econ, "showKillReward must yield one snapshot frame before moveOverTime so upward float animates visibly")
 
+    def test_survival_010_p0_modes_and_hero_waves_wired(self):
+        surv = read_text("scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc")
+        self.assertIn('getDvarInt( "scr_survival_plus_mode" )', surv)
+        self.assertIn('getDvarInt( "scr_survival_unlimited_waves" )', surv)
+        self.assertIn('getDvarInt( "scr_survival_hero" )', surv)
+        self.assertIn("_survival_equipment::init()", surv)
+        self.assertIn("_survival_equipment::watchThrows()", surv)
+        self.assertIn("_survival_endless::initMapRoster()", surv)
+        self.assertIn("_survival_endless::groundRoster(", surv)
+        self.assertIn("_survival_endless::airRoster(", surv)
+        self.assertIn("_survival_endless::scaleHealth(", surv)
+        self.assertIn("_survival_plus_enemies::init()", surv)
+        self.assertIn("_survival_plus_events::init()", surv)
+        self.assertIn("_survival_plus_support::init()", surv)
+        self.assertIn("_survival_plus_events::waveStarted(", surv)
+        self.assertIn("_survival_plus_events::recordKill(", surv)
+        self.assertIn("heroWaveSpec(", surv)
+
+    def test_survival_010_p1_air_armor_radar_scavenger_podium_and_revive(self):
+        for rel in (
+            "scripts/overlay319/survival/maps/mp/gametypes/_r1xo_survival_air.gsc",
+            "scripts/overlay319/survival/maps/mp/gametypes/_r1xo_survival_hud_ext.gsc",
+            "scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc",
+            "scripts/overlay319/survival/maps/mp/gametypes/_survival_match.gsc",
+        ):
+            self.assertTrue((ROOT / rel).is_file(), f"missing {rel}")
+            text = read_text(rel)
+            self.assertIn("SPDX-License-Identifier: AGPL-3.0-or-later", text)
+            errs = lint_gsc.lint_lines(text.splitlines(True), rel, forbid_numeric_font=True)
+            self.assertEqual([], errs, f"GSC lint errors in {rel}: {errs}")
+
+        for rel in (
+            "scripts/overlay319/coop/maps/mp/gametypes/_survival.gsc",
+            "scripts/overlay319/coop/maps/mp/gametypes/_coopmode.gsc",
+        ):
+            text = read_text(rel)
+            self.assertIn("SPDX-License-Identifier: AGPL-3.0-or-later", text)
+
+        air = read_text("scripts/overlay319/survival/maps/mp/gametypes/_r1xo_survival_air.gsc")
+        self.assertIn("spawnChopper(", air)
+        self.assertIn("airEntryRoute(", air)
+        self.assertIn("aircraftDestroyed(", air)
+
+        hud_ext = read_text("scripts/overlay319/survival/maps/mp/gametypes/_r1xo_survival_hud_ext.gsc")
+        self.assertIn("initArmorHud(", hud_ext)
+        self.assertIn("absorbArmorDamage(", hud_ext)
+        self.assertIn("radarSweepLoop(", hud_ext)
+        self.assertIn("revealOnShot(", hud_ext)
+        self.assertIn("maybeDropScavenger(", hud_ext)
+
+        coop = read_text("scripts/overlay319/coop/maps/mp/gametypes/_coopmode.gsc")
+        self.assertIn("absorbArmorDamage(", coop)
+        self.assertIn("pickSurvivalRespawnLocation(", coop)
+
+        ls = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc")
+        self.assertIn("pickBackpackPistol(", ls)
+        self.assertIn("startReviveProtection(", ls)
+        self.assertIn("specialty_painkiller", ls)
+        self.assertIn("watchSpectatorTokenRedeploy(", ls)
+
+        match = read_text("scripts/overlay319/survival/maps/mp/gametypes/_survival_match.gsc")
+        self.assertIn("rankPlayersByScore(", match)
+        self.assertIn("showPlayerOutcome(", match)
+        self.assertIn("sendClientMatchData(", match)
+        self.assertIn("recordKillChallenge(", match)
+        self.assertIn("recordEndlessMilestone(", match)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
