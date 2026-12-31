@@ -1,5 +1,5 @@
 <#
-    Build the r1xo 3.19 in-process listen-server DLL (bin\r1-listen.dll or bin\r1-listen_debug.dll).
+    Build the r1xo 3.19 in-process listen-server DLL (bin\r1xo-listen.dll or bin\r1xo-listen_debug.dll).
 
     Usage:
       powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL-LISTEN.ps1
@@ -32,7 +32,7 @@ $argsList = @('PROFILE=listen')
 if ($DebugBuild) { $argsList += 'DEBUG=true' }
 if ($MakeArgs.Count -gt 0) { $argsList += $MakeArgs }
 
-$dllName = if ($DebugBuild) { 'r1-listen_debug.dll' } else { 'r1-listen.dll' }
+$dllName = if ($DebugBuild) { 'r1xo-listen_debug.dll' } else { 'r1xo-listen.dll' }
 $objSub  = if ($DebugBuild) { 'obj\codol319_listen-debug' } else { 'obj\codol319_listen' }
 
 if ($Clean) {

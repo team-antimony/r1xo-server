@@ -3804,14 +3804,14 @@ Zarena: staged untracked; server has no zarena category, `za_island` loads under
 | `maps/mp/gametypes/_killcam.gsc` | codediff | 470/554 (-44/+128) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
 | `maps/mp/gametypes/_menus.gsc` | codediff | 465/472 (-61/+68) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
 | `maps/mp/gametypes/_missions.gsc` | via-base-codediff | 1785/1787 | adopted via import-data.ps1: skip non-MP (zm_*) challenge rows; rest kept (native columns are DDL19/Ember) |
-| `maps/mp/gametypes/_objpoints.gsc` | via-base-codediff | 119/137 | adopted in scripts/r1: retire objective points at game end; base file unchanged |
+| `maps/mp/gametypes/_objpoints.gsc` | via-base-codediff | 119/137 | adopted in scripts/r1xo: retire objective points at game end; base file unchanged |
 | `maps/mp/gametypes/_persistence.gsc` | only-ours | 195/0 | keep — project addition; native reference has no such path |
 | `maps/mp/gametypes/_playerlogic.gsc` | codediff | 1228/1222 (-53/+47) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
-| `maps/mp/gametypes/_r1_dmz319.gsc` | only-ours | 295/0 | keep — project addition; native reference has no such path |
-| `maps/mp/gametypes/_r1_infect319.gsc` | only-ours | 183/0 | keep — project addition; native reference has no such path |
-| `maps/mp/gametypes/_r1_modes319.gsc` | only-ours | 262/0 | keep — project addition; native reference has no such path |
-| `maps/mp/gametypes/_r1_mugger319.gsc` | only-ours | 189/0 | keep — project addition; native reference has no such path |
-| `maps/mp/gametypes/_r1_ph319.gsc` | only-ours | 468/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1xo_dmz319.gsc` | only-ours | 295/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1xo_infect319.gsc` | only-ours | 183/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1xo_modes319.gsc` | only-ours | 262/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1xo_mugger319.gsc` | only-ours | 189/0 | keep — project addition; native reference has no such path |
+| `maps/mp/gametypes/_r1xo_ph319.gsc` | only-ours | 468/0 | keep — project addition; native reference has no such path |
 | `maps/mp/gametypes/_rank.gsc` | codediff | 604/666 (-39/+101) | keep ours — deliberate patch over 1.1.1.13; no engine-neutral native fix identified |
 | `maps/mp/gametypes/_room_entry.gsc` | missing | 0/58 | unreferenced by live scripts (reachability scan); no action |
 | `maps/mp/gametypes/_tweakables.gsc` | codediff | 336/337 (-0/+1) | adopted: register `healthregenrate` (default 100) and read `healthregentime` as a float; rest of base file kept |

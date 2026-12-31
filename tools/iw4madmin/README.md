@@ -14,8 +14,8 @@ Tested live 2026-11-10 with IW4M-Admin 2026.2.4.1 (.NET 10) against an r1-server
 | `ParserR1Server.js` | the parser plugin for IW4M-Admin releases that load script plugins as JavaScript (2026.2.4.1; this is the one that was run) |
 | `ParserR1Server.cs` | the same parser in the C# plugin format of IW4M-Admin's `develop` branch (written from its sources, not run) |
 
-The Game Interface's game script for r1-server, `_integration_r1.gsc` (written after IW4M-Admin's
-`_integration_iw4x.gsc`), is with r1-server's own scripts: `scripts/r1/scripts/_integration_r1.gsc`.
+The Game Interface's game script for r1-server, `_integration_r1xo.gsc` (written after IW4M-Admin's
+`_integration_iw4x.gsc`), is with r1-server's own scripts: `scripts/r1xo/scripts/_integration_r1xo.gsc`.
 
 ## Setup
 
@@ -37,14 +37,14 @@ The Game Interface lets admin commands act in the game (`!giveweapon`, `!takewea
 
 1. Copy `_integration_base.gsc` and `_integration_shared.gsc` from IW4M-Admin's `GameFiles/GameInterface` into
    `server/userraw/scripts/` (the server automatically loads `userraw/` via `codol_scriptMods`, and launcher updates
-   preserve it). `_integration_r1.gsc` is already shipped in `server/scripts/r1/scripts/`.
+   preserve it). `_integration_r1xo.gsc` is already shipped in `server/scripts/r1xo/scripts/`.
 2. The server starts the three scripts itself on every map, when all three are found. They set
    `sv_iw4madmin_integration_enabled 1` and talk to IW4M-Admin over the dvars `sv_iw4madmin_in` /
    `sv_iw4madmin_out` (bus mode `rcon`); set `sv_iw4madmin_integration_enabled 0` to turn it off.
 3. Start IW4M-Admin after the server has loaded a map with the scripts: it asks for
    `sv_iw4madmin_integration_enabled` once when it starts monitoring.
 
-What `_integration_r1.gsc` changes from the IW4x script: `God()` and the noclip flag become r1-server's host
+What `_integration_r1xo.gsc` changes from the IW4x script: `God()` and the noclip flag become r1-server's host
 commands (`exec "god <slot>"`, `"noclip <slot>"`), `IsTestClient` is the player's `isbot` field, console output is
 `codolPrintLn`, there is no file bus and no guid persistence in playerdata, and every command takes
 `( event, data )` because r1-server's script engine rejects a call with more arguments than a function declares.

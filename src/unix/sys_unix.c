@@ -479,20 +479,20 @@ int main(int argc, char* argv[])
             (getenv("R1_ALLOW_UNVERIFIED") != NULL && getenv("R1_ALLOW_UNVERIFIED")[0] == '1');
 
         manifestStatus = CODOL_ManifestVerify(
-            exePath, NULL, R1_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
+            exePath, NULL, R1XO_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
             &manifestInfo, manifestErr, sizeof(manifestErr));
         CODOL_ManifestSetRuntimeInfo(&manifestInfo);
 
         if (strstr(commandLine, "--version") != NULL) {
             printf("{\"component\":\"r1xo-server\",\"version\":\"%s\",\"binary\":\"%s\","
                    "\"sha256\":\"%s\",\"manifest_verified\":%s,\"manifest_status\":%d}\n",
-                   R1_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
+                   R1XO_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
                    manifestInfo.binary_sha256,
                    manifestInfo.verified ? "true" : "false",
                    (int)manifestStatus);
             return (manifestStatus == CODOL_MANIFEST_OK || allowUnverified) ? 0 : 1;
         }
-#if !defined(CODOL_DEBUG_BUILD) && !defined(R1_PROFILE_WORKER)
+#if !defined(CODOL_DEBUG_BUILD) && !defined(R1XO_PROFILE_WORKER)
         if (manifestStatus != CODOL_MANIFEST_OK && !allowUnverified) {
             fprintf(stderr, "ERROR: %s\n", manifestErr);
             return 1;

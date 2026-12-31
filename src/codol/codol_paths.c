@@ -351,7 +351,7 @@ const char *CODOL_ServerRoot(void) {
     char exe_dir[MAX_OSPATH];
     exe_path[0] = '\0';
 #ifdef _WIN32
-#ifdef R1_PROFILE_LISTEN
+#ifdef R1XO_PROFILE_LISTEN
     {
       HMODULE self_mod = NULL;
       if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |

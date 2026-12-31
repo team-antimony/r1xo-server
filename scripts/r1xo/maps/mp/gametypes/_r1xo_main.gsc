@@ -2,7 +2,7 @@
 //
 // The server runs init() on every map load and restart, right after the gametype's own start-up
 // (R1_StartupGameType in src/scr_vm_main.c), so nothing in the game's scripts has to call it. Precaching is still
-// allowed here. Scripts in this folder (scripts/r1, cvar codol_scriptR1Path) are read when no other script root has
+// allowed here. Scripts in this folder (scripts/r1xo, cvar codol_scriptR1Path) are read when no other script root has
 // a file of the same name: copy one into your own script root to change it.
 
 init()
@@ -11,12 +11,12 @@ init()
 		return;
 	level.r1MainStarted = true;
 
-	maps\mp\gametypes\_r1_trophy::init();	// deploy and run the trophy system
-	maps\mp\gametypes\_r1_admin::init();	// the endgame host command
-	maps\mp\gametypes\_r1_motd::init();	// first-spawn sv_motd / g_motd display
-	maps\mp\gametypes\_r1_score_bar319::init();
-	maps\mp\gametypes\_r1_dwarf_pads319::init();
-	maps\mp\gametypes\_r1_melee_slot319::init();
+	maps\mp\gametypes\_r1xo_trophy::init();	// deploy and run the trophy system
+	maps\mp\gametypes\_r1xo_admin::init();	// the endgame host command
+	maps\mp\gametypes\_r1xo_motd::init();	// first-spawn sv_motd / g_motd display
+	maps\mp\gametypes\_r1xo_score_bar319::init();
+	maps\mp\gametypes\_r1xo_dwarf_pads319::init();
+	maps\mp\gametypes\_r1xo_melee_slot319::init();
 	level thread retireObjectivePointsAtGameEnd();
 }
 

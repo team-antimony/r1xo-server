@@ -1,30 +1,30 @@
 # r1-server's own game scripts
 
-`scripts/r1` holds the GSC r1-server brings itself. The game's own scripts are not in this repository: they come
+`scripts/r1xo` holds the GSC r1-server brings itself. The game's own scripts are not in this repository: they come
 from your 1.1.1.13 dedicated server's `codol_rawfiles` (see the main README).
 
 | File | What it does |
 |---|---|
-| `r1/maps/mp/gametypes/_r1_main.gsc` | started by the server on every map load and restart; starts the two below |
-| `r1/maps/mp/gametypes/_r1_trophy.gsc` | the trophy system: deployed model, bombsquad overlay, interception (`r1_trophy`, `r1_trophyRange`, `r1_trophyCharges`) |
-| `r1/maps/mp/gametypes/_r1_admin.gsc` | script side of the `endgame` host command |
-| `r1/scripts/_integration_r1.gsc` | IW4M-Admin's Game Interface for r1-server (see `tools/iw4madmin/README.md`) |
+| `r1/maps/mp/gametypes/_r1xo_main.gsc` | started by the server on every map load and restart; starts the two below |
+| `r1/maps/mp/gametypes/_r1xo_trophy.gsc` | the trophy system: deployed model, bombsquad overlay, interception (`r1_trophy`, `r1_trophyRange`, `r1_trophyCharges`) |
+| `r1/maps/mp/gametypes/_r1xo_admin.gsc` | script side of the `endgame` host command |
+| `r1/scripts/_integration_r1xo.gsc` | IW4M-Admin's Game Interface for r1-server (see `tools/iw4madmin/README.md`) |
 
 ## How they are loaded
 
-- `codol_scriptR1Path` names this folder (default `scripts/r1` under the working directory; pass the full path with
+- `codol_scriptR1Path` names this folder (default `scripts/r1xo` under the working directory; pass the full path with
   `+set codol_scriptR1Path <repo>\scripts\r1` when the server runs from somewhere else). It is read **last**: a file
   of the same name in `codol_scriptNativeOverlay`, `codol_scriptOverlay` or `codol_scriptPath` wins, so copy a file
   into your own script root to change it, and a mod set as the native overlay does not hide these.
-- After the gametype's own start-up the server runs `maps/mp/gametypes/_r1_main::init()` if the script exists
+- After the gametype's own start-up the server runs `maps/mp/gametypes/_r1xo_main::init()` if the script exists
   (`R1_StartupGameType`, `src/scr_vm_main.c`), so no game script has to call it. It then starts IW4M-Admin's Game
-  Interface (`scripts/_integration_base`, `_integration_shared`, `_integration_r1`, in that order) when all three
+  Interface (`scripts/_integration_base`, `_integration_shared`, `_integration_r1xo`, in that order) when all three
   are found.
 
 ## Script mods
 
 `codol_scriptMods` is a `|`-separated list of mod folders (`<client>\mods\azza|<client>\mods\r1dbg`), searched **before**
-every other root, first one first. The native overlay (`overlay319`), the user overlay, the base scripts and `scripts/r1`
+every other root, first one first. The native overlay (`overlay319`), the user overlay, the base scripts and `scripts/r1xo`
 stay beneath, so a mod replaces only the files it holds (`codol_script_source.c`). r1-mod's `cx_mod` drives it; nothing
 in the server needs it set at start-up.
 

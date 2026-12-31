@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* In-process 32-bit listen-server DLL runtime (PROFILE=listen). */
 
-#include "r1_listen.h"
-#include "r1_profile.h"
+#include "r1xo_listen.h"
+#include "r1xo_profile.h"
 
-#if defined(R1_PROFILE_LISTEN) && defined(_WIN32)
+#if defined(R1XO_PROFILE_LISTEN) && defined(_WIN32)
 
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
@@ -44,13 +44,13 @@ extern qboolean com_errorEntered;
  *    max_packets, 2x retail 0x005B2C10 CL_WritePacket's 2048 B msg buffer).
  *  - S2C: 64 slots x 16448 B (1.004 MB; 63 usable slots > CODOL_MAX_FRAGMENTS
  *    32 for full CODOL_NetchanSubmit bursts, > SV_OUTPUTBUF_LENGTH 16384 + OOB). */
-#define R1_LISTEN_C2S_SLOTS 256u
-#define R1_LISTEN_C2S_MASK (R1_LISTEN_C2S_SLOTS - 1u)
-#define R1_LISTEN_C2S_PKT_MAX 4096u
+#define R1XO_LISTEN_C2S_SLOTS 256u
+#define R1XO_LISTEN_C2S_MASK (R1XO_LISTEN_C2S_SLOTS - 1u)
+#define R1XO_LISTEN_C2S_PKT_MAX 4096u
 
-#define R1_LISTEN_S2C_SLOTS 64u
-#define R1_LISTEN_S2C_MASK (R1_LISTEN_S2C_SLOTS - 1u)
-#define R1_LISTEN_S2C_PKT_MAX 16448u
+#define R1XO_LISTEN_S2C_SLOTS 64u
+#define R1XO_LISTEN_S2C_MASK (R1XO_LISTEN_S2C_SLOTS - 1u)
+#define R1XO_LISTEN_S2C_PKT_MAX 16448u
 
 typedef struct {
   volatile LONG lock;
@@ -62,16 +62,16 @@ typedef struct {
   uint8_t *data;
 } r1_spsc_ring_t;
 
-static uint32_t g_c2s_lens[R1_LISTEN_C2S_SLOTS];
-static uint8_t g_c2s_data[R1_LISTEN_C2S_SLOTS][R1_LISTEN_C2S_PKT_MAX];
+static uint32_t g_c2s_lens[R1XO_LISTEN_C2S_SLOTS];
+static uint8_t g_c2s_data[R1XO_LISTEN_C2S_SLOTS][R1XO_LISTEN_C2S_PKT_MAX];
 static r1_spsc_ring_t g_c2s_ring = {
-    0, 0u, 0u, R1_LISTEN_C2S_MASK, R1_LISTEN_C2S_PKT_MAX, g_c2s_lens,
+    0, 0u, 0u, R1XO_LISTEN_C2S_MASK, R1XO_LISTEN_C2S_PKT_MAX, g_c2s_lens,
     &g_c2s_data[0][0]};
 
-static uint32_t g_s2c_lens[R1_LISTEN_S2C_SLOTS];
-static uint8_t g_s2c_data[R1_LISTEN_S2C_SLOTS][R1_LISTEN_S2C_PKT_MAX];
+static uint32_t g_s2c_lens[R1XO_LISTEN_S2C_SLOTS];
+static uint8_t g_s2c_data[R1XO_LISTEN_S2C_SLOTS][R1XO_LISTEN_S2C_PKT_MAX];
 static r1_spsc_ring_t g_s2c_ring = {
-    0, 0u, 0u, R1_LISTEN_S2C_MASK, R1_LISTEN_S2C_PKT_MAX, g_s2c_lens,
+    0, 0u, 0u, R1XO_LISTEN_S2C_MASK, R1XO_LISTEN_S2C_PKT_MAX, g_s2c_lens,
     &g_s2c_data[0][0]};
 
 static inline void ring_lock(r1_spsc_ring_t *r) {
@@ -137,11 +137,11 @@ static void ring_reset(r1_spsc_ring_t *r) {
   ring_unlock(r);
 }
 
-#define R1_LISTEN_CMD_SLOTS 32
-#define R1_LISTEN_CMD_MAX 4096
+#define R1XO_LISTEN_CMD_SLOTS 32
+#define R1XO_LISTEN_CMD_MAX 4096
 
 typedef struct {
-  char cmd[R1_LISTEN_CMD_MAX];
+  char cmd[R1XO_LISTEN_CMD_MAX];
   char spawn_map[64];
   char spawn_gametype[32];
   int is_spawn;
@@ -164,14 +164,14 @@ static char g_cfg_base_path[MAX_PATH];
 static char g_cfg_iips_path[MAX_PATH];
 static char g_cfg_cache_path[MAX_PATH];
 static uint16_t g_cfg_port;
-static r1_listen_log_cb_t g_log_cb;
+static r1xo_listen_log_cb_t g_log_cb;
 static void *g_log_user;
 
-static r1_cmd_entry_t g_cmd_queue[R1_LISTEN_CMD_SLOTS];
+static r1_cmd_entry_t g_cmd_queue[R1XO_LISTEN_CMD_SLOTS];
 static int g_cmd_head;
 static int g_cmd_tail;
 
-static r1_listen_status_t g_status;
+static r1xo_listen_status_t g_status;
 
 static jmp_buf g_listen_jmp;
 static volatile int g_listen_jmp_valid;
@@ -196,8 +196,8 @@ static void listen_emit_stage(const char *fmt, ...) {
   va_start(ap, fmt);
   vsnprintf(body, sizeof(body), fmt, ap);
   va_end(ap);
-  snprintf(line, sizeof(line), "R1_LISTEN_STAGE %s\n", body);
-  R1_ListenLogLine(line);
+  snprintf(line, sizeof(line), "R1XO_LISTEN_STAGE %s\n", body);
+  R1XO_ListenLogLine(line);
 }
 
 static void listen_signal_work(void) {
@@ -280,12 +280,12 @@ static int enqueue_cmd_entry(const char *cmd, const char *spawn_map,
   if (!cmd || !cmd[0])
     return 0;
   EnterCriticalSection(&g_state_lock);
-  next = (g_cmd_head + 1) % R1_LISTEN_CMD_SLOTS;
+  next = (g_cmd_head + 1) % R1XO_LISTEN_CMD_SLOTS;
   if (next == g_cmd_tail) {
     LeaveCriticalSection(&g_state_lock);
     return 0;
   }
-  snprintf(g_cmd_queue[g_cmd_head].cmd, R1_LISTEN_CMD_MAX, "%s", cmd);
+  snprintf(g_cmd_queue[g_cmd_head].cmd, R1XO_LISTEN_CMD_MAX, "%s", cmd);
   snprintf(g_cmd_queue[g_cmd_head].spawn_map,
            sizeof(g_cmd_queue[g_cmd_head].spawn_map), "%s",
            spawn_map ? spawn_map : "");
@@ -324,12 +324,12 @@ static void refresh_status_from_engine(void) {
   EnterCriticalSection(&g_state_lock);
   if (!g_shutdown_requested) {
     if (running) {
-      if (g_status.state != R1_LISTEN_STATE_RUNNING) {
+      if (g_status.state != R1XO_LISTEN_STATE_RUNNING) {
         g_status.last_error[0] = '\0';
       }
-      g_status.state = R1_LISTEN_STATE_RUNNING;
-    } else if (g_status.state != R1_LISTEN_STATE_ERROR && !g_spawn_pending) {
-      g_status.state = R1_LISTEN_STATE_IDLE;
+      g_status.state = R1XO_LISTEN_STATE_RUNNING;
+    } else if (g_status.state != R1XO_LISTEN_STATE_ERROR && !g_spawn_pending) {
+      g_status.state = R1XO_LISTEN_STATE_IDLE;
     }
   }
   g_status.net_port =
@@ -434,7 +434,7 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
   g_listen_jmp_valid = 1;
   jmp_rc = setjmp(g_listen_jmp);
   if (jmp_rc != 0) {
-    set_state(R1_LISTEN_STATE_ERROR,
+    set_state(R1XO_LISTEN_STATE_ERROR,
               g_fatal_msg[0] ? g_fatal_msg : "Com_Init fatal error");
     SetEvent(g_ready_event);
     g_listen_jmp_valid = 0;
@@ -448,7 +448,7 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
                       (unsigned long long)t_init0);
     Com_Init(cmdline);
     t_com = listen_qpc_ms();
-    Cmd_AddCommand("r1_listen_test_fatal", listen_test_fatal_f);
+    Cmd_AddCommand("r1xo_listen_test_fatal", listen_test_fatal_f);
     /* Apply standard 3.19 multiplayer gameplay defaults (matching codomp319.mp.cfg.in)
      * so in-process matches have composed weapons, 3.19 anims, tables, and 30 Hz ticks. */
     Cbuf_AddText(
@@ -484,7 +484,7 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
         (unsigned long long)(t_idx - t_tables),
         (unsigned long long)(t_idx - t_init0));
   }
-  set_state(R1_LISTEN_STATE_IDLE, "");
+  set_state(R1XO_LISTEN_STATE_IDLE, "");
   refresh_status_from_engine();
   SetEvent(g_ready_event);
 
@@ -498,8 +498,8 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
       if (com_sv_running && com_sv_running->boolean) {
         SV_Shutdown("Listen server recovered from error");
       }
-      r1_listen_reset_loopback();
-      set_state(R1_LISTEN_STATE_ERROR,
+      r1xo_listen_reset_loopback();
+      set_state(R1XO_LISTEN_STATE_ERROR,
                 g_fatal_msg[0] ? g_fatal_msg : "Recovered from fatal error");
       g_fatal_msg[0] = '\0';
       SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -515,7 +515,7 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
     {
       jmp_buf *cmd_abort = (jmp_buf *)Sys_GetValue(2);
       if (!cmd_abort || setjmp(*cmd_abort) == 0) {
-        R1_ListenProcessCommands();
+        R1XO_ListenProcessCommands();
       } else {
         Sys_EnterCriticalSection(CRITSECT_COM_ERROR);
         com_errorEntered = qfalse;
@@ -537,7 +537,7 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
   {
     uint64_t t_shut0 = listen_qpc_ms();
     g_listen_jmp_valid = 0;
-    set_state(R1_LISTEN_STATE_STOPPING, NULL);
+    set_state(R1XO_LISTEN_STATE_STOPPING, NULL);
     if (g_sock_event) {
       if (g_sock_bound != INVALID_SOCKET) {
         WSAEventSelect(g_sock_bound, NULL, 0);
@@ -552,10 +552,10 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
     NET_Shutdown();
     Com_CloseLogFiles();
     FS_Shutdown(qtrue);
-    r1_listen_reset_loopback();
+    r1xo_listen_reset_loopback();
     listen_emit_stage("{\"schema\":1,\"phase\":\"shutdown\",\"edge\":\"end\",\"elapsed_ms\":%llu}",
                       (unsigned long long)(listen_qpc_ms() - t_shut0));
-    set_state(R1_LISTEN_STATE_UNINIT, "");
+    set_state(R1XO_LISTEN_STATE_UNINIT, "");
   }
   return 0;
 }
@@ -571,11 +571,11 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
 
 /* ---- Internal server hooks ---- */
 
-int R1_ListenIsActive(void) { return g_inited != 0; }
+int R1XO_ListenIsActive(void) { return g_inited != 0; }
 
-int R1_ListenIsShuttingDown(void) { return g_shutdown_requested != 0; }
+int R1XO_ListenIsShuttingDown(void) { return g_shutdown_requested != 0; }
 
-int R1_ListenHasPendingWork(void) {
+int R1XO_ListenHasPendingWork(void) {
   int has_cmd;
   if (g_shutdown_requested)
     return 1;
@@ -587,14 +587,14 @@ int R1_ListenHasPendingWork(void) {
   return has_cmd;
 }
 
-void R1_ListenWaitForWork(int sock_fd, int usec) {
+void R1XO_ListenWaitForWork(int sock_fd, int usec) {
   HANDLE handles[2];
   DWORD count = 0;
   DWORD timeout_ms;
   DWORD rc;
   SOCKET s = (SOCKET)sock_fd;
 
-  if (usec <= 0 || g_shutdown_requested || R1_ListenHasPendingWork())
+  if (usec <= 0 || g_shutdown_requested || R1XO_ListenHasPendingWork())
     return;
 
   if (g_work_event)
@@ -630,7 +630,7 @@ void R1_ListenWaitForWork(int sock_fd, int usec) {
   }
 }
 
-void R1_ListenProcessCommands(void) {
+void R1XO_ListenProcessCommands(void) {
   r1_cmd_entry_t entry;
   for (;;) {
     EnterCriticalSection(&g_state_lock);
@@ -639,7 +639,7 @@ void R1_ListenProcessCommands(void) {
       break;
     }
     entry = g_cmd_queue[g_cmd_tail];
-    g_cmd_tail = (g_cmd_tail + 1) % R1_LISTEN_CMD_SLOTS;
+    g_cmd_tail = (g_cmd_tail + 1) % R1XO_LISTEN_CMD_SLOTS;
     LeaveCriticalSection(&g_state_lock);
 
     if (entry.is_spawn) {
@@ -656,7 +656,7 @@ void R1_ListenProcessCommands(void) {
         if (running) {
           snprintf(g_status.last_error, sizeof(g_status.last_error), "%s", err);
         } else {
-          set_state_locked(R1_LISTEN_STATE_ERROR, err);
+          set_state_locked(R1XO_LISTEN_STATE_ERROR, err);
         }
         LeaveCriticalSection(&g_state_lock);
         InterlockedExchange(&g_spawn_pending, 0);
@@ -665,7 +665,7 @@ void R1_ListenProcessCommands(void) {
       {
         uint64_t t0 = listen_qpc_ms();
         int ok;
-        r1_listen_reset_loopback();
+        r1xo_listen_reset_loopback();
         EnterCriticalSection(&g_state_lock);
         g_status.last_error[0] = '\0';
         LeaveCriticalSection(&g_state_lock);
@@ -694,52 +694,52 @@ void R1_ListenProcessCommands(void) {
   }
 }
 
-int R1_ListenRecvFromClient(void *buf, int buf_cap) {
+int R1XO_ListenRecvFromClient(void *buf, int buf_cap) {
   return ring_pop(&g_c2s_ring, buf, buf_cap);
 }
 
-int R1_ListenSendToClient(const void *data, int len) {
+int R1XO_ListenSendToClient(const void *data, int len) {
   return ring_push(&g_s2c_ring, data, len);
 }
 
-void R1_ListenLogLine(const char *msg) {
-  r1_listen_log_cb_t cb = g_log_cb;
+void R1XO_ListenLogLine(const char *msg) {
+  r1xo_listen_log_cb_t cb = g_log_cb;
   if (cb && msg)
     cb(msg, g_log_user);
 }
 
-void R1_ListenNoteError(const char *msg) {
+void R1XO_ListenNoteError(const char *msg) {
   if (!g_inited)
     return;
-  r1_listen_reset_loopback();
+  r1xo_listen_reset_loopback();
   InterlockedExchange(&g_spawn_pending, 0);
-  set_state(R1_LISTEN_STATE_ERROR,
+  set_state(R1XO_LISTEN_STATE_ERROR,
             (msg && msg[0]) ? msg : "Server error");
 }
 
-__attribute__((noreturn)) void R1_ListenLongjmpExit(int exit_code) {
+__attribute__((noreturn)) void R1XO_ListenLongjmpExit(int exit_code) {
   if (GetCurrentThreadId() == g_server_tid && g_listen_jmp_valid) {
     longjmp(g_listen_jmp, exit_code ? 2 : 1);
   }
   ExitThread((DWORD)exit_code);
 }
 
-__attribute__((noreturn)) void R1_ListenHandleFatal(const char *msg) {
+__attribute__((noreturn)) void R1XO_ListenHandleFatal(const char *msg) {
   if (msg && msg[0]) {
     snprintf(g_fatal_msg, sizeof(g_fatal_msg), "%s", msg);
   } else {
     snprintf(g_fatal_msg, sizeof(g_fatal_msg), "fatal server error");
   }
-  R1_ListenLongjmpExit(2);
+  R1XO_ListenLongjmpExit(2);
 }
 
 /* ---- Exported C ABI ---- */
 
-int __cdecl r1_listen_api_version(void) { return R1_LISTEN_API_VERSION; }
+int __cdecl r1xo_listen_api_version(void) { return R1XO_LISTEN_API_VERSION; }
 
-int __cdecl r1_listen_init(const r1_listen_init_cfg_t *cfg) {
+int __cdecl r1xo_listen_init(const r1xo_listen_init_cfg_t *cfg) {
   ensure_state_lock();
-  if (!cfg || cfg->struct_size < sizeof(r1_listen_init_cfg_t))
+  if (!cfg || cfg->struct_size < sizeof(r1xo_listen_init_cfg_t))
     return 0;
   if (InterlockedCompareExchange(&g_inited, 1, 0) != 0)
     return 1; /* already initialized */
@@ -764,7 +764,7 @@ int __cdecl r1_listen_init(const r1_listen_init_cfg_t *cfg) {
 
   memset(&g_status, 0, sizeof(g_status));
   g_status.struct_size = sizeof(g_status);
-  g_status.state = R1_LISTEN_STATE_STARTING;
+  g_status.state = R1XO_LISTEN_STATE_STARTING;
   g_status.net_port = g_cfg_port;
 
   g_ready_event = CreateEventA(NULL, TRUE, FALSE, NULL);
@@ -794,28 +794,28 @@ int __cdecl r1_listen_init(const r1_listen_init_cfg_t *cfg) {
   return 1;
 }
 
-int __cdecl r1_listen_wait_ready(uint32_t timeout_ms) {
+int __cdecl r1xo_listen_wait_ready(uint32_t timeout_ms) {
   DWORD rc;
   if (!g_inited || !g_ready_event)
     return 0;
   rc = WaitForSingleObject(g_ready_event, (DWORD)timeout_ms);
   if (rc != WAIT_OBJECT_0)
     return 0;
-  return g_status.state == R1_LISTEN_STATE_IDLE ||
-         g_status.state == R1_LISTEN_STATE_RUNNING;
+  return g_status.state == R1XO_LISTEN_STATE_IDLE ||
+         g_status.state == R1XO_LISTEN_STATE_RUNNING;
 }
 
-int __cdecl r1_listen_spawn(const r1_listen_spawn_cfg_t *cfg) {
-  char buf[R1_LISTEN_CMD_MAX];
+int __cdecl r1xo_listen_spawn(const r1xo_listen_spawn_cfg_t *cfg) {
+  char buf[R1XO_LISTEN_CMD_MAX];
   int pos = 0;
-  if (!g_inited || !cfg || cfg->struct_size < sizeof(r1_listen_spawn_cfg_t) ||
+  if (!g_inited || !cfg || cfg->struct_size < sizeof(r1xo_listen_spawn_cfg_t) ||
       !cfg->mapname || !cfg->mapname[0])
     return 0;
 
   EnterCriticalSection(&g_state_lock);
   InterlockedExchange(&g_spawn_pending, 1);
-  if (g_status.state == R1_LISTEN_STATE_ERROR) {
-    set_state_locked(R1_LISTEN_STATE_IDLE, "");
+  if (g_status.state == R1XO_LISTEN_STATE_ERROR) {
+    set_state_locked(R1XO_LISTEN_STATE_IDLE, "");
   }
   LeaveCriticalSection(&g_state_lock);
 
@@ -842,26 +842,26 @@ int __cdecl r1_listen_spawn(const r1_listen_spawn_cfg_t *cfg) {
   return 1;
 }
 
-int __cdecl r1_listen_exec(const char *cmd) {
+int __cdecl r1xo_listen_exec(const char *cmd) {
   if (!g_inited || !cmd || !cmd[0])
     return 0;
   return enqueue_cmd(cmd);
 }
 
-int __cdecl r1_listen_killserver(void) {
+int __cdecl r1xo_listen_killserver(void) {
   if (!g_inited)
     return 0;
-  r1_listen_reset_loopback();
+  r1xo_listen_reset_loopback();
   return enqueue_cmd("killserver");
 }
 
-int __cdecl r1_listen_status(r1_listen_status_t *out) {
-  if (!out || out->struct_size < sizeof(r1_listen_status_t))
+int __cdecl r1xo_listen_status(r1xo_listen_status_t *out) {
+  if (!out || out->struct_size < sizeof(r1xo_listen_status_t))
     return 0;
   if (!g_lock_ready) {
     memset(out, 0, sizeof(*out));
     out->struct_size = sizeof(*out);
-    out->state = R1_LISTEN_STATE_UNINIT;
+    out->state = R1XO_LISTEN_STATE_UNINIT;
     return 1;
   }
   EnterCriticalSection(&g_state_lock);
@@ -871,7 +871,7 @@ int __cdecl r1_listen_status(r1_listen_status_t *out) {
   return 1;
 }
 
-void __cdecl r1_listen_shutdown(void) {
+void __cdecl r1xo_listen_shutdown(void) {
   if (!InterlockedCompareExchange(&g_inited, 1, 1))
     return;
   InterlockedExchange(&g_shutdown_requested, 1);
@@ -892,7 +892,7 @@ void __cdecl r1_listen_shutdown(void) {
   InterlockedExchange(&g_inited, 0);
 }
 
-int __cdecl r1_listen_client_to_server(const void *data, int len) {
+int __cdecl r1xo_listen_client_to_server(const void *data, int len) {
   int ok;
   if (!g_inited)
     return 0;
@@ -902,19 +902,19 @@ int __cdecl r1_listen_client_to_server(const void *data, int len) {
   return ok;
 }
 
-int __cdecl r1_listen_server_to_client(void *buf, int buf_cap) {
+int __cdecl r1xo_listen_server_to_client(void *buf, int buf_cap) {
   if (!g_inited)
     return 0;
   return ring_pop(&g_s2c_ring, buf, buf_cap);
 }
 
-void __cdecl r1_listen_reset_loopback(void) {
+void __cdecl r1xo_listen_reset_loopback(void) {
   ring_reset(&g_c2s_ring);
   ring_reset(&g_s2c_ring);
 }
 
-#else /* !R1_PROFILE_LISTEN || !_WIN32 */
+#else /* !R1XO_PROFILE_LISTEN || !_WIN32 */
 
-int __cdecl r1_listen_api_version(void) { return R1_LISTEN_API_VERSION; }
+int __cdecl r1xo_listen_api_version(void) { return R1XO_LISTEN_API_VERSION; }
 
 #endif

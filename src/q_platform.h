@@ -118,7 +118,7 @@
 #define QCALL __stdcall
 
 #undef DLLEXPORT
-#ifdef R1_PROFILE_LISTEN
+#ifdef R1XO_PROFILE_LISTEN
 #define DLLEXPORT
 #else
 #define DLLEXPORT __declspec(dllexport)

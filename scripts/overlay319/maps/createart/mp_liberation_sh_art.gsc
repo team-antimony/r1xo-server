@@ -1,6 +1,6 @@
 // r1xo independent 3.19 map-art wrapper for mp_liberation_sh.
 // SPDX-License-Identifier: AGPL-3.0-or-later
-#include maps\createart\_r1_fog;
+#include maps\createart\_r1xo_fog;
 
 main()
 {

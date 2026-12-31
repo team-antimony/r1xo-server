@@ -1,7 +1,7 @@
 #include maps\mp\bots\_bots_util;
 
 // CoDOL 3.19 Mugger / Collect objective AI.
-// Ground truth: scripts/overlay319/maps/mp/gametypes/_r1_mugger319.gsc
+// Ground truth: scripts/overlay319/maps/mp/gametypes/_r1xo_mugger319.gsc
 //   level.muggerPiles   live dropped tag piles (added by the overlay copy)
 //   pile.muggerCount    tags in the pile
 //   level.muggerBankLimit / self.muggerTags / self mugger_bank()

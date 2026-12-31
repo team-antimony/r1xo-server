@@ -23,7 +23,7 @@ models are mounted directly in memory.
 - **Dedicated server binary (`server/bin/codoMP_319.exe`) and launch wrappers (`host.cmd`, `stop.cmd`, `host.sh`,
   `stop.sh`, `server/start-server.ps1`, `server/start-server.sh`):** 32-bit native dedicated server and configuration
   templates (`server/config/`, `server/data/base/main/server.cfg`, `server/data/base/main/botnames.txt`).
-- **Server script overlays (`server/scripts/r1/`, `server/scripts/overlay319/`):** AGPL-3.0-or-later server and
+- **Server script overlays (`server/scripts/r1xo/`, `server/scripts/overlay319/`):** AGPL-3.0-or-later server and
   clean-room gameplay modules, adapted `3.19` multiplayer script overlays, and independently reimplemented
   `zm/`/`zarena/` clean-room trees (see provenance below).
 - **Baseline server script archive (`server/data/base/main/r1xo_svr_scripts.iwd`, release packages only):** community
@@ -31,7 +31,7 @@ models are mounted directly in memory.
 
 ## License and AGPLv3 network notice
 
-`r1xo-server` (`src/`, `scripts/r1/`, `tools/`, `config/`, and clean-room modules under `scripts/overlay319/`) is
+`r1xo-server` (`src/`, `scripts/r1xo/`, `tools/`, `config/`, and clean-room modules under `scripts/overlay319/`) is
 licensed under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). See `LICENSE` for the full
 text, and https://github.com/team-antimony/r1xo-server for the source code.
 
@@ -99,7 +99,7 @@ freely, subject to the following restrictions:
   scripts added in `f4d08a1` were originally copied verbatim from Ember Forge's `native-scripts` archive
   (`maps/createart/`; verified 48/48 identical after line-ending normalization). They were independently rewritten in
   `refactor/clean-room-art` as r1xo `AGPL-3.0-or-later` wrappers around observed 3.19 PvP fog/vision values, sharing
-  the independent `maps/createart/_r1_fog.gsc` prelude; no Ember comments or block layout remain. The 49
+  the independent `maps/createart/_r1xo_fog.gsc` prelude; no Ember comments or block layout remain. The 49
   `scripts/overlay319/maps/mp/mp_*.gsc` entries edited in `f4d08a1` are r1xo-generated map wrappers, not Ember copies;
   their `maps\createart\...::main()` calls load these independent wrappers.
 - **C source attribution cleanup:** the three previously flagged sources were reworked without Ember Forge code:
@@ -131,7 +131,7 @@ freely, subject to the following restrictions:
   publish live wallet cash via `codol_publishSurvivalWallet`) and `_survival_backpack.gsc` (decouple from MP `_class`
   using `common_scripts\_codol_equipment`). Independently authored clean-room `AGPL-3.0-or-later` modules:
   `scripts/overlay319/survival/maps/mp/gametypes/_survival_laststand.gsc`,
-  `scripts/overlay319/survival/maps/mp/gametypes/_survival_match.gsc`, and PvE-isolated `_r1_main.gsc` overrides under
+  `scripts/overlay319/survival/maps/mp/gametypes/_survival_match.gsc`, and PvE-isolated `_r1xo_main.gsc` overrides under
   `scripts/overlay319/{coop,zm,zarena,zhunt}/maps/mp/gametypes/`.
 - **`server/data/base/main/r1xo_svr_scripts.iwd` (release packages only):** baseline server GSC archive derived from
   Nucleur's `sh1x` CoD Online compatible server (`2.6.9.7`) and 1.1.1.13 community server scripts. It is kept out of the

@@ -1139,7 +1139,7 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   /* Captured before the mount: CODOL_ReplaceRuntimeZoneSources moves the old
    * group aside, it does not free it, and it cannot fail after that point
    * (every zone is opened and replayed first). */
-#if defined(R1_PROFILE_LISTEN) && R1_PROFILE_LISTEN
+#if defined(R1XO_PROFILE_LISTEN) && R1XO_PROFILE_LISTEN
   /* In-process listen server: Group 0 already mounted stock IIPS
    * common_gametype_mp + localized_common_gametype_mp at startup. When an MP
    * match resolves those exact two IIPS zones again with no mod.ff override,

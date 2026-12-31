@@ -1,7 +1,7 @@
 #include maps\mp\_utility;
 #include common_scripts\utility;
 #include maps\mp\gametypes\_hud_util;
-#include maps\mp\gametypes\_r1_modes319;
+#include maps\mp\gametypes\_r1xo_modes319;
 /*
 	Sticks and Stones (engine gametype name "sas", 3.19 row 26 MPUI_SAS)
 

@@ -41,8 +41,8 @@
 #include "cmd.h"
 #include "sapi.h"
 #include "xassets/extractor.h"
-#ifdef R1_PROFILE_LISTEN
-#include "r1_listen.h"
+#ifdef R1XO_PROFILE_LISTEN
+#include "r1xo_listen.h"
 #endif
 #include <libgen.h>
 #include <signal.h>
@@ -198,8 +198,8 @@ Single exit point (regular exit or in case of error)
 =================
 */
 static __attribute__ ((noreturn)) void Sys_Exit( int exitCode ) {
-#ifdef R1_PROFILE_LISTEN
-	R1_ListenLongjmpExit( exitCode );
+#ifdef R1XO_PROFILE_LISTEN
+	R1XO_ListenLongjmpExit( exitCode );
 #else
 #ifdef _WIN32
 	/* r1xo: this is the engine's own, announced exit.  Tell the crash
@@ -221,7 +221,7 @@ static __attribute__ ((noreturn)) void Sys_Exit( int exitCode ) {
 	// We can't do this
 	// as long as GL DLL's keep installing with atexit...
 	Sys_ExitForOS( exitCode );
-#endif /* !R1_PROFILE_LISTEN */
+#endif /* !R1XO_PROFILE_LISTEN */
 }
 
 /*
@@ -340,9 +340,9 @@ __cdecl void QDECL Sys_Error( const char *fmt, ... ) {
 	va_end (argptr);
 
 	Com_sprintf(buffer, sizeof(buffer), "\nSys_Error: %s\n", msg);
-#ifdef R1_PROFILE_LISTEN
+#ifdef R1XO_PROFILE_LISTEN
 	Sys_Print( buffer );
-	R1_ListenHandleFatal( msg );
+	R1XO_ListenHandleFatal( msg );
 #else
 
 	//Print the error to our console and, once, into the logfile: a dedicated
@@ -368,7 +368,7 @@ __cdecl void QDECL Sys_Error( const char *fmt, ... ) {
 	Sys_WaitForErrorConfirmation( msg );
 
 	Sys_Exit( 1 ); // bk010104 - use single exit point.
-#endif /* !R1_PROFILE_LISTEN */
+#endif /* !R1XO_PROFILE_LISTEN */
 }
 
 
@@ -395,8 +395,8 @@ void Sys_Print( const char *msg )
 
 //	CON_LogWrite( msg );
 	CON_Print( msg );
-#ifdef R1_PROFILE_LISTEN
-	R1_ListenLogLine( msg );
+#ifdef R1XO_PROFILE_LISTEN
+	R1XO_ListenLogLine( msg );
 #endif
 
 	Sys_LeaveCriticalSection(CRITSECT_CONSOLE);
@@ -596,7 +596,7 @@ void Sys_EndLoadThreadPriorities()
 }
 
 
-#ifndef R1_PROFILE_LISTEN
+#ifndef R1XO_PROFILE_LISTEN
 void* Sys_ShutdownWatchdogThread(void* arg)
 {
 	int timeoutsec = (int)arg;
@@ -613,7 +613,7 @@ void* Sys_ShutdownWatchdogThread(void* arg)
 
 void Sys_BeginShutdownWatchdog()
 {
-#ifdef R1_PROFILE_LISTEN
+#ifdef R1XO_PROFILE_LISTEN
 	return;
 #else
 	static qboolean watchdogActive = false;
@@ -629,7 +629,7 @@ void Sys_BeginShutdownWatchdog()
 	}
 	watchdogActive = true;
 	Sys_CreateNewThread(Sys_ShutdownWatchdogThread, &tinfo, (void*)timeout);
-#endif /* !R1_PROFILE_LISTEN */
+#endif /* !R1XO_PROFILE_LISTEN */
 }
 
 /*
@@ -683,7 +683,7 @@ void Sys_LoadWatchdogPhase(const char *phase)
 	sys_loadWatchPhaseStart = Sys_Milliseconds();
 }
 
-#ifndef R1_PROFILE_LISTEN
+#ifndef R1XO_PROFILE_LISTEN
 static void* Sys_LoadWatchdogThread(void* arg)
 {
 	(void)arg;
@@ -733,7 +733,7 @@ static void* Sys_LoadWatchdogThread(void* arg)
 
 void Sys_LoadWatchdogArm(const char *what, int timeoutSec)
 {
-#ifdef R1_PROFILE_LISTEN
+#ifdef R1XO_PROFILE_LISTEN
 	(void)what;
 	(void)timeoutSec;
 	return;
@@ -751,7 +751,7 @@ void Sys_LoadWatchdogArm(const char *what, int timeoutSec)
 		if(sys_loadWatchThreadStarted)
 			Sys_SetThreadName(tid, "LoadWatchdog");
 	}
-#endif /* !R1_PROFILE_LISTEN */
+#endif /* !R1XO_PROFILE_LISTEN */
 }
 
 void Sys_LoadWatchdogDisarm(void)

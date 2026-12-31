@@ -2,7 +2,7 @@
 
 r1-server compiles GSC with the retained IW3 compiler, which knows neither a preprocessor nor `?:`. Before a file
 reaches it, two passes rewrite the source; neither changes line numbers, so compile and runtime errors point at the
-line you wrote. Everything here works in any script r1-server loads: gametype scripts, the `scripts/r1` tree and mods
+line you wrote. Everything here works in any script r1-server loads: gametype scripts, the `scripts/r1xo` tree and mods
 (`cx_mod`).
 
 ## Preprocessor
@@ -91,9 +91,9 @@ On top of CoD4x's library (`strTok`, `strRepl`, `toLower`, `getSubStr`, `fs_fope
 | `strStartsWith( s, prefix )` / `strEndsWith( s, suffix )` | true / false |
 | `strTrim( s )` | without leading and trailing spaces, tabs and line breaks |
 
-## r1\util
+## r1xo\util
 
-`#include r1\util;` (this tree, `scripts/r1/r1/util.gsc`). For lists indexed 0 .. size - 1; each returns a new array:
+`#include r1xo\util;` (this tree, `scripts/r1xo/r1xo/util.gsc`). For lists indexed 0 .. size - 1; each returns a new array:
 `arrayContains`, `arrayIndexOf`, `arrayRemoveValue`, `arrayRemoveIndex`, `arrayCombine`, `arrayReverse`,
 `arraySlice( list, start [, end] )`, `arrayFilter( list, ::predicate )`, `arrayMap( list, ::fn )`, `arrayRandom`,
 `arrayShuffle`, `strJoin( list [, separator] )`, `strRepeat( s, count )`, `strPadLeft( s, length [, pad] )`,

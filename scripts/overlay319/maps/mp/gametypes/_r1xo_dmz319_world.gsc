@@ -8,7 +8,7 @@
 
 #include maps\mp\_utility;
 #include common_scripts\utility;
-#include maps\mp\gametypes\_r1_modes319;
+#include maps\mp\gametypes\_r1xo_modes319;
 
 dmzw_precache()
 {

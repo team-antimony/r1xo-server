@@ -5,7 +5,7 @@
 	Infected (engine gametype name "infect", 3.19 row 11 MPUI_INFECTION)
 
 	3.19 overlay copy of the 1.1.1.13 infect.gsc. The team rules (forced teams, first infected, conversion on any
-	death, disconnect handling, team scores = team sizes) are in _r1_infect319.gsc, shared with borg.gsc.
+	death, disconnect handling, team scores = team sizes) are in _r1xo_infect319.gsc, shared with borg.gsc.
 	Time limit 10 is 3.19's default_mp_gamesettings.cfg scr_infect_timelimit (rounds 1, wins 1, unlimited lives).
 
 	Objective:  One player starts infected. An infected player who kills a
@@ -34,7 +34,7 @@ main()
 
 	level.teamBased = true;
 	level.onStartGameType = ::onStartGameType;
-	maps\mp\gametypes\_r1_infect319::inf_setup();
+	maps\mp\gametypes\_r1xo_infect319::inf_setup();
 
 	game["dialog"]["gametype"] = "tm_death";
 }
@@ -68,5 +68,5 @@ onStartGameType()
 	allowed[0] = level.gameType;
 	maps\mp\gametypes\_gameobjects::main( allowed );
 
-	maps\mp\gametypes\_r1_infect319::inf_start();
+	maps\mp\gametypes\_r1xo_infect319::inf_start();
 }

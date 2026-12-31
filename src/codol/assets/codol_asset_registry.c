@@ -29,7 +29,7 @@
 #include "codol_xmodel_native.h"
 #include "codol_xsurface.h"
 #include "world.h"
-#if defined(R1_PROFILE_LISTEN) && defined(_WIN32)
+#if defined(R1XO_PROFILE_LISTEN) && defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "cvar.h"
@@ -815,7 +815,7 @@ static int mount_sources(const codol_zone_source_t *sources, size_t count,
     snprintf(entry->source, sizeof(entry->source), "%s", label);
     note_use("zone", 0, label, entry, "");
     entries[i] = entry;
-#if defined(R1_PROFILE_LISTEN) && defined(_WIN32)
+#if defined(R1XO_PROFILE_LISTEN) && defined(_WIN32)
     if (step + 1u < count && (!com_sv_running || !com_sv_running->boolean))
       Sleep(1);
 #endif

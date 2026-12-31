@@ -482,7 +482,7 @@ cloneLoadout()
 
 giveLoadout( team, class, allowCopycat )
 {
-	// CoDOL 3.19: in a mode that hands out its own kit (_r1_modes319 r1m_afterLoadout: gun, oic, sas, spy, clash,
+	// CoDOL 3.19: in a mode that hands out its own kit (_r1xo_modes319 r1m_afterLoadout: gun, oic, sas, spy, clash,
 	// dmz, sdp), a class change in the grace period (_menus menuClass) ran this after the mode had given its kit:
 	// the player got their own class back, and sdp its whole kit unpaid. The new class applies at the next spawn.
 	if ( isDefined( self.r1mGiven ) )

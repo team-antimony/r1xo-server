@@ -117,7 +117,7 @@ int main(void)
     }
     {
         /* script mods: ';'-separated roots read above the native overlay, first root first; a lookup without a native
-         * overlay (the scripts/r1 last resort) does not see them */
+         * overlay (the scripts/r1xo last resort) does not see them */
         char a[256],b[256],list[600],fa[256],fb[256],fn[256];
         snprintf(a,sizeof(a),"%s/moda",root); snprintf(b,sizeof(b),"%s/modb",root);
         assert(!mkdir(a,0700) && !mkdir(b,0700));

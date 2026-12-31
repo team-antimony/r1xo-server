@@ -452,7 +452,7 @@ static int Scr_ReadInsertHeader(const char *name, char **out, size_t *length)
   status = CODOL_ReadScriptSourceWithNativeOverlayForZoneSub(base->string, overlay->string, nativeOverlay->string,
                                                              zone_type, Scr_ActiveSubZone(zone_type), name, out, length);
   if (status == 0) {
-    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", CODOL_DefaultScriptSubdir("scripts/r1", "scripts/r1", own_default, sizeof(own_default)), 0, "r1-server's own GSC, read when no other script root has the file");
+    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", CODOL_DefaultScriptSubdir("scripts/r1xo", "scripts/r1xo", own_default, sizeof(own_default)), 0, "r1-server's own GSC, read when no other script root has the file");
     if (own->string[0])
       status = CODOL_ReadScriptSourceWithNativeOverlayForZone("", own->string, NULL, NULL, name, out, length);
   }
@@ -706,10 +706,10 @@ char *__cdecl Scr_ReadFile(const char *filename, const char *extFilename, const 
   status = CODOL_ReadScriptSourceWithNativeOverlayForZoneSub(base->string, overlay->string,
     nativeOverlay->string, zone_type, Scr_ActiveSubZone(zone_type), extFilename, &payload, &length);
   if (status == 0) {
-    /* r1-server's own scripts (scripts/r1 in its repository: the trophy system, the host commands, the IW4M-Admin
+    /* r1-server's own scripts (scripts/r1xo in its repository: the trophy system, the host commands, the IW4M-Admin
      * game script). Read last, so a file of the same name in any other root wins and a mod set as the native
      * overlay does not hide them. */
-    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", CODOL_DefaultScriptSubdir("scripts/r1", "scripts/r1", own_default, sizeof(own_default)), 0, "r1-server's own GSC, read when no other script root has the file");
+    cvar_t *own = Cvar_RegisterString("codol_scriptR1Path", CODOL_DefaultScriptSubdir("scripts/r1xo", "scripts/r1xo", own_default, sizeof(own_default)), 0, "r1-server's own GSC, read when no other script root has the file");
     if (own->string[0])
       status = CODOL_ReadScriptSourceWithNativeOverlayForZone("", own->string, NULL, NULL, extFilename, &payload, &length);
   }

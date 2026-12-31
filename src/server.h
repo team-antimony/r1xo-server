@@ -26,7 +26,7 @@
 #define __SERVER_H__
 
 #include "q_shared.h"
-#include "r1_profile.h"
+#include "r1xo_profile.h"
 #include "qcommon.h"
 #include "sys_net.h"
 #include "netchan.h"
@@ -49,7 +49,7 @@ extern struct cm_world_t cm_world;
 
 #define MAX_VOICEPACKETS 40
 
-#if R1_PROFILE_LISTEN
+#if R1XO_PROFILE_LISTEN
 /* In-process 3.19 listen server caps at 18 clients; size snapshot rings
  * proportionally so 32-bit VA stays available for client D3D9 textures. */
 #define ARCHIVEDSSBUF_SIZE 0x200000

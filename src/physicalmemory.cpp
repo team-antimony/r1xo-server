@@ -1,5 +1,5 @@
 #include "q_shared.h"
-#include "r1_profile.h"
+#include "r1xo_profile.h"
 #include "qcommon_io.h"
 #include "qcommon_mem.h"
 #include "mem_track.h"
@@ -258,7 +258,7 @@ void __cdecl PMem_Init()
     Sys_EnterCriticalSection(CRITSECT_PHYSICAL_MEMORY);
 
     g_physicalMemoryInit = true;
-#if R1_PROFILE_LISTEN
+#if R1XO_PROFILE_LISTEN
     /* In-process 3.19 listen server only uses PMem for ScriptVars (~6 MB);
      * keep the pool lean so 32-bit VA stays available for client D3D9. */
     memory = _VirtualAlloc(0, 0x02000000u, 0x1000u, 4u);

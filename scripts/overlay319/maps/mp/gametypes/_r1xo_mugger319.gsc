@@ -1,7 +1,7 @@
 #include maps\mp\_utility;
 #include common_scripts\utility;
 #include maps\mp\gametypes\_hud_util;
-#include maps\mp\gametypes\_r1_modes319;
+#include maps\mp\gametypes\_r1xo_modes319;
 /*
 	Shared core of mugger.gsc (free-for-all) and collect.gsc (teams). Both 3.19 rows carry the same text:
 	OBJECTIVES_MUGGER / OBJECTIVES_COLLECT "Kill enemy players for dogtags - knife them to steal their collected tags."

@@ -407,7 +407,7 @@ static int ensure_ifs_dll(const char *iips_root) {
       char priv_path[MAX_PATH];
       struct stat st_src, st_dst;
       mkdir_p(cdir);
-      if (snprintf(priv_path, sizeof(priv_path), "%s\\_r1_listen_ifs2.dll",
+      if (snprintf(priv_path, sizeof(priv_path), "%s\\_r1xo_listen_ifs2.dll",
                    cdir) < (int)sizeof(priv_path)) {
         int need_copy = 1;
         if (stat(dll_path, &st_src) == 0 && stat(priv_path, &st_dst) == 0 &&

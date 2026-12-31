@@ -1,7 +1,7 @@
 #include common_scripts\utility;
 #include maps\mp\_utility;
 #include maps\mp\gametypes\_hud_util;
-#include maps\mp\gametypes\_r1_modes319;
+#include maps\mp\gametypes\_r1xo_modes319;
 /*
 	Search and Destroy Plus (engine gametype name "sdp", 3.19 row 34 MPUI_SEARCH_AND_DESTROY_PLUS)
 

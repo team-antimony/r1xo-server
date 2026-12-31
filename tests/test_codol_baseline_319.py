@@ -45,11 +45,11 @@ class ProtectedBaseline319Tests(unittest.TestCase):
     def test_tdm_one_point_per_kill_and_score_bar(self):
         war = read_text("scripts/overlay319/maps/mp/gametypes/war.gsc")
         self.assertRegex(war, r'registerScoreLimitDvar\s*\(\s*level\.gameType\s*,\s*75\b')
-        bar = read_text("scripts/overlay319/maps/mp/gametypes/_r1_score_bar319.gsc")
+        bar = read_text("scripts/overlay319/maps/mp/gametypes/_r1xo_score_bar319.gsc")
         self.assertIn("ui_scorelimit", bar)
         self.assertIn("ui_DMKillScore", bar)
-        main = read_text("scripts/r1/maps/mp/gametypes/_r1_main.gsc")
-        self.assertIn("_r1_score_bar319", main)
+        main = read_text("scripts/r1xo/maps/mp/gametypes/_r1xo_main.gsc")
+        self.assertIn("_r1xo_score_bar319", main)
 
     def test_original_end_of_match_screen(self):
         hm = read_text("scripts/overlay319/maps/mp/gametypes/_hud_message.gsc")
@@ -66,16 +66,16 @@ class ProtectedBaseline319Tests(unittest.TestCase):
         self.assertIn("MP_hit_alert", df)
 
     def test_dwarf_pads_and_cross_mode_guard(self):
-        pads = read_text("scripts/overlay319/maps/mp/gametypes/_r1_dwarf_pads319.gsc")
+        pads = read_text("scripts/overlay319/maps/mp/gametypes/_r1xo_dwarf_pads319.gsc")
         self.assertIn("jumping_up", pads)
         self.assertIn("mp_dwarf_sh", pads)
         self.assertRegex(pads, r"isDefined\s*\(\s*level\.padOldDamage\s*\)")
 
     def test_hold_melee_slot_and_cross_mode_guard(self):
-        melee = read_text("scripts/overlay319/maps/mp/gametypes/_r1_melee_slot319.gsc")
+        melee = read_text("scripts/overlay319/maps/mp/gametypes/_r1xo_melee_slot319.gsc")
         self.assertRegex(melee, r"isDefined\s*\(\s*level\.killstreakWeapons\s*\)")
-        main = read_text("scripts/r1/maps/mp/gametypes/_r1_main.gsc")
-        self.assertIn("_r1_melee_slot319", main)
+        main = read_text("scripts/r1xo/maps/mp/gametypes/_r1xo_main.gsc")
+        self.assertIn("_r1xo_melee_slot319", main)
 
 
 class RecentRegressionGuardsTests(unittest.TestCase):

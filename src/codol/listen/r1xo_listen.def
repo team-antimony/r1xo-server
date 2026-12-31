@@ -1,0 +1,13 @@
+LIBRARY r1xo-listen
+EXPORTS
+    r1xo_listen_api_version
+    r1xo_listen_init
+    r1xo_listen_wait_ready
+    r1xo_listen_spawn
+    r1xo_listen_exec
+    r1xo_listen_killserver
+    r1xo_listen_status
+    r1xo_listen_shutdown
+    r1xo_listen_client_to_server
+    r1xo_listen_server_to_client
+    r1xo_listen_reset_loopback

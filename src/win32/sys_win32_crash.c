@@ -50,12 +50,12 @@
 #define CODOL_LOAD_WATCHDOG_EXCEPTION 0xE0574447u
 
 static volatile LONG crashReportEntered;
-#ifndef R1_PROFILE_LISTEN
+#ifndef R1XO_PROFILE_LISTEN
 static LPTOP_LEVEL_EXCEPTION_FILTER previousFilter;
 #endif
 static qboolean quitExpected;
 
-#if defined(CODOL_DEBUG_BUILD) && !defined(R1_PROFILE_LISTEN)
+#if defined(CODOL_DEBUG_BUILD) && !defined(R1XO_PROFILE_LISTEN)
 /*
 ==============
 CODOL_WriteDebugMinidump
@@ -289,7 +289,7 @@ directory (the same place Sys_Error drops sys_error.txt) and echoes it to the
 console.  Raw WriteFile: no engine allocator, no logfile critical section.
 ==============
 */
-#ifndef R1_PROFILE_LISTEN
+#ifndef R1XO_PROFILE_LISTEN
 static void CrashReport_Open(HANDLE *fh)
 {
     *fh = CreateFileA(CODOL_CRASH_FILE, FILE_APPEND_DATA, FILE_SHARE_READ,
@@ -752,7 +752,7 @@ static void CODOL_CrashAtExit(void)
         CloseHandle(fh);
     }
 }
-#endif /* !R1_PROFILE_LISTEN */
+#endif /* !R1XO_PROFILE_LISTEN */
 
 static volatile LONG g_gracefulShutdownRequested = 0;
 static volatile LONG g_gracefulShutdownConsumed = 0;
@@ -767,7 +767,7 @@ int Sys_ConsumeShutdownRequest(void)
     return 0;
 }
 
-#ifndef R1_PROFILE_LISTEN
+#ifndef R1XO_PROFILE_LISTEN
 static void CODOL_RequestGracefulShutdown(const char *reason)
 {
     LONG count = InterlockedIncrement(&g_gracefulShutdownRequested);
@@ -807,7 +807,7 @@ static void __cdecl CODOL_GracefulSignalHandler(int sig)
 {
     CODOL_RequestGracefulShutdown(sig == SIGINT ? "SIGINT" : "SIGTERM");
 }
-#endif /* !R1_PROFILE_LISTEN */
+#endif /* !R1XO_PROFILE_LISTEN */
 
 void Sys_MarkQuitExpected(void)
 {
@@ -823,7 +823,7 @@ Called as early as possible from WinMain, before any engine subsystem runs.
 */
 void Sys_InstallCrashHandler(void)
 {
-#ifdef R1_PROFILE_LISTEN
+#ifdef R1XO_PROFILE_LISTEN
     /* Never hijack the host client's SEH/VEH/signal/atexit handlers. */
     return;
 #else
@@ -861,5 +861,5 @@ void Sys_InstallCrashHandler(void)
         }
     }
 #endif
-#endif /* !R1_PROFILE_LISTEN */
+#endif /* !R1XO_PROFILE_LISTEN */
 }

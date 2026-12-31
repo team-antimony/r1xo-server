@@ -22,7 +22,7 @@
 
 
 #include "q_shared.h"
-#include "r1_profile.h"
+#include "r1xo_profile.h"
 #ifdef CODOL_SERVER
 #include "codol_backend_tokens.h"
 #include "codol_build_profile.h"
@@ -57,7 +57,7 @@
 #include "crc.h"
 #include "sv_bots.h"
 #include "q_shared.h"
-#include "r1_profile.h"
+#include "r1xo_profile.h"
 #include "math.h"
 #include "httpftp.h"
 #include "cscr_stringlist.h"
@@ -2088,7 +2088,7 @@ Redirect all printfs
 ===============
 */
 __optimize3 __regparm2 static void SVC_RemoteCommand( netadr_t *from, msg_t *msg ) {
-#if !R1_HAVE_RCON
+#if !R1XO_HAVE_RCON
     (void)from;
     (void)msg;
     return; /* worker profile: rcon is compiled out */
@@ -3037,7 +3037,7 @@ static void CODOL_MasterHeartbeat(const char *message)
 
 void SV_MasterHeartbeat(const char *message)
 {
-#if !R1_HAVE_MASTER
+#if !R1XO_HAVE_MASTER
     (void)message;
     return; /* worker profile: no master registration */
 #endif
@@ -3369,7 +3369,7 @@ __cdecl void SV_Shutdown( const char *finalmsg ) {
 
     memset( &svs, 0, sizeof( svs ) );
 
-#if defined(CODOL_SERVER) && R1_PROFILE_LISTEN
+#if defined(CODOL_SERVER) && R1XO_PROFILE_LISTEN
     /* Release the map's group-1 archives when stopping a listen match so the
      * host client regains ~200-350 MB of 32-bit VA while back in the menu. */
     if ( codol_loadedZoneType[0] && codol_categoryTeardown && finalmsg &&

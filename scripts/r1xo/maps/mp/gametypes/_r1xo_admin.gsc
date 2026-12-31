@@ -4,7 +4,7 @@
 // does in IW4 (forceEnd: the leading team or player wins, the usual end-of-game sequence follows) and clears it.
 //
 // IW4M-Admin's Game Interface is started by the server itself when its three scripts are present
-// (scripts/_integration_base.gsc and _integration_shared.gsc from IW4M-Admin, _integration_r1.gsc from here):
+// (scripts/_integration_base.gsc and _integration_shared.gsc from IW4M-Admin, _integration_r1xo.gsc from here):
 // see tools/iw4madmin/README.md.
 
 init()

@@ -1,7 +1,7 @@
 #include maps\mp\bots\_bots_util;
 
 // CoDOL 3.19 Infection / Borg objective AI.
-// Ground truth: scripts/overlay319/maps/mp/gametypes/_r1_infect319.gsc
+// Ground truth: scripts/overlay319/maps/mp/gametypes/_r1xo_infect319.gsc
 //   axis = infected, allies = survivors; level.inf_players tracks converted guids
 //   level.inf_chosen, level.inGracePeriod, level.aliveCount
 // Infected push the nearest survivor; survivors hold a perimeter around the
