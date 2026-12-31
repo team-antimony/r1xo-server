@@ -125,20 +125,17 @@ static int item_slot(int item_id)
 
 static void record_usage(unsigned client, int item_id, int delta)
 {
+    int *slot = NULL;
     if (client >= MAX_CLIENTS) return;
-    if (item_id == CODOL_ITEM_RESPAWN_TOKEN) {
-        bt_clients[client].respawn_used += delta;
-        if (bt_clients[client].respawn_used < 0) bt_clients[client].respawn_used = 0;
-    } else if (item_id == CODOL_ITEM_TEAM_REVIVE) {
-        bt_clients[client].team_revive_used += delta;
-        if (bt_clients[client].team_revive_used < 0) bt_clients[client].team_revive_used = 0;
-    } else if (item_id == CODOL_ITEM_AMMO_REFILL) {
-        bt_clients[client].ammo_refill_used += delta;
-        if (bt_clients[client].ammo_refill_used < 0) bt_clients[client].ammo_refill_used = 0;
-    } else if (item_id == CODOL_ITEM_REPAIR_KIT) {
-        bt_clients[client].repair_kit_used += delta;
-        if (bt_clients[client].repair_kit_used < 0) bt_clients[client].repair_kit_used = 0;
+    switch (item_id) {
+    case CODOL_ITEM_RESPAWN_TOKEN: slot = &bt_clients[client].respawn_used; break;
+    case CODOL_ITEM_TEAM_REVIVE:   slot = &bt_clients[client].team_revive_used; break;
+    case CODOL_ITEM_AMMO_REFILL:   slot = &bt_clients[client].ammo_refill_used; break;
+    case CODOL_ITEM_REPAIR_KIT:    slot = &bt_clients[client].repair_kit_used; break;
+    default: return;
     }
+    *slot += delta;
+    if (*slot < 0) *slot = 0;
 }
 
 static int backend_enabled(void)

@@ -2234,11 +2234,13 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
         } else if (!Q_stricmp(c, "rcon")) {
         SVC_RemoteCommand( from, msg );
     } else if (!Q_stricmp(c, "connect")) {
-        SV_DirectConnect( from );
+        if (!SVC_RateLimitAddress( from, 8, 1000 ))
+            SV_DirectConnect( from );
 #ifdef CODOL_SERVER
     } else if (!Q_stricmp(c, "getmatchkey")) {
         SVC_MatchKey( from );
     } else if (!Q_stricmp(c, "gamestateupdate")) {
+        if (!SVC_RateLimitAddress( from, 12, 1000 ))
         { /* codoMP_319: plaintext 3.19 peers too */
             const cvar_t *resend = Cvar_FindVar("codol_qaResendGamestate");
             static int last_resend_sid[MAX_CLIENTS];
@@ -2280,6 +2282,7 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
     } else if (!Q_stricmp(c, "heartbeat")) {
         int i;
         static const byte response[] = "\xff\xff\xff\xffheartbeatresponse";
+        if (!SVC_RateLimitAddress( from, 10, 1000 ))
         { /* codoMP_319: plaintext 3.19 peers too */
             for(i = 0; i < sv_maxclients->integer; ++i) {
                 client_t *cl = &svs.clients[i];
@@ -2293,28 +2296,31 @@ __optimize3 __regparm2 void SV_ConnectionlessPacket( netadr_t *from, msg_t *msg 
         }
 #endif
     } else if (!Q_stricmp(c, "stats")) {
-        SV_ReceiveStats(from, msg);
-
-    } else if (!Q_stricmp(c, "rcon")) {
-        SVC_RemoteCommand( from, msg );
+        if (!SVC_RateLimitAddress( from, 32, 1000 ))
+            SV_ReceiveStats(from, msg);
 
     } else if (!Q_stricmp(c, "getchallenge")) {
-        SV_GetChallenge(from);
+        if (!SVC_RateLimitAddress( from, 10, 1000 ))
+            SV_GetChallenge(from);
 
     } else if (!Q_stricmp(c, "HostMigrationPacket")) {
         SV_HostMigrationReadPacket(from, msg);
 
     } else if (!strcmp(c, "v")) {
-        SV_VoicePacket(from, msg);
+        if (!SVC_RateLimitAddress( from, 60, 1000 ))
+            SV_VoicePacket(from, msg);
 
     } else if (!Q_strncmp("TSource Engine Query", (char *) &msg->data[4], 20)) {
         SVC_SourceEngineQuery_Info( from, SV_Cmd_Argv(3));
     } else if(msg->data[4] == 'V'){
-        SVC_SourceEngineQuery_Rules( from, msg );
+        if (!SVC_RateLimitAddress( from, 4, sv_queryIgnoreTime->integer*1000 ))
+            SVC_SourceEngineQuery_Rules( from, msg );
     } else if(msg->data[4] == 'U'){
-        SVC_SourceEngineQuery_Player( from, msg );
+        if (!SVC_RateLimitAddress( from, 4, sv_queryIgnoreTime->integer*1000 ))
+            SVC_SourceEngineQuery_Player( from, msg );
     } else if(msg->data[4] == 'W'){
-        SVC_SourceEngineQuery_Challenge( from );
+        if (!SVC_RateLimitAddress( from, 4, sv_queryIgnoreTime->integer*1000 ))
+            SVC_SourceEngineQuery_Challenge( from );
     } else if (!Q_stricmp(c, "error")) {
         char errbuf[256];
         Com_Printf(CON_CHANNEL_SERVER,"Error: %s\n", MSG_ReadString(msg, errbuf, sizeof(errbuf)));
@@ -2506,24 +2512,30 @@ void SV_HeartBeatMessageLoop(msg_t* msg, qboolean authoritative, qboolean *needt
             case 1:
                 //Response about the registering state
                 ic = MSG_ReadLong(&singlemsg);
-                if(ic == 1)
+                switch(ic)
                 {
+                case 1:
                     Com_DPrintf(CON_CHANNEL_SERVER,"Server is registered on the masterserver\n");
-                }else if(ic == 0){
+                    break;
+                case 0:
                     Com_PrintError(CON_CHANNEL_SERVER,"Failure registering server on masterserver. Errorcode: 0x%x\n", MSG_ReadLong(&singlemsg));
-                }else if(ic == 2){
+                    break;
+                case 2:
                     Com_PrintError(CON_CHANNEL_SERVER,"Failure registering server on masterserver. Server address is banned: %s\n", MSG_ReadString(&singlemsg, stringline, sizeof(stringline)));
-                }else if(ic == 3){
+                    break;
+                case 3:
                     Com_Printf(CON_CHANNEL_SERVER,"Masterserver needs token to complete registration\n");
                     *needticket = qtrue;
                     MSG_ReadString(&singlemsg, challenge, 65);
                     svs.nextHeartbeatTime = com_uFrameTime + 3000000; //Now but with ticket
-                }else if(ic == 5){
+                    break;
+                case 5:
                     Com_Printf(CON_CHANNEL_SERVER,"Masterserver didn't load token database yet. Try again later\n");
                     *needticket = qtrue;
                     MSG_ReadString(&singlemsg, challenge, 65);
                     svs.nextHeartbeatTime = com_uFrameTime + 300000000; //try again in 5 minutes
-                }else if(ic == 4){
+                    break;
+                case 4:
                     MSG_ReadString(&singlemsg, newchallenge, 65);
                     if(strcmp(challenge, newchallenge) == 0)
                     {
@@ -2535,6 +2547,9 @@ void SV_HeartBeatMessageLoop(msg_t* msg, qboolean authoritative, qboolean *needt
                         Q_strncpyz(challenge, newchallenge, 65);
                     }
                     *needticket = qtrue;
+                    break;
+                default:
+                    break;
                 }
                 break;
             case 2:

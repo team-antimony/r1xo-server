@@ -94,14 +94,56 @@ int CODOL_OpenFastFile(codol_zone_t *out, const char *path,
   return CODOL_OpenFastFileImageOwned(out, raw, (size_t)file_size, client_exe);
 }
 
+static int decrypt_signed_blocks(mbedtls_aes_context *aes, const uint8_t iv[16],
+                                 const uint8_t *body, size_t body_size,
+                                 uint8_t *dst, size_t *out_size) {
+  uint8_t header[FF_BLOCK], table[FF_BLOCK];
+  size_t compressed_size = 0, i, section = 0, table_index = 0;
+  if (!ctr(aes, iv, body, header, FF_BLOCK) || memcmp(header, "IWffs100", 8) ||
+      !hash_matches(header + 0x12c, 0x1fd0 - 0x12c, header + 0xc)) {
+    open_failure = "header/hash check failed";
+    return 0;
+  }
+  for (i = 1; i < body_size / FF_BLOCK; ++i) {
+    const uint8_t *entry;
+    if (!table_index) {
+      if (section >= (0x1fd0 - 0x150) / 32) {
+        open_failure = "section overflow";
+        return 0;
+      }
+      entry = header + 0x150 + section * 32;
+      if (!ctr(aes, entry, body + i * FF_BLOCK, table, FF_BLOCK) ||
+          !hash_matches(table, FF_BLOCK, entry)) {
+        open_failure = "table hash check failed";
+        return 0;
+      }
+      table_index = 1;
+    } else {
+      entry = table + (table_index - 1) * 32;
+      if (!ctr(aes, entry, body + i * FF_BLOCK, dst + compressed_size,
+               FF_BLOCK) ||
+          !hash_matches(dst + compressed_size, FF_BLOCK, entry)) {
+        open_failure = "block hash check failed";
+        return 0;
+      }
+      compressed_size += FF_BLOCK;
+      if (++table_index == 257) {
+        ++section;
+        table_index = 0;
+      }
+    }
+  }
+  *out_size = compressed_size;
+  return 1;
+}
+
 static int open_fastfile_image_impl(codol_zone_t *out, uint8_t *raw_owned,
                                     const uint8_t *raw_const, size_t file_size,
                                     const char *client_exe) {
   const uint8_t *raw = raw_owned ? raw_owned : raw_const;
   uint8_t *compressed = NULL, *zone = NULL;
-  uint8_t key_iv[40] = {0}, header[FF_BLOCK], table[FF_BLOCK];
-  size_t body_size, compressed_size = 0, zone_size = 0, i, section = 0,
-                    table_index = 0;
+  uint8_t key_iv[40] = {0};
+  size_t body_size, compressed_size = 0, zone_size = 0;
   mbedtls_aes_context aes;
   int ok = 0, unsigned_file, unwrapped;
   uint32_t version;
@@ -131,6 +173,15 @@ static int open_fastfile_image_impl(codol_zone_t *out, uint8_t *raw_owned,
     open_failure = "bad body size";
     goto done;
   }
+  /* Plaintext unsigned IWffu100 (e.g. clean-room r1xo_ff patch zones): if the
+   * body after FF_HEADER is already a valid zlib stream, inflate directly
+   * without requiring client_exe RSA key material. */
+  if (unsigned_file &&
+      CODOL_Inflate(raw + FF_HEADER, body_size, &zone, &zone_size, 0, 0)) {
+    free(raw_owned);
+    raw_owned = NULL;
+    goto adopt;
+  }
   /* The 256-byte key blob at 0x15 is RSA PKCS #1 v1.5 wrapped in QA / 3.19. */
   unwrapped = CODOL_DecryptClientMaterialPkcs1(client_exe, raw + 0x15, key_iv,
                                                sizeof(key_iv));
@@ -143,42 +194,9 @@ static int open_fastfile_image_impl(codol_zone_t *out, uint8_t *raw_owned,
      * Block i >= 2 reads [FF_HEADER + i*FF_BLOCK, +FF_BLOCK) and writes
      * [compressed_size, +FF_BLOCK) where compressed_size <= (i-2)*FF_BLOCK,
      * so source and destination never overlap. Avoids a 62 MB duplicate buffer. */
-    if (!ctr(&aes, key_iv + 24, raw + FF_HEADER, header, FF_BLOCK) ||
-        memcmp(header, "IWffs100", 8) ||
-        !hash_matches(header + 0x12c, 0x1fd0 - 0x12c, header + 0xc)) {
-      open_failure = "header/hash check failed";
+    if (!decrypt_signed_blocks(&aes, key_iv + 24, raw + FF_HEADER, body_size,
+                               raw_owned, &compressed_size))
       goto done;
-    }
-    for (i = 1; i < body_size / FF_BLOCK; ++i) {
-      const uint8_t *entry;
-      if (!table_index) {
-        if (section >= (0x1fd0 - 0x150) / 32) {
-          open_failure = "section overflow";
-          goto done;
-        }
-        entry = header + 0x150 + section * 32;
-        if (!ctr(&aes, entry, raw + FF_HEADER + i * FF_BLOCK, table,
-                 FF_BLOCK) ||
-            !hash_matches(table, FF_BLOCK, entry)) {
-          open_failure = "table hash check failed";
-          goto done;
-        }
-        table_index = 1;
-      } else {
-        entry = table + (table_index - 1) * 32;
-        if (!ctr(&aes, entry, raw + FF_HEADER + i * FF_BLOCK,
-                 raw_owned + compressed_size, FF_BLOCK) ||
-            !hash_matches(raw_owned + compressed_size, FF_BLOCK, entry)) {
-          open_failure = "block hash check failed";
-          goto done;
-        }
-        compressed_size += FF_BLOCK;
-        if (++table_index == 257) {
-          ++section;
-          table_index = 0;
-        }
-      }
-    }
     if (!CODOL_Inflate(raw_owned, compressed_size, &zone, &zone_size, 0, 1)) {
       open_failure = "inflate failed";
       goto done;
@@ -198,42 +216,9 @@ static int open_fastfile_image_impl(codol_zone_t *out, uint8_t *raw_owned,
       }
       compressed_size = body_size;
     } else {
-      if (!ctr(&aes, key_iv + 24, raw + FF_HEADER, header, FF_BLOCK) ||
-          memcmp(header, "IWffs100", 8) ||
-          !hash_matches(header + 0x12c, 0x1fd0 - 0x12c, header + 0xc)) {
-        open_failure = "header/hash check failed";
+      if (!decrypt_signed_blocks(&aes, key_iv + 24, raw + FF_HEADER, body_size,
+                                 compressed, &compressed_size))
         goto done;
-      }
-      for (i = 1; i < body_size / FF_BLOCK; ++i) {
-        const uint8_t *entry;
-        if (!table_index) {
-          if (section >= (0x1fd0 - 0x150) / 32) {
-            open_failure = "section overflow";
-            goto done;
-          }
-          entry = header + 0x150 + section * 32;
-          if (!ctr(&aes, entry, raw + FF_HEADER + i * FF_BLOCK, table,
-                   FF_BLOCK) ||
-              !hash_matches(table, FF_BLOCK, entry)) {
-            open_failure = "table hash check failed";
-            goto done;
-          }
-          table_index = 1;
-        } else {
-          entry = table + (table_index - 1) * 32;
-          if (!ctr(&aes, entry, raw + FF_HEADER + i * FF_BLOCK,
-                   compressed + compressed_size, FF_BLOCK) ||
-              !hash_matches(compressed + compressed_size, FF_BLOCK, entry)) {
-            open_failure = "block hash check failed";
-            goto done;
-          }
-          compressed_size += FF_BLOCK;
-          if (++table_index == 257) {
-            ++section;
-            table_index = 0;
-          }
-        }
-      }
     }
     /* Signed-block files contain zlib padding to the last block boundary. */
     if (!CODOL_Inflate(compressed, compressed_size, &zone, &zone_size, 0,
@@ -258,6 +243,7 @@ static int open_fastfile_image_impl(codol_zone_t *out, uint8_t *raw_owned,
     free(raw_owned);
     raw_owned = NULL;
   }
+adopt:
   ok = CODOL_AdoptZoneImage(out, zone, zone_size);
   if (ok) {
     out->version = version;

@@ -440,44 +440,30 @@ void* XAssetAllocPool(int type, int sizeoftype)
 
 qboolean DB_XAssetNoAlloc(enum XAssetType i)
 {
-	if(i == ASSET_TYPE_CLIPMAP)
+	switch(i)
+	{
+	case ASSET_TYPE_CLIPMAP:
+	case ASSET_TYPE_CLIPMAP_PVS:
+	case ASSET_TYPE_COMWORLD:
+	case ASSET_TYPE_GAMEWORLD_SP:
+	case ASSET_TYPE_GAMEWORLD_MP:
+	case ASSET_TYPE_MAP_ENTS:
+	case ASSET_TYPE_GFXWORLD:
+	case ASSET_TYPE_UI_MAP:
+	case ASSET_TYPE_SNDDRIVER_GLOBALS:
+	case ASSET_TYPE_AITYPE:
+	case ASSET_TYPE_MPTYPE:
+	case ASSET_TYPE_CHARACTER:
+	case ASSET_TYPE_LOCALIZE_ENTRY:
+	case ASSET_TYPE_XMODELALIAS:
+	case ASSET_TYPE_RAWFILE:
+	case ASSET_TYPE_MENU:
+	case ASSET_TYPE_WEAPON:
+	case ASSET_TYPE_STRINGTABLE:
 		return qtrue;
-	if(i == ASSET_TYPE_CLIPMAP_PVS)
-		return qtrue;
-	if(i == ASSET_TYPE_COMWORLD)
-		return qtrue;
-	if(i ==	ASSET_TYPE_GAMEWORLD_SP)
-		return qtrue;
-	if(i == ASSET_TYPE_GAMEWORLD_MP)
-		return qtrue;
-	if(i == ASSET_TYPE_MAP_ENTS)
-		return qtrue;
-	if(i == ASSET_TYPE_GFXWORLD)
-		return qtrue;
-	if(i == ASSET_TYPE_UI_MAP)
-		return qtrue;
-	if(i == ASSET_TYPE_SNDDRIVER_GLOBALS)
-		return qtrue;
-	if(i == ASSET_TYPE_AITYPE)
-		return qtrue;
-	if(i == ASSET_TYPE_MPTYPE)
-		return qtrue;
-	if(i == ASSET_TYPE_CHARACTER)
-		return qtrue;
-	if(i == ASSET_TYPE_LOCALIZE_ENTRY)
-		return qtrue;
-	if(i == ASSET_TYPE_XMODELALIAS)
-		return qtrue;
-	if(i == ASSET_TYPE_RAWFILE)
-		return qtrue;
-	if(i == ASSET_TYPE_MENU)
-		return qtrue;
-	if(i == ASSET_TYPE_WEAPON)
-		return qtrue;
-	if(i == ASSET_TYPE_STRINGTABLE)
-		return qtrue;
-
-	return qfalse;
+	default:
+		return qfalse;
+	}
 }
 
 void DB_ParseRequestedXAssetNum()

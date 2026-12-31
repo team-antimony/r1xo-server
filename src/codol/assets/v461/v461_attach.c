@@ -840,8 +840,13 @@ static void scan_zone_for_attach_and_tables(const v461_ncs_paths_t *paths,
 
   memset(&z, 0, sizeof(z));
   memset(&b, 0, sizeof(b));
-  if (!V461_OpenZone(paths, zone_name, is_map_zone, &z))
+  if (is_map_zone == 2) {
+    if (!CODOL_OpenFastFile(&z, zone_name,
+                            (paths && paths->client_exe) ? paths->client_exe : ""))
+      return;
+  } else if (!V461_OpenZone(paths, zone_name, is_map_zone, &z)) {
     return;
+  }
   if (z.version != V461_FF_VERSION) {
     CODOL_CloseZone(&z);
     return;
@@ -1403,6 +1408,16 @@ static int ensure_base_loaded(const v461_ncs_paths_t *paths,
   if (mp[0] && strcmp(g_scanned_map, mp) != 0) {
     scan_zone_for_attach_and_tables(paths, mp, 1, 0);
     snprintf(g_scanned_map, sizeof(g_scanned_map), "%s", mp);
+  }
+
+  /* Scan active mod.ff for attachment/table overrides. */
+  {
+    static char g_scanned_mod_ff[260];
+    const char *mff = (paths->mod_ff && paths->mod_ff[0]) ? paths->mod_ff : "";
+    if (mff[0] && strcmp(g_scanned_mod_ff, mff) != 0) {
+      scan_zone_for_attach_and_tables(paths, mff, 2, 0);
+      snprintf(g_scanned_mod_ff, sizeof(g_scanned_mod_ff), "%s", mff);
+    }
   }
 
   if (!g_mkt_loaded)

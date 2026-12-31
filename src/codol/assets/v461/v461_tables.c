@@ -1050,6 +1050,8 @@ int V461_TablesBuildFromPaths(const v461_ncs_paths_t *paths) {
   build_jugg_items_from_market();
 
   src_fp = V461_BinCacheSourceFingerprint(paths);
+  if (paths->mod_ff && paths->mod_ff[0])
+    src_fp = V461_BinCacheFnv64U64(src_fp, V461_BinCacheFileFingerprint(paths->mod_ff));
   snprintf(cname, sizeof(cname), "v461_tables_%016" PRIx64 ".bin", src_fp);
   {
     uint8_t *cbuf = NULL;
@@ -1062,6 +1064,44 @@ int V461_TablesBuildFromPaths(const v461_ncs_paths_t *paths) {
         g_tables_loaded = 1;
         return 1;
       }
+    }
+  }
+
+  /* 0. Active mod.ff overrides (first-wins for splashtable, playerdata,
+   * cocharitemscha, and playeranim rawfiles before stock IIPS zones). */
+  if (paths->mod_ff && paths->mod_ff[0]) {
+    codol_zone_t z;
+    codol_load_blocks_t b;
+    unsigned idx, fail = 0;
+    int ok;
+    memset(&z, 0, sizeof(z));
+    memset(&b, 0, sizeof(b));
+    if (CODOL_OpenFastFile(&z, paths->mod_ff,
+                           paths->client_exe ? paths->client_exe : "")) {
+      ok = CODOL_ReplayZone(&z, &b, &fail);
+      if (!ok && CODOL_BeginZoneReplay(&z, &b)) {
+        ok = 1;
+        for (idx = 0; idx < z.asset_count; ++idx) {
+          if (CODOL_ReplayZoneAsset(&z, idx, &b) != 1)
+            break;
+        }
+      }
+      for (idx = 0; idx < z.asset_count; ++idx) {
+        codol_asset_t a;
+        if (!CODOL_ZoneAsset(&z, idx, &a))
+          break;
+        if (a.type == V461_ASSET_STRINGTABLE) {
+          if (g_splash_row_cnt == 0u)
+            parse_splashtable(&a, ok ? &b : NULL);
+          if (g_char_gender_cnt == 0u)
+            parse_cocharitemscha(&a, ok ? &b : NULL);
+        } else if (a.type == V461_ASSET_STRUCTDATA && g_class_leaf_cnt == 0u) {
+          parse_playerdata_def(&a, ok ? &b : NULL);
+        }
+      }
+      if (ok)
+        CODOL_FreeLoadBlocks(&b);
+      CODOL_CloseZone(&z);
     }
   }
 

@@ -675,11 +675,7 @@ int ReliableMessageGetCurrentTime(netreliablemsg_t *chan)
 }
 
 /* Functions to test the operation. No real use. */
-#if R1_PROFILE_LISTEN
 static int testdata[16];
-#else
-static int testdata[1024*1024*16];
-#endif
 static int sendpos;
 
 void ReliableMessageAddTestData(netreliablemsg_t *chan, int numint)

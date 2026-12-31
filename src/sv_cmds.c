@@ -83,10 +83,10 @@ static void SV_ConSay(client_t *cl, consaytype_t contype) {
         if (sayname[0])
           Com_sprintf(text, sizeof(text), "%s^7 (private): ", sayname);
         else
-          strcpy(text, sv_contellname->string);
+          Q_strncpyz(text, sv_contellname->string, sizeof(text));
       }
     } else {
-      strcpy(text, "^5PM: ^7");
+      Q_strncpyz(text, "^5PM: ^7", sizeof(text));
     }
     p = Cmd_Argsv(2, cmd_argbuf, sizeof(cmd_argbuf));
   } else {
@@ -99,17 +99,20 @@ static void SV_ConSay(client_t *cl, consaytype_t contype) {
         if (sayname[0])
           Com_sprintf(text, sizeof(text), "%s^7: ", sayname);
         else
-          strcpy(text, sv_consayname->string);
+          Q_strncpyz(text, sv_consayname->string, sizeof(text));
       }
     }
     p = Cmd_Args(cmd_argbuf, sizeof(cmd_argbuf));
   }
   if (*p == '"') {
+    size_t plen;
     p++;
-    p[strlen(p) - 1] = 0;
+    plen = strlen(p);
+    if (plen > 0 && p[plen - 1] == '"')
+      p[plen - 1] = 0;
   }
 
-  strcat(text, p);
+  Q_strlcat(text, sizeof(text), p, (int)sizeof(text));
 
   switch (contype) {
 

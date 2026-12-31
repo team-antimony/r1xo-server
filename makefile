@@ -79,31 +79,31 @@ WIN_DEFINES=WINVER=0x501
 LINUX_DEFINES=_GNU_SOURCE
 COMMON_FLAGS=$(PROFILE_DEFINE) -m32 -msse2 -mfpmath=sse -Wall -fno-omit-frame-pointer -fmax-errors=15 -MMD -MP $(CODOL_INC)
 CFLAGS=$(COMMON_FLAGS) -std=gnu11
-CXXFLAGS=$(COMMON_FLAGS) -std=gnu++11
+CXXFLAGS=$(COMMON_FLAGS) -std=gnu++11 -fno-rtti
 
 ifeq ($(DEBUG), true)
 DCFLAGS=-fno-pie -O0 -ggdb3 -fno-strict-aliasing -fstack-protector-strong -DCODOL_DEBUG_BUILD=1
-WIN_DEBUG_LFLAGS=-Wl,-Map,$(BIN_DIR)/$(TARGETNAME).map
-WIN_DEBUG_LLIBS=ssp
-LINUX_DEBUG_LFLAGS=-Wl,-Map,$(BIN_DIR)/$(TARGETNAME).map
+WIN_DEBUG_LFLAGS=-g -Wl,-Map,$(BIN_DIR)/$(TARGETNAME).map
+WIN_DEBUG_LLIBS=
+LINUX_DEBUG_LFLAGS=-g -Wl,-Map,$(BIN_DIR)/$(TARGETNAME).map
 WINDRES_FLAGS=-DCODOL_DEBUG_BUILD=1
 SERVER_ICON=src/win32/r1xo-server-dev.ico
 else
-DCFLAGS=-fno-pie -O2 -fno-strict-aliasing -DNDEBUG
-WIN_DEBUG_LFLAGS=
+DCFLAGS=-fno-pie -O2 -fno-strict-aliasing -DNDEBUG -fstack-protector-strong -D_FORTIFY_SOURCE=2 -ffunction-sections
+WIN_DEBUG_LFLAGS=-Wl,--gc-sections
 WIN_DEBUG_LLIBS=
-LINUX_DEBUG_LFLAGS=
+LINUX_DEBUG_LFLAGS=-Wl,--gc-sections
 WINDRES_FLAGS=
 SERVER_ICON=src/win32/r1xo-server.ico
 endif
 
 ifeq ($(PROFILE),listen)
-WIN_LFLAGS=-m32 -g -shared src/codol/listen/r1_listen.def -Wl,--nxcompat,--large-address-aware,--dynamicbase,--exclude-all-symbols,--kill-at $(WIN_DEBUG_LFLAGS) -static-libgcc -static-libstdc++ -static -lm
+WIN_LFLAGS=-m32 -shared src/codol/listen/r1_listen.def -Wl,--nxcompat,--large-address-aware,--dynamicbase,--exclude-all-symbols,--kill-at $(WIN_DEBUG_LFLAGS) -static-libgcc -static-libstdc++ -static -lm
 else
-WIN_LFLAGS=-m32 -g -Wl,--nxcompat,--large-address-aware,--stack,0x800000 $(WIN_DEBUG_LFLAGS) -mwindows -static-libgcc -static -lm
+WIN_LFLAGS=-m32 -Wl,--nxcompat,--large-address-aware,--stack,0x800000 $(WIN_DEBUG_LFLAGS) -mwindows -static-libgcc -static -lm
 endif
-WIN_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 ws2_32 wsock32 iphlpapi gdi32 winmm crypt32 stdc++ $(WIN_DEBUG_LLIBS)
-LINUX_LFLAGS=-m32 -g $(LINUX_DEBUG_LFLAGS) -static-libgcc -rdynamic -Wl,-rpath=./
+WIN_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 ws2_32 wsock32 iphlpapi gdi32 winmm crypt32 stdc++ ssp $(WIN_DEBUG_LLIBS)
+LINUX_LFLAGS=-m32 $(LINUX_DEBUG_LFLAGS) -static-libgcc -rdynamic -Wl,-rpath=./
 LINUX_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 dl pthread m stdc++
 BSD_LLIBS=tomcrypt mbedtls mbedcrypto mbedx509 pthread m execinfo stdc++
 SERVER_DEFINES=BUILD_NUMBER=$(BUILD_NUMBER) BUILD_BRANCH=$(BUILD_BRANCH) BUILD_REVISION=$(BUILD_REVISION)
@@ -172,7 +172,11 @@ LLIBS=-L$(LIB_DIR)/ $(addprefix -l,$(WIN_LLIBS))
 # .res is otherwise never remade. Put mingw32/bin ahead of usr/bin on PATH so
 # the plain name resolves to the 32-bit one (tools/BUILD-CODOL.ps1 does).
 WINDRES?=$(shell command -v windres >/dev/null 2>&1 && echo windres || echo i686-w64-mingw32-windres)
+ifeq ($(PROFILE),listen)
+RESOURCE_FILE=
+else
 RESOURCE_FILE=$(OBJ_DIR)/win_codol.res
+endif
 CLEAN=-del $(subst /,\\,$(OBJ_DIR)/*.o)
 else
 #################
@@ -298,6 +302,9 @@ $(TARGET): $(OS_OBJ) $(C_OBJ) $(CPP_OBJ) $(ZLIB_OBJ) $(ASSETS_OBJ) $(ASM_OBJ) $(
 	@mkdir -p $(dir $@)
 # CFLAGS for compiler, LFLAGS for linker.
 	@$(CC) $(LFLAGS) -o $@ $^ $(LLIBS)
+ifneq ($(DEBUG), true)
+	@strip --strip-debug --strip-unneeded $@
+endif
 
 ifeq ($(OS),Windows_NT)
 $(RESOURCE_FILE): src/win32/win_cod4.rc $(SERVER_ICON)
@@ -691,6 +698,8 @@ test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweap
 	$(PYTHON) tests/oracle_319/test_oracle_319.py
 	$(PYTHON) tests/test_codol_dmz_wire.py
 	$(PYTHON) tests/test_survival_pve_319.py
+	$(PYTHON) tests/test_codol_audit_hardening.py
+	$(PYTHON) tests/test_r1xo_ff.py
 ifeq ($(PYTHON),python3)
 	$(PYTHON) tests/test_codol_stream_models.py
 	$(PYTHON) tests/test_codol_iwd_crypto.py

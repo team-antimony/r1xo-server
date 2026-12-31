@@ -195,8 +195,8 @@ void ClientCleanName( const char *in, char *out, int outSize, qboolean allowColo
 			spaces = 0;
 		}
 
-		/* no control characters in a name, and no ';' (the game log's field separator) */
-		if ( (unsigned char)ch < 32 || ch == 127 || ch == ';' ) {
+		/* no control characters in a name, no ';' (game log separator), and no '"' (command framing) */
+		if ( (unsigned char)ch < 32 || ch == 127 || ch == ';' || ch == '"' ) {
 			continue;
 		}
 
