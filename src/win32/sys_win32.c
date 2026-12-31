@@ -26,6 +26,7 @@
 #include "../objfile_parser.h"
 #include "../sys_main.h"
 #include "../sys_cod4defs.h"
+#include "codol_manifest.h"
 #include "sys_win32.h"
 #ifdef R1_PROFILE_LISTEN
 #include "r1_listen.h"
@@ -1007,16 +1008,19 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	/* Launcher handshake: report which build profile this binary is, then exit.
 	 * Written with WriteFile so it works for a GUI-subsystem exe with inherited pipes. */
 	if(strstr(sys_cmdline, "--release-profile") != NULL) {
-		static const char json[] =
-			"{\"schema_version\":1,\"component\":\"r1xo-server\",\"profile\":\"" R1_PROFILE_NAME "\","
+		char json[512];
+		int n = snprintf(json, sizeof(json),
+			"{\"schema_version\":1,\"component\":\"r1xo-server\",\"version\":\"%s\","
+			"\"binary\":\"%s\",\"profile\":\"" R1_PROFILE_NAME "\","
 			"\"rcon_compiled\":" R1_JSON_BOOL(R1_HAVE_RCON) ","
 			"\"master_registration_compiled\":" R1_JSON_BOOL(R1_HAVE_MASTER) ","
-			"\"console_input_compiled\":" R1_JSON_BOOL(R1_HAVE_CONSOLE_INPUT) "}\n";
+			"\"console_input_compiled\":" R1_JSON_BOOL(R1_HAVE_CONSOLE_INPUT) "}\n",
+			R1_SERVER_VERSION, CODOL_ManifestCanonicalExeName());
 		DWORD written = 0;
 		HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-		if(out != NULL && out != INVALID_HANDLE_VALUE)
-			WriteFile(out, json, (DWORD)(sizeof(json) - 1), &written, NULL);
-		return written == sizeof(json) - 1 ? 0 : 1;
+		if(n > 0 && out != NULL && out != INVALID_HANDLE_VALUE)
+			WriteFile(out, json, (DWORD)n, &written, NULL);
+		return (n > 0 && written == (DWORD)n) ? 0 : 1;
 	}
 	g_wv.hInstance = hInstance;
 
@@ -1029,6 +1033,42 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 		Sys_StartupError("Path is too long. The whole path to this .exe file must not exceed 254 characters");
 		return 1;
 	}else{
+		codol_manifest_info_t manifestInfo;
+		char manifestErr[512];
+		codol_manifest_status_t manifestStatus;
+		int allowUnverified = (strstr(sys_cmdline, "--allow-unverified") != NULL) ||
+			(getenv("R1_ALLOW_UNVERIFIED") != NULL && getenv("R1_ALLOW_UNVERIFIED")[0] == '1');
+
+		manifestStatus = CODOL_ManifestVerify(
+			lpFilename, NULL, R1_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
+			&manifestInfo, manifestErr, sizeof(manifestErr));
+		CODOL_ManifestSetRuntimeInfo(&manifestInfo);
+
+		if(strstr(sys_cmdline, "--version") != NULL) {
+			char vjson[512];
+			int vn = snprintf(vjson, sizeof(vjson),
+				"{\"component\":\"r1xo-server\",\"version\":\"%s\",\"binary\":\"%s\","
+				"\"sha256\":\"%s\",\"manifest_verified\":%s,\"manifest_status\":%d}\n",
+				R1_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
+				manifestInfo.binary_sha256,
+				manifestInfo.verified ? "true" : "false",
+				(int)manifestStatus);
+			DWORD written = 0;
+			HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+			if(vn > 0 && out != NULL && out != INVALID_HANDLE_VALUE)
+				WriteFile(out, vjson, (DWORD)vn, &written, NULL);
+			return (manifestStatus == CODOL_MANIFEST_OK || allowUnverified) ? 0 : 1;
+		}
+
+#if !defined(CODOL_DEBUG_BUILD) && !defined(R1_PROFILE_WORKER)
+		if(manifestStatus != CODOL_MANIFEST_OK && !allowUnverified) {
+			Sys_StartupError(manifestErr);
+			return 1;
+		}
+#else
+		(void)allowUnverified;
+#endif
+
 		Sys_SetExeFile( lpFilename );
 		lastSep = strrchr(lpFilename, '\\');
 

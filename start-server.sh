@@ -1,5 +1,5 @@
 #!/bin/sh
-# r1xo dedicated server launcher for POSIX hosts (native bin/codoMP_319 or Wine codoMP_319.exe).
+# r1xo dedicated server launcher for POSIX hosts (native bin/r1xo_dedrun or Wine r1xo_dedrun.exe).
 #
 #   ./start-server.sh -GameDir /games/CODOL_3.19.26.22     first time (saved in data/local.json)
 #   ./start-server.sh                                      mp, war on mp_nuked, UDP 28962
@@ -125,18 +125,33 @@ fi
 
 if [ -z "$Exe" ] && [ "$private" = 1 ]; then Exe=${R1_PRIVATE_EXE:-}; fi
 if [ -z "$Exe" ]; then
-    if [ -x "$BIN/codoMP_319" ]; then
-        Exe="$BIN/codoMP_319"; Runner=native
-    elif [ -f "$BIN/codoMP_319.exe" ]; then
-        Exe="$BIN/codoMP_319.exe"; Runner=wine
+    if [ -x "$BIN/r1xo_dedrun" ]; then
+        Exe="$BIN/r1xo_dedrun"; Runner=native
+    elif [ -f "$BIN/r1xo_dedrun.exe" ]; then
+        Exe="$BIN/r1xo_dedrun.exe"; Runner=wine
     else
-        echo "not built: $BIN/codoMP_319 or $BIN/codoMP_319.exe" >&2
+        echo "not built: $BIN/r1xo_dedrun or $BIN/r1xo_dedrun.exe" >&2
         exit 1
     fi
 elif [ "${Exe#/}" = "$Exe" ] && [ -f "$BIN/$Exe" ]; then
     Exe="$BIN/$Exe"
 fi
 [ -f "$Exe" ] || { echo "not built: $Exe" >&2; exit 1; }
+# Pre-launch manifest verification for release r1xo_dedrun(.exe)
+case "$(basename "$Exe")" in
+    r1xo_dedrun|r1xo_dedrun.exe)
+        ManifestPath=
+        if [ -f "$ROOT/manifest.json" ]; then ManifestPath="$ROOT/manifest.json"
+        elif [ -f "$(dirname "$Exe")/manifest.json" ]; then ManifestPath="$(dirname "$Exe")/manifest.json"; fi
+        if [ -z "$ManifestPath" ]; then
+            echo "missing r1xo-server manifest.json next to $Exe (re-download official r1xo-server release)" >&2
+            exit 1
+        fi
+        if command -v python3 >/dev/null 2>&1 && [ -f "$ROOT/tools/gen_server_manifest.py" ]; then
+            python3 "$ROOT/tools/gen_server_manifest.py" verify "$ManifestPath" --binary "$Exe" || exit 1
+        fi
+        ;;
+esac
 if [ -z "$Runner" ]; then
     case "$Exe" in *.exe|*.EXE) Runner=wine ;; *) Runner=native ;; esac
 fi

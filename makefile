@@ -13,11 +13,11 @@
 # A name of server executable.
 
 
-# codoMP_319: the server for CoD Online 3.19.26.22 clients (build 1649370), and the only thing this tree builds.
+# r1xo_dedrun: the dedicated server for CoD Online 3.19.26.22 clients (build 1649370), and the only thing this tree builds.
 # The QA server has its own tree. GAME stays so that `make GAME=codol319` and obj/codol319 keep working.
 GAME ?= codol319
 ifneq ($(GAME),codol319)
-$(error this tree builds codoMP_319 only: GAME must be codol319; the QA server is a separate tree)
+$(error this tree builds r1xo_dedrun only: GAME must be codol319; the QA server is a separate tree)
 endif
 # PROFILE=dedicated (default), worker, or listen; see src/r1_profile.h.
 PROFILE ?= dedicated
@@ -41,9 +41,9 @@ TARGETNAME=r1-listen
 endif
 else
 ifeq ($(DEBUG), true)
-TARGETNAME=codoMP_319$(PROFILE_SUFFIX)_debug
+TARGETNAME=r1xo_dedrun$(PROFILE_SUFFIX)_debug
 else
-TARGETNAME=codoMP_319$(PROFILE_SUFFIX)
+TARGETNAME=r1xo_dedrun$(PROFILE_SUFFIX)
 endif
 endif
 
@@ -679,8 +679,14 @@ test-codol-baseline: | $(OBJ_DIR)
 	./$(OBJ_DIR)/test_codol_baseline_319_c$(BIN_EXT)
 	$(PYTHON) tests/test_codol_baseline_319.py
 
+.PHONY: test-codol-manifest
+test-codol-manifest: | $(OBJ_DIR)
+	$(CC) -m32 -O1 -g -Wall -Wextra -Werror $(CODOL_INC) tests/test_codol_manifest.c src/codol/codol_manifest.c -o $(OBJ_DIR)/test_codol_manifest$(BIN_EXT)
+	./$(OBJ_DIR)/test_codol_manifest$(BIN_EXT)
+	$(PYTHON) tests/test_gen_server_manifest.py
+
 .PHONY: test-codol-portable
-test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-baseline
+test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-manifest test-codol-baseline
 	$(PYTHON) tools/verify_script_provenance.py --skip-if-missing --ratchet-known
 	$(PYTHON) tests/oracle_319/test_oracle_319.py
 	$(PYTHON) tests/test_codol_dmz_wire.py

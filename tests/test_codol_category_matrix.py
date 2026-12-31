@@ -39,7 +39,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_EXE = ROOT / "bin" / "codoMP_319_debug.exe"
+DEFAULT_EXE = ROOT / "bin" / "r1xo_dedrun_debug.exe"
 DEFAULT_INDEX = ROOT / "data" / "cache" / "zones" / "_ifs_index.tsv"
 DEFAULT_CACHE = ROOT / "data" / "cache" / "zones"
 DEFAULT_OUT = ROOT / "obj" / "category-matrix"

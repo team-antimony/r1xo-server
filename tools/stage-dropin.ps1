@@ -1,8 +1,8 @@
 <#
     Stages separate drop-in packages for users who already own a clean CoD Online 3.19.26.22 (1649370) installation:
 
-      <Out>\r1xo-client\   launcher, DLLs, local login backend, embedded Python, first_run.py, play.cmd, stop.cmd
-      <Out>\r1xo-server\   codoMP_319.exe, configs, scripts, clean server\data\, host.cmd, stop.cmd (no Python needed)
+      <Out>\r1xo-client\   launcher, DLLs, built-in listen server (listen\), local login backend, embedded Python, first_run.py, play.cmd, stop.cmd
+      <Out>\r1xo-server\   r1xo_dedrun.exe, manifest.json, configs, scripts, clean server\data\, host.cmd, stop.cmd (no Python needed)
 
     Neither package contains the 25 GB 3.19.26.22 game installation. Users can unzip r1xo-client and r1xo-server
     into separate folders or merge both into one folder (enabling in-game private/hosted matches automatically).
@@ -83,6 +83,25 @@ if ($Part -in 'both', 'client') {
     Copy-One "$tree\tools\codol_export_c1_keys.py" "$c\tools\codol_export_c1_keys.py"
     Write-Cmd "$tree\tools\portable\play.cmd" "$c\play.cmd"
     Write-Cmd "$tree\tools\portable\stop.cmd" "$c\stop.cmd"
+
+    # Bundle built-in in-process listen server for private match / LAN functionality
+    $listenDll = "$tree\bin\r1-listen.dll"
+    $listenDataSrc = if ($DataRoot) { $DataRoot } else { "$tree\data" }
+    $listenPackSrc = @("$listenDataSrc\base\main\r1xo_svr_scripts.iwd", "$listenDataSrc\home-template\common\main\r1xo_svr_scripts.iwd") |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if ((Test-Path -LiteralPath $listenDll) -and $listenPackSrc) {
+        $lRoot = Join-Path $c 'listen'
+        Copy-One $listenDll "$lRoot\bin\r1-listen.dll"
+        Copy-Tree "$tree\config" "$lRoot\config"
+        Copy-Tree "$tree\scripts" "$lRoot\scripts" @() @('README*.md')
+        Copy-One $listenPackSrc "$lRoot\data\base\main\r1xo_svr_scripts.iwd"
+        Copy-One "$tree\tools\botnames.txt" "$lRoot\data\base\main\botnames.txt"
+        Copy-One "$tree\config\server.cfg" "$lRoot\data\base\main\server.cfg"
+        & "$c\python\python.exe" -E -s "$tree\tools\gen_server_manifest.py" generate `
+            --binary "$lRoot\bin\r1-listen.dll" --out "$lRoot\manifest.json" `
+            --component r1xo-listen --profile listen --rel-path 'bin/r1-listen.dll' --repo $tree
+        if ($LASTEXITCODE) { throw 'failed to generate listen/manifest.json' }
+    }
     $clientReadme = @'
 # r1xo-client (Call of Duty: Online 3.19.26.22)
 
@@ -127,11 +146,11 @@ if ($Part -in 'both', 'server') {
     # c1_keys.bin is not shipped: the server reads the two key blocks from the hoster's own 3.19 program
     # (codoMP_client_shipRetail.exe, packed or unpacked), and tools\codol_export_c1_keys.py writes a byte-identical
     # file if one is wanted instead.
-    if (-not (Test-Path "$tree\bin\codoMP_319.exe")) { throw "missing source: $tree\bin\codoMP_319.exe" }
+    if (-not (Test-Path "$tree\bin\r1xo_dedrun.exe")) { throw "missing source: $tree\bin\r1xo_dedrun.exe" }
 
     Write-Host '=== Staging r1xo-server ==='
     New-Item -ItemType Directory -Force "$s\bin" | Out-Null
-    Copy-One "$tree\bin\codoMP_319.exe" "$s\bin\codoMP_319.exe"
+    Copy-One "$tree\bin\r1xo_dedrun.exe" "$s\bin\r1xo_dedrun.exe"
     Copy-Tree "$tree\config" "$s\config"
     Copy-Tree "$tree\scripts" "$s\scripts" @() @('README*.md')
     Copy-One "$tree\start-server.sh" "$s\start-server.sh"
@@ -157,7 +176,14 @@ if ($Part -in 'both', 'server') {
     $commit = git -C $tree rev-parse --short HEAD
     if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
     $serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
-    Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (codoMP_319.exe from r1xo-server $commit)"
+    Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (r1xo_dedrun.exe from r1xo-server $commit)"
+    $pyManifest = if (Test-Path "$Python\python.exe") { "$Python\python.exe" } else { 'python' }
+    & $pyManifest "$tree\tools\gen_server_manifest.py" generate `
+        --binary "$s\bin\r1xo_dedrun.exe" --out "$s\manifest.json" `
+        --component r1xo-server --version $serverVersion --profile dedicated --rel-path 'bin/r1xo_dedrun.exe' --repo $tree
+    if ($LASTEXITCODE) { throw 'failed to generate server/manifest.json' }
+    & $pyManifest "$tree\tools\gen_server_manifest.py" verify "$s\manifest.json" --binary "$s\bin\r1xo_dedrun.exe" --version $serverVersion --binary-name 'r1xo_dedrun.exe'
+    if ($LASTEXITCODE) { throw 'server/manifest.json self-verification failed' }
 
     Copy-One "$tree\tools\portable\host.sh" "$sRoot\host.sh"
     Copy-One "$tree\tools\portable\stop.sh" "$sRoot\stop.sh"
@@ -170,7 +196,7 @@ if ($Part -in 'both', 'server') {
 > warranty. Gameplay parity, wire protocol compatibility (`r1_compat`), script APIs, and server configuration options
 > may be incomplete or change between releases.
 
-Standalone dedicated server (`server/bin/codoMP_319.exe`) for **Call of Duty: Online 3.19.26.22** (build `1649370`).
+Standalone dedicated server (`server/bin/r1xo_dedrun.exe` + hash-verified `server/manifest.json`) for **Call of Duty: Online 3.19.26.22** (build `1649370`).
 This archive contains **no retail game files** and is not affiliated with, authorized, or endorsed by Activision or
 Tencent. At runtime, the server mounts `.ff` zones and `lf_*.ifs` streamed models directly in memory from your own local
 `3.19.26.22` installation (`IIPS\IIPSDownload\*.ifs`) without modifying your game directory. No Python installation is

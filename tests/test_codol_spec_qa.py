@@ -48,7 +48,7 @@ DEV = ROOT.parent.parent  # D:\r1xo-dev
 # absolute fs_basepath/fs_homepath for an exe outside its own bin\, so the
 # instrumented worktree build runs against the staged data without a sync.
 DEFAULT_SERVER_ROOT = DEV / "r1xo-server" / "server"
-DEFAULT_EXE = ROOT / "bin" / "codoMP_319_debug.exe"
+DEFAULT_EXE = ROOT / "bin" / "r1xo_dedrun_debug.exe"
 
 # Lines that are expected in a bot match and are not spec divergence. The
 # secure-profile line is unreachable with --developer 0; it is listed so a

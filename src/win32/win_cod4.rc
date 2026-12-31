@@ -54,12 +54,12 @@ BEGIN
         BEGIN
 #ifdef CODOL_DEBUG_BUILD
             VALUE "FileDescription", "r1xo Dedicated Server (Debug)"
-            VALUE "InternalName", "codoMP_319_debug"
-            VALUE "OriginalFilename", "codoMP_319_debug.exe"
+            VALUE "InternalName", "r1xo_dedrun_debug"
+            VALUE "OriginalFilename", "r1xo_dedrun_debug.exe"
 #else
             VALUE "FileDescription", "r1xo Dedicated Server"
-            VALUE "InternalName", "codoMP_319"
-            VALUE "OriginalFilename", "codoMP_319.exe"
+            VALUE "InternalName", "r1xo_dedrun"
+            VALUE "OriginalFilename", "r1xo_dedrun.exe"
 #endif
             VALUE "ProductName", "r1xo"
             VALUE "FileVersion", "3.19.26.22"

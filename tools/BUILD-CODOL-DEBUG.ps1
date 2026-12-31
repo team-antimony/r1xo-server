@@ -1,15 +1,15 @@
 <#
-    Build the r1xo 3.19 DEBUG dedicated server (bin\codoMP_319_debug.exe).
+    Build the r1xo 3.19 DEBUG dedicated server (bin\r1xo_dedrun_debug.exe).
 
     Delegates to tools\BUILD-CODOL.ps1 -DebugBuild so MSYS2 PATH, writable TMP,
     and windres selection stay in one place. Produces an isolated debug binary
-    (obj\codol319-debug\, never touching bin\codoMP_319.exe) with:
+    (obj\codol319-debug\, never touching bin\r1xo_dedrun.exe) with:
       - Red developer icon (src\win32\r1xo-server-dev.ico) & [DEBUG] title
       - -O0 -ggdb3 (full DWARF3+ variables, macros, exact file:line, no inlining)
       - -fno-omit-frame-pointer (clean EBP stack walks in codol_crash.txt)
       - -fstack-protector-strong (catches stack buffer overflows immediately)
       - Assertions enabled (NDEBUG not defined)
-      - Linker symbol map (bin\codoMP_319_debug.map) for offline RVA lookup
+      - Linker symbol map (bin\r1xo_dedrun_debug.map) for offline RVA lookup
 
     Usage:
       powershell -ExecutionPolicy Bypass -File tools\BUILD-CODOL-DEBUG.ps1
@@ -44,7 +44,7 @@ if ($code -ne 0 -or $ObjectsOnly) {
 }
 
 $repo = Split-Path -Parent $PSScriptRoot
-$exe  = Join-Path $repo 'bin\codoMP_319_debug.exe'
+$exe  = Join-Path $repo 'bin\r1xo_dedrun_debug.exe'
 $objdump = 'C:\msys64\mingw32\bin\objdump.exe'
 
 if ((Test-Path $exe) -and (Test-Path $objdump)) {
@@ -52,7 +52,7 @@ if ((Test-Path $exe) -and (Test-Path $objdump)) {
     if ($hasDebugInfo) {
         Write-Host '  DWARF .debug_info verified (addr2line / tools\symbolize-crash.ps1 ready).' -ForegroundColor Cyan
     } else {
-        Write-Warning '  bin\codoMP_319_debug.exe is missing .debug_info sections!'
+        Write-Warning '  bin\r1xo_dedrun_debug.exe is missing .debug_info sections!'
     }
 }
 

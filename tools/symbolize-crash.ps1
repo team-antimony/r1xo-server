@@ -1,6 +1,6 @@
 <#
     Symbolize r1xo server crash logs (codol_crash.txt) or raw RVAs using DWARF
-    debug info in bin\codoMP_319_debug.exe (or a specified executable).
+    debug info in bin\r1xo_dedrun_debug.exe (or a specified executable).
 
     Examples:
       powershell -ExecutionPolicy Bypass -File tools\symbolize-crash.ps1
@@ -44,8 +44,8 @@ function Resolve-Rva([string] $ExePath, [uint64] $ImageBase, [string] $RvaHex) {
 }
 
 if (-not $Exe) {
-    $debugExe = Join-Path $repo 'bin\codoMP_319_debug.exe'
-    $relExe   = Join-Path $repo 'bin\codoMP_319.exe'
+    $debugExe = Join-Path $repo 'bin\r1xo_dedrun_debug.exe'
+    $relExe   = Join-Path $repo 'bin\r1xo_dedrun.exe'
     $Exe = if (Test-Path $debugExe) { $debugExe } elseif (Test-Path $relExe) { $relExe } else { '' }
 }
 

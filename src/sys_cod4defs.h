@@ -25,7 +25,7 @@
 #define __SYS_COD4DEFS_H__
 
 
-#define EXECUTABLE_NAME "codoMP_319"
+#define EXECUTABLE_NAME "r1xo_dedrun"
 #define PRODUCT_NAME "r1xo - Call of Duty Online 3.19.26.22 Server"
 #define CLIENT_WINDOW_TITLE "r1xo server - Call of Duty Online 3.19.26.22"
 #define CLIENT_WINDOW_MIN_TITLE "r1xo server"

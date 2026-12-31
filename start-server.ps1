@@ -1,12 +1,12 @@
 <#
-    Starts codoMP_319 (r1xo dedicated server for CoD Online 3.19.26.22).
+    Starts r1xo_dedrun (r1xo dedicated server for CoD Online 3.19.26.22).
 
       start-server.ps1                                    MP, UDP 28962, war on mp_nuked, listed with default master
       start-server.ps1 -Map mp_raid -Gametype dm
       start-server.ps1 -BindIp 0.0.0.0 -Master host:20810 public server on a remote master
       start-server.ps1 -NoMaster                          unlisted dedicated server
       start-server.ps1 -Mode private                      private match, UDP 28970 (-Hidden for background)
-      start-server.ps1 -Debug [-Build] [-Trace weapon,net] debug build (codoMP_319_debug.exe, UDP 28968, crash symbolizer)
+      start-server.ps1 -Debug [-Build] [-Trace weapon,net] debug build (r1xo_dedrun_debug.exe, UDP 28968, crash symbolizer)
       start-server.ps1 -DryRun                            print executable and arguments without starting
 
     3.19 game folder lookup: -GameDir -> $env:R1_GAME_DIR -> launcher r1xo.ini (game_dir) -> data\local.json.
@@ -126,14 +126,14 @@ if (-not $Master -and -not $private -and -not $NoMaster) {
 }
 if (-not $private -and $Cheats) { $Master = '' }
 
-if (-not $Exe -and $Debug) { $Exe = 'codoMP_319_debug.exe' }
+if (-not $Exe -and $Debug) { $Exe = 'r1xo_dedrun_debug.exe' }
 if (-not $Exe -and $private) { $Exe = $env:R1_PRIVATE_EXE }
-if (-not $Exe -and $private -and (Get-Process -Name 'codoMP_319*' -ErrorAction SilentlyContinue)) {
-    $Exe = Get-CimInstance Win32_Process -Filter "Name LIKE 'codoMP_319%'" |
+if (-not $Exe -and $private -and (Get-Process -Name 'r1xo_dedrun*' -ErrorAction SilentlyContinue)) {
+    $Exe = Get-CimInstance Win32_Process -Filter "Name LIKE 'r1xo_dedrun%'" |
         Where-Object { $_.CommandLine -match 'net_port 28962' -and $_.ExecutablePath -like "$root\bin\*" } |
         Select-Object -First 1 -ExpandProperty ExecutablePath
 }
-if (-not $Exe) { $Exe = 'codoMP_319.exe' }
+if (-not $Exe) { $Exe = 'r1xo_dedrun.exe' }
 if (-not [IO.Path]::IsPathRooted($Exe)) { $Exe = "$root\bin\$Exe" }
 if ($Debug -and ($Build -or -not (Test-Path -LiteralPath $Exe))) {
     Write-Host 'Building debug server...' -ForegroundColor Cyan
@@ -141,6 +141,36 @@ if ($Debug -and ($Build -or -not (Test-Path -LiteralPath $Exe))) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 if (-not (Test-Path -LiteralPath $Exe)) { throw "Not built: $Exe" }
+
+# Pre-launch manifest verification for release r1xo_dedrun.exe (prevents renamed/mismatched runs)
+if (-not $Debug -and ([IO.Path]::GetFileName($Exe) -ieq 'r1xo_dedrun.exe')) {
+    $manifestPath = @("$root\manifest.json", "$(Split-Path $Exe -Parent)\manifest.json") |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $manifestPath) {
+        throw "Missing r1xo-server manifest.json next to $Exe. Re-download the official r1xo-server release before running or reporting bugs."
+    }
+    $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if ($m.schema -ne 1 -or $m.component -ne 'r1xo-server' -or -not $m.binary -or -not $m.version -or -not $m.version_hash) {
+        throw "Malformed manifest.json: $manifestPath"
+    }
+    if ($m.binary.name -ine 'r1xo_dedrun.exe') {
+        throw "Manifest binary name mismatch: expected 'r1xo_dedrun.exe', got '$($m.binary.name)'"
+    }
+    $actualSha = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualSha -ne $m.binary.sha256.ToLowerInvariant()) {
+        throw "r1xo_dedrun.exe SHA-256 mismatch against manifest.json (v$($m.version)): expected $($m.binary.sha256.Substring(0,16))..., got $($actualSha.Substring(0,16)).... Re-download a matching r1xo-server release."
+    }
+    $vhBytes = [Text.Encoding]::UTF8.GetBytes("r1xo-server|$($m.version)|$($m.binary.name)|$actualSha")
+    $shaObj = [Security.Cryptography.SHA256]::Create()
+    try {
+        $computedVh = ([BitConverter]::ToString($shaObj.ComputeHash($vhBytes)) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $shaObj.Dispose()
+    }
+    if ($computedVh -ne $m.version_hash.ToLowerInvariant()) {
+        throw "manifest.json version_hash check failed for r1xo_dedrun.exe v$($m.version). Re-download the official r1xo-server release."
+    }
+}
 
 # Base pack & archive keys preflight
 $baseMain = "$data\base\main"
@@ -247,16 +277,16 @@ if ($ExtraArgs.Count -gt 0) { $a += $ExtraArgs }
 
 if ($DryRun) { $Exe; $a; return }
 
-# Check UDP port (private matches replace any prior codoMP_319 on the same port)
+# Check UDP port (private matches replace any prior r1xo_dedrun on the same port)
 function Test-UdpPortInUse([int] $p) {
     [bool]([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners() | Where-Object { $_.Port -eq $p })
 }
 if (Test-UdpPortInUse $Port) {
     if ($private) {
-        Get-CimInstance Win32_Process -Filter "Name LIKE 'codoMP_319%'" -ErrorAction SilentlyContinue |
+        Get-CimInstance Win32_Process -Filter "Name LIKE 'r1xo_dedrun%'" -ErrorAction SilentlyContinue |
             Where-Object { $_.CommandLine -match "(?:^|\s)net_port\s+$Port(?:\s|$)" } |
             ForEach-Object {
-                Write-Host "Stopping existing private codoMP_319 (pid $($_.ProcessId)) on UDP $Port..."
+                Write-Host "Stopping existing private r1xo_dedrun (pid $($_.ProcessId)) on UDP $Port..."
                 Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
             }
         $deadline = [DateTime]::UtcNow.AddSeconds(5)

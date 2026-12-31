@@ -20,7 +20,7 @@ sys.path.insert(0, HERE)
 from oracle_319 import Oracle319
 
 SERVER_DIR = r"D:\r1xo-dev\r1xo-server\server"
-SERVER_EXE = os.path.join(SERVER_DIR, "bin", "codoMP_319_debug.exe")
+SERVER_EXE = os.path.join(SERVER_DIR, "bin", "r1xo_dedrun_debug.exe")
 START_SERVER_PS1 = os.path.join(SERVER_DIR, "start-server.ps1")
 PORT = 28969
 RCON_PW = "r1modlocal"

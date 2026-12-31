@@ -63,8 +63,8 @@ if ($DebugBuild -and ($MakeArgs -notcontains 'DEBUG=true')) {
     $MakeArgs = @('DEBUG=true') + $MakeArgs
 }
 
-$exeName = if ($isDebug) { 'codoMP_319_debug.exe' } else { 'codoMP_319.exe' }
-$objSub  = if ($isDebug) { 'obj\codol319-debug' } else { 'obj\codol319' }
+$exeName = if ($isDebug) { 'r1xo_dedrun_debug.exe' } elseif ($MakeArgs -contains 'PROFILE=worker') { 'r1xo_dedrun_worker.exe' } else { 'r1xo_dedrun.exe' }
+$objSub  = if ($isDebug) { 'obj\codol319-debug' } elseif ($MakeArgs -contains 'PROFILE=worker') { 'obj\codol319_worker' } else { 'obj\codol319' }
 
 if ($Clean) {
     $objPath = Join-Path $repo $objSub
@@ -101,10 +101,21 @@ if ($code -eq 0) {
         Write-Host ("  {0}  {1:N0} bytes  {2}" -f $f.Name, $f.Length, $f.LastWriteTime)
     }
     if ($isDebug) {
-        $map = Join-Path $repo 'bin\codoMP_319_debug.map'
+        $map = Join-Path $repo 'bin\r1xo_dedrun_debug.map'
         if (Test-Path $map) {
             $mf = Get-Item $map
             Write-Host ("  {0}  {1:N0} bytes  {2}" -f $mf.Name, $mf.Length, $mf.LastWriteTime)
+        }
+    } elseif ($exeName -eq 'r1xo_dedrun.exe' -and (Test-Path $exe)) {
+        $genManifest = Join-Path $repo 'tools\gen_server_manifest.py'
+        $pyExe = @('C:\Program Files\Python314\python.exe', (Join-Path (Split-Path (Split-Path $repo -Parent) -Parent) 'r1xo-client\python\python.exe')) |
+            Where-Object { Test-Path $_ } | Select-Object -First 1
+        if (-not $pyExe) {
+            $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+            if ($pyCmd -and $pyCmd.Source -notlike '*WindowsApps*') { $pyExe = $pyCmd.Source }
+        }
+        if ((Test-Path $genManifest) -and $pyExe) {
+            & $pyExe $genManifest generate --binary $exe --out (Join-Path $repo 'bin\manifest.json') --rel-path 'r1xo_dedrun.exe' --repo $repo
         }
     }
 } else {

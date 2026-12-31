@@ -35,7 +35,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGED_SERVER = Path(r"D:\r1xo-dev\r1xo-server\server")
-DEFAULT_EXE = ROOT / "bin" / "codoMP_319_debug.exe"
+DEFAULT_EXE = ROOT / "bin" / "r1xo_dedrun_debug.exe"
 DEFAULT_OUT = ROOT / "obj" / "smoke-gate"
 
 FORBIDDEN_PORTS = {28960, 28962, 28968, 28969, 28970}
