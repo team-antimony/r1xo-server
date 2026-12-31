@@ -11,6 +11,7 @@ and retail client decomp (sub_5201B0 / sub_527500 / sub_527290 / sub_522040):
 SPDX-License-Identifier: AGPL-3.0-or-later
 """
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -18,6 +19,7 @@ WC_GSC = ROOT / "scripts" / "overlay319" / "maps" / "mp" / "gametypes" / "_winne
 GL_GSC = ROOT / "scripts" / "overlay319" / "maps" / "mp" / "gametypes" / "_gamelogic.gsc"
 EXT_H = ROOT / "src" / "codol" / "snapshot" / "codol_entitystate_ext.h"
 ENG_C = ROOT / "src" / "codol" / "snapshot" / "codol_engine_state.c"
+ANIM_C = ROOT / "src" / "codol" / "script" / "codol_script_model_animation.c"
 VM_C = ROOT / "src" / "scr_vm_main.c"
 
 
@@ -54,6 +56,39 @@ class WinnersCircle319ContractTests(unittest.TestCase):
     def test_gamelogic_hides_playercards_at_match_end(self):
         text = GL_GSC.read_text(encoding="utf-8", errors="replace")
         self.assertIn("ui_hide_playercards", text)
+
+    def test_podium_clones_use_player_3rd_person_animtree_and_complete_weight(self):
+        """Retail common_mp.ff animtrees/player.atr is the SP first-person tree
+        (0 post_game_* entries); all 154 V461_CAT_ANI post_game_* idle/emote anims
+        live in animtrees/player_3rd_person.atr (V461_CAT_ATR id 7). Passing
+        "player" makes sub_785870 return 0 and leaves podium clones in T-pose."""
+        text = WC_GSC.read_text(encoding="utf-8", errors="replace")
+        calls = re.findall(r"codol_playV461Anim\s*\(([^)]+)\)", text)
+        self.assertGreaterEqual(len(calls), 5, "expected idle + emote codol_playV461Anim calls")
+        for call in calls:
+            self.assertIn(
+                '"player_3rd_person"',
+                call,
+                f'codol_playV461Anim must target "player_3rd_person", got: {call}',
+            )
+            self.assertNotIn(
+                '"player"',
+                call,
+                f'codol_playV461Anim must not target SP "player" tree: {call}',
+            )
+            # Variant bit 1 (0x1000) selects sub_7893F0 (XAnimSetCompleteGoalWeight)
+            # so transitions between idle and emotes clear prior sibling weights.
+            self.assertRegex(
+                call,
+                r",\s*1\s*$",
+                f"codol_playV461Anim should use complete-weight variant 1, got: {call}",
+            )
+        self.assertIn('"post_game_1st_rifle_idle"', text)
+
+    def test_playv461anim_default_tree_is_player_3rd_person(self):
+        text = ANIM_C.read_text(encoding="utf-8", errors="replace")
+        self.assertIn('tree_name = "player_3rd_person"', text)
+        self.assertNotIn('tree_name = "player"', text)
 
 
 if __name__ == "__main__":
