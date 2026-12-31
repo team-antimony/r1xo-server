@@ -26,6 +26,11 @@ player_laststand()
 	{
 		return;
 	}
+	if ( zm_get_players().size <= 1 )
+	{
+		self zm_solo_instant_loss();
+		return;
+	}
 	if ( !isDefined( self.downs ) )
 	{
 		self.downs = 0;
@@ -44,6 +49,27 @@ player_laststand()
 	zm_laststand_store_weapons();
 	self notify( "player_downed" );
 	zm_laststand_start_mode();
+}
+
+zm_solo_instant_loss()
+{
+	if ( !isDefined( self.downs ) )
+	{
+		self.downs = 0;
+	}
+	self.downs = self.downs + 1;
+	if ( !isDefined( self.deaths ) )
+	{
+		self.deaths = 0;
+	}
+	self.deaths = self.deaths + 1;
+	self.laststand = false;
+	self.zm_bled_out = true;
+	self.zm_death_counted = true;
+	self zm_apply_downed_vision();
+	self thread zm_dismiss_revive_menu();
+	self notify( "player_downed" );
+	maps\mp\gametypes\_zombiemode::end_game( "all_players_dead" );
 }
 
 zm_apply_downed_vision()
@@ -90,7 +116,7 @@ zm_create_bleedout_hud( seconds )
 	hud.glowAlpha = 0;
 	hud.archived = false;
 	hud.foreground = true;
-	hud.hidewheninmenu = true;
+	hud.hidewheninmenu = false;
 	hud.alpha = 1;
 	hud.label = &"MPUI_BLEEDING_OUT";
 	hud setValue( int( seconds ) );
@@ -153,23 +179,102 @@ zm_laststand_store_weapons()
 	}
 }
 
+zm_revive_token_cap()
+{
+	cap = int( zm_get_var( "zombie_token_limit", 3 ) );
+	if ( cap < 0 )
+	{
+		cap = 0;
+	}
+	return cap;
+}
+
+zm_revive_tokens_spent()
+{
+	if ( !isDefined( self.zm_tokens_used ) )
+	{
+		self.zm_tokens_used = 0;
+	}
+	return self.zm_tokens_used;
+}
+
+zm_revive_tokens_remaining()
+{
+	cap = zm_revive_token_cap();
+	spent = self zm_revive_tokens_spent();
+	capLeft = cap - spent;
+	if ( capLeft <= 0 )
+	{
+		return 0;
+	}
+	inv = self codol_getTokenCount( 50000 );
+	if ( !isDefined( inv ) || inv <= 0 )
+	{
+		return 0;
+	}
+	if ( inv < capLeft )
+	{
+		return int( inv );
+	}
+	return capLeft;
+}
+
+zm_push_revive_token_ui()
+{
+	if ( isDefined( self.isbot ) && self.isbot )
+	{
+		return;
+	}
+	cap = zm_revive_token_cap();
+	spent = self zm_revive_tokens_spent();
+	usable = self zm_revive_tokens_remaining();
+	tokInfo = spent + "," + usable + ",0," + cap + ",1,1,1";
+	self setClientDvar( "ui_tok_info", tokInfo );
+}
+
 zm_laststand_start_mode()
 {
-	players = zm_get_players();
 	delay = 40.0;
 	if ( isDefined( level.zm_rule_profile ) && isDefined( level.zm_rule_profile.bleedout_seconds ) )
 	{
 		delay = level.zm_rule_profile.bleedout_seconds;
 	}
-	if ( players.size <= 1 )
-	{
-		self thread bleedout_think( delay );
-		self thread zm_self_revive_token_watch();
-		return;
-	}
+	self.zm_token_consuming = false;
 	self thread bleedout_think( delay );
 	self thread teammate_revive_think();
-	self thread zm_self_revive_token_watch();
+	if ( self zm_revive_tokens_remaining() > 0 )
+	{
+		self zm_push_revive_token_ui();
+		if ( !( isDefined( self.isbot ) && self.isbot ) )
+		{
+			self openMenuNoMouse( "respawnpopupmenurevive" );
+		}
+		self thread zm_watch_revive_menu_response();
+		self thread zm_self_revive_token_watch();
+	}
+}
+
+zm_watch_revive_menu_response()
+{
+	self endon( "player_revived" );
+	self endon( "laststand_over" );
+	self endon( "death" );
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+
+	for ( ;; )
+	{
+		self waittill( "menuresponse", menu, response );
+		if ( !self player_is_in_laststand() )
+		{
+			return;
+		}
+		if ( isDefined( response ) && ( response == "use_token" || response == "use_rampage_token" ) )
+		{
+			self zm_consume_self_revive_token();
+			return;
+		}
+	}
 }
 
 zm_self_revive_token_watch()
@@ -180,11 +285,12 @@ zm_self_revive_token_watch()
 	self endon( "disconnect" );
 	level endon( "game_ended" );
 
-	if ( !isDefined( self codol_getTokenCount( 50000 ) ) || self codol_getTokenCount( 50000 ) <= 0 )
+	avail = self zm_revive_tokens_remaining();
+	if ( avail <= 0 )
 	{
 		return;
 	}
-	self iprintln( "Hold USE to consume a Revive Token (" + self codol_getTokenCount( 50000 ) + " left)" );
+	self iprintln( "Hold USE to consume a Revive Token (" + avail + " left)" );
 	holdStart = 0;
 	for ( ;; )
 	{
@@ -202,7 +308,7 @@ zm_self_revive_token_watch()
 		{
 			holdStart = getTime();
 		}
-		if ( getTime() - holdStart < 1500 )
+		if ( getTime() - holdStart < 750 )
 		{
 			continue;
 		}
@@ -214,9 +320,20 @@ zm_self_revive_token_watch()
 
 zm_consume_self_revive_token()
 {
+	if ( isDefined( self.zm_token_consuming ) && self.zm_token_consuming )
+	{
+		return;
+	}
+	if ( self zm_revive_tokens_remaining() <= 0 )
+	{
+		self iprintlnbold( &"ZHUNT_TOKEN_USE_UP" );
+		return;
+	}
+	self.zm_token_consuming = true;
 	req_id = self codol_consumeToken( 50000, 1, "zm_self_revive" );
 	if ( !isDefined( req_id ) || req_id <= 0 )
 	{
+		self.zm_token_consuming = false;
 		return;
 	}
 	for ( ;; )
@@ -227,6 +344,7 @@ zm_consume_self_revive_token()
 			break;
 		}
 	}
+	self.zm_token_consuming = false;
 	if ( !ok )
 	{
 		self iprintlnbold( &"ZHUNT_TOKEN_USE_UP" );
@@ -237,7 +355,10 @@ zm_consume_self_revive_token()
 		self codol_refundToken( tx_key );
 		return;
 	}
-	self iprintlnbold( "Revive Token used (" + remaining + " left)." );
+	self.zm_tokens_used = self zm_revive_tokens_spent() + 1;
+	self zm_push_revive_token_ui();
+	left = self zm_revive_tokens_remaining();
+	self iprintlnbold( "Revive Token used (" + left + " left this match)." );
 	self revive_success( self );
 }
 

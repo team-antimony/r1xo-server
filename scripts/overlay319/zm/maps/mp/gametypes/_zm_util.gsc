@@ -241,7 +241,7 @@ init_vars()
 	zm_set_var( "zombie_bleedout_time", 40 );
 	zm_set_var( "zombie_revive_time", 3 );
 	zm_set_var( "zombie_revive_trigger_radius", 75 );
-	zm_set_var( "zombie_token_limit", 99 );
+	zm_set_var( "zombie_token_limit", 3 );
 	zm_set_var( "starting_lives", 1 );
 	zm_set_var( "below_world_check", -1000 );
 	zm_set_var( "game_start_delay", 0 );

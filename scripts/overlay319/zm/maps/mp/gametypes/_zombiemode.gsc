@@ -926,14 +926,17 @@ end_game( reason )
 	players = zm_get_players();
 	for ( i = 0; i < players.size; i++ )
 	{
+		players[ i ] stopLocalSound( "mus_zombie_round_start" );
 		players[ i ] iprintlnbold( &"ZOMBIE_GAME_OVER" );
 	}
 	if ( reason == "round_limit" )
 	{
+		maps\mp\gametypes\_zm_audio::zm_play_global_sound( "mus_zombie_victory" );
 		maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_win" );
 	}
 	else
 	{
+		maps\mp\gametypes\_zm_audio::zm_play_global_sound( "mus_zombie_game_over" );
 		maps\mp\gametypes\_zm_audio::play_voice_all( "fx_zm_gen_fail" );
 	}
 	zm_log( "game over: " + reason );
@@ -945,7 +948,7 @@ end_game( reason )
 
 zm_end_game_exit()
 {
-	wait( 2.0 );
+	wait( 8.0 );
 	exitLevel( false );
 }
 
