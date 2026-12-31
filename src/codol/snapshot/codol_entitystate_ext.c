@@ -189,6 +189,32 @@ int CODOL_EntityStateModelAnim(const entityState_t *es,unsigned *entry,unsigned 
     return 1;
 }
 
+int CODOL_EntityStatePodiumCloneCaptured(entityState_t *es,unsigned client_plus1,unsigned flags,uint32_t rf_flags)
+{
+    codol_es_ext_t *ext;
+    if(!es || es->eType!=ET_SCRIPTMOVER || es->solid==SOLID_BMODEL ||
+       client_plus1>127u || flags>127u) return 0;
+    ext=resolve(es);
+    if(!ext) { miss(es); return 0; }
+    ext->podium_client_plus1=(unsigned char)client_plus1;
+    ext->podium_flags=(unsigned char)flags;
+    ext->podium_rf_flags=rf_flags;
+    return 1;
+}
+
+int CODOL_EntityStatePodiumClone(const entityState_t *es,unsigned *client_plus1,unsigned *flags,uint32_t *rf_flags)
+{
+    const codol_es_ext_t *ext;
+    if(!es || es->eType!=ET_SCRIPTMOVER || es->solid==SOLID_BMODEL) return 0;
+    ext=resolve(es);
+    if(!ext) { miss(es); return 0; }
+    if(!ext->podium_client_plus1) return 0;
+    if(client_plus1) *client_plus1=ext->podium_client_plus1;
+    if(flags) *flags=ext->podium_flags;
+    if(rf_flags) *rf_flags=ext->podium_rf_flags;
+    return 1;
+}
+
 unsigned CODOL_EntityStateEventDesyncs(void)
 {
     return desyncs;

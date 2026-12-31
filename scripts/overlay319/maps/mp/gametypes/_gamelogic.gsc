@@ -2240,6 +2240,7 @@ endGame( winner, endReasonText, nukeDetonated )
 	foreach ( player in level.players )
 	{
 		player setClientDvar( "ui_opensummary", 1 );
+		player setClientDvar( "ui_hide_playercards", 1 );
 	}
 	
 	setDvar( "g_deadChat", 1 );

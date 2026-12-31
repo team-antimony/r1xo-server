@@ -37,6 +37,8 @@ extern "C" {
 void CODOL_Scr_PrecacheMpAnim(void);
 void CODOL_ScrCmd_ScriptModelPlayAnim(scr_entref_t ref);
 void CODOL_ScrCmd_ScriptModelClearAnim(scr_entref_t ref);
+void CODOL_ScrCmd_SetPodiumClone(scr_entref_t ref);
+void CODOL_ScrCmd_PlayV461Anim(scr_entref_t ref);
 
 #ifdef __cplusplus
 }
