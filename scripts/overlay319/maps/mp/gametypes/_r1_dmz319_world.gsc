@@ -13,7 +13,10 @@
 dmzw_precache()
 {
 	precacheShader( "compass_dmz_airdrop" );
+	precacheString( &"DMZ_TREASURE_CHEST_HINT" );
+	precacheString( &"MP_USE_OPEN_CLOSE_DOOR" );
 	level.dmzFxRain = loadFx( "maps/mp_battlecity/fx_battlecity_rain" );
+	level.dmzFxFireworks = loadFx( "maps/mp_battlecity/fx_death_fireworks" );
 	level.dmzCrateModel = dmzw_pickModel( "codo_lacquerbox_red weapon_oma_pack grenade_bag" );
 	level.dmzChuteModel = dmzw_pickModel( "bea_parachute_sh" );
 	level.dmzEventActive = false;
@@ -688,6 +691,8 @@ dmzw_endSequence()
 	dmzw_stopLocalAll( "amb_dmz_rain_lp" );
 	dmzw_stopLocalAll( "amb_dmz_acidrain" );
 	dmzw_setDvarAll( "dw_roomJoin", "nohotjoin" );
+	dmzw_setDvarAll( "show_random_rewards_screen", "1" );
+	dmzw_playLocalAll( "top3_fight" );
 	wait 1.0;
 	setSlowMotion( 1.0, 0.25, 1.0 );
 	wait 1.5;
@@ -699,5 +704,142 @@ dmzw_endSequence()
 	wait 0.25;
 	musicStop( 0 );
 	musicPlay( "bc_victory" );
-	dmzw_playLocalAll( "BC_1mc_winner_battle_city" );
+	dmzw_playLocalAll( "BC_1mc_show_us_winner" );
+	wait 1.5;
+	dmzw_playLocalAll( "top3_fire_start" );
+}
+
+dmzw_initDoors()
+{
+	level endon( "game_ended" );
+	slideTrigs = getEntArray( "trigger_slide_doors", "targetname" );
+	foreach ( trig in slideTrigs )
+		level thread dmzw_watchSlideDoor( trig );
+
+	metalDoors = getEntArray( "metal_door_scripted", "targetname" );
+	foreach ( door in metalDoors )
+		level thread dmzw_watchMetalDoor( door );
+}
+
+dmzw_watchSlideDoor( trig )
+{
+	level endon( "game_ended" );
+	if ( !isDefined( trig ) || !isDefined( trig.target ) )
+		return;
+	vol = getEnt( trig.target, "targetname" );
+	if ( !isDefined( vol ) || !isDefined( vol.target ) )
+		return;
+	brush = getEnt( vol.target, "targetname" );
+	if ( !isDefined( brush ) )
+		return;
+	trig setHintString( &"MP_USE_OPEN_CLOSE_DOOR" );
+	closedPos = brush.origin;
+	openPos = closedPos + ( 0, 0, 96 );
+	if ( isDefined( brush.target ) )
+	{
+		dirEnt = getEnt( brush.target, "targetname" );
+		if ( isDefined( dirEnt ) )
+			openPos = dirEnt.origin;
+	}
+	isOpen = false;
+	for ( ;; )
+	{
+		trig waittill( "trigger", player );
+		isOpen = !isOpen;
+		if ( isOpen )
+			brush moveTo( openPos, 0.7, 0.1, 0.1 );
+		else
+			brush moveTo( closedPos, 0.7, 0.1, 0.1 );
+		wait 0.8;
+	}
+}
+
+dmzw_watchMetalDoor( door )
+{
+	level endon( "game_ended" );
+	if ( !isDefined( door ) )
+		return;
+	clip = undefined;
+	if ( isDefined( door.target ) )
+		clip = getEnt( door.target, "targetname" );
+	trig = spawn( "trigger_radius", door.origin, 0, 68, 72 );
+	trig setHintString( &"MP_USE_OPEN_CLOSE_DOOR" );
+	isOpen = false;
+	for ( ;; )
+	{
+		trig waittill( "trigger", player );
+		if ( !isDefined( player ) || !player useButtonPressed() )
+		{
+			wait 0.1;
+			continue;
+		}
+		isOpen = !isOpen;
+		dmzw_swingMetalDoor( door, clip, isOpen );
+		wait 0.7;
+	}
+}
+
+dmzw_swingMetalDoor( door, clip, isOpen )
+{
+	delta = 90;
+	if ( !isOpen )
+		delta = -90;
+	if ( isDefined( clip ) )
+		clip notSolid();
+	door rotateYaw( delta, 0.45, 0.08, 0.08 );
+	wait 0.48;
+	if ( isDefined( clip ) )
+		clip solid();
+}
+
+dmzw_spawnTreasureChests( dropTakeFunc )
+{
+	level endon( "game_ended" );
+	gameFlagWait( "prematch_done" );
+	nodes = getAllNodes();
+	if ( !isDefined( nodes ) || nodes.size == 0 )
+		return;
+	maxChests = 12;
+	spawned = 0;
+	for ( tries = 0; tries < 120 && spawned < maxChests; tries++ )
+	{
+		node = nodes[ randomInt( nodes.size ) ];
+		if ( !isDefined( node ) || !isDefined( node.origin ) )
+			continue;
+		pos = dmzw_groundAt( node.origin );
+		chest = spawn( "script_model", pos );
+		if ( !isDefined( chest ) )
+			continue;
+		if ( level.dmzCrateModel != "" )
+			chest setModel( level.dmzCrateModel );
+		chest thread dmzw_watchTreasureChest( dropTakeFunc );
+		spawned++;
+	}
+}
+
+dmzw_watchTreasureChest( dropTakeFunc )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	trig = spawn( "trigger_radius", self.origin, 0, 64, 64 );
+	trig setHintString( &"DMZ_TREASURE_CHEST_HINT" );
+	for ( ;; )
+	{
+		trig waittill( "trigger", player );
+		if ( !isDefined( player ) || !isAlive( player ) || player isBot() )
+		{
+			wait 0.1;
+			continue;
+		}
+		if ( !player useButtonPressed() )
+		{
+			wait 0.1;
+			continue;
+		}
+		player playLocalSound( "sfx_crate_openlatch" );
+		self [[ dropTakeFunc ]]( player );
+		trig delete();
+		self delete();
+		return;
+	}
 }

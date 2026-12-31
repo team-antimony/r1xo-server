@@ -320,6 +320,9 @@ dmz_onStartGameType()
 	level thread dmz_circle();
 	level thread dmzw_runDayCycle();
 	level thread dmzw_airdropLoop( ::dmz_takeAirdrop );
+	level thread dmzw_initDoors();
+	level thread dmzw_spawnTreasureChests( ::dmz_takeAirdrop );
+	level thread dmz_botSafeZoneLoop();
 	level thread dmzw_endSequence();
 	level thread dmz_trackPeakAlive();
 }
@@ -348,6 +351,33 @@ dmz_trackPeakAlive()
 		if ( alive > level.dmzPeakAlive )
 			level.dmzPeakAlive = alive;
 		wait 0.5;
+	}
+}
+
+dmz_botSafeZoneLoop()
+{
+	level endon( "game_ended" );
+	gameFlagWait( "prematch_done" );
+	for ( ;; )
+	{
+		wait 2.0;
+		if ( !isDefined( level.dmzCenter ) || !isDefined( level.dmzRadius ) )
+			continue;
+		dmz_rotateBotsIntoZone();
+	}
+}
+
+dmz_rotateBotsIntoZone()
+{
+	safeRad = level.dmzRadius * 0.85;
+	foreach ( p in level.players )
+	{
+		if ( !isDefined( p ) || !p isBot() || !isAlive( p ) )
+			continue;
+		if ( distance2D( p.origin, level.dmzCenter ) <= safeRad )
+			continue;
+		target = dmzw_randomPointInCircle();
+		p setScriptGoal( target, 96 );
 	}
 }
 
@@ -696,6 +726,8 @@ dmz_onPlayerKilled( eInflictor, attacker, iDamage, sMeansOfDeath, sWeapon, vDir,
 {
 	if ( !self isBot() )
 		self codol_dmzsetgastint( 0, 0 );
+	if ( isDefined( level.dmzFxFireworks ) )
+		playFx( level.dmzFxFireworks, self.origin + ( 0, 0, 32 ) );
 	self dmzi_dropAllOnDeath();
 	if ( !level.teamBased && gameFlag( "prematch_done" ) )
 	{

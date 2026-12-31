@@ -23,6 +23,9 @@ void CODOL_Scr_DmzSetSunLight(void);
 /* <player> codol_dmzsetgastint( <active>[, <durationMs>] ): send reliable
  * command 'T' (3.19 sub_6127B0) for DMZ circle gas screen tint. */
 void CODOL_Scr_DmzSetGasTint(scr_entref_t ref);
+/* <player> codol_dmzrefreshloadouts(): send reliable command "9 refresh_loadouts "
+ * to synchronize the retail 3.19 DMZ Scaleform HUD and drag-bag panel. */
+void CODOL_Scr_DmzRefreshLoadouts(scr_entref_t ref);
 /* codol_dmzprecomposeweapon( <weaponName> ): pre-register a 3.19 composed
  * weapon slot before players join so pickup switchToWeapon renders immediately
  * instead of falling back to an invisible plain weapon id. */

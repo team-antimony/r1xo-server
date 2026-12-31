@@ -479,13 +479,19 @@ dmzi_takeHealth( player, heal )
 	{
 		player.dmzHealthPacks++;
 		player codol_dmzsetbagslot( 14, player.dmzHealthPacks );
+		if ( !player isBot() )
+			player codol_dmzrefreshloadouts();
 		return "Picked up Medkit (Press 4 to heal, " + player.dmzHealthPacks + "/5)";
 	}
 	if ( player.health < player.maxhealth )
 	{
 		player.health = int( min( player.maxhealth, player.health + heal ) );
+		if ( !player isBot() )
+			player codol_dmzrefreshloadouts();
 		return "Medkit bag full - healed +" + heal + " HP";
 	}
+	if ( !player isBot() )
+		player iPrintLnBold( &"DMZ_HEALTH_LOOT_FULL" );
 	return "";
 }
 
@@ -623,6 +629,21 @@ dmzi_itemLabel( item )
 	return cat;
 }
 
+dmzi_pickupSoundForCat( cat )
+{
+	if ( cat == "armor" )
+		return "armor_pickup";
+	if ( cat == "health" )
+		return "health_pickup";
+	if ( cat == "perk" )
+		return "perk_pickup";
+	if ( cat == "attach" )
+		return "attachment_pickup";
+	if ( cat == "ammo" )
+		return "ammo_pickup";
+	return "scavenger_pack_pickup";
+}
+
 dmzi_pickupItem( player, item )
 {
 	if ( !isDefined( item ) || !isDefined( player ) || !isAlive( player ) )
@@ -649,7 +670,8 @@ dmzi_pickupItem( player, item )
 	codol_dmzsetmatchstat( 3, level.dmzLootCollected );
 	if ( !player isBot() )
 	{
-		player playLocalSound( "scavenger_pack_pickup" );
+		player playLocalSound( dmzi_pickupSoundForCat( cat ) );
+		player codol_dmzrefreshloadouts();
 		player iPrintLn( msg );
 	}
 	item delete();
@@ -768,13 +790,15 @@ dmzi_useMedkit()
 	}
 	if ( self.health >= self.maxhealth )
 	{
-		self iPrintLn( "Health is already full." );
+		self iPrintLnBold( &"DMZ_HEALTH_LOOT_FULL" );
 		return;
 	}
 	self.dmzHealthPacks--;
 	self codol_dmzsetbagslot( 14, self.dmzHealthPacks );
 	self.health = int( min( self.maxhealth, self.health + 50 ) );
-	self playLocalSound( "scavenger_pack_pickup" );
+	self playLocalSound( "heal_inject" );
+	if ( !self isBot() )
+		self codol_dmzrefreshloadouts();
 	self iPrintLn( "Used Medkit (+50 HP, " + self.dmzHealthPacks + " left)" );
 }
 
@@ -1138,4 +1162,6 @@ dmzi_updateGearScore()
 			score += 650;
 	}
 	self codol_setzmscorestat( 3, score );
+	if ( !self isBot() )
+		self codol_dmzrefreshloadouts();
 }

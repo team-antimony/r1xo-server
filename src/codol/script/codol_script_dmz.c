@@ -181,6 +181,16 @@ void CODOL_Scr_DmzSetGasTint(scr_entref_t ref)
     SV_GameSendServerCommand((int)ref.entnum, 1, cmd);
 }
 
+void CODOL_Scr_DmzRefreshLoadouts(scr_entref_t ref)
+{
+    if (ref.classnum || ref.entnum >= MAX_CLIENTS ||
+        (int)ref.entnum >= level.maxclients || !g_entities[ref.entnum].client) {
+        Scr_ObjectError("codol_dmzrefreshloadouts requires a player entity");
+        return;
+    }
+    SV_GameSendServerCommand((int)ref.entnum, 1, "9 refresh_loadouts ");
+}
+
 void CODOL_Scr_DmzPrecomposeWeapon(void)
 {
     const char *name;

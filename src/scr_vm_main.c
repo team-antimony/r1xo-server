@@ -186,6 +186,7 @@ void Scr_AddStockFunctions() {
   Scr_AddMethod("codol_dmzsetbagslot", CODOL_Scr_DmzSetBagSlot, 0);
   Scr_AddMethod("codol_dmzsetweaponattach", CODOL_Scr_DmzSetWeaponAttach, 0);
   Scr_AddMethod("codol_dmzsetgastint", CODOL_Scr_DmzSetGasTint, 0);
+  Scr_AddMethod("codol_dmzrefreshloadouts", CODOL_Scr_DmzRefreshLoadouts, 0);
   Scr_AddMethod("codol_setzmdeaths", CODOL_Scr_SetZmDeaths, 0);
   Scr_AddMethod("codol_setzmscorestat", CODOL_Scr_SetZmScoreStat, 0);
   Scr_AddMethod("setbatteryenergy", CODOL_Scr_HostSetBatteryEnergy, 0);
