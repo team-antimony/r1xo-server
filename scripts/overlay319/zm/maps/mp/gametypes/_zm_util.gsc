@@ -82,6 +82,28 @@ zm_get_var( key, fallback )
 	return 0;
 }
 
+zm_difficulty_column()
+{
+	diff = 0;
+	if ( isDefined( level.zm_difficulty ) )
+	{
+		diff = level.zm_difficulty;
+	}
+	else
+	{
+		diff = getDvarInt( "g_difficulty", 0 );
+	}
+	if ( diff < 0 )
+	{
+		diff = 0;
+	}
+	if ( diff > 3 )
+	{
+		diff = 3;
+	}
+	return diff + 1;
+}
+
 zm_table_int( table, key, fallback )
 {
 	if ( !isDefined( fallback ) )
@@ -90,7 +112,15 @@ zm_table_int( table, key, fallback )
 		key = table;
 		table = "mp/zombiemode.csv";
 	}
-	raw = tableLookup( table, 0, key, 1 );
+	col = zm_difficulty_column();
+	raw = tableLookup( table, 0, key, col );
+	if ( !isDefined( raw ) || raw == "" )
+	{
+		if ( col != 1 )
+		{
+			raw = tableLookup( table, 0, key, 1 );
+		}
+	}
 	if ( isDefined( raw ) && raw != "" )
 	{
 		return int( raw );
@@ -106,7 +136,15 @@ zm_table_float( table, key, fallback )
 		key = table;
 		table = "mp/zombiemode.csv";
 	}
-	raw = tableLookup( table, 0, key, 1 );
+	col = zm_difficulty_column();
+	raw = tableLookup( table, 0, key, col );
+	if ( !isDefined( raw ) || raw == "" )
+	{
+		if ( col != 1 )
+		{
+			raw = tableLookup( table, 0, key, 1 );
+		}
+	}
 	if ( isDefined( raw ) && raw != "" )
 	{
 		return castFloat( raw );
@@ -134,7 +172,12 @@ zm_health_table()
 
 zm_table_health_int( key, fallback )
 {
-	raw = tableLookup( zm_health_table(), 0, key, 1 );
+	col = zm_difficulty_column();
+	raw = tableLookup( zm_health_table(), 0, key, col );
+	if ( ( !isDefined( raw ) || raw == "" ) && col != 1 )
+	{
+		raw = tableLookup( zm_health_table(), 0, key, 1 );
+	}
 	if ( isDefined( raw ) && raw != "" )
 	{
 		return int( raw );
@@ -144,7 +187,12 @@ zm_table_health_int( key, fallback )
 
 zm_table_health_float( key, fallback )
 {
-	raw = tableLookup( zm_health_table(), 0, key, 1 );
+	col = zm_difficulty_column();
+	raw = tableLookup( zm_health_table(), 0, key, col );
+	if ( ( !isDefined( raw ) || raw == "" ) && col != 1 )
+	{
+		raw = tableLookup( zm_health_table(), 0, key, 1 );
+	}
 	if ( isDefined( raw ) && raw != "" )
 	{
 		return castFloat( raw );

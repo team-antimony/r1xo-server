@@ -318,8 +318,52 @@ zm_min_barrier_dist( origin )
 	return sqrt( bestSq );
 }
 
+zm_is_riser_spawn( sp )
+{
+	if ( !isDefined( sp ) )
+	{
+		return false;
+	}
+	if ( isDefined( sp.script_string ) && ( sp.script_string == "riser" || sp.script_string == "in_water" ) )
+	{
+		return true;
+	}
+	if ( isDefined( sp.script_noteworthy ) && sp.script_noteworthy == "riser_door" )
+	{
+		return true;
+	}
+	if ( isDefined( sp.targetname ) && isSubStr( sp.targetname, "_rise" ) )
+	{
+		return true;
+	}
+	return false;
+}
+
+zm_is_chaser_spawn( sp )
+{
+	if ( !isDefined( sp ) )
+	{
+		return false;
+	}
+	return isDefined( sp.script_string ) && sp.script_string == "zombie_chaser";
+}
+
 pick_spawn_point()
 {
+	rises = get_active_rise_spawner_points();
+	if ( rises.size > 0 && randomInt( 4 ) == 0 )
+	{
+		pick = zm_pick_spawn_far_from_windows( rises );
+		if ( isDefined( pick ) )
+		{
+			if ( isDefined( level.zm_last_spawn_point ) && rises.size > 1 && pick == level.zm_last_spawn_point )
+			{
+				pick = rises[ randomInt( rises.size ) ];
+			}
+			level.zm_last_spawn_point = pick;
+			return pick;
+		}
+	}
 	points = get_active_spawner_points();
 	if ( points.size < 1 )
 	{
@@ -542,9 +586,42 @@ spawn_one_zombie( spawnPoint, kind, roundNum )
 			ai thread maps\mp\animscripts\zm_juggernaut::spawn_roar();
 			maps\mp\gametypes\_zm_audio::announce_special( kind, roundNum );
 		}
-		ai thread maps\mp\gametypes\_zm_barricades::zombie_enter( spawnPoint );
+		if ( zm_is_riser_spawn( spawnPoint ) || zm_is_chaser_spawn( spawnPoint ) )
+		{
+			ai.zm_is_riser = zm_is_riser_spawn( spawnPoint );
+			ai.zm_is_chaser = zm_is_chaser_spawn( spawnPoint );
+			ai thread zm_enter_direct_spawn( spawnPoint );
+		}
+		else
+		{
+			ai thread maps\mp\gametypes\_zm_barricades::zombie_enter( spawnPoint );
+		}
 	}
 	return ai;
+}
+
+zm_enter_direct_spawn( spawnPoint )
+{
+	self endon( "death" );
+	level endon( "game_ended" );
+	if ( isDefined( self.zm_is_riser ) && self.zm_is_riser )
+	{
+		wait( 0.5 );
+	}
+	if ( !isDefined( self ) || !isAlive( self ) )
+	{
+		return;
+	}
+	self.goalradius = 32;
+	self.ignoreall = false;
+	self.ignoreme = false;
+	self.safetochangescript = true;
+	p = zm_get_closest_player( self.origin );
+	if ( isDefined( p ) )
+	{
+		self.favoriteenemy = p;
+		self setGoalPos( p.origin );
+	}
 }
 
 zm_init_special_behavior( kind, roundNum )

@@ -134,36 +134,176 @@ fixed_lane_points()
 	return points;
 }
 
+island_lane_allowed( laneNote, laneMask )
+{
+	if ( !isDefined( laneMask ) || laneMask == "" )
+	{
+		return true;
+	}
+	if ( !isDefined( laneNote ) || !isSubStr( laneNote, "lane_" ) )
+	{
+		return true;
+	}
+	allowed = strTok( laneMask, "|" );
+	for ( i = 0; i < allowed.size; i++ )
+	{
+		if ( laneNote == ( "lane_" + allowed[ i ] ) )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+island_point_in_region( origin, region )
+{
+	x = origin[ 0 ];
+	if ( region == "beach" || region == "final_beach" )
+	{
+		return x < -7500;
+	}
+	if ( region == "jungle" )
+	{
+		return x >= -7500 && x < -4800;
+	}
+	if ( region == "cavern" )
+	{
+		return x >= -4800 && x < -2400;
+	}
+	if ( region == "fortress" )
+	{
+		return x >= -2400;
+	}
+	return true;
+}
+
+island_retail_lane_points( wave )
+{
+	region = maps\mp\gametypes\_zarena_waves::region_for_wave( wave );
+	diff = 0;
+	if ( isDefined( level.zarena_difficulty ) )
+	{
+		diff = level.zarena_difficulty;
+	}
+	laneMask = maps\mp\gametypes\_zarena_waves::island_csv_lane_mask( diff, wave );
+	points = [];
+	vols = getEntArray( "info_volume_zaspawnroom", "classname" );
+	if ( isDefined( vols ) )
+	{
+		for ( i = 0; i < vols.size; i++ )
+		{
+			v = vols[ i ];
+			if ( !isDefined( v.origin ) )
+			{
+				continue;
+			}
+			if ( isDefined( v.script_string ) && v.script_string == "norandom" && laneMask == "" )
+			{
+				continue;
+			}
+			if ( !island_lane_allowed( v.script_noteworthy, laneMask ) )
+			{
+				continue;
+			}
+			if ( island_point_in_region( v.origin, region ) )
+			{
+				points[ points.size ] = v.origin;
+			}
+		}
+	}
+	structs = common_scripts\utility::getstructarray( "zombie_spawn", "targetname" );
+	if ( isDefined( structs ) )
+	{
+		for ( i = 0; i < structs.size; i++ )
+		{
+			s = structs[ i ];
+			if ( !isDefined( s.origin ) )
+			{
+				continue;
+			}
+			if ( !island_lane_allowed( s.script_noteworthy, laneMask ) )
+			{
+				continue;
+			}
+			if ( island_point_in_region( s.origin, region ) )
+			{
+				points[ points.size ] = s.origin;
+			}
+		}
+	}
+	return points;
+}
+
+island_wraith_spawn_points()
+{
+	points = [];
+	structs = common_scripts\utility::getstructarray( "wraith_spawn_points", "script_noteworthy" );
+	if ( isDefined( structs ) )
+	{
+		for ( i = 0; i < structs.size; i++ )
+		{
+			if ( isDefined( structs[ i ].origin ) )
+			{
+				points[ points.size ] = structs[ i ].origin;
+			}
+		}
+	}
+	return points;
+}
+
+island_monkey_spawn_points()
+{
+	points = [];
+	structs = common_scripts\utility::getstructarray( "monkey_spawns", "script_noteworthy" );
+	if ( isDefined( structs ) )
+	{
+		for ( i = 0; i < structs.size; i++ )
+		{
+			if ( isDefined( structs[ i ].origin ) )
+			{
+				points[ points.size ] = structs[ i ].origin;
+			}
+		}
+	}
+	return points;
+}
+
+pick_wraith_spawn_origin()
+{
+	points = island_wraith_spawn_points();
+	if ( points.size < 1 )
+	{
+		return undefined;
+	}
+	for ( attempt = 0; attempt < 8; attempt++ )
+	{
+		base = points[ randomInt( points.size ) ];
+		trace = bulletTrace( base + ( 0, 0, 128 ), base - ( 0, 0, 256 ), false, undefined );
+		if ( isDefined( trace ) && trace[ "fraction" ] < 1 && trace[ "normal" ][ 2 ] >= 0.5 )
+		{
+			return trace[ "position" ] + ( 0, 0, 8 );
+		}
+	}
+	return undefined;
+}
+
 wave_spawn_points( wave )
 {
 	if ( za_is_coliseum() )
 	{
 		return coliseum_spawn_points();
 	}
+	retail = island_retail_lane_points( wave );
+	if ( retail.size >= 3 )
+	{
+		return retail;
+	}
 	lane = fixed_lane_points();
 	region = maps\mp\gametypes\_zarena_waves::region_for_wave( wave );
 	points = [];
 	for ( i = 0; i < lane.size; i++ )
 	{
-		x = lane[ i ][ 0 ];
-		add = false;
-		if ( region == "beach" || region == "final_beach" )
-		{
-			add = x < -7500;
-		}
-		else if ( region == "jungle" )
-		{
-			add = x >= -7500 && x < -4800;
-		}
-		else if ( region == "cavern" )
-		{
-			add = x >= -4800 && x < -2400;
-		}
-		else if ( region == "fortress" )
-		{
-			add = x >= -2400;
-		}
-		if ( add )
+		if ( island_point_in_region( lane[ i ], region ) )
 		{
 			points[ points.size ] = lane[ i ];
 		}
@@ -650,7 +790,11 @@ run_wave( wave, target_total )
 	baseHealth = maps\mp\gametypes\_zarena_waves::wave_health_total( level.zarena_difficulty, wave );
 	spawnGap = 0.5;
 	concurrency = maps\mp\gametypes\_zarena_waves::alive_ai_cap( wave );
-	if ( wave >= 9 && wave <= 13 )
+	if ( !za_is_coliseum() )
+	{
+		spawnGap = maps\mp\gametypes\_zarena_waves::island_csv_spawn_rate( level.zarena_difficulty, wave );
+	}
+	else if ( wave >= 9 && wave <= 13 )
 	{
 		spawnGap = 0.35;
 	}
@@ -687,7 +831,15 @@ za_wave_spawn_loop( wave, baseHealth, spawnGap, concurrency )
 			break;
 		}
 		actor = za_next_wave_actor( wave, baseHealth, specials );
-		origin = pick_region_spawn_origin( wave );
+		origin = undefined;
+		if ( !za_is_coliseum() && actor[ 0 ] == "pirate_wraith" )
+		{
+			origin = pick_wraith_spawn_origin();
+		}
+		if ( !isDefined( origin ) )
+		{
+			origin = pick_region_spawn_origin( wave );
+		}
 		if ( !isDefined( origin ) )
 		{
 			if ( failSince < 0 )

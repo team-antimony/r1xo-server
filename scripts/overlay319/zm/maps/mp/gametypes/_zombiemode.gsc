@@ -40,6 +40,7 @@ init()
 		return;
 	}
 	level.zm_initialized = true;
+	level.zm_difficulty = getDvarInt( "g_difficulty", 0 );
 	init_vars();
 	init_flags();
 	maps\mp\gametypes\_zm_weapons::init_weapons();

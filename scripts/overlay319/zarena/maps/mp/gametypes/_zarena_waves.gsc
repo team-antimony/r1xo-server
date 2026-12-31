@@ -25,6 +25,107 @@ is_unlimited_mode()
 	return getDvar( "zarena_round_table" ) == "unlimited";
 }
 
+island_wave_table( difficulty )
+{
+	if ( is_unlimited_mode() )
+	{
+		return "mp/zarena_island_waves_unlimited.csv";
+	}
+	if ( isDefined( difficulty ) && difficulty == 2 )
+	{
+		return "mp/zarena_island_waves_hero.csv";
+	}
+	if ( isDefined( difficulty ) && difficulty == 1 )
+	{
+		return "mp/zarena_island_waves_veteran.csv";
+	}
+	return "mp/zarena_island_waves_recruit.csv";
+}
+
+island_csv_cell( difficulty, wave, col )
+{
+	tbl = island_wave_table( difficulty );
+	row = wave - 1;
+	if ( row < 0 )
+	{
+		row = 0;
+	}
+	raw = tableLookupByRow( tbl, row, col );
+	if ( isDefined( raw ) && raw != "" )
+	{
+		return raw;
+	}
+	return "";
+}
+
+island_csv_spawn_rate( difficulty, wave )
+{
+	raw = island_csv_cell( difficulty, wave, 4 );
+	if ( raw != "" )
+	{
+		rate = float( raw );
+		if ( rate > 0.0 )
+		{
+			if ( rate < 0.05 )
+			{
+				return 0.05;
+			}
+			return rate;
+		}
+	}
+	if ( wave >= 14 )
+	{
+		return 0.25;
+	}
+	if ( wave >= 9 )
+	{
+		return 0.35;
+	}
+	return 0.5;
+}
+
+island_csv_lane_mask( difficulty, wave )
+{
+	return island_csv_cell( difficulty, wave, 10 );
+}
+
+island_csv_special_pool( difficulty, wave )
+{
+	raw = island_csv_cell( difficulty, wave, 9 );
+	out = [];
+	if ( raw == "" )
+	{
+		return out;
+	}
+	entries = strTok( raw, "|" );
+	for ( i = 0; i < entries.size; i++ )
+	{
+		parts = strTok( entries[ i ], "-" );
+		if ( parts.size < 1 || parts[ 0 ] == "" )
+		{
+			continue;
+		}
+		tok = parts[ 0 ];
+		weight = 2;
+		if ( parts.size >= 2 )
+		{
+			if ( parts[ 1 ] == "common" )
+			{
+				weight = 3;
+			}
+			else if ( parts[ 1 ] == "rare" )
+			{
+				weight = 1;
+			}
+		}
+		for ( w = 0; w < weight; w++ )
+		{
+			out[ out.size ] = tok;
+		}
+	}
+	return out;
+}
+
 total_waves( difficulty )
 {
 	if ( za_is_coliseum() )
@@ -43,9 +144,17 @@ total_waves( difficulty )
 		}
 		return 10;
 	}
-	if ( difficulty == 2 )
+	if ( is_unlimited_mode() )
 	{
 		return 999;
+	}
+	if ( difficulty == 2 )
+	{
+		return 23;
+	}
+	if ( difficulty == 1 )
+	{
+		return 21;
 	}
 	return 17;
 }
@@ -224,6 +333,18 @@ is_boss_wave( difficulty, wave )
 		}
 		return wave == 10;
 	}
+	if ( is_unlimited_mode() )
+	{
+		return wave > 0 && wave % 20 == 0;
+	}
+	if ( difficulty == 2 )
+	{
+		return wave == 23;
+	}
+	if ( difficulty == 1 )
+	{
+		return wave == 21;
+	}
 	return wave == 17;
 }
 
@@ -268,6 +389,16 @@ wave_specials( wave )
 
 island_wave_specials( wave )
 {
+	diff = 0;
+	if ( isDefined( level.zarena_difficulty ) )
+	{
+		diff = level.zarena_difficulty;
+	}
+	csvPool = island_csv_special_pool( diff, wave );
+	if ( csvPool.size > 0 )
+	{
+		return csvPool;
+	}
 	if ( wave <= 8 )
 	{
 		return wave_specials_early( wave );
