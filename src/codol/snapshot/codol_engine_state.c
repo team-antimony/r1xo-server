@@ -2119,6 +2119,19 @@ int CODOL_OverlayEngineModelEntity(codol_entity_state_t *wire,
         !put_entity(&out, 0x06c, 0))
       return 0;
   }
+  {
+    unsigned podium_client = 0, podium_flags = 0;
+    uint32_t podium_rf = 0;
+    if (es->eType == ET_SCRIPTMOVER &&
+        CODOL_EntityStatePodiumClone(es, &podium_client, &podium_flags,
+                                     &podium_rf)) {
+      if (!put_entity(&out, 0x064, podium_client) ||
+          !put_entity(&out, 0x070, podium_flags))
+        return 0;
+      if (podium_rf && !put_entity(&out, 0x0e8, podium_rf))
+        return 0;
+    }
+  }
   *wire = out;
   return 1;
 }

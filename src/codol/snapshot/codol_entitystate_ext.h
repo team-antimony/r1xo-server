@@ -92,6 +92,12 @@ typedef struct {
      * eight words (passed to its DObj at 0x4417e6); the retained entityState
      * carries words 0..3 in es->partBits. All zero is "nothing hidden". */
     uint32_t hide_upper[4];
+    /* 3.19 Winner's Circle client-composed podium clone (sub_5201B0 -> sub_527500):
+     * C1 wire 0x064 = clientNum+1 (1..64), 0x070 = flags (4 = reuse cached DObj),
+     * 0x0e8 (3.19 es+236) = render/podium flag (0x01000000). */
+    unsigned char podium_client_plus1;
+    unsigned char podium_flags;
+    uint32_t podium_rf_flags;
 } codol_es_ext_t;
 
 /* Storage bases, bound in codol_playerstate_ext_storage.c. A NULL base
@@ -123,6 +129,8 @@ void CODOL_EntityStateVehicleCaptured(entityState_t *,unsigned instance,unsigned
 int CODOL_EntityStateVehicleIdentity(const entityState_t *,unsigned *out);
 int CODOL_EntityStateModelAnimCaptured(entityState_t *,unsigned entry,unsigned tree);
 int CODOL_EntityStateModelAnim(const entityState_t *,unsigned *entry,unsigned *tree);
+int CODOL_EntityStatePodiumCloneCaptured(entityState_t *,unsigned client_plus1,unsigned flags,uint32_t rf_flags);
+int CODOL_EntityStatePodiumClone(const entityState_t *,unsigned *client_plus1,unsigned *flags,uint32_t *rf_flags);
 int CODOL_EntityStateLinkCaptured(entityState_t *,unsigned,const float [3],const float [3]);
 int CODOL_EntityStateLink(const entityState_t *,unsigned *,float [3],float [3]);
 /* The eight-word hide-part mask: words 0..3 are es->partBits, 4..7 live in the

@@ -1,6 +1,7 @@
 #include "codol_script_model_animation.h"
 #include "codol_model_animation.h"
 #include "codol_entitystate_ext.h"
+#include "codol_319_csmap.h"
 #include "server.h"
 #include "scr_vm.h"
 
@@ -152,5 +153,72 @@ void CODOL_ScrCmd_ScriptModelClearAnim(scr_entref_t ref)
     }
     CODOL_ClearModelAnimation((unsigned)entity->s.number);
     /* No script return value. */
+}
+
+void CODOL_ScrCmd_SetPodiumClone(scr_entref_t ref)
+{
+    gentity_t *entity = script_model(ref, "codol_setPodiumClone");
+    gentity_t *source;
+    uint32_t rf_flags = UINT32_C(0x01000000);
+    if(!entity) {
+        Scr_AddInt(0);
+        return;
+    }
+    source = Scr_GetEntity(0);
+    if(!source || !source->r.inuse || !source->client ||
+       source->s.number < 0 || source->s.number >= 126) {
+        Scr_AddInt(0);
+        return;
+    }
+    if(Scr_GetNumParam() >= 2)
+        rf_flags = (uint32_t)Scr_GetInt(1);
+    Scr_AddInt(CODOL_EntityStatePodiumCloneCaptured(
+        &entity->s, (unsigned)source->s.number + 1u, 4u, rf_flags));
+}
+
+static unsigned find_client_anim_tree(const char *tree_name)
+{
+    unsigned count = CODOL_ClientAnimTreeCount();
+    unsigned i;
+    if(!tree_name || !*tree_name)
+        tree_name = "player";
+    for(i = 1; i <= count && i <= CODOL_MODEL_ANIM_CLIENT_TREES; ++i) {
+        const char *name = CODOL_ClientAnimTreeName(i);
+        if(name && !Q_stricmp(name, tree_name))
+            return i;
+    }
+    return 0;
+}
+
+void CODOL_ScrCmd_PlayV461Anim(scr_entref_t ref)
+{
+    gentity_t *entity = script_model(ref, "codol_playV461Anim");
+    const char *anim_name;
+    const char *tree_name = "player";
+    int variant = 1;
+    int ani_id;
+    unsigned tree_id;
+    unsigned entry;
+    if(!entity) {
+        Scr_AddInt(0);
+        return;
+    }
+    anim_name = Scr_GetString(0);
+    if(!anim_name || !*anim_name) {
+        Scr_AddInt(0);
+        return;
+    }
+    if(Scr_GetNumParam() >= 2)
+        tree_name = Scr_GetString(1);
+    if(Scr_GetNumParam() >= 3)
+        variant = Scr_GetInt(2) ? 1 : 0;
+    ani_id = CODOL_319AnimId(anim_name);
+    tree_id = find_client_anim_tree(tree_name);
+    if(ani_id <= 0 || (unsigned)ani_id > CODOL_MODEL_ANIM_INDEX_MASK || !tree_id) {
+        Scr_AddInt(0);
+        return;
+    }
+    entry = (unsigned)ani_id | (variant ? CODOL_MODEL_ANIM_VARIANT_BIT : 0u);
+    Scr_AddInt(CODOL_EntityStateModelAnimCaptured(&entity->s, entry, tree_id));
 }
 
