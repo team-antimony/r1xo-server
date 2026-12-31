@@ -74,6 +74,7 @@ void __cdecl r1_listen_reset_loopback(void);
 int R1_ListenIsActive(void);
 int R1_ListenIsShuttingDown(void);
 int R1_ListenHasPendingWork(void);
+void R1_ListenWaitForWork(int sock_fd, int usec);
 void R1_ListenProcessCommands(void);
 int R1_ListenRecvFromClient(void *buf, int buf_cap);
 int R1_ListenSendToClient(const void *data, int len);

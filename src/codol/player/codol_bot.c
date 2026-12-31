@@ -43,6 +43,7 @@ typedef struct {
     int enabled,generation,lastTime,alive,deathTime,enemy,enemyGeneration,scriptEnemy,scriptAir;
     int acquired,lastSeen,reactionEnd,aimEnd,fireNext,adsEnd,useEnd,pathNext,stuckSince;
     int scriptGoal,pathLength,pathIndex,goalNode,pendingNotify,lastJump;
+    int holdFireUntil,scriptUseMs,scriptCoverGoal;
     /* Stuck escalation (nudge -> repath -> regoal), crowd and diagnostics. */
     int stuckLevel,nudgeUntil,nudgeSide,stuckLogged,crowdSince,crowdLogged,diagNext,stuckCount,crowdCount;
     /* Mantle attempts (bot-side C1 PM_CheckMantle probe) and ladder state. */
@@ -1291,7 +1292,11 @@ static int look_owns_view(bot_t *b,const gentity_t *self,int now)
 static void movement(bot_t *b,gentity_t *self,codol_usercmd_t *cmd,int now,const bot_difficulty_t *profile)
 {
     const float *point;float dx,dy,yaw,forward,right,len,sep[2],mx=0,my=0;int stance,departure,climbing=0,hold=0,retreating=0,atRetreat=0,fleeing=0;const codol_bot_annotation_t *annotation;
-    if(b->scriptGoal && dist2(self->client->ps.origin,b->goal)<=b->radius*b->radius){b->pathLength=0;b->pendingNotify=1;return;}
+    if(b->scriptGoal && dist2(self->client->ps.origin,b->goal)<=b->radius*b->radius){
+        if(b->scriptUseMs>0){b->useEnd=now+b->scriptUseMs;b->scriptUseMs=0;}
+        if(b->scriptCoverGoal)cmd->buttons=(cmd->buttons&~(unsigned)(SPRINT|PRONE))|CROUCH;
+        b->pathLength=0;b->pendingNotify=1;return;
+    }
     if(b->retreatKind && b->retreatNode>=0 && b->retreatNode<CODOL_BotNavCount()){
         const float *rp=CODOL_BotNavPoint(b->retreatNode);float rx=rp[0]-self->client->ps.origin[0],ry=rp[1]-self->client->ps.origin[1];
         retreating=1;atRetreat=rx*rx+ry*ry<48*48 && fabsf(rp[2]-self->client->ps.origin[2])<64;
@@ -1670,6 +1675,7 @@ int CODOL_BotBuildCommand(client_t *client,usercmd_t *native)
     movement(b,self,&cmd,now,profile);
     if(viewLog->integer==slot+1)
         Com_Printf(CON_CHANNEL_AI,"botview %d %.2f %.2f %c %d\n",now,b->sentYaw,b->sentPitch,b->lookTag?b->lookTag:'?',b->enemy);
+    if(now<b->holdFireUntil)cmd.buttons&=~(unsigned)(FIRE|MELEE);
     if(now<b->useEnd){cmd.buttons=USE;cmd.direction=0;}
 done:
     /* A scripted hold or botMovement/botAction overlays whatever the AI chose. */
@@ -1770,10 +1776,39 @@ static void set_goal(scr_entref_t ref)
     Scr_GetVector(0,point);radius=Scr_GetFloat(1);
     for(i=0;i<3;++i)if(!isfinite(point[i])){Scr_ParamError(0,"goal must be finite");return;}
     if(!isfinite(radius)||radius<0){Scr_ParamError(1,"goal radius must be finite and nonnegative");return;}
-    memcpy(b->goal,point,12);b->radius=radius;b->scriptGoal=1;b->pathNext=0;
+    memcpy(b->goal,point,12);b->radius=radius;b->scriptGoal=1;b->scriptUseMs=0;b->scriptCoverGoal=0;b->pathNext=0;
 }
-static void clear_goal(scr_entref_t ref){bot_t *b=receiver(ref);if(b){b->scriptGoal=0;b->pathLength=0;b->pathNext=0;}}
+static void clear_goal(scr_entref_t ref){bot_t *b=receiver(ref);if(b){b->scriptGoal=0;b->scriptUseMs=0;b->scriptCoverGoal=0;b->pathLength=0;b->pathNext=0;}}
 static void has_goal(scr_entref_t ref){bot_t *b=receiver(ref);if(b)Scr_AddBool(b->scriptGoal);}
+static void bot_patrol_goal(scr_entref_t ref){set_goal(ref);}
+static void bot_cover_goal(scr_entref_t ref)
+{
+    bot_t *b=receiver(ref);float point[3],radius;int i;if(!b)return;
+    if(Scr_GetNumParam()!=2){Scr_Error("codol_botCoverGoal requires position and radius");return;}
+    Scr_GetVector(0,point);radius=Scr_GetFloat(1);
+    for(i=0;i<3;++i)if(!isfinite(point[i])){Scr_ParamError(0,"goal must be finite");return;}
+    if(!isfinite(radius)||radius<0){Scr_ParamError(1,"goal radius must be finite and nonnegative");return;}
+    memcpy(b->goal,point,12);b->radius=radius;b->scriptGoal=1;b->scriptUseMs=0;b->scriptCoverGoal=1;b->pathNext=0;
+}
+static void bot_use_goal(scr_entref_t ref)
+{
+    bot_t *b=receiver(ref);float point[3],radius,secs=0.5f;int i;if(!b)return;
+    if(Scr_GetNumParam()<2||Scr_GetNumParam()>3){Scr_Error("codol_botUseGoal requires position, radius, and optional use seconds");return;}
+    Scr_GetVector(0,point);radius=Scr_GetFloat(1);
+    if(Scr_GetNumParam()==3)secs=Scr_GetFloat(2);
+    for(i=0;i<3;++i)if(!isfinite(point[i])){Scr_ParamError(0,"goal must be finite");return;}
+    if(!isfinite(radius)||radius<0){Scr_ParamError(1,"goal radius must be finite and nonnegative");return;}
+    if(!isfinite(secs)||secs<0||secs>60){Scr_ParamError(2,"use duration must be 0..60 seconds");return;}
+    memcpy(b->goal,point,12);b->radius=radius;b->scriptGoal=1;b->scriptCoverGoal=0;b->scriptUseMs=(int)(secs*1000.0f);b->pathNext=0;
+}
+static void bot_hold_fire(scr_entref_t ref)
+{
+    bot_t *b=receiver(ref);float secs;if(!b)return;
+    if(Scr_GetNumParam()!=1){Scr_Error("codol_botHoldFire requires duration in seconds");return;}
+    secs=Scr_GetFloat(0);
+    if(!isfinite(secs)||secs<0||secs>3600){Scr_ParamError(0,"hold-fire duration must be 0..3600 seconds");return;}
+    b->holdFireUntil=secs>0?svs.time+(int)(secs*1000.0f):0;
+}
 static void set_enemy(scr_entref_t ref)
 {
     bot_t *b=receiver(ref);gentity_t *enemy;const bot_difficulty_t *profile;if(!b)return;enemy=Scr_GetEntity(0);
@@ -2159,6 +2194,10 @@ void CODOL_RegisterBotMethods(void)
     Scr_AddMethod("codol_botselectweapon",bot_select_weapon,0);
     Scr_AddMethod("codol_botrewardthrow",bot_reward_throw,0);
     Scr_AddMethod("codol_botknownenemy",known_enemy,0);
+    Scr_AddMethod("codol_botpatrolgoal",bot_patrol_goal,0);
+    Scr_AddMethod("codol_botcovergoal",bot_cover_goal,0);
+    Scr_AddMethod("codol_botusegoal",bot_use_goal,0);
+    Scr_AddMethod("codol_botholdfire",bot_hold_fire,0);
     Scr_AddMethod("codol_deathgates",death_gates,0);
     Scr_AddMethod("codol_dumpownedammo",dump_owned_ammo,0);
     /* IW4x / Bot Warfare GSC usercmd bot control surface */

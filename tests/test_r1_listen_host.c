@@ -29,14 +29,28 @@ typedef void(__cdecl *fn_reset_lb_t)(void);
 
 static int g_verbose;
 static int g_minimap_errors;
+static int g_stage_init_end;
+static int g_stage_spawn_begin;
+static int g_stage_spawn_end;
+static int g_stage_spawn_rejected;
 
 static void __cdecl on_log(const char *line, void *user) {
   (void)user;
   if (strstr(line, "Not enough or too many minimap_corner"))
     g_minimap_errors++;
+  if (strstr(line, "R1_LISTEN_STAGE ")) {
+    if (strstr(line, "\"phase\":\"init\"") && strstr(line, "\"edge\":\"end\""))
+      g_stage_init_end++;
+    if (strstr(line, "\"phase\":\"spawn\"") && strstr(line, "\"edge\":\"begin\""))
+      g_stage_spawn_begin++;
+    if (strstr(line, "\"phase\":\"spawn\"") && strstr(line, "\"edge\":\"end\""))
+      g_stage_spawn_end++;
+    if (strstr(line, "\"phase\":\"spawn\"") && strstr(line, "\"edge\":\"rejected\""))
+      g_stage_spawn_rejected++;
+  }
   if (g_verbose || strstr(line, "boot timing") || strstr(line, "ERROR") ||
       strstr(line, "Error:") || strstr(line, "CoDOL map ") ||
-      strstr(line, "Listen server") ||
+      strstr(line, "Listen server") || strstr(line, "R1_LISTEN_STAGE ") ||
       strstr(line, "Not enough or too many minimap_corner")) {
     printf("  [DLL] %s", line);
     if (!line[0] || line[strlen(line) - 1] != '\n')
@@ -373,6 +387,62 @@ int main(int argc, char **argv) {
     SetCurrentDirectoryA(orig_cwd);
     return 1;
   }
+
+  /* 4b-preflight: Requesting a missing map while mp_highrise is running MUST
+   * fail pre-flight without tearing down the active match or loopback ring. */
+  {
+    int prev_rej = g_stage_spawn_rejected;
+    memset(&scfg, 0, sizeof(scfg));
+    scfg.struct_size = sizeof(scfg);
+    scfg.mapname = "mp_r1_nonexistent_preflight_999";
+    scfg.gametype = "dm";
+    scfg.cheats = 0;
+    scfg.maxclients = 18;
+    (void)fn_spawn(&scfg);
+    t0 = GetTickCount();
+    while (GetTickCount() - t0 < 3000) {
+      if (g_stage_spawn_rejected > prev_rej)
+        break;
+      Sleep(20);
+    }
+    memset(&st, 0, sizeof(st));
+    st.struct_size = sizeof(st);
+    fn_status(&st);
+    if (g_stage_spawn_rejected <= prev_rej ||
+        st.state != R1_LISTEN_STATE_RUNNING ||
+        _stricmp(st.mapname, "mp_highrise") != 0 ||
+        !strstr(st.last_error, "preflight")) {
+      fprintf(stderr,
+              "FAIL: preflight missing map did not preserve running mp_highrise "
+              "(rej=%d state=%d map='%s' err='%s')\n",
+              g_stage_spawn_rejected - prev_rej, st.state, st.mapname,
+              st.last_error);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    if (!spsc_getstatus(fn_c2s, fn_s2c, resp, sizeof(resp)) ||
+        !strstr(resp, "mp_highrise")) {
+      fprintf(stderr, "FAIL: SPSC getstatus broken after preflight rejection\n");
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    printf("OK: preflight rejected missing map without tearing down mp_highrise ('%s')\n",
+           st.last_error);
+  }
+
+  /* 4b-telemetry: Verify structured R1_LISTEN_STAGE events were emitted. */
+  if (g_stage_init_end < 1 || g_stage_spawn_begin < 1 || g_stage_spawn_end < 1) {
+    fprintf(stderr,
+            "FAIL: missing R1_LISTEN_STAGE telemetry (init_end=%d spawn_begin=%d spawn_end=%d)\n",
+            g_stage_init_end, g_stage_spawn_begin, g_stage_spawn_end);
+    fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
+    return 1;
+  }
+  printf("OK: R1_LISTEN_STAGE telemetry verified (init_end=%d spawn_begin=%d spawn_end=%d rejected=%d)\n",
+         g_stage_init_end, g_stage_spawn_begin, g_stage_spawn_end, g_stage_spawn_rejected);
   if (g_minimap_errors != 0) {
     fprintf(stderr, "FAIL: saw %d minimap_corner errors\n", g_minimap_errors);
     fn_shutdown();

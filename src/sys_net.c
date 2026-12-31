@@ -3758,7 +3758,6 @@ __optimize3 __regparm1 qboolean NET_Sleep(unsigned int usec)
 
 #ifdef R1_PROFILE_LISTEN
 	{
-		extern cvar_t *com_sv_running;
 		byte lbBuf[MAX_MSGLEN];
 		int lbLen, lbCount = 0;
 		netadr_t lbFrom;
@@ -3775,11 +3774,15 @@ __optimize3 __regparm1 qboolean NET_Sleep(unsigned int usec)
 			NET_UDPPacketEvent(&lbFrom, lbBuf, lbLen, sizeof(lbBuf));
 			++lbCount;
 		}
-		if (lbCount > 0 || R1_ListenHasPendingWork()) {
-			usec = 0;
-		} else if (com_sv_running && com_sv_running->boolean && usec > 2000) {
-			usec = 2000;
+		if (lbCount == 0 && !R1_ListenHasPendingWork() && usec > 0) {
+			R1_ListenWaitForWork((int)ip4_socket.sock, usec);
+			while (lbCount < MAX_NETPACKETS &&
+			       (lbLen = R1_ListenRecvFromClient(lbBuf, sizeof(lbBuf))) > 0) {
+				NET_UDPPacketEvent(&lbFrom, lbBuf, lbLen, sizeof(lbBuf));
+				++lbCount;
+			}
 		}
+		usec = 0;
 	}
 #endif
 
