@@ -61,6 +61,13 @@
 #define __noreturn __attribute__((noreturn))
 #endif
 
+#ifndef __cold
+#define __cold __attribute__((cold))
+#endif
+
+#ifndef __hot
+#define __hot __attribute__((hot))
+#endif
 
 #ifndef __cdecl
 #define __cdecl __attribute__((cdecl))
@@ -69,17 +76,12 @@
 #define DLL_PUBLIC __attribute__ ((visibility ("default")))
 #define DLL_LOCAL __attribute__ ((visibility ("hidden")))
 
-#ifdef __linux
-
-#define __optimize2 __attribute__ ((optimize("-O2")))
-#define __optimize3 __attribute__ ((optimize("-O3"))) __attribute__ ((noinline))
-
-
+#ifdef __GNUC__
+#define __optimize2 __hot
+#define __optimize3 __hot
 #else
-
 #define __optimize2
 #define __optimize3
-
 #endif
 
 #ifdef _MSC_VER
@@ -446,7 +448,7 @@ typedef enum {
 	ERR_SCRIPT					// script error occured
 } errorParm_t;
 
-void QDECL Com_Error( int level, const char *error, ...);
+void QDECL __cold Com_Error( int level, const char *error, ...);
 
 
 #ifndef M_PI

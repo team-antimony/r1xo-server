@@ -1,7 +1,7 @@
 
 # Also see "include/mbedtls/config.h"
 CC=gcc
-CFLAGS	?= -O2 -m32
+CFLAGS	?= -O2 -m32 -msse2 -mfpmath=sse -ffunction-sections
 WARNING_CFLAGS ?=  -Wall -W -Wdeclaration-after-statement
 LDFLAGS ?= -m32
 

@@ -3329,20 +3329,16 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
               for (k = 0; k < CODOL_PLAYER_FIELDS; ++k) {
                 unsigned off = CODOL_PlayerField(k)->offset;
                 uint32_t v = pf.field[k];
-                if (off == 0x268)
-                  placement.weapon_anim = v & 0x7FFu;
-                else if (off == 0x26c)
-                  placement.weapon_time = (int32_t)(int16_t)v;
-                else if (off == 0x270)
-                  placement.weapon_delay = (int32_t)(int16_t)v;
-                else if (off == 0x274)
-                  placement.restrict_kick = (int32_t)(int16_t)v;
-                else if (off == 0x278)
-                  placement.weaponstate = v & 63u;
-                else if (off == 0x27c)
-                  placement.weapon_latch = v & 1u;
-                else if (off == 0x280)
-                  placement.shot_count = v & 7u;
+                switch (off) {
+                case 0x268: placement.weapon_anim = v & 0x7FFu; break;
+                case 0x26c: placement.weapon_time = (int32_t)(int16_t)v; break;
+                case 0x270: placement.weapon_delay = (int32_t)(int16_t)v; break;
+                case 0x274: placement.restrict_kick = (int32_t)(int16_t)v; break;
+                case 0x278: placement.weaponstate = v & 63u; break;
+                case 0x27c: placement.weapon_latch = v & 1u; break;
+                case 0x280: placement.shot_count = v & 7u; break;
+                default: break;
+                }
               }
             } else {
               static int qa_primary_reported;
@@ -3386,20 +3382,16 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
                   for (k = 0; k < CODOL_PLAYER_FIELDS; ++k) {
                     unsigned off = CODOL_PlayerField(k)->offset;
                     uint32_t v = sf.field[k];
-                    if (off == 0x284)
-                      placement.hand1_anim = v & 0x7FFu;
-                    else if (off == 0x288)
-                      placement.hand1_time = (int32_t)(int16_t)v;
-                    else if (off == 0x28c)
-                      placement.hand1_delay = (int32_t)(int16_t)v;
-                    else if (off == 0x290)
-                      placement.hand1_restrict = (int32_t)(int16_t)v;
-                    else if (off == 0x294)
-                      placement.hand1_state = v & 63u;
-                    else if (off == 0x298)
-                      placement.hand1_latch = v & 1u;
-                    else if (off == 0x29c)
-                      placement.hand1_shot_count = v & 7u;
+                    switch (off) {
+                    case 0x284: placement.hand1_anim = v & 0x7FFu; break;
+                    case 0x288: placement.hand1_time = (int32_t)(int16_t)v; break;
+                    case 0x28c: placement.hand1_delay = (int32_t)(int16_t)v; break;
+                    case 0x290: placement.hand1_restrict = (int32_t)(int16_t)v; break;
+                    case 0x294: placement.hand1_state = v & 63u; break;
+                    case 0x298: placement.hand1_latch = v & 1u; break;
+                    case 0x29c: placement.hand1_shot_count = v & 7u; break;
+                    default: break;
+                    }
                   }
                 }
               }
@@ -3569,32 +3561,24 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
               for (k = 0; k < CODOL_PLAYER_FIELDS; ++k) {
                 unsigned off = CODOL_PlayerField(k)->offset;
                 uint32_t v = af.field[k];
-                if (off == 0x0e4)
-                  placement.corpse_index =
-                      SV_QACorpseIndex(ps->clientNum, v & 7u);
-                else if (off == 0x0c0)
-                  placement.legs_timer = v & 0xFFFFu;
+                switch (off) {
+                case 0x0e4: placement.corpse_index = SV_QACorpseIndex(ps->clientNum, v & 7u); break;
+                case 0x0c0: placement.legs_timer = v & 0xFFFFu; break;
                 /* 3.19 clients number player animations their own way
                  * (CODOL_319PlayerAnim, as the entities): QA numbers here
                  * played pt_flinch_pistol_right for a pistol shot and
                  * pb_sprint_assault for the idle stance on the player's own
                  * body (third person, killcam) */
-                else if (off == 0x0c4)
-                  placement.legs_anim = CODOL_319PlayerAnim(v);
-                else if (off == 0x0c8)
-                  placement.torso_timer = v & 0xFFFFu;
-                else if (off == 0x0cc)
-                  placement.torso_anim = CODOL_319PlayerAnim(v);
-                else if (off == 0x238)
-                  placement.sprint_button_up = v & 1u;
-                else if (off == 0x23c)
-                  placement.sprint_delay = v & 1u;
-                else if (off == 0x240)
-                  placement.last_sprint_start = (int32_t)v;
-                else if (off == 0x244)
-                  placement.last_sprint_end = (int32_t)v;
-                else if (off == 0x248)
-                  placement.sprint_max_length = v & 0xFFFFu;
+                case 0x0c4: placement.legs_anim = CODOL_319PlayerAnim(v); break;
+                case 0x0c8: placement.torso_timer = v & 0xFFFFu; break;
+                case 0x0cc: placement.torso_anim = CODOL_319PlayerAnim(v); break;
+                case 0x238: placement.sprint_button_up = v & 1u; break;
+                case 0x23c: placement.sprint_delay = v & 1u; break;
+                case 0x240: placement.last_sprint_start = (int32_t)v; break;
+                case 0x244: placement.last_sprint_end = (int32_t)v; break;
+                case 0x248: placement.sprint_max_length = v & 0xFFFFu; break;
+                default: break;
+                }
               }
             } else {
               static int qa_anim_reported;

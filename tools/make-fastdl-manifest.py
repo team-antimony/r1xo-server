@@ -7,7 +7,7 @@ Usage:
     python tools/make-fastdl-manifest.py <dir> [--kind mod|usermap] [--name <name>] [--out <path>]
 
 Only files with extensions allowed by r1-mod's FastDL client are included:
-  .ff, .iwi, .cfg, .wav, .mp3, .txt, and extensionless streamed models under models/.
+  .ff, .iwi, .iwd, .gfx, .cfg, .wav, .mp3, .txt, and extensionless streamed models under models/.
 """
 import argparse
 import hashlib
@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 import sys
 
-ALLOWED_EXTS = {'.ff', '.iwi', '.cfg', '.wav', '.mp3', '.txt'}
+ALLOWED_EXTS = {'.ff', '.iwi', '.iwd', '.gfx', '.cfg', '.wav', '.mp3', '.txt'}
 SAFE_NAME_RE = re.compile(r'^[A-Za-z0-9_.-]+$')
 
 

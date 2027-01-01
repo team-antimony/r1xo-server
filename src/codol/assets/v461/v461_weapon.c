@@ -307,28 +307,23 @@ done_fields:
   return 1;
 }
 
-static void load_zone_weapons(const v461_ncs_paths_t *paths,
-                              const char *zone_name, int is_map_zone) {
-  codol_zone_t z;
+static void load_zone_weapons_opened(codol_zone_t *z) {
   codol_load_blocks_t blocks;
   unsigned i, failed_asset = 0;
   int have_blocks = 0;
-  memset(&z, 0, sizeof(z));
   memset(&blocks, 0, sizeof(blocks));
-  if (!V461_OpenZone(paths, zone_name, is_map_zone, &z))
-    return;
-  if (CODOL_ReplayZone(&z, &blocks, &failed_asset)) {
+  if (CODOL_ReplayZone(z, &blocks, &failed_asset)) {
     have_blocks = 1;
-  } else if (CODOL_BeginZoneReplay(&z, &blocks)) {
+  } else if (CODOL_BeginZoneReplay(z, &blocks)) {
     have_blocks = 1;
-    for (i = 0; i < z.asset_count; ++i) {
-      if (CODOL_ReplayZoneAsset(&z, i, &blocks) != 1)
+    for (i = 0; i < z->asset_count; ++i) {
+      if (CODOL_ReplayZoneAsset(z, i, &blocks) != 1)
         break;
     }
   }
-  for (i = 0; i < z.asset_count; ++i) {
+  for (i = 0; i < z->asset_count; ++i) {
     codol_asset_t a;
-    if (!CODOL_ZoneAsset(&z, i, &a))
+    if (!CODOL_ZoneAsset(z, i, &a))
       break;
     if (a.type == V461_ASSET_WEAPON)
       parse_weapon_from_zone(&a, have_blocks ? &blocks : NULL);
@@ -342,6 +337,28 @@ static void load_zone_weapons(const v461_ncs_paths_t *paths,
     }
     CODOL_FreeLoadBlocks(&blocks);
   }
+}
+
+static void load_zone_weapons(const v461_ncs_paths_t *paths,
+                              const char *zone_name, int is_map_zone) {
+  codol_zone_t z;
+  memset(&z, 0, sizeof(z));
+  if (!V461_OpenZone(paths, zone_name, is_map_zone, &z))
+    return;
+  load_zone_weapons_opened(&z);
+  CODOL_CloseZone(&z);
+}
+
+static void load_zone_weapons_file(const v461_ncs_paths_t *paths,
+                                   const char *ff_path) {
+  codol_zone_t z;
+  if (!ff_path || !ff_path[0])
+    return;
+  memset(&z, 0, sizeof(z));
+  if (!CODOL_OpenFastFile(&z, ff_path,
+                          (paths && paths->client_exe) ? paths->client_exe : ""))
+    return;
+  load_zone_weapons_opened(&z);
   CODOL_CloseZone(&z);
 }
 
@@ -359,6 +376,9 @@ int V461_WeaponBuildFromPaths(const v461_ncs_paths_t *paths,
     return 0;
 
   clear_weapons();
+  /* Active mod.ff overrides win (parse_weapon_from_zone is first-wins). */
+  if (paths->mod_ff && paths->mod_ff[0])
+    load_zone_weapons_file(paths, paths->mod_ff);
   if (mapname && mapname[0])
     load_zone_weapons(paths, mapname, 1);
   snprintf(gt, sizeof(gt), "common_gametype_%s", cat);

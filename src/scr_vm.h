@@ -737,7 +737,7 @@ extern char* (__cdecl *Scr_GetLocalizedString)(unsigned int arg);
  * Throws script runtime error with 'string' description.
  * Asterisk points to function name.
  */
-void __cdecl Scr_Error( const char *string);
+void __cdecl __cold Scr_Error( const char *string);
 void __cdecl Scr_SetLoading( qboolean );
 
 /* Scr_ParamError
@@ -745,14 +745,14 @@ void __cdecl Scr_SetLoading( qboolean );
  * Throws script runtime error with 'string' description.
  * Asterisk points to 'paramNum' function parameter.
  */
-void __cdecl Scr_ParamError( int paramNum, const char *string);
+void __cdecl __cold Scr_ParamError( int paramNum, const char *string);
 
 /* Scr_ObjectError
  *
  * Throws script runtime error with 'string' description.
  * Asterisk points to function caller.
  */
-void __cdecl Scr_ObjectError( const char *string);
+void __cdecl __cold Scr_ObjectError( const char *string);
 
 void __cdecl Scr_AddInt(int value);
 void __cdecl Scr_AddFloat(float);

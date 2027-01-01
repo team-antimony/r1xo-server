@@ -932,14 +932,22 @@ static void extract_menu_item(fileHandle_t f, const ItemDef_t *i)
     /* TODO_later: ItemDef_t.focusSound was not used. */
     WRITE_ITEMDEF_FIELD_KEYWORD("feeder", g_ListBoxFeeder, i->feeder);
     
-    if (i->type == ITEM_TYPE_LISTBOX)
+    switch (i->type) {
+    case ITEM_TYPE_LISTBOX:
         extract_menu_item_listbox(f, i->typeData.listBox);
-    else if (i->type == ITEM_TYPE_EDITFIELD)
+        break;
+    case ITEM_TYPE_EDITFIELD:
         extract_menu_item_editfield(f, i->typeData.editField);
-    else if (i->type == ITEM_TYPE_MULTI)
+        break;
+    case ITEM_TYPE_MULTI:
         extract_menu_item_multi(f, &i->typeData);
-    else if (i->type == ITEM_TYPE_DVARENUM)
+        break;
+    case ITEM_TYPE_DVARENUM:
         extract_menu_item_dvarenum(f, &i->typeData);
+        break;
+    default:
+        break;
+    }
     
     WRITE_ITEMDEF_FIELD_EXPRESSION("text", i->textExp);
     WRITE_ITEMDEF_FIELD_EXPRESSION("material", i->materialExp);

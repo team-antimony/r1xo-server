@@ -303,25 +303,39 @@ extern "C" int CODOL_ActorSetField(unsigned classnum, int entnum, int offset)
     }
     codol_actor_lifetime_t *a = CODOL_ActorForEntity(&g_entities[entnum]);
     if (!a) return 0;
-    if(offset==0x800d){Scr_Error("lookaheaddir is owned by native path following");return 1;}
-    if(offset==0x800c){float value=Scr_GetFloat(0);if(!isfinite(value)||value<0)Scr_ParamError(0,"stopanimdistsq must be finite and nonnegative");else a->stopAnimDistSq=value;return 1;}
-    if(offset==0x800b){Scr_SetString(&a->weaponName,Scr_GetConstString(0));return 1;}
-    if(offset==0x8009){a->ignoreAll=Scr_GetInt(0)!=0;if(a->ignoreAll)CODOL_ActorSetEnemy(a->entity,NULL);return 1;}
-    if(offset==0x800a){Scr_Error("script_owner is managed through setentityowner");return 1;}
-    if (offset == 0x8008) {
-        Scr_Error("actor damageyaw is owned by native damage processing");return 1;
+    switch (offset) {
+    case 0x800d:
+        Scr_Error("lookaheaddir is owned by native path following");
+        return 1;
+    case 0x800c: {
+        float value = Scr_GetFloat(0);
+        if (!isfinite(value) || value < 0) Scr_ParamError(0, "stopanimdistsq must be finite and nonnegative");
+        else a->stopAnimDistSq = value;
+        return 1;
     }
-    if (offset == 0x8007) {
+    case 0x800b:
+        Scr_SetString(&a->weaponName, Scr_GetConstString(0));
+        return 1;
+    case 0x8009:
+        a->ignoreAll = Scr_GetInt(0) != 0;
+        if (a->ignoreAll) CODOL_ActorSetEnemy(a->entity, NULL);
+        return 1;
+    case 0x800a:
+        Scr_Error("script_owner is managed through setentityowner");
+        return 1;
+    case 0x8008:
+        Scr_Error("actor damageyaw is owned by native damage processing");
+        return 1;
+    case 0x8007: {
         float distance = Scr_GetFloat(0);
         if (!isfinite(distance) || distance < 0) Scr_ParamError(0, "meleeattackdist must be finite and nonnegative");
         else a->meleeAttackDistance = distance;
         return 1;
     }
-    if (offset == 0x8005) {
+    case 0x8005:
         a->safeToChangeScript = Scr_GetInt(0) != 0;
         return 1;
-    }
-    if (offset == 0x8006) {
+    case 0x8006: {
         float rate = Scr_GetFloat(0);
         if (!isfinite(rate) || rate <= 0 || rate > 5) {
             Scr_ParamError(0, "actor animation rate exceeds native animation command range (0,5]");
@@ -330,11 +344,11 @@ extern "C" int CODOL_ActorSetField(unsigned classnum, int entnum, int offset)
         a->animationRate = rate;
         return 1;
     }
-    if (offset == 0x8002) {
+    case 0x8002:
         Scr_Error("actor enemy is read-only; native perception owns enemy selection");
         return 1;
-    }
-    if (offset == 0x8003 || offset == 0x8004) {
+    case 0x8003:
+    case 0x8004: {
         float number = Scr_GetFloat(0);
         if (!isfinite(number) || number < 0) {
             Scr_ParamError(0, "actor goal dimension must be finite and >= 0");
@@ -345,8 +359,8 @@ extern "C" int CODOL_ActorSetField(unsigned classnum, int entnum, int offset)
         a->goalNotified = 0;
         return 1;
     }
-    const char *value = Scr_GetString(0);
-    if (offset == 0x8000) {
+    case 0x8000: {
+        const char *value = Scr_GetString(0);
         for (unsigned i = 0; i < CODOL_SENTIENT_TEAM_COUNT; ++i)
             /* T5 _dogs::dog_manager_get_team returns "free" in a non-team
              * game; T5 sentients carry TEAM_FREE. Here FFA players are team
@@ -360,7 +374,8 @@ extern "C" int CODOL_ActorSetField(unsigned classnum, int entnum, int offset)
         Scr_Error("actor team: unknown native sentient team");
         return 1;
     }
-    if (offset == 0x8001) {
+    case 0x8001: {
+        const char *value = Scr_GetString(0);
         const codol_actor_species_t *row = CODOL_ActorSpeciesByName(value);
         if (!row) {
             Scr_Error("actor type: no such native actor species");
@@ -371,8 +386,10 @@ extern "C" int CODOL_ActorSetField(unsigned classnum, int entnum, int offset)
          * actual DObj is initialized. T5 species zero is NOT a C1 tree index. */
         return 1;
     }
-    Scr_Error("actor field: invalid registered field offset");
-    return 1;
+    default:
+        Scr_Error("actor field: invalid registered field offset");
+        return 1;
+    }
 }
 extern "C" void CODOL_ActorGetField(unsigned classnum, int entnum, int offset)
 {
@@ -393,24 +410,27 @@ extern "C" void CODOL_ActorGetField(unsigned classnum, int entnum, int offset)
     }
     codol_actor_lifetime_t *a = CODOL_ActorForEntity(&g_entities[entnum]);
     if (!a) return;
-    if(offset==0x800d){Scr_AddVector(a->lookAheadDir);return;}
-    if(offset==0x800c){Scr_AddFloat(a->stopAnimDistSq);return;}
-    if(offset==0x800b){Scr_AddString(a->weaponName?SL_ConvertToString(a->weaponName):"");return;}
-    if(offset==0x8009){Scr_AddBool(a->ignoreAll);return;}
-    if(offset==0x800a){if(a->entity->r.ownerNum.isDefined())Scr_AddEntity(a->entity->r.ownerNum.ent());return;}
-    if (offset == 0x8000 && (unsigned)a->sentient->team < CODOL_SENTIENT_TEAM_COUNT)
-        Scr_AddString(ActorTeamNames[a->sentient->team]);
-    else if (offset == 0x8001 && a->species)
-        Scr_AddString(a->species->name);
-    else if (offset == 0x8002) {
+    switch (offset) {
+    case 0x800d: Scr_AddVector(a->lookAheadDir); break;
+    case 0x800c: Scr_AddFloat(a->stopAnimDistSq); break;
+    case 0x800b: Scr_AddString(a->weaponName ? SL_ConvertToString(a->weaponName) : ""); break;
+    case 0x8009: Scr_AddBool(a->ignoreAll); break;
+    case 0x800a: if (a->entity->r.ownerNum.isDefined()) Scr_AddEntity(a->entity->r.ownerNum.ent()); break;
+    case 0x8000: if ((unsigned)a->sentient->team < CODOL_SENTIENT_TEAM_COUNT) Scr_AddString(ActorTeamNames[a->sentient->team]); break;
+    case 0x8001: if (a->species) Scr_AddString(a->species->name); break;
+    case 0x8002: {
         gentity_s *enemy = CODOL_ActorEnemy(&g_entities[entnum]);
         if (enemy) Scr_AddEntity(enemy);
-    } else if (offset == 0x8003) Scr_AddFloat(a->goalRadius);
-    else if (offset == 0x8004) Scr_AddFloat(a->goalHeight);
-    else if (offset == 0x8005) Scr_AddBool(a->safeToChangeScript);
-    else if (offset == 0x8006) Scr_AddFloat(a->animationRate);
-    else if (offset == 0x8007) Scr_AddFloat(a->meleeAttackDistance);
-    else if (offset == 0x8008) Scr_AddFloat(a->damageYaw);
+        break;
+    }
+    case 0x8003: Scr_AddFloat(a->goalRadius); break;
+    case 0x8004: Scr_AddFloat(a->goalHeight); break;
+    case 0x8005: Scr_AddBool(a->safeToChangeScript); break;
+    case 0x8006: Scr_AddFloat(a->animationRate); break;
+    case 0x8007: Scr_AddFloat(a->meleeAttackDistance); break;
+    case 0x8008: Scr_AddFloat(a->damageYaw); break;
+    default: break;
+    }
 }
 
 gentity_s *CODOL_ActorEnemy(gentity_s *entity)

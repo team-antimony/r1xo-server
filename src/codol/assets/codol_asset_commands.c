@@ -920,6 +920,7 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   size_t roots, count = 0, i, failed = 0;
   unsigned asset = UINT32_MAX;
   int n, category_changed, zarena, has_mod_ff;
+  int t_start_ms = Sys_Milliseconds(), t_resolve_ms, t_mount_ms;
   mod_ff[0] = 0;
   has_mod_ff = CODOL_ResolveModFastFile(mod_ff, sizeof(mod_ff));
   if (!map || !*map || !zone_type)
@@ -1154,6 +1155,7 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
 #endif
   Q_strncpyz(previous_zone, mounted_zone, sizeof(previous_zone));
   category_changed = *previous_zone && strcmp(previous_zone, zone_type) != 0;
+  t_resolve_ms = Sys_Milliseconds() - t_start_ms;
   if (!CODOL_ReplaceRuntimeZoneSources(sources, count, key_path, 1, &failed,
                                        &asset)) {
     const char *zname =
@@ -1190,10 +1192,14 @@ int CODOL_LoadMapArchivesEx(const char *map, const char *session_map,
   Q_strncpyz(mounted_session, session ? session : "", sizeof(mounted_session));
   Q_strncpyz(mounted_zone, zone_type, sizeof(mounted_zone));
   Q_strncpyz(mounted_mod_ff, mod_ff, sizeof(mounted_mod_ff));
+  t_mount_ms = Sys_Milliseconds() - t_start_ms;
   Com_Printf(CON_CHANNEL_SYSTEM,
              "CoDOL native map archives mounted: %u (%s%s%s, %s)\n",
              (unsigned)count, level, session ? " + " : "",
              session ? session : "", zone_type);
+  Com_Printf(CON_CHANNEL_SYSTEM,
+             "CoDOL map load timings: resolve_ms=%d mount_ms=%d total_ms=%d\n",
+             t_resolve_ms, t_mount_ms - t_resolve_ms, t_mount_ms);
   return 1;
 }
 int CODOL_LoadMapArchives(const char *map, const char *zone_type) {
