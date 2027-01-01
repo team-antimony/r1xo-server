@@ -193,8 +193,15 @@ killcam(
 	self.kc_icon.alpha = 0;
 	if ( isDefined( self.kc_timer ) )
 	{
-		self.kc_timer setTenthsTimer( killcamlength );
-		self.kc_timer.alpha = 1;
+		if ( level.showingFinalKillcam )
+		{
+			self.kc_timer setTenthsTimer( killcamlength );
+			self.kc_timer.alpha = 1;
+		}
+		else
+		{
+			self.kc_timer.alpha = 0;
+		}
 	}
 
 	self thread spawnedKillcamCleanup();
