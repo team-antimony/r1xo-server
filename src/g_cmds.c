@@ -695,10 +695,10 @@ void __cdecl Cmd_MenuResponse_f(gentity_t *pEnt) {
        * dmz_loadout_drag at slot >= 32) first, falling back to QA/server menu
        * slots for 0..31. */
       const char *name = CODOL_319MenuName((unsigned)iMenuIndex);
-      if (!name && iMenuIndex < 32) {
+      if (!name) {
         name = CODOL_QAGamestateProbeEnabled()
                    ? CODOL_QAMenuName((unsigned)iMenuIndex)
-                   : CODOL_ServerMenuName((unsigned)iMenuIndex);
+                   : (iMenuIndex < 32 ? CODOL_ServerMenuName((unsigned)iMenuIndex) : NULL);
       }
       if (name)
         Q_strncpyz(szMenuName, name, sizeof(szMenuName));

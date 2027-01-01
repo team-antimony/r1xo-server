@@ -191,6 +191,11 @@ killcam(
 
 	self.kc_othertext.alpha = 0;
 	self.kc_icon.alpha = 0;
+	if ( isDefined( self.kc_timer ) )
+	{
+		self.kc_timer setTenthsTimer( killcamlength );
+		self.kc_timer.alpha = 1;
+	}
 
 	self thread spawnedKillcamCleanup();
 
@@ -440,6 +445,9 @@ killcamCleanup( clearState )
 	if(isDefined(self.kc_othertext))
 		self.kc_othertext.alpha = 0;
 
+	if(isDefined(self.kc_timer))
+		self.kc_timer.alpha = 0;
+
 	self.killcam = undefined;
 
 	if ( !level.gameEnded )
@@ -590,6 +598,25 @@ initKCElements()
 		self.kc_icon.sort = 1; // force to draw after the bars
 		self.kc_icon.foreground = true;
 		self.kc_icon.hideWhenInMenu = true;		
+	}
+
+	if ( !isDefined( self.kc_timer ) )
+	{
+		self.kc_timer = newClientHudElem(self);
+		self.kc_timer.archived = false;
+		self.kc_timer.x = 0;
+		self.kc_timer.y = 26;
+		self.kc_timer.alignX = "center";
+		self.kc_timer.alignY = "top";
+		self.kc_timer.horzAlign = "center_adjustable";
+		self.kc_timer.vertAlign = "top_adjustable";
+		self.kc_timer.sort = 10;
+		self.kc_timer.font = "font8";
+		self.kc_timer.fontscale = 1.6;
+		self.kc_timer.color = (0, 0, 0);
+		self.kc_timer.foreground = true;
+		self.kc_timer.hideWhenInMenu = true;
+		self.kc_timer.alpha = 0;
 	}
 
 }
