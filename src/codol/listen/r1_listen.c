@@ -355,6 +355,7 @@ static DWORD WINAPI listen_server_thread(LPVOID param) {
       "set codol_319TraceAnims 0\n"
       "set scr_game_playerwaittime 15\n"
       "set scr_game_matchstarttime 5\n"
+      "set scr_r1xo_wait_for_human 1\n"
       "set scr_codol_bots 0\n"
       "set sv_botNames \"botnames.txt\"\n"
       "set codol_319Tables \"mp/coAbilityModifiersTable.csv mp/coPerkStatsTable.csv "

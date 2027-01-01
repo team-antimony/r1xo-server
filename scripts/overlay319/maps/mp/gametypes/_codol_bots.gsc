@@ -1203,18 +1203,34 @@ maintainBots()
     {
         bots = [];
         humans = 0;
+        humansSpawned = 0;
         players = getEntArray( "player", "classname" );
         foreach ( player in players )
         {
             if ( isCombatBot( player ) )
                 bots[bots.size] = player;
             else if ( !player.isbot )
+            {
                 humans++;
+                if ( isDefined( player.hasSpawned ) && player.hasSpawned )
+                    humansSpawned++;
+            }
         }
         game["codolBotsLast"] = bots.size; // for the next game's start (see above)
         // Test hook, idle unless set: pretend this many more real players are on.
-        humans += getDvarInt( "scr_codol_botfill_testhumans" );
+        testHumans = getDvarInt( "scr_codol_botfill_testhumans" );
+        humans += testHumans;
+        humansSpawned += testHumans;
+        waitVal = getDvar( "scr_r1xo_wait_for_human" );
+        waitForHuman = ( waitVal == "" || getDvarInt( "scr_r1xo_wait_for_human" ) != 0 );
         fill = getDvarInt( "scr_codol_botfill" );
+        if ( waitForHuman && humansSpawned <= 0 )
+        {
+            if ( fill > 0 && humans <= 0 && bots.size > 0 )
+                removeBots( bots, bots.size );
+            wait 0.25;
+            continue;
+        }
         if ( fill > 0 )
         {
             desired = 0;

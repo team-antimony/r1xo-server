@@ -326,7 +326,7 @@ def main() -> int:
             "mp_warm_transition",
             "mp_seatown",
             "war",
-            ["+set scr_codol_bots 2"],
+            ["+set scr_codol_bots 2", "+set scr_r1xo_wait_for_human 0"],
             [("map mp_killhouse_sh", "mp_killhouse_sh"), ("fast_restart", "mp_killhouse_sh")],
             [],
         ),

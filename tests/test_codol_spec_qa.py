@@ -249,6 +249,7 @@ def qa_cvars(developer, bots):
         ("developer", str(developer)),
         ("developer_script", str(developer)),
         ("scr_codol_bots", str(bots)),
+        ("scr_r1xo_wait_for_human", "0"),
         ("scr_dm_scorelimit", "0"),
         ("scr_dm_timelimit", "0"),
         ("scr_combat_scorelimit", "0"),

@@ -50,7 +50,8 @@ def run_tier(root, install, client, exe, tier):
                    "+set", "codol_sessionMap", "mp_killhouse_sh", "+set", "g_gametype", "dm",
                    "+set", "scr_dm_scorelimit", "0", "+set", "scr_dm_timelimit", "0",
                    "+set", "scr_combat_scorelimit", "0", "+set", "scr_combat_timelimit", "0",
-                   "+set", "scr_codol_bots", "9", "+set", "sv_botDifficulty", tier,
+                   "+set", "scr_codol_bots", "9", "+set", "scr_r1xo_wait_for_human", "0",
+                   "+set", "sv_botDifficulty", tier,
                    "+map", "mp_killhouse_sh"]
         with (scratch / "stdout").open("wb") as out, (scratch / "stderr").open("wb") as err:
             process = subprocess.Popen(command, cwd=exe.parent, stdin=subprocess.DEVNULL,

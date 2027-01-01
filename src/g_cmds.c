@@ -464,6 +464,7 @@ void __cdecl Cmd_UFO_f(gentity_t *ent) {
       v1 = va("%c \"%s\"", 101, "GAME_UFOOFF");
     } else {
       ent->client->ufo = qtrue;
+      ent->client->noclip = qfalse;
       v1 = va("%c \"%s\"", 101, "GAME_UFOON");
     }
     SV_GameSendServerCommand(ent - g_entities, 0, v1);
@@ -487,6 +488,7 @@ void __cdecl Cmd_Noclip_f(gentity_t *ent) {
       v1 = va("%c \"%s\"", 101, "GAME_NOCLIPOFF");
     } else {
       ent->client->noclip = qtrue;
+      ent->client->ufo = qfalse;
       v1 = va("%c \"%s\"", 101, "GAME_NOCLIPON");
     }
     SV_GameSendServerCommand(ent - g_entities, 0, v1);
