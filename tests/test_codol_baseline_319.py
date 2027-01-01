@@ -123,6 +123,13 @@ class RecentRegressionGuardsTests(unittest.TestCase):
         sv_snap = read_text("src/sv_snapshot.c")
         self.assertIn("CODOL_PlayerNameDeliveredToClient", sv_main)
         self.assertIn("CODOL_PlayerNameDeliveredToClient", sv_snap)
+        m = re.search(r"SV_WriteQAProbeMessage\s*\([^)]*\)\s*\{.*?\n\}", sv_snap, re.S)
+        self.assertIsNotNone(m, "SV_WriteQAProbeMessage not found in sv_snapshot.c")
+        self.assertIn(
+            "CODOL_RefreshServerPlayerNames();",
+            m.group(0),
+            "SV_WriteQAProbeMessage must refresh player names on live snapshots (SV_SendClientMessages bypasses SV_SendClientSnapshot)",
+        )
 
     def test_ffa_outcome_notify_non_overlapping_layout(self):
         hm = read_text("scripts/overlay319/maps/mp/gametypes/_hud_message.gsc")
