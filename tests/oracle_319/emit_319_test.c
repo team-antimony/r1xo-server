@@ -481,6 +481,57 @@ int main(int argc, char **argv)
         write_file(out_dir, "fx_on_tag.bin", msg.data, (size_t)msg.cursize);
     }
 
-    printf("emit_319_test: emitted 9 snapshots cleanly\n");
+    /* 8. Actor corpse (eType 21): full + delta exercising +88 (slot|tree<<8|body<<16),
+     * TR_RAGDOLL (10) at +12/+48, and codec -56 attachment pairs at +108/+112. */
+    {
+        codol_319_entity_t corpse_full, corpse_delta;
+        memset(&corpse_full, 0, sizeof(corpse_full));
+        corpse_full.number = 51;
+        corpse_full.etype = 21;
+        corpse_full.server_time = 10500;
+        set_ent_field(&corpse_full, 12, 10u);  /* pos.trType = TR_RAGDOLL */
+        set_ent_field(&corpse_full, 48, 10u);  /* apos.trType = TR_RAGDOLL */
+        set_ent_field(&corpse_full, 24, f2u(135.0f));
+        set_ent_field(&corpse_full, 28, f2u(505.0f));
+        set_ent_field(&corpse_full, 32, f2u(16.0f));
+        set_ent_field(&corpse_full, 88, 3u | (2u << 8) | (412u << 16));
+        set_ent_field(&corpse_full, 108, 517u | (621u << 16));
+        set_ent_field(&corpse_full, 112, 703u | (0u << 16));
+        memset(&msg, 0, sizeof(msg));
+        msg.data = buf; msg.maxsize = sizeof(buf);
+        memset(&snap, 0, sizeof(snap));
+        snap.reliable_ack = 10;
+        snap.server_time = 10500;
+        snap.ps = &ps;
+        snap.center = center;
+        snap.entities = &corpse_full; snap.nentities = 1;
+        if (!CODOL_Write319Snapshot(&msg, &snap)) {
+            fprintf(stderr, "actor_corpse failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        write_file(out_dir, "actor_corpse.bin", msg.data, (size_t)msg.cursize);
+
+        corpse_delta = corpse_full;
+        corpse_delta.server_time = 10550;
+        set_ent_field(&corpse_delta, 108, 517u | (644u << 16)); /* hi changed, lo unchanged */
+        set_ent_field(&corpse_delta, 112, 0u | (719u << 16));   /* lo cleared, hi set */
+        memset(&msg, 0, sizeof(msg));
+        msg.data = buf; msg.maxsize = sizeof(buf);
+        memset(&snap, 0, sizeof(snap));
+        snap.reliable_ack = 11;
+        snap.server_time = 10550;
+        snap.delta_num = 1;
+        snap.ps = &ps;
+        snap.center = center;
+        snap.entities = &corpse_delta; snap.nentities = 1;
+        snap.old = &corpse_full; snap.old_n = 1;
+        if (!CODOL_Write319Snapshot(&msg, &snap)) {
+            fprintf(stderr, "actor_corpse_delta failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        write_file(out_dir, "actor_corpse_delta.bin", msg.data, (size_t)msg.cursize);
+    }
+
+    printf("emit_319_test: emitted 11 snapshots cleanly\n");
     return 0;
 }

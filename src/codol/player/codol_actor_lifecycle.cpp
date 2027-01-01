@@ -246,6 +246,7 @@ codol_actor_lifetime_t *CODOL_ActorAllocate(gentity_s *entity, int team)
     a->deathTime = -1;
     a->lastMeleeTime = -1;
     a->talkMask = -1;
+    memset(&entity->s.lerp.u.actor, 0, sizeof(entity->s.lerp.u.actor));
     entity->s.lerp.u.actor.actorSlot = (int)slot;
     return a;
 }
@@ -3164,6 +3165,9 @@ static int ActorBecomeCorpse(gentity_s *entity)
     entity->s.eType=ET_ACTOR_CORPSE;
     entity->s.lerp.u.actor.actorSlot=(int)index;
     entity->s.lerp.u.actor.treeSelector=(int)treeSelector;
+    entity->s.lerp.u.actor.bodyModel=(uint16_t)entity->model;
+    for(unsigned p=0;p<4;++p)
+        entity->s.lerp.u.actor.attachModels[p]=entity->attachModelNames[p];
     entity->r.contents=CONTENTS_CORPSE;
     entity->clipmask=0x820011;
     entity->takedamage=0;

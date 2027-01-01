@@ -224,6 +224,17 @@ static int entity_seed(void *context,const entityState_t *source,codol_snapshot_
          * identity here belongs to this captured entity, never a live lookup. */
         return source->lerp.u.actor.actorSlot>=0 && source->lerp.u.actor.actorSlot<32 &&
                source->lerp.u.actor.treeSelector>=0 && source->lerp.u.actor.treeSelector<5;
+    case ET_ACTOR_CORPSE: {
+        int body=source->lerp.u.actor.bodyModel ?
+            CODOL_ServerModelToWire((unsigned)source->lerp.u.actor.bodyModel) : 0;
+        unsigned attach[4]={0,0,0,0},p;
+        if(body<=0) return 0;
+        for(p=0;p<4;++p) if(source->lerp.u.actor.attachModels[p]) {
+            int pm=CODOL_ServerModelToWire((unsigned)source->lerp.u.actor.attachModels[p]);
+            if(pm>0) attach[p]=(unsigned)pm;
+        }
+        return CODOL_OverlayEngineActorCorpse(&out->state,source,(unsigned)body,attach);
+    }
     case ET_FX: {
         int effect=CODOL_ServerByteEffectToWire((unsigned)source->un1.helicopterStage);
         return effect>0 && CODOL_OverlayEngineTriggeredEffect(&out->state,source,(unsigned)effect);

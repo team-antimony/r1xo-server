@@ -577,11 +577,14 @@ static int SV_319EntityType(const entityState_t *es, unsigned c1_type) {
     return (int)c1_type;
   if (c1_type <= 20 && c1_type + 1 < 19)
     return (int)c1_type + 1;
-  /* the actor entity (QA / 3.19 eType 19, the engine's 18): sent only with its
-   * composition record (SV_319BuildActor). Its spawner (20) and corpse (21) are
-   * still left out. */
+  /* the actor entity (QA / 3.19 eType 19, engine 18) is sent with its
+   * composition record (SV_319BuildActor); its corpse (3.19 eType 21, engine
+   * 20) carries its slot, tree selector, body model (+88) and attachment
+   * models (+108/+112). Its spawner (20) stays server-only. */
   if (c1_type == 18)
     return 19;
+  if (c1_type == 20)
+    return 21;
   return -1;
 }
 
@@ -1313,6 +1316,33 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
       }
       for (w = 0; w < sizeof(anim_words) / sizeof(anim_words[0]); ++w)
         sv_319_set(e, anim_words[w], 0);
+    }
+    if (type == 21) {
+      /* actor corpse (retail 3.19 sub_530AF0 / sub_530E70 / sub_52FBE0):
+       * +88 = corpseSlot (byte 0) | treeSelector (byte 1) | bodyModel319 (hi16)
+       * +108 / +112 (-56) = four 10-bit 3.19 attachment model indices. */
+      uint32_t w88 = sv_319_get(e, 88);
+      uint32_t p108 = sv_319_get(e, 108), p112 = sv_319_get(e, 112);
+      unsigned slot = w88 & 0xFFu, tree = (w88 >> 8) & 0xFFu;
+      unsigned body = SV_319Model((w88 >> 16) & 0xFFFFu);
+      unsigned a0, a1, a2, a3;
+      if (!body || body > 1023u || slot >= 32u || tree >= 5u)
+        return 0;
+      sv_319_set(e, 88, slot | (tree << 8) | (body << 16));
+      a0 = SV_319Model(p108 & 0xFFFFu);
+      a1 = SV_319Model((p108 >> 16) & 0xFFFFu);
+      a2 = SV_319Model(p112 & 0xFFFFu);
+      a3 = SV_319Model((p112 >> 16) & 0xFFFFu);
+      if (a0 > 1023u)
+        a0 = 0;
+      if (a1 > 1023u)
+        a1 = 0;
+      if (a2 > 1023u)
+        a2 = 0;
+      if (a3 > 1023u)
+        a3 = 0;
+      sv_319_set(e, 108, a0 | (a1 << 16));
+      sv_319_set(e, 112, a2 | (a3 << 16));
     }
     if (type == 13 || type == 15) {
       /* helicopter / vehicle. +88 is (definition << 4 | instance); the engine's

@@ -173,6 +173,20 @@ def main():
         assert e50.get(192) == 115 and e50.get(196) == expected_packed, f"EV_STOP_FX_ON_TAG mismatch: ev={e50.get(192)} parm={e50.get(196)}"
         print(f"PASS fx_on_tag: {m7['bytes_read']} bytes, EV_PLAY_FX_ON_TAG(113) & EV_STOP_FX_ON_TAG(115) packed={expected_packed:#x} (fx=22, bone=47), exact EOF")
 
+        # 9. Actor corpse (eType 21) full + delta with TR_RAGDOLL and codec -56 attach pairs
+        m8 = o2.parse_server_message(open(os.path.join(tmp, "actor_corpse.bin"), "rb").read(), msg_seq=10)
+        e51 = m8["snapshots"][0]["entities"][51]
+        assert e51.get(4) == 21, f"corpse eType mismatch: {e51.get(4)}"
+        assert e51.get(12) == 10 and e51.get(48) == 10, f"corpse TR_RAGDOLL mismatch: {e51.get(12)}/{e51.get(48)}"
+        assert e51.get(88) == (3 | (2 << 8) | (412 << 16)), f"corpse +88 mismatch: {e51.get(88):#x}"
+        assert e51.get(108) == (517 | (621 << 16)), f"corpse +108 mismatch: {e51.get(108):#x}"
+        assert e51.get(112) == 703, f"corpse +112 mismatch: {e51.get(112):#x}"
+        m8d = o2.parse_server_message(open(os.path.join(tmp, "actor_corpse_delta.bin"), "rb").read(), msg_seq=11)
+        e51d = m8d["snapshots"][0]["entities"][51]
+        assert e51d.get(108) == (517 | (644 << 16)), f"corpse delta +108 mismatch: {e51d.get(108):#x}"
+        assert e51d.get(112) == (719 << 16), f"corpse delta +112 mismatch: {e51d.get(112):#x}"
+        print(f"PASS actor_corpse: full {m8['bytes_read']}B + delta {m8d['bytes_read']}B, eType 21 +88/-56/TR_RAGDOLL, exact EOF")
+
 
 if __name__ == "__main__":
     main()

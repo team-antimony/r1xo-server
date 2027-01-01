@@ -323,6 +323,10 @@ int CODOL_OverlayEnginePlayerEntityFlags(codol_entity_state_t *,const entityStat
  * body pose, part visibility and ragdoll producers require separate mapping
  * before the server frame resolver can admit corpse entities. */
 int CODOL_OverlayEngineCorpseIdentity(codol_entity_state_t *,const entityState_t *);
+/* Captured actor corpse identity: slot (+58 byte 0), treeSelector (+58 byte 1),
+ * body model (+58 high word), and up to four attached models (+6c / +70). */
+int CODOL_OverlayEngineActorCorpse(codol_entity_state_t *,const entityState_t *,
+                                   unsigned bodyModel,const unsigned attachModels[4]);
 /* Remote player and corpse pose words C1 draws from: lean (+58), movement
  * direction (+5c), waist/torso pitch (+68/+6c); for a player also the ground
  * entity (+88) and, on a turret, the turret entity (+80). Atomic on failure;
