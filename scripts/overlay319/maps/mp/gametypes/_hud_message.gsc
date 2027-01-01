@@ -1283,20 +1283,20 @@ outcomeNotify( winner, endReasonText )
 	self endon ( "reset_outcome" );
 
 	// Match teamOutcomeNotify's explicit centered layout (480-unit screen, up is negative)
-	// so font8 title/reason/podium lines never overlap (setPoint TOP/BOTTOM with 0 offset
-	// overlapped outcomeTitle and outcomeText because font8 renders taller than IW4's metric).
+	// with modest font8 scales (<= 2.0) so bitmap text stays crisp without jagged edges
+	// and outcomeTitle / outcomeText / podium lines never overlap.
 	font = "font8";
-	reasonY = -159;
-	reasonSize = 1.7;
-	titleY = -131;
-	titleSize = 2.85;
-	firstY = -66;
-	secondY = -24;
-	thirdY = 14;
-	bonusY = 66;
-	winnerSize = 2.4;
-	otherSize = 2.0;
-	bonusSize = 2.0;
+	reasonY = -148;
+	reasonSize = 1.4;
+	titleY = -124;
+	titleSize = 2.0;
+	firstY = -72;
+	secondY = -38;
+	thirdY = -8;
+	bonusY = 34;
+	winnerSize = 1.75;
+	otherSize = 1.5;
+	bonusSize = 1.4;
 
 	players = level.placement["all"];
 

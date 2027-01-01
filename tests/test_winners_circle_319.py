@@ -90,6 +90,16 @@ class WinnersCircle319ContractTests(unittest.TestCase):
         self.assertIn('tree_name = "player_3rd_person"', text)
         self.assertNotIn('tree_name = "player"', text)
 
+    def test_podium_weapon_attachment_and_owner_resolution(self):
+        vm_text = VM_C.read_text(encoding="utf-8", errors="replace")
+        self.assertIn('"r1xo_attachpodiumweapon"', vm_text)
+        anim_text = ANIM_C.read_text(encoding="utf-8", errors="replace")
+        self.assertIn("R1XO_ScrCmd_AttachPodiumWeapon", anim_text)
+        wc_text = WC_GSC.read_text(encoding="utf-8", errors="replace")
+        self.assertIn("r1xo_attachPodiumWeapon", wc_text)
+        snap_text = (ROOT / "src" / "sv_snapshot.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("CODOL_EntityStatePodiumClone", snap_text)
+
 
 if __name__ == "__main__":
     unittest.main()

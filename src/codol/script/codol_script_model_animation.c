@@ -2,8 +2,12 @@
 #include "codol_model_animation.h"
 #include "codol_entitystate_ext.h"
 #include "codol_319_csmap.h"
+#include "g_shared.h"
 #include "server.h"
 #include "scr_vm.h"
+
+extern void SP_script_model(gentity_t *);
+extern int G_EntLinkToWithOffset(gentity_t *, gentity_t *, unsigned, const float *, const float *);
 
 #include "cscr_stringlist.h"
 
@@ -174,6 +178,54 @@ void CODOL_ScrCmd_SetPodiumClone(scr_entref_t ref)
         rf_flags = (uint32_t)Scr_GetInt(1);
     Scr_AddInt(CODOL_EntityStatePodiumCloneCaptured(
         &entity->s, (unsigned)source->s.number + 1u, 4u, rf_flags));
+}
+
+void R1XO_ScrCmd_AttachPodiumWeapon(scr_entref_t ref)
+{
+    gentity_t *actor = script_model(ref, "r1xo_attachPodiumWeapon");
+    gentity_t *source;
+    gentity_t *child;
+    unsigned weapon = 0;
+    unsigned tag;
+    vec3_t zero = {0.0f, 0.0f, 0.0f};
+    if(!actor) {
+        return;
+    }
+    source = Scr_GetEntity(0);
+    if(!source || !source->r.inuse || !source->client ||
+       source->s.number < 0 || source->s.number >= MAX_CLIENTS) {
+        return;
+    }
+    if(Scr_GetNumParam() >= 2) {
+        const char *wname = Scr_GetString(1);
+        if(wname && wname[0])
+            weapon = (unsigned)G_GetWeaponIndexForName(wname);
+    }
+    if(!weapon && source->client)
+        weapon = (unsigned)source->client->ps.weapon;
+    if(!weapon) {
+        return;
+    }
+    tag = SL_FindString("tag_weapon_right");
+    if(!tag) {
+        return;
+    }
+    child = G_Spawn();
+    if(!child) {
+        return;
+    }
+    Scr_SetString(&child->classname, scr_const.script_model);
+    G_SetOrigin(child, actor->r.currentOrigin);
+    G_SetAngle(child, actor->r.currentAngles);
+    G_SetModel(child, "tag_origin");
+    SP_script_model(child);
+    child->r.contents = 0;
+    child->s.lerp.u.scriptMover.weaponIndex = weapon;
+    if(!G_EntLinkToWithOffset(child, actor, tag, zero, zero)) {
+        G_FreeEntity(child);
+        return;
+    }
+    Scr_AddEntity(child);
 }
 
 static unsigned find_client_anim_tree(const char *tree_name)

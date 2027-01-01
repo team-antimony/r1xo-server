@@ -323,6 +323,14 @@ spawnPodiumClone( player, pos, angles, rankIndex )
 	actor.podiumRankTag = rankTagForIndex( rankIndex );
 
 	actor codol_setPodiumClone( player );
+	if ( actor.podiumFamily != "unarmed" )
+	{
+		weap = player.primaryWeapon;
+		if ( !isDefined( weap ) || weap == "" || weap == "none" )
+			weap = player getCurrentWeapon();
+		if ( isDefined( weap ) && weap != "" && weap != "none" )
+			actor.weaponEnt = actor r1xo_attachPodiumWeapon( player, weap );
+	}
 	playPodiumIdle( actor );
 	return actor;
 }
@@ -578,7 +586,11 @@ cleanupWinnersCircle()
 	foreach ( actor in level.winnersCircleActors )
 	{
 		if ( isDefined( actor ) )
+		{
+			if ( isDefined( actor.weaponEnt ) )
+				actor.weaponEnt delete();
 			actor delete();
+		}
 	}
 	level.winnersCircleActors = [];
 }

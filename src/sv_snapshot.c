@@ -1227,6 +1227,16 @@ static int SV_319BuildEntity(const entityState_t *es, unsigned recipient,
             link_parent = (int)parent;
           if (parent < MAX_CLIENTS)
             owner = (int)parent;
+          else if (parent < ENTITYNUM_WORLD) {
+            unsigned podium_client = 0, podium_flags = 0;
+            uint32_t podium_rf = 0;
+            const gentity_t *pent = SV_GentityNum((int)parent);
+            if (pent && pent->r.inuse &&
+                CODOL_EntityStatePodiumClone(&pent->s, &podium_client,
+                                             &podium_flags, &podium_rf) &&
+                podium_client > 0 && podium_client <= MAX_CLIENTS)
+              owner = (int)(podium_client - 1u);
+          }
           if (c1_tag > 0 && c1_tag < CODOL_TAG_SLOTS)
             tag_name = CODOL_GetEffectiveConfigstring(
                 CODOL_ServerConfigstrings(),
