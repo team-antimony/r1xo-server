@@ -532,6 +532,58 @@ int main(int argc, char **argv)
         write_file(out_dir, "actor_corpse_delta.bin", msg.data, (size_t)msg.cursize);
     }
 
-    printf("emit_319_test: emitted 11 snapshots cleanly\n");
+    /* 9. Direct native 3.19 playerState fields: 62-slot hand0/hand1 weapAnim,
+     * float->fangle meleeChargeYaw (+1388), all 5 action slots, kill_counter (192),
+     * spread_override (193/194), high 3.19 fields (219/231/241/245), and hint2 (82/104/106). */
+    {
+        static uint8_t wbuf[0x4000];
+        codol_qa_playerstate_t nps;
+        uint32_t anim0 = 55u | (3u << 10), anim1 = 61u | (2u << 10);
+        uint32_t f241 = 17u, f245 = 999u, mtime = 10600u, mdist = 64u;
+        float myaw = 90.0f;
+        memset(&nps, 0, sizeof(nps));
+        memset(wbuf, 0, sizeof(wbuf));
+        nps.command_time = 10600;
+        nps.client_num = 2;
+        nps.predicted = 1;
+        nps.ground_entity = CODOL_QA_ENTITY_WORLD;
+        nps.move_speed_scale = 1.0f;
+        nps.other_flags = 0x1000u;
+        nps.weapon = 42u;
+        nps.kill_counter = 1337u;
+        nps.spread_override = 19u;
+        nps.spread_override_state = 2u;
+        nps.radar_packed = 0x25u;
+        nps.shellshock_duration = 1500u;
+        nps.action_slot_type[0] = 1; nps.action_slot_weapon[0] = 101;
+        nps.action_slot_type[1] = 2; nps.action_slot_weapon[1] = 202;
+        nps.action_slot_type[2] = 3; nps.action_slot_weapon[2] = 303;
+        nps.action_slot_type[3] = 1; nps.action_slot_weapon[3] = 404;
+        nps.action_slot_type[4] = 2; nps.action_slot_weapon[4] = 505;
+        memcpy(wbuf + 700, &anim0, 4);
+        memcpy(wbuf + 728, &anim1, 4);
+        memcpy(wbuf + 1016, &nps.weapon, 4);
+        wbuf[1048] = 1;
+        memcpy(wbuf + 1352, &f241, 4);
+        memcpy(wbuf + 1356, &f245, 4);
+        memcpy(wbuf + 1388, &myaw, 4);
+        memcpy(wbuf + 1392, &mdist, 4);
+        memcpy(wbuf + 1396, &mtime, 4);
+        nps.weap319 = wbuf;
+        memset(&msg, 0, sizeof(msg));
+        msg.data = buf; msg.maxsize = sizeof(buf);
+        memset(&snap, 0, sizeof(snap));
+        snap.reliable_ack = 12;
+        snap.server_time = 10600;
+        snap.ps = &nps;
+        snap.center = center;
+        if (!CODOL_Write319Snapshot(&msg, &snap)) {
+            fprintf(stderr, "native_ps_319 failed: %s\n", CODOL_319SnapshotFailure());
+            return 1;
+        }
+        write_file(out_dir, "native_ps_319.bin", msg.data, (size_t)msg.cursize);
+    }
+
+    printf("emit_319_test: emitted 12 snapshots cleanly\n");
     return 0;
 }
