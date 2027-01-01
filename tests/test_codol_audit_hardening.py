@@ -50,7 +50,7 @@ def test_oob_rate_limits_and_no_dup_rcon():
 
 
 def test_release_build_hardening_and_stripping():
-    mk = read("Makefile")
+    mk = read("makefile")
     rel_line = mk.split("else\nDCFLAGS=")[1].splitlines()[0]
     for flag in (
         "-fstack-protector-strong",
