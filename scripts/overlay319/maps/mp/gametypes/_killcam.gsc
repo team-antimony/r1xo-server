@@ -129,7 +129,10 @@ killcam(
 	if ( isDefined( attacker ) && isPlayer( attacker ) ) // attacker may have disconnected
 	{
 		if ( level.showingFinalKillcam )
+		{
+			self setClientDvar( "ui_hide_playercards", 0 );
 			self maps\mp\gametypes\_playerlogic::pulseScriptMenu( "killedby_card_display" );
+		}
 		self SetCardDisplaySlot( attacker, 7 );
 	}
 	
