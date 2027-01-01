@@ -89,12 +89,20 @@ getSpawnPoint()
 	{
 		spawnPoints = maps\mp\gametypes\_spawnlogic::getSpawnpointArray( "mp_tdm_spawn_" + spawnteam + "_start" );
 		spawnPoint = maps\mp\gametypes\_spawnlogic::getSpawnpoint_Random( spawnPoints );
+		if ( !isDefined( spawnPoint ) )
+		{
+			spawnPoints = maps\mp\gametypes\_spawnlogic::getTeamSpawnPoints( spawnteam );
+			spawnPoint = maps\mp\gametypes\_spawnlogic::getSpawnpoint_NearTeam( spawnPoints );
+		}
 	}
 	else
 	{
 		spawnPoints = maps\mp\gametypes\_spawnlogic::getTeamSpawnPoints( spawnteam );
 		spawnPoint = maps\mp\gametypes\_spawnlogic::getSpawnpoint_NearTeam( spawnPoints );
 	}
+
+	if ( !isDefined( spawnPoint ) )
+		spawnPoint = maps\mp\gametypes\_spawnlogic::getSpawnpoint_Fallback( spawnteam );
 
 	return spawnPoint;
 }

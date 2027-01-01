@@ -47,12 +47,16 @@ placeSpawnPoints( spawnPointName )
 spawnPointInit()
 {
 	self.inited = true;
+	if ( !isDefined( self.angles ) )
+		self.angles = ( 0, 0, 0 );
 	self.forward = anglesToForward( self.angles );
 	self.sightTracePoint = self.origin + ( 0, 0, 50 );
 
 	pos = playerPhysicsTrace( self.origin + ( 0, 0, 16 ), self.origin - ( 0, 0, 2000 ) );
 	if ( isDefined( pos ) )
 		self.origin = pos;
+
+	self populateSpawnAlternates();
 
 	if ( isDefined( level.spawnMins ) && isDefined( level.spawnMaxs ) )
 	{
@@ -66,6 +70,27 @@ spawnPointInit()
 			level.spawnMins = expandMins( level.spawnMins, self.origin );
 			level.spawnMaxs = expandMaxs( level.spawnMaxs, self.origin );
 		}
+	}
+}
+
+populateSpawnAlternates()
+{
+	self.alternates = [];
+	offsets = [];
+	offsets[ 0 ] = ( 48, 0, 0 );
+	offsets[ 1 ] = ( -48, 0, 0 );
+	offsets[ 2 ] = ( 0, 48, 0 );
+	offsets[ 3 ] = ( 0, -48, 0 );
+
+	for ( i = 0; i < offsets.size; i++ )
+	{
+		candidate = self.origin + offsets[ i ];
+		horiz = playerPhysicsTrace( self.origin + ( 0, 0, 16 ), candidate + ( 0, 0, 16 ) );
+		if ( !isDefined( horiz ) || distanceSquared( horiz, candidate + ( 0, 0, 16 ) ) > 64 )
+			continue;
+		ground = playerPhysicsTrace( candidate + ( 0, 0, 16 ), candidate - ( 0, 0, 64 ) );
+		if ( isDefined( ground ) && abs( ground[ 2 ] - self.origin[ 2 ] ) <= 32 )
+			self.alternates[ self.alternates.size ] = ground;
 	}
 }
 
@@ -131,12 +156,12 @@ getSpawnpoint_DM( spawnpoints )
 		return undefined;
 
 	best = spawnpoints[ 0 ];
-	bestScore = -9999999;
+	bestScore = -999999999;
 
 	for ( i = 0; i < spawnpoints.size; i++ )
 	{
 		sp = spawnpoints[ i ];
-		minEnemyDist = 999999;
+		minEnemyDist = 999999999;
 		foreach ( player in level.players )
 		{
 			if ( !isDefined( player ) || player == self || !isAlive( player ) )
@@ -160,6 +185,18 @@ getSpawnpoint_DM( spawnpoints )
 	return best;
 }
 
+isFavoredSpawnpoint( sp, favoredspawnpoints )
+{
+	if ( !isDefined( favoredspawnpoints ) || !favoredspawnpoints.size )
+		return false;
+	for ( i = 0; i < favoredspawnpoints.size; i++ )
+	{
+		if ( favoredspawnpoints[ i ] == sp )
+			return true;
+	}
+	return false;
+}
+
 getSpawnpoint_NearTeam( spawnpoints, favoredspawnpoints )
 {
 	if ( !isDefined( spawnpoints ) || !spawnpoints.size )
@@ -167,13 +204,13 @@ getSpawnpoint_NearTeam( spawnpoints, favoredspawnpoints )
 
 	myTeam = self.pers[ "team" ];
 	best = spawnpoints[ 0 ];
-	bestScore = -9999999;
+	bestScore = -999999999;
 
 	for ( i = 0; i < spawnpoints.size; i++ )
 	{
 		sp = spawnpoints[ i ];
-		minEnemyDist = 999999;
-		minFriendDist = 999999;
+		minEnemyDist = 999999999;
+		minFriendDist = 999999999;
 
 		foreach ( player in level.players )
 		{
@@ -193,6 +230,8 @@ getSpawnpoint_NearTeam( spawnpoints, favoredspawnpoints )
 		}
 
 		score = minEnemyDist - ( minFriendDist * 0.25 ) + randomFloat( 40000 );
+		if ( isDefined( favoredspawnpoints ) && isFavoredSpawnpoint( sp, favoredspawnpoints ) )
+			score += 2500000;
 		if ( isDefined( sp.lastSpawnTime ) && ( getTime() - sp.lastSpawnTime ) < 3000 )
 			score -= 500000;
 
@@ -205,6 +244,40 @@ getSpawnpoint_NearTeam( spawnpoints, favoredspawnpoints )
 
 	finalizeSpawnpointChoice( best );
 	return best;
+}
+
+getSpawnpoint_Fallback( team )
+{
+	if ( isDefined( team ) )
+	{
+		teamSpawns = getTeamSpawnPoints( team );
+		if ( teamSpawns.size )
+			return getSpawnpoint_Random( teamSpawns );
+	}
+
+	fallbacks = [];
+	fallbacks[ 0 ] = "mp_tdm_spawn";
+	fallbacks[ 1 ] = "mp_dm_spawn";
+	fallbacks[ 2 ] = "mp_sd_spawn_attacker";
+	fallbacks[ 3 ] = "mp_sd_spawn_defender";
+	fallbacks[ 4 ] = "mp_cha_spawn_allies";
+	fallbacks[ 5 ] = "mp_cha_spawn_axis";
+	fallbacks[ 6 ] = "mp_clash_spawn";
+	fallbacks[ 7 ] = "info_player_start";
+	fallbacks[ 8 ] = "mp_global_intermission";
+
+	for ( i = 0; i < fallbacks.size; i++ )
+	{
+		pts = getSpawnpointArray( fallbacks[ i ] );
+		if ( pts.size )
+		{
+			sp = getSpawnpoint_Random( pts );
+			if ( !isDefined( sp.inited ) )
+				sp spawnPointInit();
+			return sp;
+		}
+	}
+	return undefined;
 }
 
 finalizeSpawnpointChoice( spawnpoint )

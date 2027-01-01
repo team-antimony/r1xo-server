@@ -31,6 +31,7 @@ static cvar_t *bg_bounces, *bg_bouncesAllAngles, *bg_disableLandingSlowdown, *bg
 static cvar_t *bg_legacyAnims, *bg_legacyTimings, *bg_legacyDoubleTap;
 static cvar_t *bg_playerCollision, *bg_playerEjection, *g_playerCollisionEjectSpeed, *bg_climbAnything;
 static cvar_t *player_duckedSpeedScale, *player_proneSpeedScale, *cg_noclip_scaler, *cg_ufo_scaler;
+static cvar_t *player_sprintUnlimited;
 static cvar_t *bg_weaponSwapStyle, *bg_weaponAnimFix, *r1_clientMod;
 static cvar_t *bg_rocketJump, *bg_rocketJumpScale;
 
@@ -64,6 +65,8 @@ void CODOL_RegisterMovementDvars(void)
                                           "The speed at which noclip camera moves");
     cg_ufo_scaler = Cvar_RegisterFloat("cg_ufo_scaler", 6.0f, 0.001f, 1000.0f, 0,
                                        "The speed at which ufo camera moves");
+    player_sprintUnlimited = Cvar_RegisterBool("player_sprintUnlimited", qfalse, 0,
+                                               "Sprint never runs out");
     bg_rocketJump = Cvar_RegisterBool("bg_rocketJump", qfalse, 0, "Enable CoD4 rocket jumps");
     bg_rocketJumpScale = Cvar_RegisterFloat("bg_rocketJumpScale", 64.0f, 1.0f, 100000.0f, 0,
                                             "The scale applied to the pushback force of a rocket");
@@ -103,11 +106,11 @@ static void client_values(char *out, size_t size)
     snprintf(out, size,
              "bg_bounces %d|bg_bouncesAllAngles %d|bg_disableLandingSlowdown %d|bg_bunnyHopAuto %d|"
              "bg_playerCollision %d|bg_climbAnything %d|bg_elevators %d|player_duckedSpeedScale %g|player_proneSpeedScale %g|"
-             "cg_noclip_scaler %g|cg_ufo_scaler %g|bg_weaponSwapStyle %d|bg_weaponAnimFix %d|bg_legacyAnims %d|bg_legacyTimings %d|bg_legacyDoubleTap %d|r1_clientMod %s",
+             "cg_noclip_scaler %g|cg_ufo_scaler %g|player_sprintUnlimited %d|bg_weaponSwapStyle %d|bg_weaponAnimFix %d|bg_legacyAnims %d|bg_legacyTimings %d|bg_legacyDoubleTap %d|r1_clientMod %s",
              bg_bounces->integer, bg_bouncesAllAngles->integer, bg_disableLandingSlowdown->boolean,
              bg_bunnyHopAuto->boolean, bg_playerCollision->boolean, bg_climbAnything->boolean, bg_elevators->integer,
              player_duckedSpeedScale->value, player_proneSpeedScale->value, cg_noclip_scaler->value,
-             cg_ufo_scaler->value, bg_weaponSwapStyle->integer, bg_weaponAnimFix->integer, bg_legacyAnims->integer,
+             cg_ufo_scaler->value, player_sprintUnlimited->boolean, bg_weaponSwapStyle->integer, bg_weaponAnimFix->integer, bg_legacyAnims->integer,
              bg_legacyTimings->integer, bg_legacyDoubleTap->integer,
              clean_mod_name());
 }
@@ -174,6 +177,11 @@ int CODOL_MovementRejectStep(int jump_step, float normal_z)
 int CODOL_MovementForceProjection(void)
 {
     return bg_bouncesAllAngles && bg_bouncesAllAngles->integer!=0;
+}
+
+int CODOL_MovementSprintUnlimited(void)
+{
+    return player_sprintUnlimited && player_sprintUnlimited->boolean;
 }
 
 int CODOL_MovementKeepJumpState(void)

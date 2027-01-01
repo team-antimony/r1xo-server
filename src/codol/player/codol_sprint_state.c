@@ -6,6 +6,7 @@
 #ifdef CODOL_SERVER
 #include "codol_playerstate_ext.h"
 #include "codol_abilities.h"
+#include "codol_movement_dvars.h"
 #include "codol_perk_runtime.h"
 #include "codol_weapon_input.h"
 #include "codol_usercmd.h"
@@ -146,6 +147,7 @@ int CODOL_SprintButtonsBlocked(const playerState_t *ps,unsigned native_buttons,i
 int CODOL_SprintHasUnlimitedAbility(const playerState_t *ps)
 {
     const codol_ps_ext_t *state=CODOL_PlayerStateExtConst(ps);
+    if(CODOL_MovementSprintUnlimited()) return 1;
     return state && state->abilities_known &&
            (state->abilities.masks[1]&UINT32_C(0x00008000))!=0;
 }
@@ -159,6 +161,7 @@ float CODOL_SprintAbilityDurationSeconds(const playerState_t *ps)
     const codol_ps_ext_t *state=CODOL_PlayerStateExtConst(ps);
     const codol_engine_table_t *table; float seconds;
     if(!state) { Com_Error(ERR_DROP,"CoDOL sprint playerState unavailable"); return 0; }
+    if(CODOL_MovementSprintUnlimited()) return -1.0f;
     if(state->abilities_known && (state->abilities.masks[1]&UINT32_C(0x00008000))) return -1.0f;
     if(!state->abilities_known || !(state->abilities.masks[0]&UINT32_C(0x80000000))) return 4.0f;
     if(CODOL_LoadEngineStringTable("mp/coAbilityModifiersTable.csv",&table)!=1 ||
