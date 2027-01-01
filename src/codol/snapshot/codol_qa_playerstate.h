@@ -239,11 +239,16 @@ typedef struct {
 } codol_qa_playerstate_t;
 
 /* Writes deltaPlayerState bit, predicted bit, the changed-field count and the
- * gap-coded field list (mode 4) into an existing snapshot body. Fails closed on
- * a malformed message or an unrepresentable value; no bytes are committed. */
+ * gap-coded native 3.19.26.22 field list (table 0xDA8520, 246 fields, mode 4)
+ * into an existing snapshot body. Fails closed on a malformed message or an
+ * unrepresentable value; no bytes are committed. */
+int R1XO_Write319PlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_t *ps);
+
+/* Legacy forwarding alias retained for existing wire tests. */
 int CODOL_WriteQAPlayerStateFields(codol_msg_t *msg, const codol_qa_playerstate_t *ps);
 
-/* Field count for callers that reason about the 235-row table. */
+/* Retail 3.19.26.22 playerState netfield table count (0xDA8520). */
+#define R1XO_319_PLAYERSTATE_FIELDS 246
 #define CODOL_QA_PLAYERSTATE_FIELDS 235
 
 #ifdef __cplusplus

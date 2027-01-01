@@ -187,6 +187,22 @@ def main():
         assert e51d.get(112) == (719 << 16), f"corpse delta +112 mismatch: {e51d.get(112):#x}"
         print(f"PASS actor_corpse: full {m8['bytes_read']}B + delta {m8d['bytes_read']}B, eType 21 +88/-56/TR_RAGDOLL, exact EOF")
 
+        # 10. Direct native 3.19 playerState fields (62-slot anims, meleeChargeYaw fangle, action slots, high fields, hint2)
+        m9 = o2.parse_server_message(open(os.path.join(tmp, "native_ps_319.bin"), "rb").read(), msg_seq=12)
+        ps9 = m9["snapshots"][0]["ps"]
+        assert ps9.get(700) == (55 | (3 << 10)), f"hand0 62-slot weapAnim mismatch: {ps9.get(700)}"
+        assert ps9.get(728) == (61 | (2 << 10)), f"hand1 62-slot weapAnim mismatch: {ps9.get(728)}"
+        assert abs(u2f(ps9.get(1388, 0)) - 90.0) < 0.05, f"meleeChargeYaw fangle mismatch: {u2f(ps9.get(1388, 0))}"
+        assert ps9.get(1392) == 64 and ps9.get(1396) == 10600, f"meleeCharge dist/time mismatch: {ps9.get(1392)}/{ps9.get(1396)}"
+        assert [ps9.get(1600 + 4 * k) for k in range(5)] == [1, 2, 3, 1, 2], f"actionSlotType mismatch"
+        assert [ps9.get(1620 + 4 * k) for k in range(5)] == [101, 202, 303, 404, 505], f"actionSlotWeapon mismatch"
+        assert ps9.get(1380) == 1337, f"kill_counter mismatch: {ps9.get(1380)}"
+        assert ps9.get(1040) == 19 and ps9.get(1044) == 2, f"spread_override mismatch: {ps9.get(1040)}/{ps9.get(1044)}"
+        assert abs(u2f(ps9.get(172, 0)) - 1.0) < 1e-6 and ps9.get(584) == 2047, f"scale/camref mismatch"
+        assert ps9.get(1352) == 17 and ps9.get(1356) == 999, f"high 241/245 mismatch: {ps9.get(1352)}/{ps9.get(1356)}"
+        assert ps9.get(608) == 0x25 and ps9.get(1684) == 1500 and ps9.get(1048) == 1, f"hint2 mismatch"
+        print(f"PASS native_ps_319: {m9['bytes_read']} bytes, 62-slot anims + meleeChargeYaw(90.0) + 5 action slots + hint2, exact EOF")
+
 
 if __name__ == "__main__":
     main()

@@ -738,7 +738,7 @@ int CODOL_Write319Snapshot(msg_t *msg, codol_319_snapshot_t *s)
                 (unsigned)s->ps->client_num);
         }
 #endif
-        if (!CODOL_WriteQAPlayerStateFields(&wire, s->ps)) FAIL("player state fields could not be encoded");
+        if (!R1XO_Write319PlayerStateFields(&wire, s->ps)) FAIL("player state fields could not be encoded");
     } else {
         CODOL_WriteBits(&wire, 0, 1);                       /* deltaPlayerState */
         CODOL_WriteBits(&wire, 0, 1);                       /* predicted */
