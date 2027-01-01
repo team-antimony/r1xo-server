@@ -5717,8 +5717,10 @@ void SV_SendClientMessages(void) {
       /* Retail 3.19 (cod319_1649370_unpacked.exe: gvoiceInitialized /
        * AS_GVoice_*, 0 hits for cl_voice/sv_voice/VoicePacket) uses Tencent
        * GVoice rather than IW3/IW4 OOB "v" voice packets. Only send OOB voice
-       * when the active build profile disables GVoice. */
-      if (!CODOL_ActiveBuildProfile()->uses_gvoice)
+       * when the active build profile disables GVoice OR the server explicitly
+       * opts into r1xo OOB voice relay (sv_r1xo_voice 1 + sv_voice 1). */
+      if (!CODOL_ActiveBuildProfile()->uses_gvoice ||
+          (sv_r1xo_voice && sv_r1xo_voice->boolean && sv_voice && sv_voice->boolean))
         SV_SendClientVoiceData(c);
       continue;
     }

@@ -163,6 +163,7 @@ cvar_t	*sv_wwwDownload;
 cvar_t	*sv_wwwBaseURL;
 cvar_t	*sv_wwwDlDisconnected;
 cvar_t	*sv_voice;
+cvar_t	*sv_r1xo_voice;
 cvar_t	*sv_voiceQuality;
 cvar_t	*sv_cheats;
 cvar_t	*sv_rconPassword;		// password for remote server commands
@@ -3635,6 +3636,7 @@ void SV_InitCvarsOnce(void){
     sv_wwwDlDisconnected = Cvar_RegisterBool("sv_wwwDlDisconnected", qfalse, 1, "Should clients stay connected while downloading from a HTTP-Server?");
 
     sv_voice = Cvar_RegisterBool("sv_voice", qfalse, 0xd, "Allow serverside voice communication");
+    sv_r1xo_voice = Cvar_RegisterBool("sv_r1xo_voice", qfalse, CVAR_ARCHIVE, "Opt-in OOB voice relay for r1xo 3.19 clients (requires sv_voice 1)");
     sv_voiceQuality = Cvar_RegisterInt("sv_voiceQuality", 3, 0, 9, 8, "Voice quality");
 
     sv_cheats = Cvar_RegisterBool("sv_cheats", qfalse, 0x18, "Enable cheats on the server");
