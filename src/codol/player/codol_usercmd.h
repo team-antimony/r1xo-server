@@ -29,6 +29,7 @@ uint32_t CODOL_UsercmdKey(uint32_t ack, uint32_t checksum,
 void CODOL_BotSetAnalogMove(int client, uint32_t serverTime, float forward, float right);
 /* 1 and the stored values when client's command at serverTime has analog movement */
 int CODOL_BotAnalogMove(int client, uint32_t serverTime, float *forward, float *right);
+void CODOL_BotResetAnalogMove(int client);
 
 /* Gameplay input filter; preserves the original wire command. */
 void CODOL_FilterUsercmd(const codol_usercmd_t *wire, codol_usercmd_t *game);

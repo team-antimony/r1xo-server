@@ -102,7 +102,7 @@ inf_start()
 // kicked bot's guid in a test), so bots go by name
 inf_key()
 {
-	if ( isDefined( self.pers["codolCombatBot"] ) || isDefined( self.pers["isBot"] ) || !isDefined( self.guid ) || self.guid == "" )
+	if ( self isBot() || isDefined( self.pers["codolCombatBot"] ) || isDefined( self.pers["isBot"] ) || !isDefined( self.guid ) || self.guid == "" )
 		return "name:" + self.name;
 	return self.guid;
 }

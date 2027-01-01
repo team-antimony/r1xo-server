@@ -21,6 +21,8 @@
 #include "codol_player_appearance.h"
 #include "codol_script_dmz.h"
 #include "codol_script_pve_builtins.h"
+#include "codol_bot.h"
+#include "codol_scoreboard_sender.h"
 void CODOL_319ResetClientCard(int slot);   /* sv_snapshot.c, see codol_319_snapshot.h */
 
 void CODOL_ResetGameInput(void)
@@ -45,6 +47,7 @@ void CODOL_ResetGameInput(void)
     CODOL_VehicleTurretControl_Reset();
     CODOL_TurretMinimap_ResetAll();
     CODOL_ResetAllHudIconOverrides();
+    CODOL_ResetAllBotClients();
 }
 void CODOL_ResetClientInput(unsigned client)
 {
@@ -73,4 +76,6 @@ void CODOL_ResetClientInput(unsigned client)
      * live playerState. In IW4 and C1 both halves are gclient memory that a new
      * connection starts zeroed. Captured and archived states keep theirs. */
     CODOL_ResetClientHudIconOverrides(client);
+    CODOL_ResetBotClient(client);
+    CODOL_ResetScoreboardSkillWarning(client);
 }

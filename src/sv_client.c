@@ -764,6 +764,11 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
   }
 
   Com_Memset(newcl, 0x00, sizeof(client_t));
+  /* Populate remoteAddress before ClientConnect / secure-profile binding:
+   * NA_BOT and NA_BAD are both 0 (sys_net.h), so leaving remoteAddress zeroed
+   * until Netchan_Setup made isBot() / player.isbot return true for connecting
+   * human players during Callback_PlayerConnect. */
+  newcl->netchan.remoteAddress = *from;
 #ifdef CODOL_SERVER
   CODOL_ResetClientInput((unsigned)(newcl - svs.clients));
   CODOL_PlayerLinkResetClient((int)(newcl - svs.clients));
@@ -890,16 +895,22 @@ __optimize3 __regparm1 void SV_DirectConnect(netadr_t *from) {
   newcl->gamestateMessageNum = -1; // newcl->gamestateMessageNum = -1;
   newcl->hasValidPassword = validpassword;
 
-  // if this was the first client on the server, or the last client
+  // if this was the first human client on the server, or the last client
   // the server can hold, send a heartbeat to the master.
-  for (j = 0, cl = svs.clients, count = 0; j < sv_maxclients->integer;
-       j++, cl++) {
-    if (cl->state >= CS_CONNECTED) {
-      count++;
+  {
+    int humans = 0;
+    for (j = 0, cl = svs.clients, count = 0; j < sv_maxclients->integer;
+         j++, cl++) {
+      if (cl->state >= CS_CONNECTED) {
+        count++;
+        if (cl->netchan.remoteAddress.type != NA_BOT) {
+          humans++;
+        }
+      }
     }
-  }
-  if (count == 1 || count == sv_maxclients->integer) {
-    SV_Heartbeat_f();
+    if (humans == 1 || count == sv_maxclients->integer) {
+      SV_Heartbeat_f();
+    }
   }
 }
 
@@ -1378,6 +1389,7 @@ __cdecl void SV_DropClientInternal(client_t *drop, const char *reason,
     if (drop->netchan.remoteAddress.type == NA_BOT) {
       drop->state = CS_FREE;                // become free now
       drop->netchan.remoteAddress.type = 0; // Reset the botflag
+      drop->legacy_pbguid[0] = '\0';
       Com_DPrintf(CON_CHANNEL_SERVER, "Going to CS_FREE for Bot %s\n",
                   clientName);
     } else {
@@ -1432,6 +1444,7 @@ __cdecl void SV_DropClientInternal(client_t *drop, const char *reason,
   if (drop->netchan.remoteAddress.type == NA_BOT) {
     drop->state = CS_FREE;                // become free now
     drop->netchan.remoteAddress.type = 0; // Reset the botflag
+    drop->legacy_pbguid[0] = '\0';
     Com_DPrintf(CON_CHANNEL_SERVER, "Going to CS_FREE for Bot %s\n",
                 clientName);
   } else {
@@ -1450,12 +1463,11 @@ __cdecl void SV_DropClientInternal(client_t *drop, const char *reason,
     CODOL_WriteMatchReport("disconnect");
 #endif
 
-  // if this was the last client on the server, send a heartbeat
-  // to the master so it is known the server is empty
-  // send a heartbeat now so the master will get up to date info
-  // if there is already a slot for this ip, reuse it
+  // if this was the last human client on the server, send a heartbeat
+  // to the master so it is known the server has no human players
   for (i = 0; i < sv_maxclients->integer; i++) {
-    if (svs.clients[i].state >= CS_CONNECTED) {
+    if (svs.clients[i].state >= CS_CONNECTED &&
+        svs.clients[i].netchan.remoteAddress.type != NA_BOT) {
       break;
     }
   }
@@ -2299,10 +2311,15 @@ gentity_t *SV_AddBotClient(char *requested_name) {
   /* Progression lives in the IW4-only root store, which is about to be
    * forgotten; write it out while the uid is still attached. */
   CODOL_SaveClientProgressIfAttached((unsigned)(cl - svs.clients));
+  CODOL_MatchReportClientDropped((unsigned)(cl - svs.clients));
   CODOL_DetachClientSecureProfile((unsigned)(cl - svs.clients));
   CODOL_DropCarriedSecureProfile((unsigned)(cl - svs.clients));
   CODOL_SetClientConnectIdentity((unsigned)(cl - svs.clients), 0);
   CODOL_ScriptProfileForgetLegacy((unsigned)(cl - svs.clients));
+  CODOL_DiveResetClient((unsigned)(cl - svs.clients));
+  CODOL_PmoveTraceResetClient((unsigned)(cl - svs.clients));
+  CODOL_PacingResetClient((unsigned)(cl - svs.clients));
+  CODOL_ResetClientOriginPolicy((unsigned)(cl - svs.clients));
   CODOL_ResetClientSnapshotHistory((unsigned)(cl - svs.clients));
 #endif
 

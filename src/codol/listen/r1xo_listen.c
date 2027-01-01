@@ -316,7 +316,8 @@ static void refresh_status_from_engine(void) {
   if (running && maxc > 0) {
     int lim = maxc < MAX_CLIENTS ? maxc : MAX_CLIENTS;
     for (i = 0; i < lim; ++i) {
-      if (svs.clients[i].state >= CS_CONNECTED)
+      if (svs.clients[i].state >= CS_CONNECTED &&
+          svs.clients[i].netchan.remoteAddress.type != NA_BOT)
         ++clients;
     }
   }

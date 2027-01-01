@@ -475,6 +475,8 @@ codolDeathShouldTrace( who )
 {
 	if ( !isDefined( who ) || !isPlayer( who ) )
 		return false;
+	if ( who isBot() )
+		return false;
 	return ( !isDefined( who.isbot ) || !who.isbot );
 }
 

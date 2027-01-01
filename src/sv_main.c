@@ -1287,18 +1287,29 @@ __optimize3 __regparm1 void SVC_Status( netadr_t *from ) {
     status[0] = 0;
     statusLength = 0;
 
-    for ( i = 0, gclient = level.clients ; i < sv_maxclients->integer ; i++, gclient++ ) {
-        cl = &svs.clients[i];
-        if ( cl->state >= CS_CONNECTED && !cl->undercover) {
-            Com_sprintf( player, sizeof( player ), "%i %i \"%s\"\n",
-                         gclient->sess.score, cl->ping, cl->name );
-            playerLength = strlen( player );
-            if ( statusLength + playerLength >= sizeof( status ) ) {
-                break;      // can't hold any more
+    {
+        int totalClients = 0, humanClients = 0;
+        for ( i = 0, gclient = level.clients ; i < sv_maxclients->integer ; i++, gclient++ ) {
+            cl = &svs.clients[i];
+            if ( cl->state >= CS_CONNECTED ) {
+                totalClients++;
+                if ( cl->netchan.remoteAddress.type != NA_BOT ) {
+                    humanClients++;
+                }
             }
-            strcpy( status + statusLength, player );
-            statusLength += playerLength;
+            if ( cl->state >= CS_CONNECTED && !cl->undercover) {
+                Com_sprintf( player, sizeof( player ), "%i %i \"%s\"\n",
+                             gclient->sess.score, cl->ping, cl->name );
+                playerLength = strlen( player );
+                if ( statusLength + playerLength >= sizeof( status ) ) {
+                    break;      // can't hold any more
+                }
+                strcpy( status + statusLength, player );
+                statusLength += playerLength;
+            }
         }
+        Info_SetValueForKey( infostring, "clients", va("%i", totalClients) );
+        Info_SetValueForKey( infostring, "g_humanplayers", va("%i", humanClients) );
     }
     NET_OutOfBandPrint( NS_SERVER, from, "statusResponse\n%s\n%s", infostring, status );
 }

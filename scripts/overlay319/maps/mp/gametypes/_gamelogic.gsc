@@ -412,6 +412,8 @@ hasSpawnedHuman()
 	{
 		if ( !isDefined( player ) )
 			continue;
+		if ( player isBot() )
+			continue;
 		if ( isDefined( player.isbot ) && player.isbot )
 			continue;
 		if ( maps\mp\gametypes\_codol_bots::isCombatBot( player ) )
