@@ -221,10 +221,20 @@ void R1XO_ScrCmd_AttachPodiumWeapon(scr_entref_t ref)
     SP_script_model(child);
     child->r.contents = 0;
     child->s.lerp.u.scriptMover.weaponIndex = weapon;
-    if(!G_EntLinkToWithOffset(child, actor, tag, zero, zero)) {
+    /* Podium clones use 3.19 client-composed character models that have no
+     * server-side DObj bone table; link to the clone's origin (tag 0) so
+     * G_EntLinkToWithOffset never fails on bone lookup, then assign
+     * tag_weapon_right on tagInfo so CODOL_CaptureEntityLinks + sv_snapshot.c
+     * publish the 3.19 hand-tag link to the client. */
+    if(!G_EntLinkToWithOffset(child, actor, 0, zero, zero)) {
         G_FreeEntity(child);
         return;
     }
+    if(child->tagInfo) {
+        child->tagInfo->name = tag;
+        SL_AddRefToString(tag);
+    }
+    SV_LinkEntity(child);
     Scr_AddEntity(child);
 }
 
