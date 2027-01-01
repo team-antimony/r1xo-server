@@ -123,6 +123,31 @@ class Pre010UfoAndRoundStartTests(unittest.TestCase):
             "Dwarf pads must use 700 u/s vertical launch velocity",
         )
 
+    def test_prematch_spawn_skips_duplicate_team_old_notify_message(self):
+        pl = read_text("scripts/overlay319/maps/mp/gametypes/_playerlogic.gsc")
+        m = re.search(
+            r'if\s*\(\s*!gameFlag\(\s*"prematch_done"\s*\)\s*\|\|\s*!hadSpawned\s*&&\s*game\["state"\]\s*==\s*"playing"\s*\)\s*\{.*?thread\s+showSpawnNotifies\(\s*\)\s*;\s*\}',
+            pl,
+            re.S,
+        )
+        self.assertIsNotNone(m, "prematch/first-spawn notify block not found in _playerlogic.gsc")
+        block = m.group(0)
+        # Overtime banner must remain first
+        self.assertIn('game["status"] == "overtime"', block)
+        # Team-based prematch with an active round-start timer must skip the
+        # legacy oldNotifyMessage team banner (createMatchStartTeamHeaders owns it).
+        self.assertRegex(
+            block,
+            r'else\s+if\s*\(\s*level\.teamBased\s*&&\s*!gameFlag\(\s*"prematch_done"\s*\)\s*&&\s*\(\s*level\.prematchPeriod\s*>\s*0\s*\|\|\s*isDefined\(\s*level\.onPrematchCountdown\s*\)\s*\)\s*\)',
+            "Prematch team spawn must skip duplicate oldNotifyMessage when matchStartTimer displays team headers",
+        )
+        # Mid-match / non-prematch spawns must still show the team banner
+        self.assertIn('oldNotifyMessage( game["strings"][team + "_name"]', block)
+
+        errs = lint_gsc.lint_lines(pl.splitlines(True), "_playerlogic.gsc", forbid_numeric_font=True)
+        vm_errs = [e for e in errs if "LOC (limit" not in e and "nesting depth" not in e and "codolprintln()" not in e]
+        self.assertEqual([], vm_errs, f"_playerlogic.gsc lint errors: {vm_errs}")
+
 
 if __name__ == "__main__":
     unittest.main()
