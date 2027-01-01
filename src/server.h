@@ -627,6 +627,7 @@ extern cvar_t* sv_shownet;
 extern cvar_t* sv_legacymode;
 extern cvar_t* sv_steamgroup;
 extern cvar_t* sv_voice;
+extern cvar_t* sv_r1xo_voice;
 extern cvar_t* sv_maxDownloadRate;
 
 #ifdef __cplusplus

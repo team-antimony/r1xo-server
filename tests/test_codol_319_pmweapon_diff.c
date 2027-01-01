@@ -272,6 +272,7 @@ static void init_all_defs(void) {
   pm319_wr_i32(g_synth_defs[W_OVERHEAT - W_RIFLE].raw, 4040, 100);
   pm319_wr_i32(g_synth_defs[W_OVERHEAT - W_RIFLE].raw, 4044, 2000);
   setup_synth_def(W_FRAG, "frag_grenade_mp", 1, 8, 0, 1, 2, 100, 100, 100, 100);
+  pm319_wr_i32(g_synth_defs[W_FRAG - W_RIFLE].raw, 1436, 1); /* offhandClass = FRAG */
   pm319_wr_i32(g_synth_defs[W_FRAG - W_RIFLE].raw, 2120, 250);
   pm319_wr_i32(g_synth_defs[W_FRAG - W_RIFLE].raw, 2284, 3500);
   setup_synth_def(W_MELEE, "knife_mp", 5, 0, 0, 1, 1, 300, 300, 200, 200);
@@ -535,6 +536,15 @@ static uint32_t btn_melee(int t) { return (t == 3) ? 4u : 0u; }
 static uint32_t btn_offhand(int t) {
   return (t >= 2 && t <= 12) ? 0x8000u : 0u;
 }
+static uint32_t btn_offhand_slot0(int t) { return (t == 2) ? 0x4000u : 0u; }
+static uint32_t btn_offhand_slot1(int t) { return (t == 2) ? 0x8000u : 0u; }
+static uint32_t btn_offhand_slot2(int t) { return (t == 2) ? 0x10000u : 0u; }
+static void setup_all_offhand_slots(sim_state_t *s) {
+  s->ps.offhandSlots[0] = W_FRAG;
+  s->ps.offhandSlots[1] = W_FRAG;
+  s->ps.offhandSlots[2] = W_FRAG;
+  s->ps.offHandIndex = 0;
+}
 static uint32_t btn_akimbo_both(int t) {
   return (t >= 2 && t <= 6) ? (1u | 0x100000u) : 0u;
 }
@@ -761,6 +771,52 @@ int main(void) {
                                    NULL, NULL, hook_dive, dtp_want, 4);
       errs += check_state_scenario("21_inspect", tag, mode, 30, btn_inspect,
                                    NULL, NULL, NULL, inspect_want, 2);
+    }
+
+    /* 22: deterministic attack -> reload -> weapon-swap (NAC) timeline parity
+     * across legacy=0 (retail 3.19) and legacy=1. Locks state transitions from
+     * fire -> reload -> drop -> swap -> raise without touching §2 pm319_reload.c. */
+    {
+      sim_state_t nac_t8, nac_t10, nac_t25;
+      errs += run_scenario("22a_nac_pre_swap", W_RIFLE, W_TMP, mode, 9,
+                           btn_shot_then_reload, NULL, NULL, NULL, &nac_t8);
+      errs += run_scenario("22b_nac_cancel_drop", W_RIFLE, W_TMP, mode, 10,
+                           btn_shot_then_reload, w_reload_switch, NULL, NULL,
+                           &nac_t10);
+      errs += run_scenario("22c_nac_swap_complete", W_RIFLE, W_TMP, mode, 35,
+                           btn_shot_then_reload, w_reload_switch, NULL, NULL,
+                           &nac_t25);
+      if (nac_t8.ps.weapState[0].weaponState < 8 ||
+          nac_t8.ps.weapState[0].weaponState > 12 ||
+          nac_t10.ps.weapState[0].weaponState < 3 ||
+          nac_t10.ps.weapState[0].weaponState > 5 ||
+          nac_t25.ps.weapon != W_TMP) {
+        printf("FAIL: 22_reload_nac_timeline (mode=%d) pre_st=%d drop_st=%d final_w=%d\n",
+               mode, nac_t8.ps.weapState[0].weaponState,
+               nac_t10.ps.weapState[0].weaponState, nac_t25.ps.weapon);
+        ++errs;
+      }
+    }
+
+    /* 23: offhandSlots[0/1/2] -> ps->offHandIndex parity (verified 1:1 against
+     * retail 3.19 shard_0001:3091-3127: 0x4000->slot0, 0x8000->slot1, 0x10000->slot2). */
+    {
+      uint32_t (*off_fns[3])(int) = {btn_offhand_slot0, btn_offhand_slot1,
+                                     btn_offhand_slot2};
+      static const char *const off_names[3] = {
+          "23a_offhand_slot0", "23b_offhand_slot1", "23c_offhand_slot2"};
+      int slot;
+      for (slot = 0; slot < 3; ++slot) {
+        sim_state_t of;
+        errs += run_scenario(off_names[slot], W_RIFLE, W_FRAG, mode, 3,
+                             off_fns[slot], NULL, NULL,
+                             setup_all_offhand_slots, &of);
+        if (of.ps.offHandIndex != W_FRAG) {
+          printf("FAIL: %s (mode=%d) offHandIndex=%d want=%d\n",
+                 off_names[slot], mode, of.ps.offHandIndex, W_FRAG);
+          ++errs;
+        }
+      }
     }
   }
 
