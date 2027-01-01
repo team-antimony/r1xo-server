@@ -151,6 +151,7 @@ jobs:
           Copy-Item bin/r1xo-listen.dll "$listenStage/bin/r1xo-listen.dll" -Force
           Copy-Item -Recurse config "$listenStage/config"
           Copy-Item -Recurse scripts "$listenStage/scripts"
+          Get-ChildItem "$listenStage/scripts" -Recurse -File -Filter 'README*.md' | Remove-Item -Force
           Copy-Item dist/data/base/main/r1xo_svr_scripts.iwd "$listenStage/data/base/main/r1xo_svr_scripts.iwd" -Force
           Copy-Item tools/botnames.txt "$listenStage/data/base/main/botnames.txt" -Force
           Copy-Item config/server.cfg "$listenStage/data/base/main/server.cfg" -Force
@@ -162,8 +163,13 @@ jobs:
             --binary "$listenStage/bin/r1xo-listen.dll" --out "$listenStage/manifest.json" `
             --component r1xo-listen --version $ver --profile listen --rel-path 'bin/r1xo-listen.dll' --repo $PWD
           if ($LASTEXITCODE -ne 0) { throw 'failed to generate listen/manifest.json' }
-          python tools/gen_server_manifest.py verify "$listenStage/manifest.json" --component r1xo-listen --version $ver --binary-name 'r1xo-listen.dll'
+          python tools/gen_server_manifest.py verify "$listenStage/manifest.json" --component r1xo-listen --version $ver --binary-name 'r1xo-listen.dll' --require-scripts
           if ($LASTEXITCODE -ne 0) { throw 'listen/manifest.json verification failed' }
+          $srvManifest = Get-Content 'dist/stage/r1xo-server/server/manifest.json' -Raw | ConvertFrom-Json
+          $lstManifest = Get-Content "$listenStage/manifest.json" -Raw | ConvertFrom-Json
+          if (-not $srvManifest.scripts.tree_sha256 -or $srvManifest.scripts.tree_sha256 -ne $lstManifest.scripts.tree_sha256) {
+            throw "Release gate failed: dedicated vs listen scripts.tree_sha256 mismatch ($($srvManifest.scripts.tree_sha256) vs $($lstManifest.scripts.tree_sha256))"
+          }
           $listenZip = "dist/out/r1xo-listen-$ver.zip"
           python tools/zip_folder.py $listenStage $listenZip
 

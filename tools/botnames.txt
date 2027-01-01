@@ -114,18 +114,33 @@ Bosch
 
 
 // ----------------------------------------------------------------------------
-//  Other IW-engine projects
+//  Other IW-engine & CoD Online projects
 // ----------------------------------------------------------------------------
 
-// CoD4x main developer
+// CoD4x / IW4OL (IceOps-Team)
 D4edalus
+Ninja
+TheKelm
+NNJ
 // Ayria
 Convery
+// h1-mod / XLabs
+momo5502
+// CoD Online 1.1.1.13 server research
+alpha0022
+// r1xo contributors
+HamzaZyreX
+// GSC / asset / Scaleform modding & tooling
+xensik
+AtomicLizard99
+KristofMorva
+JindraPetrik
 
 
 // ----------------------------------------------------------------------------
-//  Easter eggs: players
+//  Extra
 // ----------------------------------------------------------------------------
 
 nucleur
-Racer
+ChaseTheRace11
+SoaR Jayden

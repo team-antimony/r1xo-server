@@ -73,6 +73,9 @@ if ($Part -in 'both', 'client') {
     }
 
     Copy-Tree "$ModRepo\backend\local_auth" "$c\backend\local_auth" @('__pycache__') @('*.pyc')
+    if (Test-Path "$ModRepo\backend\economy") {
+        Copy-Tree "$ModRepo\backend\economy" "$c\backend\economy" @('__pycache__') @('*.pyc')
+    }
 
     Copy-Tree $Python "$c\python" @('include', 'Lib\test', 'Lib\idlelib', 'Lib\tkinter', 'Lib\turtledemo', 'tcl') @('*.pyc', '*.pdb')
     if (Test-Path "$c\python\Lib\EXTERNALLY-MANAGED") { Remove-Item "$c\python\Lib\EXTERNALLY-MANAGED" }
@@ -97,10 +100,16 @@ if ($Part -in 'both', 'client') {
         Copy-One $listenPackSrc "$lRoot\data\base\main\r1xo_svr_scripts.iwd"
         Copy-One "$tree\tools\botnames.txt" "$lRoot\data\base\main\botnames.txt"
         Copy-One "$tree\config\server.cfg" "$lRoot\data\base\main\server.cfg"
+        if (Test-Path "$tree\data\bot_ai\r1xo_map_spatial_priors.bin") {
+            Copy-One "$tree\data\bot_ai\r1xo_map_spatial_priors.bin" "$lRoot\data\bot_ai\r1xo_map_spatial_priors.bin"
+        }
         & "$c\python\python.exe" -E -s "$tree\tools\gen_server_manifest.py" generate `
             --binary "$lRoot\bin\r1xo-listen.dll" --out "$lRoot\manifest.json" `
             --component r1xo-listen --profile listen --rel-path 'bin/r1xo-listen.dll' --repo $tree
         if ($LASTEXITCODE) { throw 'failed to generate listen/manifest.json' }
+        & "$c\python\python.exe" -E -s "$tree\tools\gen_server_manifest.py" verify "$lRoot\manifest.json" `
+            --component r1xo-listen --binary-name 'r1xo-listen.dll' --require-scripts
+        if ($LASTEXITCODE) { throw 'listen/manifest.json self-verification failed' }
     }
     $clientReadme = @'
 # r1xo-client (Call of Duty: Online 3.19.26.22)
@@ -168,6 +177,9 @@ if ($Part -in 'both', 'server') {
     Copy-One $packSrc "$s\data\base\main\r1xo_svr_scripts.iwd"
     Copy-One "$tree\tools\botnames.txt" "$s\data\base\main\botnames.txt"
     Copy-One "$tree\config\server.cfg" "$s\data\base\main\server.cfg"
+    if (Test-Path "$tree\data\bot_ai\r1xo_map_spatial_priors.bin") {
+        Copy-One "$tree\data\bot_ai\r1xo_map_spatial_priors.bin" "$s\data\bot_ai\r1xo_map_spatial_priors.bin"
+    }
     if (Test-Path "$s\data\base\client_shipRetail") { Remove-Item -LiteralPath "$s\data\base\client_shipRetail" -Recurse -Force }
     New-Item -ItemType Directory -Force "$s\data\state\profiles" | Out-Null
     New-Item -ItemType Directory -Force "$s\userraw\scripts" | Out-Null
@@ -182,7 +194,7 @@ if ($Part -in 'both', 'server') {
         --binary "$s\bin\r1xo_dedrun.exe" --out "$s\manifest.json" `
         --component r1xo-server --version $serverVersion --profile dedicated --rel-path 'bin/r1xo_dedrun.exe' --repo $tree
     if ($LASTEXITCODE) { throw 'failed to generate server/manifest.json' }
-    & $pyManifest "$tree\tools\gen_server_manifest.py" verify "$s\manifest.json" --binary "$s\bin\r1xo_dedrun.exe" --version $serverVersion --binary-name 'r1xo_dedrun.exe'
+    & $pyManifest "$tree\tools\gen_server_manifest.py" verify "$s\manifest.json" --binary "$s\bin\r1xo_dedrun.exe" --version $serverVersion --binary-name 'r1xo_dedrun.exe' --require-scripts
     if ($LASTEXITCODE) { throw 'server/manifest.json self-verification failed' }
 
     Copy-One "$tree\tools\portable\host.sh" "$sRoot\host.sh"
