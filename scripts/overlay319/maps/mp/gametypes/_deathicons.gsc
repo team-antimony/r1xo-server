@@ -1,62 +1,79 @@
-// Clean-room multiplayer team death-icon HUD module.
+// Clean-room teammate death-icon marker module for r1xo-server 3.19.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 init()
 {
 	if ( !level.teamBased )
 		return;
-
 	precacheShader( "headicon_dead" );
-	level thread onPlayerConnect();
+	level thread watchPlayers();
+}
+
+watchPlayers()
+{
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		level waittill( "connected", player );
+		player.r1xo_deathIcon = undefined;
+		player thread clearOnDisconnect();
+	}
 }
 
 onPlayerConnect()
 {
-	for ( ;; )
+	self.r1xo_deathIcon = undefined;
+}
+
+clearOnDisconnect()
+{
+	self waittill( "disconnect" );
+	if ( isDefined( self.r1xo_deathIcon ) )
 	{
-		level waittill( "connected", player );
-		player.selfDeathIcons = [];
+		self.r1xo_deathIcon destroy();
+		self.r1xo_deathIcon = undefined;
 	}
 }
 
 addDeathicon( entity, dyingplayer, team, timeout )
 {
-	if ( !level.teamBased )
+	if ( !level.teamBased || !isDefined( entity ) || !isDefined( dyingplayer ) )
 		return;
-	if ( !isDefined( entity ) || !isDefined( dyingplayer ) )
+	if ( !isDefined( team ) || ( team != "allies" && team != "axis" ) )
 		return;
+	if ( !isDefined( timeout ) || timeout <= 0 )
+		timeout = 5.0;
 
-	iconOrg = entity.origin;
-	dyingplayer endon( "spawned_player" );
-	dyingplayer endon( "disconnect" );
+	if ( isDefined( dyingplayer.r1xo_deathIcon ) )
+	{
+		dyingplayer.r1xo_deathIcon destroy();
+		dyingplayer.r1xo_deathIcon = undefined;
+	}
 
-	wait( 0.05 );
+	marker = newTeamHudElem( team );
+	marker.x = entity.origin[ 0 ];
+	marker.y = entity.origin[ 1 ];
+	marker.z = entity.origin[ 2 ] + 54;
+	marker.alpha = 0.65;
+	marker.archived = true;
+	marker setShader( "headicon_dead", 7, 7 );
+	marker setWaypoint( true, false );
 
-	if ( isDefined( dyingplayer.lastDeathIcon ) )
-		dyingplayer.lastDeathIcon destroy();
-
-	newdeathicon = newTeamHudElem( team );
-	newdeathicon.x = iconOrg[ 0 ];
-	newdeathicon.y = iconOrg[ 1 ];
-	newdeathicon.z = iconOrg[ 2 ] + 54;
-	newdeathicon.alpha = 0.61;
-	newdeathicon.archived = true;
-	newdeathicon setShader( "headicon_dead", 7, 7 );
-	newdeathicon setWayPoint( true, false );
-
-	dyingplayer.lastDeathIcon = newdeathicon;
-	newdeathicon thread destroySlowly( timeout );
+	dyingplayer.r1xo_deathIcon = marker;
+	marker thread fadeAndRelease( dyingplayer, timeout );
 }
 
-destroySlowly( timeout )
+fadeAndRelease( owner, duration )
 {
-	self endon( "death" );
-
-	if ( isDefined( timeout ) && timeout > 0 )
-		wait( timeout );
-
-	self fadeOverTime( 1.0 );
+	level endon( "game_ended" );
+	wait duration;
+	if ( !isDefined( self ) )
+		return;
+	self fadeOverTime( 0.8 );
 	self.alpha = 0;
-	wait( 1.0 );
-	self destroy();
+	wait 0.8;
+	if ( isDefined( owner ) && isDefined( owner.r1xo_deathIcon ) && owner.r1xo_deathIcon == self )
+		owner.r1xo_deathIcon = undefined;
+	if ( isDefined( self ) )
+		self destroy();
 }
