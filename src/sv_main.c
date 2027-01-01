@@ -6066,6 +6066,12 @@ static void SV_CoDOLResolveAssetCategory(const char *mapname)
             resolved = "dmz";
             source = "g_gametype";
         }
+        else if(sv_g_gametype && sv_g_gametype->string &&
+                !Q_stricmp(sv_g_gametype->string, "td"))
+        {
+            resolved = "td";
+            source = "g_gametype";
+        }
         else
         {
             resolved = "mp";

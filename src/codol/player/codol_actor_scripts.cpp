@@ -237,6 +237,19 @@ static const codol_actor_species_t species_table[] = {
     /* animscript  */ "maps/mp/animscripts/zhunt_finalboss",
     /* perfectInfo */ 1,
     NULL, NULL, NULL
+},
+{
+    /* Tower Defence (td) humanoid zombie species. */
+    /* name        */ "td_zombie",
+    /* animtree    */ "generic_human",
+    /* treeSelector*/ 3,
+    /* animlistMask*/ 0x08u,
+    /* talkBit     */ 0x02u,
+    /* category    */ "td",
+    /* classname   */ "actor_zombie_td",
+    /* animscript  */ "maps/mp/animscripts/td_zombie",
+    /* perfectInfo */ 1,
+    NULL, NULL, NULL
 }
 };
 #define SPECIES_COUNT ((unsigned)(sizeof(species_table)/sizeof(species_table[0])))
@@ -310,7 +323,8 @@ unsigned CODOL_ActorSpeciesAnimListMask(const char *category)
  * spawner. */
 static const struct { const char *category; const char *species; } authored_families[] = {
     { "coop", "soldier" },
-    { "zhunt", "zhunt_zombie" }
+    { "zhunt", "zhunt_zombie" },
+    { "td", "td_zombie" }
 };
 #define AUTHORED_FAMILY_COUNT ((unsigned)(sizeof(authored_families)/sizeof(authored_families[0])))
 
@@ -397,22 +411,35 @@ static int LoadSpeciesScripts(unsigned index)
         &pending.death, &pending.pain, &pending.flashed, &pending.turn,
         &pending.jump
     };
-    bool split_ok = true;
-    for (unsigned i = 0; i < 9; ++i) {
-        char file[96];
-        if (prefixLength + strlen(suffix[i]) >= sizeof(file)) return 0;
-        memcpy(file, prefix, prefixLength);
-        strcpy(file + prefixLength, suffix[i]);
-        *slot[i] = LoadMain(file);
-        if (!*slot[i]) { split_ok = false; break; }
-    }
-    if (!split_ok) {
-        /* Fallback for consolidated single-file animscripts (e.g. zhunt_zombie.gsc)
-         * that export init/stop/move/combat/death/pain/flashed/turn/jump directly. */
-        if (!Scr_LoadScript(prefix)) return 0;
+    const bool prefer_consolidated =
+        !strcmp(species_table[index].category, "zhunt") ||
+        !strcmp(species_table[index].category, "td");
+    bool loaded_ok = false;
+    if (prefer_consolidated && Scr_LoadScript(prefix)) {
+        loaded_ok = true;
         for (unsigned i = 0; i < 9; ++i) {
             *slot[i] = Scr_GetFunctionHandle(prefix, fnname[i]);
-            if (!*slot[i]) return 0;
+            if (!*slot[i]) { loaded_ok = false; break; }
+        }
+    }
+    if (!loaded_ok) {
+        bool split_ok = true;
+        for (unsigned i = 0; i < 9; ++i) {
+            char file[96];
+            if (prefixLength + strlen(suffix[i]) >= sizeof(file)) return 0;
+            memcpy(file, prefix, prefixLength);
+            strcpy(file + prefixLength, suffix[i]);
+            *slot[i] = LoadMain(file);
+            if (!*slot[i]) { split_ok = false; break; }
+        }
+        if (!split_ok) {
+            /* Fallback for consolidated single-file animscripts
+             * that export init/stop/move/combat/death/pain/flashed/turn/jump directly. */
+            if (!Scr_LoadScript(prefix)) return 0;
+            for (unsigned i = 0; i < 9; ++i) {
+                *slot[i] = Scr_GetFunctionHandle(prefix, fnname[i]);
+                if (!*slot[i]) return 0;
+            }
         }
     }
     speciesScripts[index] = pending;

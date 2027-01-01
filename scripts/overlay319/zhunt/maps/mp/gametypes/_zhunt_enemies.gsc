@@ -233,6 +233,8 @@ points( name )
 				result[result.size] = point;
 	if ( result.size == 0 )
 		result = getEntArray( name, "targetname" );
+	if ( result.size == 0 && isDefined( level.zhunt_fallback_route ) && level.zhunt_fallback_route.size > 0 )
+		return level.zhunt_fallback_route;
 	return result;
 }
 

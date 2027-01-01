@@ -28,10 +28,7 @@ start()
 	if ( !chapterOneMap() || isDefined( level.zhunt_vehicle ) ) return;
 	spawner = getEnt( "evac_deathmarch_vehicle", "targetname" );
 	if ( !isDefined( spawner ) || !isSpawner( spawner ) )
-	{
-		codolPrintLn( "ZHUNT vehicle missing original roadblock spawner" );
 		return;
-	}
 	vehicle = spawner vehicle_dospawn();
 	if ( !isDefined( vehicle ) ) return;
 	vehicle makeVehicleUnusable();

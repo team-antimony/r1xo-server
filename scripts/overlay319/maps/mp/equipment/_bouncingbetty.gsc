@@ -1,6 +1,7 @@
 // Clean-room bouncing betty proximity mine module for r1xo-server 3.19.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+#include common_scripts\utility;
 #include maps\mp\_utility;
 
 init()

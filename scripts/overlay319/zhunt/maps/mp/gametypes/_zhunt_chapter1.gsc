@@ -60,7 +60,7 @@ beforeDefense( task )
 	if ( task.kind != "obstacle" )
 		return true;
 	if ( !isDefined( level.zhunt_vehicle ) )
-		return false;
+		return true;
 	while ( !level.zhunt_grinder_active && !level.gameEnded && !level.zhunt_travelling )
 		wait( 0.05 );
 	return !level.gameEnded && !level.zhunt_travelling;

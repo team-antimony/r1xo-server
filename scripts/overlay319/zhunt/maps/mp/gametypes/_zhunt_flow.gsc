@@ -76,6 +76,8 @@ run()
 loadTasks()
 {
 	level.zhunt_task_order = [];
+	level.zhunt_fallback_route = buildFallbackRoute();
+	fallbackIdx = 0;
 	for ( row = 0; row < 64; row++ )
 	{
 		id = tableLookupByRow( level.zhunt_mission_table, row, 0 );
@@ -89,6 +91,19 @@ loadTasks()
 			points = structs( "boss_spawn_point", "targetname" );
 			if ( points.size > 0 )
 				point = points[0];
+		}
+		if ( !isDefined( point ) && level.zhunt_fallback_route.size > 0 )
+		{
+			if ( kind == "boss" )
+				point = level.zhunt_fallback_route[level.zhunt_fallback_route.size - 1];
+			else
+			{
+				idx = fallbackIdx;
+				if ( idx >= level.zhunt_fallback_route.size )
+					idx = level.zhunt_fallback_route.size - 1;
+				point = level.zhunt_fallback_route[idx];
+				fallbackIdx++;
+			}
 		}
 		if ( !isDefined( point ) )
 		{
@@ -112,19 +127,68 @@ loadTasks()
 	return level.zhunt_task_order.size > 0;
 }
 
+buildFallbackRoute()
+{
+	route = [];
+	// Retail 3.19 zhunt_addon_* client zones carry numEntityChars=0; fall back
+	// to real authored base-map checkpoint/landmark/spawn entities when absent.
+	preferred = strTok( "checkpoint_a|checkpoint_b|checkpoint_b2|checkpoint_b3|checkpoint_bridge|checkpoint_c|checkpoint_crash|checkpoint_d|checkpoint_gas_station|bridge_origin|escape_obj|escaped|AC130_crash_start|AC130_crash_end|bombzone|hq_hardpoint|heli_attack_area", "|" );
+	for ( i = 0; i < preferred.size; i++ )
+	{
+		ents = getEntArray( preferred[i], "targetname" );
+		if ( ents.size > 0 && isDefined( ents[0].origin ) )
+		{
+			node = spawnStruct();
+			node.origin = ents[0].origin;
+			node.angles = ( 0, 0, 0 );
+			if ( isDefined( ents[0].angles ) )
+				node.angles = ents[0].angles;
+			route[route.size] = node;
+		}
+	}
+	if ( route.size == 0 )
+	{
+		foreach ( cn in strTok( "mp_tdm_spawn_allies_start|mp_tdm_spawn|mp_dm_spawn|info_player_start|mp_global_intermission", "|" ) )
+		{
+			ents = getEntArray( cn, "classname" );
+			for ( j = 0; j < ents.size; j++ )
+			{
+				node = spawnStruct();
+				node.origin = ents[j].origin;
+				node.angles = ( 0, 0, 0 );
+				if ( isDefined( ents[j].angles ) )
+					node.angles = ents[j].angles;
+				route[route.size] = node;
+			}
+		}
+	}
+	if ( route.size == 0 )
+	{
+		node = spawnStruct();
+		node.origin = ( 0, 0, 64 );
+		node.angles = ( 0, 0, 0 );
+		route[0] = node;
+	}
+	return route;
+}
+
 reach( task )
 {
 	name = "_goto_target_" + task.id;
-	if ( !isDefined( level.zhunt_route_volumes[name] ) )
-	{
-		codolPrintLn( "CoDOL zhunt: missing route trigger " + task.id );
-		maps\mp\gametypes\_zhuntmode::finish( false, "missing_route_trigger" );
-		return false;
-	}
+	hasVolume = isDefined( level.zhunt_route_volumes[name] );
 	while ( !level.gameEnded && !level.zhunt_travelling )
 	{
-		if ( isDefined( level.zhunt_route_seen[name] ) )
+		if ( hasVolume && isDefined( level.zhunt_route_seen[name] ) )
 			return true;
+		if ( !hasVolume && isDefined( task.origin ) )
+		{
+			foreach ( player in level.players )
+			{
+				if ( isDefined( player ) && player.sessionstate == "playing" &&
+					isAlive( player ) && distance( player.origin, task.origin ) <= 240 )
+					return true;
+			}
+		}
 		wait( 0.1 );
 	}
 	return false;
@@ -147,11 +211,21 @@ defend( task )
 	}
 	interactionOrigin = task.origin;
 	protege = undefined;
+	syntheticProtege = false;
 	if ( task.kind == "protect" )
 	{
-		protege = entityWithNote( "protege_" + task.id );
-		if ( !isDefined( protege ) || task.parameters.size < 2 )
+		if ( task.parameters.size < 2 )
 			return false;
+		protege = entityWithNote( "protege_" + task.id );
+		if ( !isDefined( protege ) )
+		{
+			protege = spawn( "script_model", task.origin );
+			if ( codol_isModelMounted( "com_plasticcase_beige_big" ) )
+				protege setModel( "com_plasticcase_beige_big" );
+			else
+				protege setModel( "tag_origin" );
+			syntheticProtege = true;
+		}
 		interactionOrigin = protege.origin;
 	}
 	if ( task.kind != "obstacle" && !interact( interactionOrigin, task.kind ) )
@@ -189,6 +263,8 @@ defend( task )
 	{
 		level.zhunt_defend_target notify( "zhunt_protect_complete" );
 		level.zhunt_defend_target setCanDamage( false );
+		if ( syntheticProtege )
+			level.zhunt_defend_target delete();
 		level.zhunt_defend_target = undefined;
 	}
 	if ( level.gameEnded || level.zhunt_travelling )
@@ -289,7 +365,15 @@ enterBossArena()
 {
 	points = getEntArray( level.zhunt_boss_entry_target, "targetname" );
 	if ( points.size < 6 )
-		return false;
+	{
+		points = [];
+		if ( isDefined( level.zhunt_task ) && isDefined( level.zhunt_task.point ) )
+			points[0] = level.zhunt_task.point;
+		else if ( isDefined( level.zhunt_fallback_route ) && level.zhunt_fallback_route.size > 0 )
+			points[0] = level.zhunt_fallback_route[level.zhunt_fallback_route.size - 1];
+		if ( points.size == 0 )
+			return false;
+	}
 	checkpoint( points[0].origin );
 	// The preparation timer runs outside. Switch respawns with the party.
 	if ( level.zhunt_chapter == 1 )
@@ -301,7 +385,8 @@ enterBossArena()
 			continue;
 		point = points[index % points.size];
 		player setOrigin( point.origin );
-		player setPlayerAngles( point.angles );
+		if ( isDefined( point.angles ) )
+			player setPlayerAngles( point.angles );
 		index++;
 	}
 	maps\mp\gametypes\_zhunt_enemies::checkpointReached();
