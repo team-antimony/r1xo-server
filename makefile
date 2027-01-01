@@ -692,6 +692,7 @@ test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweap
 	$(PYTHON) tests/test_codol_dmz_wire.py
 	$(PYTHON) tests/test_survival_pve_319.py
 	$(PYTHON) tests/test_winners_circle_319.py
+	$(PYTHON) tests/test_pre010_ufo_roundstart.py
 ifeq ($(PYTHON),python3)
 	$(PYTHON) tests/test_codol_stream_models.py
 	$(PYTHON) tests/test_codol_iwd_crypto.py

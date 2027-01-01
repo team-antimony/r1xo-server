@@ -5,8 +5,28 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
-## Unreleased
+## 0.10.0 - 2026-12-31
 
+- Fixed (UFO / Noclip & Human-First Round Start):
+  - Matched retail 3.19 `PM_NoclipMove` (`sub_415FE0`) and `PM_UFOMove` (`sub_416230`) in `CODOL_PM_FreeMoveC1`
+    (`src/codol/player/codol_pmove_c1_ground.c`): LMB (`buttons & 1u`) ascends, RMB (`buttons & 0x100000u`) descends,
+    UFO flattens forward to the horizontal plane and halts immediately on zero input, Noclip applies the 10x sprint
+    boost (`buttons & 2u`), and both use retail 8.25 friction / 100 stopspeed. Made `Cmd_UFO_f` and `Cmd_Noclip_f`
+    mutually exclusive (`src/g_cmds.c`).
+  - Added `scr_r1xo_wait_for_human` (default `1`, set in `r1_listen.c`) and gated `matchStartTimerPC()`
+    (`_gamelogic.gsc`) and `maintainBots()` (`_codol_bots.gsc`) on the first human player spawning / picking a class
+    (`hasSpawnedHuman()` / `humansSpawned > 0`), preventing bots from joining ahead of the host or starting the
+    round-start timer before the host picks a class.
+- Added (Winner's Circle Podium & Emotes): Implemented 3.19 client-composed `sf_top3players` podium clones using
+  `V461_CAT_ATR` `"player_3rd_person"` (`post_game_*` idle/emote clips), V-formation staging, `setCardDisplaySlot`,
+  and `emote_select` playback (`_winners_circle.gsc`).
+- Added (DMZ Phase 2): Added `codol_dmzrefreshloadouts()`, retail pickup/heal audio, death fireworks, DMZ podium
+  audio, interactive doors and treasure chests, and BR bot safe-zone rotation.
+- Added (PvE Survival, ZM & Zarena Polish): Wired revive token inventory (`50000`/`50001`), visible hold-`F` revive
+  progress, kiosk cursor/POV lock, actor muzzle flash and smooth stance anims, animated wave banners and floating
+  kill-reward HUD, ZM/Zarena retail difficulty CSVs, risers/chasers, Island volumes, and solo instant-loss revive UI.
+- Changed (Packaging & Integrity): Renamed the dedicated server binary to `r1xo_dedrun.exe` with hash-verified
+  `manifest.json` and built-in `r1-listen.dll` listen-server packaging.
 - Fixed (Destructible & DynEnt Collision): Fixed destructible props and brush `DynEnt`s (e.g. `mp_highrise`
   cubicle panels, oxygen tanks, propane tanks, photocopiers, and transformers) keeping stale collision after
   destruction:
