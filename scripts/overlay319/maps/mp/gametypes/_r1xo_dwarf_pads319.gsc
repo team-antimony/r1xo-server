@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Bounce pads on Dwarf (mp_dwarf_sh): touching a "jumping_up" bounce pad
-// automatically launches the player upward and forward, and pressing Jump or
-// Sprint just above a pad also triggers a launch. Heights and push are tuned
-// for 3.19 movement.
+// automatically launches the player upward while preserving their existing
+// horizontal movement momentum, and pressing Jump or Sprint just above a pad
+// also triggers a launch.
 
 init()
 {
@@ -11,8 +11,7 @@ init()
 	level.padsStarted = true;
 
 	// ---- settings ----
-	level.padHeight = 250;		// how high a pad throws you, in game units (a normal jump is 39)
-	level.padForward = 400;		// how hard it pushes you the way you face (running is about 200); 0 = straight up
+	level.padUpVelocity = 700;	// upward launch velocity in units/sec (preserves player XY momentum)
 	level.padAbove = 80;		// how far above a pad Jump/Sprint still works, in game units (a normal jump is 39)
 
 	level.padTriggers = [];
@@ -125,20 +124,11 @@ listenSprint()
 padLaunch()
 {
 	velocity = self getVelocity();
-	if ( level.padForward > 0 )
-	{
-		// level direction only, so looking up or down does not change the push
-		angles = self getPlayerAngles();
-		velocity = anglesToForward( ( 0, angles[1], 0 ) ) * level.padForward;
-	}
-	up = sqrt( 2 * getDvarFloat( "g_gravity" ) * level.padHeight );
-	if ( up < 100 )
-		up = sqrt( 1600 * level.padHeight );
 	self.padFlying = getTime();
 	self.padLaunchTime = getTime();
 	self.padAirPress = undefined;
 	self.padLandTime = undefined;
-	self setVelocity( ( velocity[0], velocity[1], up ) );
+	self setVelocity( ( velocity[0], velocity[1], level.padUpVelocity ) );
 }
 
 // one touch/press gives one launch, not another on the way up

@@ -87,6 +87,30 @@ class Pre010UfoAndRoundStartTests(unittest.TestCase):
         vm_errs = [e for e in errs if "LOC (limit" not in e and "nesting depth" not in e]
         self.assertEqual([], vm_errs, f"_r1xo_dwarf_pads319.gsc lint errors: {vm_errs}")
 
+    def test_dwarf_bounce_pads_preserve_player_horizontal_momentum(self):
+        pads = read_text("scripts/overlay319/maps/mp/gametypes/_r1xo_dwarf_pads319.gsc")
+        self.assertNotIn(
+            "anglesToForward",
+            pads,
+            "Dwarf pads must preserve player movement momentum instead of overwriting XY velocity with view yaw",
+        )
+        self.assertNotIn(
+            "getPlayerAngles",
+            pads,
+            "Dwarf pads must not derive horizontal launch velocity from view angles",
+        )
+        self.assertIn("self getVelocity()", pads)
+        self.assertRegex(
+            pads,
+            r"self\s+setVelocity\s*\(\s*\(\s*velocity\[0\]\s*,\s*velocity\[1\]\s*,",
+            "Dwarf pads must preserve velocity[0] and velocity[1] when launching upward",
+        )
+        self.assertRegex(
+            pads,
+            r"level\.padUpVelocity\s*=\s*700\s*;",
+            "Dwarf pads must use 700 u/s vertical launch velocity",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
