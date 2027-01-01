@@ -77,6 +77,16 @@ class Pre010UfoAndRoundStartTests(unittest.TestCase):
         listen = read_text("src/codol/listen/r1_listen.c")
         self.assertIn("set scr_r1xo_wait_for_human 1", listen)
 
+    def test_dwarf_bounce_pads_launch_on_touch_without_requiring_sprint(self):
+        pads = read_text("scripts/overlay319/maps/mp/gametypes/_r1_dwarf_pads319.gsc")
+        self.assertIn("touchingPad()", pads, "Dwarf pads must detect direct trigger touch")
+        self.assertIn("self touchingPad()", pads)
+        self.assertIn("jumping_up", pads)
+        self.assertIn("mp_dwarf_sh", pads)
+        errs = lint_gsc.lint_lines(pads.splitlines(True), "_r1_dwarf_pads319.gsc", forbid_numeric_font=True)
+        vm_errs = [e for e in errs if "LOC (limit" not in e and "nesting depth" not in e]
+        self.assertEqual([], vm_errs, f"_r1_dwarf_pads319.gsc lint errors: {vm_errs}")
+
 
 if __name__ == "__main__":
     unittest.main()
