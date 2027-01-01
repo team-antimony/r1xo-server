@@ -398,6 +398,39 @@ timeLimitClock_Intermission( waitTime )
 }
 
 
+shouldWaitForHuman()
+{
+	val = getDvar( "scr_r1xo_wait_for_human" );
+	if ( val == "" )
+		return true;
+	return ( getDvarInt( "scr_r1xo_wait_for_human" ) != 0 );
+}
+
+hasSpawnedHuman()
+{
+	foreach ( player in level.players )
+	{
+		if ( !isDefined( player ) )
+			continue;
+		if ( isDefined( player.isbot ) && player.isbot )
+			continue;
+		if ( maps\mp\gametypes\_codol_bots::isCombatBot( player ) )
+			continue;
+		if ( isDefined( player.hasSpawned ) && player.hasSpawned )
+			return true;
+	}
+	return false;
+}
+
+waitForFirstHuman()
+{
+	if ( !shouldWaitForHuman() )
+		return;
+
+	while ( !hasSpawnedHuman() && !level.gameEnded )
+		wait ( 0.05 );
+}
+
 waitForPlayers( maxTime )
 {
 	endTime = gettime() + maxTime * 1000 - 200;
@@ -421,6 +454,7 @@ prematchPeriod()
 	{
 		if ( level.console )
 		{
+			waitForFirstHuman();
 			thread matchStartTimer( "match_starting_in", level.prematchPeriod );
 			wait ( level.prematchPeriod );
 		}
@@ -431,6 +465,7 @@ prematchPeriod()
 	}
 	else
 	{
+		waitForFirstHuman();
 		matchStartTimerSkip();
 	}
 	
@@ -969,6 +1004,8 @@ updateGameTypeDvars()
 
 matchStartTimerPC()
 {
+	waitForFirstHuman();
+
 	thread matchStartTimer( "waiting_for_teams", level.prematchPeriod + level.prematchPeriodEnd );
 	
 	waitForPlayers( level.prematchPeriod );

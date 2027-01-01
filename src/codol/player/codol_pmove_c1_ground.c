@@ -1345,42 +1345,110 @@ void CODOL_PM_FootstepsC1(codol_pmove_c1_t *m,int msec)
         PM_ShouldMakeFootsteps(m->host));
 }
 
+static float free_cmd_scale(codol_pmove_c1_t *m, float f, float r, float u)
+{
+    float af = fabsf(f), ar = fabsf(r), au = fabsf(u);
+    float biggest = af;
+    float total, scale;
+    if (ar > biggest) biggest = ar;
+    if (au > biggest) biggest = au;
+    if (biggest <= 0.0f) return 0.0f;
+    total = sqrtf(f * f + r * r + u * u);
+    if (total <= 0.0f) return 0.0f;
+    scale = (float)m->ps->speed * biggest / (total * 127.0f);
+    if ((m->ps->pm_flags & 0x40) || m->ps->leanf != 0.0f)
+        scale *= 0.4f;
+    if (m->ps->pm_type == 2)
+        scale *= CODOL_MovementNoclipScale();
+    else if (m->ps->pm_type == 3)
+        scale *= CODOL_MovementUfoScale();
+    return scale;
+}
+
 void CODOL_PM_FreeMoveC1(codol_pmove_c1_t *m)
 {
     vec3_t direction;
-    float f,r,u,length,speed,drop,scale,add,step;
+    float f, r, u, length, speed, control, drop, newspeed, scale, add, step;
     playerState_t *ps;
-    if(!m || !(ps=m->ps)) return;
-    f=(m->cmd.direction&1)?127.0f:(m->cmd.direction&2)?-127.0f:0.0f;
-    r=(m->cmd.direction&4)?127.0f:(m->cmd.direction&8)?-127.0f:0.0f;
-    u=(m->cmd.buttons&C1_BUTTON_JUMP)?127.0f:
-      (m->cmd.buttons&0x300u)?-127.0f:0.0f;
-    speed=len3(ps->velocity);
-    if(speed>0.0f) {
-        drop=speed*5.0f*m->local.frametime;
-        scale=(speed>drop?(speed-drop):0.0f)/speed;
-        ps->velocity[0]*=scale; ps->velocity[1]*=scale; ps->velocity[2]*=scale;
+    if (!m || !(ps = m->ps)) return;
+    f = (float)m->host->cmd.forwardmove;
+    r = (float)m->host->cmd.rightmove;
+    if (ps->pm_type == 2 || ps->pm_type == 3) {
+        /* Retail 3.19 sub_415FE0 (PM_NoclipMove) & sub_416230 (PM_UFOMove):
+         * buttons & 1u (+attack / LMB) ascends (+127),
+         * buttons & 0x100000u (+speed_throw / RMB) descends (-127). */
+        u = 0.0f;
+        if (m->cmd.buttons & 1u)
+            u += 127.0f;
+        if (m->cmd.buttons & 0x100000u)
+            u -= 127.0f;
+    } else {
+        u = (m->cmd.buttons & C1_BUTTON_JUMP) ? 127.0f :
+            (m->cmd.buttons & 0x300u) ? -127.0f : 0.0f;
     }
-    direction[0]=m->local.forward[0]*f+m->local.right[0]*r;
-    direction[1]=m->local.forward[1]*f+m->local.right[1]*r;
-    direction[2]=m->local.forward[2]*f+m->local.right[2]*r+u;
-    length=len3(direction);
-    if(length>0.0f) {
-        direction[0]/=length; direction[1]/=length; direction[2]/=length;
-        speed=(float)ps->speed*length/127.0f;
-        if(ps->pm_type==2) speed*=CODOL_MovementNoclipScale();
-        else if(ps->pm_type==3) speed*=CODOL_MovementUfoScale();
-        add=speed-dot3(ps->velocity,direction);
-        if(add>0.0f) {
-            step=9.0f*m->local.frametime*speed; if(step>add)step=add;
-            ps->velocity[0]+=direction[0]*step;
-            ps->velocity[1]+=direction[1]*step;
-            ps->velocity[2]+=direction[2]*step;
+
+    if (ps->pm_type == 3 && f == 0.0f && r == 0.0f && u == 0.0f) {
+        /* Retail 3.19 sub_416230: UFO halts immediately when no input is held. */
+        ps->velocity[0] = 0.0f;
+        ps->velocity[1] = 0.0f;
+        ps->velocity[2] = 0.0f;
+    } else {
+        speed = len3(ps->velocity);
+        if (speed < 1.0f) {
+            ps->velocity[0] = 0.0f;
+            ps->velocity[1] = 0.0f;
+            ps->velocity[2] = 0.0f;
+        } else {
+            control = (speed < 100.0f) ? 100.0f : speed;
+            drop = control * 8.25f * m->local.frametime;
+            newspeed = speed - drop;
+            if (newspeed < 0.0f) newspeed = 0.0f;
+            scale = newspeed / speed;
+            ps->velocity[0] *= scale;
+            ps->velocity[1] *= scale;
+            ps->velocity[2] *= scale;
         }
     }
-    ps->origin[0]+=ps->velocity[0]*m->local.frametime;
-    ps->origin[1]+=ps->velocity[1]*m->local.frametime;
-    ps->origin[2]+=ps->velocity[2]*m->local.frametime;
-    ps->groundEntityNum=C1_ENTITYNUM_NONE;
-    m->local.walking=m->local.groundPlane=m->local.almostGroundPlane=0;
+
+    scale = free_cmd_scale(m, f, r, u);
+    if (ps->pm_type == 2 && (m->cmd.buttons & 2u))
+        scale *= 10.0f;
+
+    if (ps->pm_type == 3) {
+        /* Retail 3.19 sub_416230: UFO moves on horizontal plane + vertical u.
+         * cross((0, 0, 1), right) = (-right[1], right[0], 0). */
+        direction[0] = (-m->local.right[1]) * f + m->local.right[0] * r;
+        direction[1] = m->local.right[0] * f + m->local.right[1] * r;
+        direction[2] = m->local.right[2] * r + u;
+    } else if (ps->pm_type == 2) {
+        /* Retail 3.19 sub_415FE0: Noclip moves along view forward/right/up. */
+        direction[0] = m->local.forward[0] * f + m->local.right[0] * r + m->local.up[0] * u;
+        direction[1] = m->local.forward[1] * f + m->local.right[1] * r + m->local.up[1] * u;
+        direction[2] = m->local.forward[2] * f + m->local.right[2] * r + m->local.up[2] * u;
+    } else {
+        direction[0] = m->local.forward[0] * f + m->local.right[0] * r;
+        direction[1] = m->local.forward[1] * f + m->local.right[1] * r;
+        direction[2] = m->local.forward[2] * f + m->local.right[2] * r + u;
+    }
+
+    length = len3(direction);
+    if (length > 0.0f) {
+        direction[0] /= length;
+        direction[1] /= length;
+        direction[2] /= length;
+        speed = length * scale;
+        add = speed - dot3(ps->velocity, direction);
+        if (add > 0.0f) {
+            step = 9.0f * m->local.frametime * speed;
+            if (step > add) step = add;
+            ps->velocity[0] += direction[0] * step;
+            ps->velocity[1] += direction[1] * step;
+            ps->velocity[2] += direction[2] * step;
+        }
+    }
+    ps->origin[0] += ps->velocity[0] * m->local.frametime;
+    ps->origin[1] += ps->velocity[1] * m->local.frametime;
+    ps->origin[2] += ps->velocity[2] * m->local.frametime;
+    ps->groundEntityNum = C1_ENTITYNUM_NONE;
+    m->local.walking = m->local.groundPlane = m->local.almostGroundPlane = 0;
 }
