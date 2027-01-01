@@ -1,5 +1,5 @@
 /* String and type builtins r1-server adds to CoD4x's library (r1-mod's GSC API; docs in r1-server's
- * scripts/r1/README-gsc.md):
+ * scripts/r1xo/README-gsc.md):
  *   typeOf( value )                     "undefined", "int", "float", "string", "istring", "vector", "array", "struct",
  *                                       "entity", "function", "animation", "thread", ...: var_typename's name, with
  *                                       objects told apart

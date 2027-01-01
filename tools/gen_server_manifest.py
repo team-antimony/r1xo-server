@@ -36,9 +36,9 @@ def compute_version_hash(component: str, version: str, binary_name: str, binary_
 def read_server_version(repo_root: Path) -> str:
     hdr = repo_root / "src" / "sys_cod4defs.h"
     text = hdr.read_text(encoding="utf-8", errors="replace")
-    m = re.search(r'^\s*#define\s+R1_SERVER_VERSION\s+"([^"]+)"', text, re.M)
+    m = re.search(r'^\s*#define\s+R1XO_SERVER_VERSION\s+"([^"]+)"', text, re.M)
     if not m:
-        raise ValueError(f"R1_SERVER_VERSION not found in {hdr}")
+        raise ValueError(f"R1XO_SERVER_VERSION not found in {hdr}")
     return m.group(1)
 
 
@@ -209,10 +209,10 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     g = sub.add_parser("generate", help="Generate manifest.json for a server or listen binary")
-    g.add_argument("--binary", required=True, type=Path, help="Path to r1xo_dedrun.exe or r1-listen.dll")
+    g.add_argument("--binary", required=True, type=Path, help="Path to r1xo_dedrun.exe or r1xo-listen.dll")
     g.add_argument("--out", required=True, type=Path, help="Output manifest.json path")
     g.add_argument("--component", default="r1xo-server", help="Component name (r1xo-server or r1xo-listen)")
-    g.add_argument("--version", default="", help="SemVer string (defaults to R1_SERVER_VERSION)")
+    g.add_argument("--version", default="", help="SemVer string (defaults to R1XO_SERVER_VERSION)")
     g.add_argument("--profile", default="dedicated", help="Build profile (dedicated, worker, listen)")
     g.add_argument("--rel-path", default="", help="Relative binary path recorded in manifest")
     g.add_argument("--repo", type=Path, default=Path(__file__).resolve().parent.parent, help="r1xo-server repo root")

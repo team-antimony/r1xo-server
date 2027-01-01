@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Standalone 32-bit Win32 host harness for r1-listen.dll.
+/* Standalone 32-bit Win32 host harness for r1xo-listen.dll.
  * Verifies: dynamic load, init/wait_ready, spawn, UDP + SPSC loopback
  * getstatus, forced Com_Error(ERR_FATAL) recovery (host survives), respawn,
  * mode switch, VA budget measurement, and clean shutdown. */
@@ -9,19 +9,19 @@
 #include <windows.h>
 #include <psapi.h>
 
-#include "r1_listen.h"
+#include "r1xo_listen.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 typedef int(__cdecl *fn_api_version_t)(void);
-typedef int(__cdecl *fn_init_t)(const r1_listen_init_cfg_t *);
+typedef int(__cdecl *fn_init_t)(const r1xo_listen_init_cfg_t *);
 typedef int(__cdecl *fn_wait_ready_t)(uint32_t);
-typedef int(__cdecl *fn_spawn_t)(const r1_listen_spawn_cfg_t *);
+typedef int(__cdecl *fn_spawn_t)(const r1xo_listen_spawn_cfg_t *);
 typedef int(__cdecl *fn_exec_t)(const char *);
 typedef int(__cdecl *fn_killserver_t)(void);
-typedef int(__cdecl *fn_status_t)(r1_listen_status_t *);
+typedef int(__cdecl *fn_status_t)(r1xo_listen_status_t *);
 typedef void(__cdecl *fn_shutdown_t)(void);
 typedef int(__cdecl *fn_c2s_t)(const void *, int);
 typedef int(__cdecl *fn_s2c_t)(void *, int);
@@ -29,14 +29,28 @@ typedef void(__cdecl *fn_reset_lb_t)(void);
 
 static int g_verbose;
 static int g_minimap_errors;
+static int g_stage_init_end;
+static int g_stage_spawn_begin;
+static int g_stage_spawn_end;
+static int g_stage_spawn_rejected;
 
 static void __cdecl on_log(const char *line, void *user) {
   (void)user;
   if (strstr(line, "Not enough or too many minimap_corner"))
     g_minimap_errors++;
+  if (strstr(line, "R1XO_LISTEN_STAGE ")) {
+    if (strstr(line, "\"phase\":\"init\"") && strstr(line, "\"edge\":\"end\""))
+      g_stage_init_end++;
+    if (strstr(line, "\"phase\":\"spawn\"") && strstr(line, "\"edge\":\"begin\""))
+      g_stage_spawn_begin++;
+    if (strstr(line, "\"phase\":\"spawn\"") && strstr(line, "\"edge\":\"end\""))
+      g_stage_spawn_end++;
+    if (strstr(line, "\"phase\":\"spawn\"") && strstr(line, "\"edge\":\"rejected\""))
+      g_stage_spawn_rejected++;
+  }
   if (g_verbose || strstr(line, "boot timing") || strstr(line, "ERROR") ||
       strstr(line, "Error:") || strstr(line, "CoDOL map ") ||
-      strstr(line, "Listen server") ||
+      strstr(line, "Listen server") || strstr(line, "R1XO_LISTEN_STAGE ") ||
       strstr(line, "Not enough or too many minimap_corner")) {
     printf("  [DLL] %s", line);
     if (!line[0] || line[strlen(line) - 1] != '\n')
@@ -91,15 +105,15 @@ static int wait_map_running(fn_status_t fn_status, const char *expected_map,
                             DWORD timeout_ms) {
   DWORD t0 = GetTickCount();
   while (GetTickCount() - t0 < timeout_ms) {
-    r1_listen_status_t st;
+    r1xo_listen_status_t st;
     memset(&st, 0, sizeof(st));
     st.struct_size = sizeof(st);
     if (fn_status(&st)) {
-      if (st.state == R1_LISTEN_STATE_RUNNING &&
+      if (st.state == R1XO_LISTEN_STATE_RUNNING &&
           _stricmp(st.mapname, expected_map) == 0) {
         return 1;
       }
-      if (st.state == R1_LISTEN_STATE_ERROR) {
+      if (st.state == R1XO_LISTEN_STATE_ERROR) {
         return 0;
       }
     }
@@ -128,7 +142,7 @@ static void print_va_budget(const char *tag) {
 }
 
 int main(int argc, char **argv) {
-  const char *dll_path = argc > 1 ? argv[1] : "bin\\r1-listen.dll";
+  const char *dll_path = argc > 1 ? argv[1] : "bin\\r1xo-listen.dll";
   const char *base_path = argc > 2 ? argv[2] : ".";
   const char *iips_path = argc > 3 ? argv[3] : "D:\\CODOL_v3.19.26.22";
   const char *cache_path = argc > 4 ? argv[4] : "";
@@ -146,15 +160,15 @@ int main(int argc, char **argv) {
   fn_c2s_t fn_c2s;
   fn_s2c_t fn_s2c;
   fn_reset_lb_t fn_reset_lb;
-  r1_listen_init_cfg_t icfg;
-  r1_listen_spawn_cfg_t scfg;
-  r1_listen_status_t st;
+  r1xo_listen_init_cfg_t icfg;
+  r1xo_listen_spawn_cfg_t scfg;
+  r1xo_listen_status_t st;
   char abs_dll[MAX_PATH], abs_base[MAX_PATH], abs_iips[MAX_PATH], abs_cache[MAX_PATH];
   char orig_cwd[MAX_PATH];
   char resp[8192];
   DWORD t0;
 
-  if (getenv("R1_LISTEN_VERBOSE"))
+  if (getenv("R1XO_LISTEN_VERBOSE"))
     g_verbose = 1;
 
   GetCurrentDirectoryA(sizeof(orig_cwd), orig_cwd);
@@ -181,17 +195,17 @@ int main(int argc, char **argv) {
   }
   print_va_budget("after LoadLibrary");
 
-  fn_api_version = (fn_api_version_t)(void *)GetProcAddress(mod, "r1_listen_api_version");
-  fn_init = (fn_init_t)(void *)GetProcAddress(mod, "r1_listen_init");
-  fn_wait_ready = (fn_wait_ready_t)(void *)GetProcAddress(mod, "r1_listen_wait_ready");
-  fn_spawn = (fn_spawn_t)(void *)GetProcAddress(mod, "r1_listen_spawn");
-  fn_exec = (fn_exec_t)(void *)GetProcAddress(mod, "r1_listen_exec");
-  fn_killserver = (fn_killserver_t)(void *)GetProcAddress(mod, "r1_listen_killserver");
-  fn_status = (fn_status_t)(void *)GetProcAddress(mod, "r1_listen_status");
-  fn_shutdown = (fn_shutdown_t)(void *)GetProcAddress(mod, "r1_listen_shutdown");
-  fn_c2s = (fn_c2s_t)(void *)GetProcAddress(mod, "r1_listen_client_to_server");
-  fn_s2c = (fn_s2c_t)(void *)GetProcAddress(mod, "r1_listen_server_to_client");
-  fn_reset_lb = (fn_reset_lb_t)(void *)GetProcAddress(mod, "r1_listen_reset_loopback");
+  fn_api_version = (fn_api_version_t)(void *)GetProcAddress(mod, "r1xo_listen_api_version");
+  fn_init = (fn_init_t)(void *)GetProcAddress(mod, "r1xo_listen_init");
+  fn_wait_ready = (fn_wait_ready_t)(void *)GetProcAddress(mod, "r1xo_listen_wait_ready");
+  fn_spawn = (fn_spawn_t)(void *)GetProcAddress(mod, "r1xo_listen_spawn");
+  fn_exec = (fn_exec_t)(void *)GetProcAddress(mod, "r1xo_listen_exec");
+  fn_killserver = (fn_killserver_t)(void *)GetProcAddress(mod, "r1xo_listen_killserver");
+  fn_status = (fn_status_t)(void *)GetProcAddress(mod, "r1xo_listen_status");
+  fn_shutdown = (fn_shutdown_t)(void *)GetProcAddress(mod, "r1xo_listen_shutdown");
+  fn_c2s = (fn_c2s_t)(void *)GetProcAddress(mod, "r1xo_listen_client_to_server");
+  fn_s2c = (fn_s2c_t)(void *)GetProcAddress(mod, "r1xo_listen_server_to_client");
+  fn_reset_lb = (fn_reset_lb_t)(void *)GetProcAddress(mod, "r1xo_listen_reset_loopback");
 
   if (!fn_api_version || !fn_init || !fn_wait_ready || !fn_spawn || !fn_exec ||
       !fn_killserver || !fn_status || !fn_shutdown || !fn_c2s || !fn_s2c ||
@@ -199,9 +213,9 @@ int main(int argc, char **argv) {
     fprintf(stderr, "FAIL: missing exported symbol in %s\n", dll_path);
     return 1;
   }
-  if (fn_api_version() != R1_LISTEN_API_VERSION) {
+  if (fn_api_version() != R1XO_LISTEN_API_VERSION) {
     fprintf(stderr, "FAIL: api_version=%d expected %d\n", fn_api_version(),
-            R1_LISTEN_API_VERSION);
+            R1XO_LISTEN_API_VERSION);
     return 1;
   }
 
@@ -215,7 +229,7 @@ int main(int argc, char **argv) {
 
   t0 = GetTickCount();
   if (!fn_init(&icfg) || !fn_wait_ready(60000)) {
-    fprintf(stderr, "FAIL: r1_listen_init / wait_ready failed\n");
+    fprintf(stderr, "FAIL: r1xo_listen_init / wait_ready failed\n");
     return 1;
   }
   printf("OK: init + wait_ready in %lu ms\n", (unsigned long)(GetTickCount() - t0));
@@ -254,8 +268,8 @@ int main(int argc, char **argv) {
   printf("OK: SPSC loopback getstatus verified\n");
 
   /* 3. Forced Com_Error(ERR_FATAL) recovery — host process MUST survive! */
-  if (!fn_exec("r1_listen_test_fatal")) {
-    fprintf(stderr, "FAIL: exec r1_listen_test_fatal failed\n");
+  if (!fn_exec("r1xo_listen_test_fatal")) {
+    fprintf(stderr, "FAIL: exec r1xo_listen_test_fatal failed\n");
     fn_shutdown();
     return 1;
   }
@@ -264,7 +278,7 @@ int main(int argc, char **argv) {
     memset(&st, 0, sizeof(st));
     st.struct_size = sizeof(st);
     fn_status(&st);
-    if (st.state == R1_LISTEN_STATE_ERROR || st.state == R1_LISTEN_STATE_IDLE)
+    if (st.state == R1XO_LISTEN_STATE_ERROR || st.state == R1XO_LISTEN_STATE_IDLE)
       break;
     if (GetTickCount() - t0 > 10000) {
       fprintf(stderr, "FAIL: server did not recover from fatal error (state=%d)\n",
@@ -373,6 +387,62 @@ int main(int argc, char **argv) {
     SetCurrentDirectoryA(orig_cwd);
     return 1;
   }
+
+  /* 4b-preflight: Requesting a missing map while mp_highrise is running MUST
+   * fail pre-flight without tearing down the active match or loopback ring. */
+  {
+    int prev_rej = g_stage_spawn_rejected;
+    memset(&scfg, 0, sizeof(scfg));
+    scfg.struct_size = sizeof(scfg);
+    scfg.mapname = "mp_r1_nonexistent_preflight_999";
+    scfg.gametype = "dm";
+    scfg.cheats = 0;
+    scfg.maxclients = 18;
+    (void)fn_spawn(&scfg);
+    t0 = GetTickCount();
+    while (GetTickCount() - t0 < 3000) {
+      if (g_stage_spawn_rejected > prev_rej)
+        break;
+      Sleep(20);
+    }
+    memset(&st, 0, sizeof(st));
+    st.struct_size = sizeof(st);
+    fn_status(&st);
+    if (g_stage_spawn_rejected <= prev_rej ||
+        st.state != R1XO_LISTEN_STATE_RUNNING ||
+        _stricmp(st.mapname, "mp_highrise") != 0 ||
+        !strstr(st.last_error, "preflight")) {
+      fprintf(stderr,
+              "FAIL: preflight missing map did not preserve running mp_highrise "
+              "(rej=%d state=%d map='%s' err='%s')\n",
+              g_stage_spawn_rejected - prev_rej, st.state, st.mapname,
+              st.last_error);
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    if (!spsc_getstatus(fn_c2s, fn_s2c, resp, sizeof(resp)) ||
+        !strstr(resp, "mp_highrise")) {
+      fprintf(stderr, "FAIL: SPSC getstatus broken after preflight rejection\n");
+      fn_shutdown();
+      SetCurrentDirectoryA(orig_cwd);
+      return 1;
+    }
+    printf("OK: preflight rejected missing map without tearing down mp_highrise ('%s')\n",
+           st.last_error);
+  }
+
+  /* 4b-telemetry: Verify structured R1XO_LISTEN_STAGE events were emitted. */
+  if (g_stage_init_end < 1 || g_stage_spawn_begin < 1 || g_stage_spawn_end < 1) {
+    fprintf(stderr,
+            "FAIL: missing R1XO_LISTEN_STAGE telemetry (init_end=%d spawn_begin=%d spawn_end=%d)\n",
+            g_stage_init_end, g_stage_spawn_begin, g_stage_spawn_end);
+    fn_shutdown();
+    SetCurrentDirectoryA(orig_cwd);
+    return 1;
+  }
+  printf("OK: R1XO_LISTEN_STAGE telemetry verified (init_end=%d spawn_begin=%d spawn_end=%d rejected=%d)\n",
+         g_stage_init_end, g_stage_spawn_begin, g_stage_spawn_end, g_stage_spawn_rejected);
   if (g_minimap_errors != 0) {
     fprintf(stderr, "FAIL: saw %d minimap_corner errors\n", g_minimap_errors);
     fn_shutdown();
@@ -382,7 +452,7 @@ int main(int argc, char **argv) {
 
   /* 4c. Forced ERR_DROP fail-fast check: point codol_clientExe at a missing
    * key file so SV_Map_f enters SV_SpawnServer -> CODOL_LoadMapArchives fails
-   * -> Com_Error(ERR_DROP). Must transition to R1_LISTEN_STATE_ERROR within
+   * -> Com_Error(ERR_DROP). Must transition to R1XO_LISTEN_STATE_ERROR within
    * 5 s with last_error populated and survive the setjmp recovery cleanly. */
   fn_killserver();
   Sleep(200);
@@ -404,7 +474,7 @@ int main(int argc, char **argv) {
     memset(&st, 0, sizeof(st));
     st.struct_size = sizeof(st);
     fn_status(&st);
-    if (st.state == R1_LISTEN_STATE_ERROR)
+    if (st.state == R1XO_LISTEN_STATE_ERROR)
       break;
     if (GetTickCount() - t0 > 5000) {
       fprintf(stderr, "FAIL: ERR_DROP did not transition to ERROR state within 5s (state=%d err='%s')\n",
@@ -559,6 +629,6 @@ int main(int argc, char **argv) {
   FreeLibrary(mod);
   WSACleanup();
   SetCurrentDirectoryA(orig_cwd);
-  printf("test_r1_listen_host: ALL PASS\n");
+  printf("test_r1xo_listen_host: ALL PASS\n");
   return 0;
 }

@@ -39,10 +39,10 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         )
         self.assertIn("V461_NcsBuild: required zone", ncs, "V461_NcsBuild must log and refuse caching on missing required zone")
 
-    def test_r1_listen_sets_client_exe_and_zero_default_bots(self):
-        listen = read_text("src/codol/listen/r1_listen.c")
-        self.assertNotIn("+set codol_clientExe", listen, "r1_listen.c must not pass +set codol_clientExe on startup cmdline (FS_Startup Com_StartupVariable would clobber runtime overrides)")
-        self.assertNotIn("set scr_codol_bots 4", listen, "r1_listen.c must not default to 4 MP bots")
+    def test_r1xo_listen_sets_client_exe_and_zero_default_bots(self):
+        listen = read_text("src/codol/listen/r1xo_listen.c")
+        self.assertNotIn("+set codol_clientExe", listen, "r1xo_listen.c must not pass +set codol_clientExe on startup cmdline (FS_Startup Com_StartupVariable would clobber runtime overrides)")
+        self.assertNotIn("set scr_codol_bots 4", listen, "r1xo_listen.c must not default to 4 MP bots")
         self.assertIn("set scr_codol_bots 0", listen)
 
     def test_qa_csmap_resyncs_on_v461_generation_change(self):
@@ -65,13 +65,13 @@ class SurvivalAndPveRegressionTests(unittest.TestCase):
         self.assertIn("CODOL_SurvivalFillWalletStats", snap)
         self.assertIn("CODOL_SurvivalFillGate12", snap)
 
-    def test_pve_categories_isolate_r1_main_from_mp(self):
+    def test_pve_categories_isolate_r1xo_main_from_mp(self):
         for cat in ("coop", "zm", "zarena", "zhunt"):
-            rel = f"scripts/overlay319/{cat}/maps/mp/gametypes/_r1_main.gsc"
+            rel = f"scripts/overlay319/{cat}/maps/mp/gametypes/_r1xo_main.gsc"
             self.assertTrue((ROOT / rel).is_file(), f"missing category-isolated {rel}")
             text = read_text(rel)
             self.assertIn("SPDX-License-Identifier: AGPL-3.0-or-later", text)
-            for forbidden in ("_r1_trophy", "_r1_admin", "_gamelogic", "_damage", "_weapons"):
+            for forbidden in ("_r1xo_trophy", "_r1xo_admin", "_gamelogic", "_damage", "_weapons"):
                 self.assertNotIn(forbidden, text, f"{rel} must not pull in MP module {forbidden}")
 
     def test_survival_economy_no_numeric_hud_font(self):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict GSC linter for scripts/r1/ and custom GSC overlays.
+"""Strict GSC linter for scripts/r1xo/ and custom GSC overlays.
 Checks:
   - No ternary (? :) operator (raw IW GSC compiler lacks it; cod-scripting §5.1)
   - No JS/Python syntax leaks (===, !==, var/let/const, function foo(, .push(, .length)
@@ -178,7 +178,7 @@ def lint_file(path, max_loc=60, max_nest=3, allow_println=False, forbid_numeric_
 
 def main():
     ap = argparse.ArgumentParser(description="Lint CoDOL GSC scripts")
-    ap.add_argument("paths", nargs="*", default=["scripts/r1"])
+    ap.add_argument("paths", nargs="*", default=["scripts/r1xo"])
     ap.add_argument("--max-loc", type=int, default=60)
     ap.add_argument("--max-nest", type=int, default=3)
     ap.add_argument("--syntax-only", action="store_true",

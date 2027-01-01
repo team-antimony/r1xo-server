@@ -1,7 +1,7 @@
 #include maps\mp\_utility;
 #include common_scripts\utility;
 #include maps\mp\gametypes\_hud_util;
-#include maps\mp\gametypes\_r1_modes319;
+#include maps\mp\gametypes\_r1xo_modes319;
 /*
 	Blade Battlefield / Clash (engine gametype name "clash", 3.19 row 32 MPUI_CLASH)
 

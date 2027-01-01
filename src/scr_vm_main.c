@@ -1757,13 +1757,13 @@ void GScr_LoadGameTypeScript(void) {
   script_CallBacks_new[SCR_CB_SCRIPTCOMMAND] = GScr_LoadScriptAndLabel(
       "maps/mp/gametypes/_callbacksetup", "CodeCallback_ScriptCommand", 0);
 
-  /* r1-server's own scripts (scripts/r1, read through codol_scriptR1Path):
+  /* r1-server's own scripts (scripts/r1xo, read through codol_scriptR1Path):
    * started by the server after the gametype's start-up, so no game script has
    * to be edited to call them. All optional. IW4M-Admin's Game Interface is
    * three scripts that call each other; the two from IW4M-Admin are the admin's
    * to copy in, so each is only loaded when the one before it was found. */
   r1_start_scripts[0] =
-      GScr_LoadScriptAndLabel("maps/mp/gametypes/_r1_main", "init", 0);
+      GScr_LoadScriptAndLabel("maps/mp/gametypes/_r1xo_main", "init", 0);
   r1_start_scripts[1] =
       GScr_LoadScriptAndLabel("scripts/_integration_base", "init", 0);
   r1_start_scripts[2] =
@@ -1772,7 +1772,7 @@ void GScr_LoadGameTypeScript(void) {
           : 0;
   r1_start_scripts[3] =
       r1_start_scripts[2]
-          ? GScr_LoadScriptAndLabel("scripts/_integration_r1", "init", 0)
+          ? GScr_LoadScriptAndLabel("scripts/_integration_r1xo", "init", 0)
           : 0;
   if (!r1_start_scripts[3])
     r1_start_scripts[1] = r1_start_scripts[2] = 0;

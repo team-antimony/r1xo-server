@@ -19,7 +19,7 @@
 ===========================================================================
 */
 #include "../q_shared.h"
-#include "../r1_profile.h"
+#include "../r1xo_profile.h"
 #include "../cmd.h"
 #include "../qcommon.h"
 #include "../qcommon_mem.h"
@@ -28,8 +28,8 @@
 #include "../sys_cod4defs.h"
 #include "codol_manifest.h"
 #include "sys_win32.h"
-#ifdef R1_PROFILE_LISTEN
-#include "r1_listen.h"
+#ifdef R1XO_PROFILE_LISTEN
+#include "r1xo_listen.h"
 #endif
 
 #include <windows.h>
@@ -59,7 +59,7 @@ void Sys_ForceHeadless( void )
 	sys_headless = 1;
 }
 
-#ifndef R1_PROFILE_LISTEN
+#ifndef R1XO_PROFILE_LISTEN
 static void Sys_InitHeadless( void )
 {
 	char headless[8];
@@ -185,8 +185,8 @@ void Sys_StartProcess( char *cmdline, qboolean doexit ) {
 		// TTimo: similar way of exiting as used in Sys_OpenURL below
 		if ( doexit )
 		{
-#ifdef R1_PROFILE_LISTEN
-			R1_ListenLongjmpExit( 0 );
+#ifdef R1XO_PROFILE_LISTEN
+			R1XO_ListenLongjmpExit( 0 );
 #else
 			_exit( 0 );
 #endif
@@ -300,7 +300,7 @@ void Sys_ShowErrorDialog(const char* functionName)
 }
 
 const char *Sys_DefaultHomePath( void ) {
-#if R1_PROFILE_LISTEN
+#if R1XO_PROFILE_LISTEN
 	return Sys_DefaultInstallPath();
 #else
 	return NULL;
@@ -974,7 +974,7 @@ void Sys_WaitForErrorConfirmation(const char* error)
 
 }
 
-#ifndef R1_PROFILE_LISTEN
+#ifndef R1XO_PROFILE_LISTEN
 int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow )
 {
 
@@ -1011,11 +1011,11 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 		char json[512];
 		int n = snprintf(json, sizeof(json),
 			"{\"schema_version\":1,\"component\":\"r1xo-server\",\"version\":\"%s\","
-			"\"binary\":\"%s\",\"profile\":\"" R1_PROFILE_NAME "\","
-			"\"rcon_compiled\":" R1_JSON_BOOL(R1_HAVE_RCON) ","
-			"\"master_registration_compiled\":" R1_JSON_BOOL(R1_HAVE_MASTER) ","
-			"\"console_input_compiled\":" R1_JSON_BOOL(R1_HAVE_CONSOLE_INPUT) "}\n",
-			R1_SERVER_VERSION, CODOL_ManifestCanonicalExeName());
+			"\"binary\":\"%s\",\"profile\":\"" R1XO_PROFILE_NAME "\","
+			"\"rcon_compiled\":" R1XO_JSON_BOOL(R1XO_HAVE_RCON) ","
+			"\"master_registration_compiled\":" R1XO_JSON_BOOL(R1XO_HAVE_MASTER) ","
+			"\"console_input_compiled\":" R1XO_JSON_BOOL(R1XO_HAVE_CONSOLE_INPUT) "}\n",
+			R1XO_SERVER_VERSION, CODOL_ManifestCanonicalExeName());
 		DWORD written = 0;
 		HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
 		if(n > 0 && out != NULL && out != INVALID_HANDLE_VALUE)
@@ -1040,7 +1040,7 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 			(getenv("R1_ALLOW_UNVERIFIED") != NULL && getenv("R1_ALLOW_UNVERIFIED")[0] == '1');
 
 		manifestStatus = CODOL_ManifestVerify(
-			lpFilename, NULL, R1_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
+			lpFilename, NULL, R1XO_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
 			&manifestInfo, manifestErr, sizeof(manifestErr));
 		CODOL_ManifestSetRuntimeInfo(&manifestInfo);
 
@@ -1049,7 +1049,7 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 			int vn = snprintf(vjson, sizeof(vjson),
 				"{\"component\":\"r1xo-server\",\"version\":\"%s\",\"binary\":\"%s\","
 				"\"sha256\":\"%s\",\"manifest_verified\":%s,\"manifest_status\":%d}\n",
-				R1_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
+				R1XO_SERVER_VERSION, CODOL_ManifestCanonicalExeName(),
 				manifestInfo.binary_sha256,
 				manifestInfo.verified ? "true" : "false",
 				(int)manifestStatus);
@@ -1060,7 +1060,7 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 			return (manifestStatus == CODOL_MANIFEST_OK || allowUnverified) ? 0 : 1;
 		}
 
-#if !defined(CODOL_DEBUG_BUILD) && !defined(R1_PROFILE_WORKER)
+#if !defined(CODOL_DEBUG_BUILD) && !defined(R1XO_PROFILE_WORKER)
 		if(manifestStatus != CODOL_MANIFEST_OK && !allowUnverified) {
 			Sys_StartupError(manifestErr);
 			return 1;
@@ -1090,13 +1090,13 @@ int WINAPI WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	Sys_InitThreadContext();
     return Sys_Main(sys_cmdline);
 }
-#endif /* !R1_PROFILE_LISTEN */
+#endif /* !R1XO_PROFILE_LISTEN */
 
 
 void  __noreturn Sys_ExitForOS( int exitCode )
 {
-#ifdef R1_PROFILE_LISTEN
-	R1_ListenLongjmpExit( exitCode );
+#ifdef R1XO_PROFILE_LISTEN
+	R1XO_ListenLongjmpExit( exitCode );
 #else
 	ExitProcess( exitCode );
 #endif
@@ -1156,8 +1156,8 @@ void Sys_SetThreadLocalStorage(void** localvar)
 {
     if(TlsSetValue(tlsKey, localvar) == FALSE)
 	{
-#ifdef R1_PROFILE_LISTEN
-		R1_ListenHandleFatal("Sys_SetThreadLocalStorage failed");
+#ifdef R1XO_PROFILE_LISTEN
+		R1XO_ListenHandleFatal("Sys_SetThreadLocalStorage failed");
 #else
 		Sys_ShowErrorDialog("Sys_SetThreadLocalStorage");
 		ExitProcess(-1);

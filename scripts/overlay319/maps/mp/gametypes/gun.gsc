@@ -1,7 +1,7 @@
 #include maps\mp\_utility;
 #include common_scripts\utility;
 #include maps\mp\gametypes\_hud_util;
-#include maps\mp\gametypes\_r1_modes319;
+#include maps\mp\gametypes\_r1xo_modes319;
 /*
 	Gun Game (engine gametype name "gun", 3.19 row 23 MPUI_GGAME)
 

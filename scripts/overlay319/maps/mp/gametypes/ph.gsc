@@ -4,7 +4,7 @@
 	Prop Hunt (engine gametype name "ph", 3.19 row 31 MPUI_PH)
 
 	OBJECTIVES_PH: hide as an object or find and kill the hiders; the roles swap. Rounds are engine rounds (main()); props and controls are r1-mod's hns
-	mod (_r1_ph319.gsc, a copy of mods\hns _hns.gsc). The props are 3.19's own per-map lists, mp/ph_props_<map>.csv in
+	mod (_r1xo_ph319.gsc, a copy of mods\hns _hns.gsc). The props are 3.19's own per-map lists, mp/ph_props_<map>.csv in
 	common_gametype_mp (12 maps, column 0, read with the pooled-table decoder); scr_hns_models replaces them, and on
 	any other map the hns rule (the map's own script_model models) applies. A list model the client does not number
 	is dropped by _hns's own check. 3.19's trap / paint / radar items (hud_prophunt_trap, prop_paint* fx) are not ported.
@@ -42,8 +42,8 @@ main()
 	level.teamBased = true;
 	level.onStartGameType = ::onStartGameType;
 	level.getSpawnPoint = ::getSpawnPoint;
-	level.onSpawnPlayer = maps\mp\gametypes\_r1_ph319::onSpawnPlayer;
-	level.onPlayerKilled = maps\mp\gametypes\_r1_ph319::onPlayerKilled;
+	level.onSpawnPlayer = maps\mp\gametypes\_r1xo_ph319::onSpawnPlayer;
+	level.onPlayerKilled = maps\mp\gametypes\_r1xo_ph319::onPlayerKilled;
 	level.onDeadEvent = ::onDeadEvent;
 	level.onTimeLimit = ::onTimeLimit;
 
@@ -93,7 +93,7 @@ onStartGameType()
 	if ( models == "" )
 		models = ph_mounted( ph_props319( getDvar( "mapname" ) ) );
 	setDvar( "scr_hns_models", models );
-	maps\mp\gametypes\_r1_ph319::init();
+	maps\mp\gametypes\_r1xo_ph319::init();
 }
 
 

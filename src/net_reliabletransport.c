@@ -1,5 +1,5 @@
 #include "q_shared.h"
-#include "r1_profile.h"
+#include "r1xo_profile.h"
 #include "qcommon.h"
 
 #define MAX_PACKETLEN           1400        // max size of a network packet

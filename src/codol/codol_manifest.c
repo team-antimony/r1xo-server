@@ -145,7 +145,7 @@ static void sha256_final_hex(r1_sha256_ctx_t *ctx, char out_hex[65]) {
 
 const char *CODOL_ManifestCanonicalExeName(void) {
 #if defined(_WIN32)
-#if defined(R1_PROFILE_WORKER)
+#if defined(R1XO_PROFILE_WORKER)
     return "r1xo_dedrun_worker.exe";
 #elif defined(CODOL_DEBUG_BUILD)
     return "r1xo_dedrun_debug.exe";
@@ -153,7 +153,7 @@ const char *CODOL_ManifestCanonicalExeName(void) {
     return "r1xo_dedrun.exe";
 #endif
 #else
-#if defined(R1_PROFILE_WORKER)
+#if defined(R1XO_PROFILE_WORKER)
     return "r1xo_dedrun_worker";
 #elif defined(CODOL_DEBUG_BUILD)
     return "r1xo_dedrun_debug";
@@ -591,7 +591,7 @@ codol_manifest_status_t CODOL_ManifestVerify(const char *exe_path,
         return info.status;
     }
 
-    /* 5) Verify version matches compiled-in R1_SERVER_VERSION. */
+    /* 5) Verify version matches compiled-in R1XO_SERVER_VERSION. */
     if (expected_version && expected_version[0] && strcmp(manifest_ver, expected_version) != 0) {
         info.status = CODOL_MANIFEST_ERR_VERSION_MISMATCH;
         snprintf(msg, sizeof(msg),

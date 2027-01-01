@@ -1,6 +1,6 @@
 #include "win_localize.h"
 #include "filesystem.h"
-#include "r1_profile.h"
+#include "r1xo_profile.h"
 #include "sys_main.h"
 
 #define LANGUAGE_BUF_SIZE 16384
@@ -32,7 +32,7 @@ void __cdecl Win_InitLocalization()
 
   localization.language = 0;
   localization.strings = 0;
-#if R1_PROFILE_LISTEN
+#if R1XO_PROFILE_LISTEN
   {
     const char *inst = Sys_DefaultInstallPath();
     if ( inst && inst[0] )

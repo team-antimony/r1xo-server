@@ -54,7 +54,7 @@ history from the previous scheme; the CoD4x server history follows them.
   - Restored `"fs:scripts"` as the default `codol_scriptPath` fallback when loose `data/scripts/` is absent so
     `main/r1xo_svr_scripts.iwd` resolves `mp_highrise` and the other 8 IWD-backed maps (`mp_afghan`, `mp_bog_sh`,
     `mp_crash_tropical`, `mp_cross_fire`, `mp_estate_tropical`, `mp_fav_tropical`, `mp_overgrown`, `mp_storm_spring`)
-    in `r1-listen.dll`, `C:\ProgramData\r1xo\server`, and release packages. (`src/cscr_parser.cpp`)
+    in `r1xo-listen.dll`, `C:\ProgramData\r1xo\server`, and release packages. (`src/cscr_parser.cpp`)
   - Added clean-room 3.19 level scripts for `mp_boomtown`, `mp_cargoship`, `mp_con_spring` (including its retail
     `compass_map_contingency` `minimap_corner` bounds), `mp_hunted_spring`, and `mp_suburbs`, and fixed missing or
     wrong compass materials in `mp_overwatch_sh`, `mp_ambush_sh` (`compass_map_mp_convoy` / `compass_map_mp_convoy_cha`),
@@ -68,48 +68,48 @@ history from the previous scheme; the CoD4x server history follows them.
   in `CS_SOUNDS` during level init. (`scripts/overlay319/maps/mp/gametypes/_hud_message.gsc`)
 - Fixed (In-process Listen Server 32-bit VA & `ERR_DROP` Recovery): Eliminated 32-bit virtual-address exhaustion and
   75 s stall timeouts when loading multi-zone `coop_survival_*` maps (`mp_cross_fire`, `mp_mountain`) inside
-  `r1-listen.dll`:
+  `r1xo-listen.dll`:
   - Added `CODOL_AdoptZoneImage()`, header-sized `CODOL_Inflate()`, and `CODOL_OpenFastFileImageOwned()` (in-place
     signed `IWff0100` AES-CTR decrypt + immediate `free(raw)` before adopting `out->data`), cutting peak single-zone
     open VA by ~190 MB (`codol_assets.{h,c}`, `codol_fastfile.c`, `codol_asset_commands.c`, `v461_ncs.c`).
   - Made `CODOL_BeginZoneReplay()` allocate XFile load blocks lazily and skip allocating zero-only block 2
     (`codol_load_blocks.c`), opened zone sources largest-first in `mount_sources()` while keeping exact `0..count-1`
     override precedence (`codol_load_blocks.h`, `codol_asset_registry.c`, `codol_asset_commands.c`), skipped duplicate
-    Group-1 IIPS `common_gametype_mp` mounts under `R1_PROFILE_LISTEN` (~90 MB saved on MP), flushed orphaned Group-0
+    Group-1 IIPS `common_gametype_mp` mounts under `R1XO_PROFILE_LISTEN` (~90 MB saved on MP), flushed orphaned Group-0
     generation caches in `CODOL_ReleaseRetiredArchives()` (~160 MB committed / ~254 MB VA leak across map switches),
     and compacted Win32/CRT heaps in `CODOL_UnloadCategoryAssets()`.
-  - Wrapped `R1_ListenProcessCommands()` in a valid `setjmp(*abortframe)` with `Cbuf_Init()` reset on `ERR_DROP`
-    (`src/codol/listen/r1_listen.c`), extended `SV_Shutdown` Group-1 teardown under `R1_PROFILE_LISTEN` to
+  - Wrapped `R1XO_ListenProcessCommands()` in a valid `setjmp(*abortframe)` with `Cbuf_Init()` reset on `ERR_DROP`
+    (`src/codol/listen/r1xo_listen.c`), extended `SV_Shutdown` Group-1 teardown under `R1XO_PROFILE_LISTEN` to
     `"Server crashed:"` / `"Server disconnected"` (`src/sv_main.c`), enriched `CoDOL map mount failed` diagnostics
     with zone basename and `CODOL_FastFileOpenFailure()`, and added `ERR_DROP` fail-fast (`78 ms`) plus back-to-back
     constrained-VA `coop_survival_mp_mountain` / `coop_survival_mp_cross_fire` regression checks to
-    `tests/test_r1_listen_host.c`.
+    `tests/test_r1xo_listen_host.c`.
 - Added (In-process Listen Server & Fast v461 Boot Caches):
   - Added versioned, CRC32-checked, atomic binary disk caches (`codol_v461Cache`, default `1`) for `V461_NcsBuild`
     (`v461_ncs.c`), `V461_MarketEnsureLoaded` (`v461_attach.c`), and `V461_TablesBuild` (`v461_tables.c`) keyed by
     IIPS/loose-zone FNV-1a fingerprint + schema version, cutting warm `tables.total` from `6.26 s` to `25 ms` and
     `ncs.build` from `4.06 s` to `1-2 ms` with thread-safe `IFS2.dll` locking (`v461_bin_cache.{h,c}`,
     `v461_ifs_cache.{h,c}`, `tests/test_codol_v461_cache.c`).
-  - Added `PROFILE=listen` (`R1_PROFILE_LISTEN=1`) producing relocatable 32-bit `bin/r1-listen.dll` /
-    `bin/r1-listen_debug.dll` (`tools/BUILD-CODOL-LISTEN.ps1`) exporting strictly the 11 `r1_listen_*` C ABI
+  - Added `PROFILE=listen` (`R1XO_PROFILE_LISTEN=1`) producing relocatable 32-bit `bin/r1xo-listen.dll` /
+    `bin/r1xo-listen_debug.dll` (`tools/BUILD-CODOL-LISTEN.ps1`) exporting strictly the 11 `r1xo_listen_*` C ABI
     functions (`src/codol/listen/r1_listen.{h,c,def}`), running `Com_Init` + `V461_TablesBuild` + `Com_Frame` on an
     isolated 8 MB server thread with `setjmp`-based `Com_Error`/`Sys_Error`/`Sys_Quit` recovery (host survives fatal
     errors), zero global crash-handler hijacking, and lockless `32x32KB` SPSC loopback packet rings in `src/sys_net.c`
-    (`tests/test_r1_listen_host.c`).
+    (`tests/test_r1xo_listen_host.c`).
 - Fixed: a class's weapon camo now shows in the match, not only in the lobby. (`src/codol/snapshot/codol_qa_inventory.c`)
 - Fixed: a knife lunge now carries the player to the target. (`src/codol/r319/codol_319_pmweapon_bridge.c`)
 - Added: HUD elements can use the 3.19 client's fonts 8 to 15 as `font8` .. `font15`; `font8` is the narrow scoreboard
   font. (`src/asmsource/_g_hudelem.asm`, `src/codol/snapshot/codol_engine_state.c`)
 - Fixed: Team Deathmatch counts 1 per kill instead of 100, so a match ends at the lobby's kill limit (default 75), and
-  the HUD score bar fills up to the limit. (`war.gsc`, `_r1_score_bar319.gsc`)
+  the HUD score bar fills up to the limit. (`war.gsc`, `_r1xo_score_bar319.gsc`)
 - Changed: the end-of-match screen follows the original: team bands from the client's `matchresult_team_background`
   materials, the scoreboard font, one fade-in instead of typed text, no black and white filter, and no points popup on
   the last kill. (`_hud_message.gsc`, `_gamelogic.gsc`, `_rank.gsc`)
 - Added: the red kill marker plays `mp_hit_kill` instead of the normal hit sound. (`_damagefeedback.gsc`)
 - Added: the bounce pads on Dwarf work: Sprint on or just above a pad launches the player forward.
-  (`_r1_dwarf_pads319.gsc`)
+  (`_r1xo_dwarf_pads319.gsc`)
 - Added: the class melee weapon has its own slot: hold Melee to draw it, next weapon returns to the primary and
-  previous weapon to the secondary. (`_r1_melee_slot319.gsc`)
+  previous weapon to the secondary. (`_r1xo_melee_slot319.gsc`)
 - Added (PvE Modes & AGPLv3 Mode Expansion): Integrated AGPL-3.0-or-later mode script suites under an automated
   3-tier provenance gate (`tools/verify_script_provenance.py`) and live retail-3.19 asset & gameplay verifier
   (`tools/verify_mode_assets.py`):
@@ -149,7 +149,7 @@ history from the previous scheme; the CoD4x server history follows them.
   map-wide ground loot, grounded airdrops, precomposed 2-slot weapons with `[F]` swap, B-menu drops and real
   attachments, medkit/attachment hotkeys (4/5/6/7), one-life no-respawn, 17-bit inventory stats, gate-12
   jumbotron/in-play counters, slot-1 scoreboard, rainstorm world events (`scr_dmz_trigger_event`), and silenced
-  generic MP announcer overlap. (`scripts/overlay319/maps/mp/gametypes/_r1_dmz319*.gsc`, `src/codol/script/codol_script_dmz.c`)
+  generic MP announcer overlap. (`scripts/overlay319/maps/mp/gametypes/_r1xo_dmz319*.gsc`, `src/codol/script/codol_script_dmz.c`)
 
 ## 0.9.0 - 2026-12-21
 
@@ -221,7 +221,7 @@ history from the previous scheme; the CoD4x server history follows them.
 - Added (dedicated): `start-server -Gametype dmz` selects the Game of Valor assets for `mp_battlecity` and
   `mp_battlecity_mountains`. Solo DMZ deploys players without the PvP class menu and starts the round
   countdown only once a human has deployed. Players who join after the round starts spectate.
-  (`start-server.ps1`, `start-server.sh`, `scripts/overlay319/maps/mp/gametypes/_r1_dmz319.gsc`)
+  (`start-server.ps1`, `start-server.sh`, `scripts/overlay319/maps/mp/gametypes/_r1xo_dmz319.gsc`)
 - Fixed (DMZ): safe-zone compass discs now publish to 3.19 clients (current zone type 2 and next zone type 6,
   refreshed every 250 ms) through new `codol_dmzsetbroadcast` / `codol_dmzsetcompassdisc` /
   `codol_dmzclearcompassdisc` script methods and 3.19 events 171–173; the damage circle and its anchors shrink
@@ -231,11 +231,11 @@ history from the previous scheme; the CoD4x server history follows them.
   outside that table and drew the red `FX` placeholder. Battle City and Mountains also apply their official
   baseline PvP fog. Arena DMZ FFA now disables PvP training bots, suppresses the last-man-alive early match end,
   and places four ground loot items around the human spawn; `_weapons.gsc` no longer raises on missing class
-  loadout fields during pickup weapon changes. (`scripts/overlay319/maps/mp/gametypes/_r1_dmz319.gsc`,
+  loadout fields during pickup weapon changes. (`scripts/overlay319/maps/mp/gametypes/_r1xo_dmz319.gsc`,
   `scripts/overlay319/maps/mp/gametypes/_weapons.gsc`, `src/codol/script/codol_script_dmz.c`, `src/sv_snapshot.c`,
   `src/codol/r319/codol_319_entities.c`)
 - Changed (Map atmosphere): the 48 `maps/createart/*_art.gsc` wrappers are now independently authored
-  `AGPL-3.0-or-later` scripts around the observed 3.19 PvP fog/vision values, sharing a small `_r1_fog.gsc` prelude
+  `AGPL-3.0-or-later` scripts around the observed 3.19 PvP fog/vision values, sharing a small `_r1xo_fog.gsc` prelude
   instead of the imported Ember Forge copies. Behavior is unchanged. (`scripts/overlay319/maps/createart/`)
 - Fixed (Map atmosphere): restored the 3.19 `maps/createart/*_art.gsc` fog/vision scripts and the per-map
   `maps/createfx/*_fx::main()` ambient FX calls for the server-owned MP map entries. The script loader now
@@ -730,8 +730,8 @@ history from the previous scheme; the CoD4x server history follows them.
   (only the branch taken is evaluated), paths written with `/` (`common_scripts/utility::flag_set`),
   `replaceFunc( old, new )` / `restoreFunc` / `isFuncReplaced` (every call of
   a script function runs another one; VM opcode 0x8B), the builtins `typeOf`, `strFind`, `strStartsWith`,
-  `strEndsWith`, `strTrim`, and the `r1\util` library of array and string helpers. Line numbers in errors stay the
-  ones you wrote. Reference: `scripts/r1/README-gsc.md`; the lowering test covers the ternary, macro and `#if` cases.
+  `strEndsWith`, `strTrim`, and the `r1xo\util` library of array and string helpers. Line numbers in errors stay the
+  ones you wrote. Reference: `scripts/r1xo/README-gsc.md`; the lowering test covers the ternary, macro and `#if` cases.
 
 ## 2026.12.04
 
@@ -788,7 +788,7 @@ history from the previous scheme; the CoD4x server history follows them.
   `_missions::buildChallegeInfo` asserted every row starts `ch_`/`pr_`, aborting rank/challenge init on every
   MP map. `tools/import-data.ps1` now patches the copied `_missions.gsc` to skip rows the MP catalogue does
   not own (`TOTAL CHALLENGE REWARD XP: 251645` on `mp_raid`).
-- Objective points: `scripts/r1/.../_r1_main.gsc` retires team objective HUD points at `game_ended` (164
+- Objective points: `scripts/r1xo/.../_r1xo_main.gsc` retires team objective HUD points at `game_ended` (164
   `_objpoints::retireAtGameEnd`) without changing the retail base file.
 - `_gametypes.txt`: removed `combat` and `clanwars`, which name neither a live gametype script nor a mode the
   server can start.
@@ -833,7 +833,7 @@ history from the previous scheme; the CoD4x server history follows them.
   (`scr_superKatanaSeconds` 20 s, mounted-sword fallback); variant helicopter skins (`shark`, `tiger`) resolve to
   hind / pavelow FX; variant rows alias base handlers (`uav_pro`, `helicopter_shark`, ...) with their catalogue
   names; `_weapons.gsc` recognizes six new special-case weapons and frag/semtex equipment families; mugger piles
-  tracked and untracked. (`scripts/overlay319/.../killstreaks/`, `.../_weapons.gsc`, `.../_r1_mugger319.gsc`,
+  tracked and untracked. (`scripts/overlay319/.../killstreaks/`, `.../_weapons.gsc`, `.../_r1xo_mugger319.gsc`,
   `.../hp.gsc`, `.../spy.gsc`, `.../_zombiemode_challenges.gsc`)
 - 3.19 weapon/assets: anim-list loader generalized across zone versions (461 / 423 / 334) preferring loose
   3.19 zones; `XAnimGetAnimDebugName` falls back to part names; v461 tables gained fields.
@@ -855,7 +855,7 @@ history from the previous scheme; the CoD4x server history follows them.
 - `getinfo` FastDL metadata (`r1_fastdl`, `r1_clientMod`, `r1_usermap`) with `sv_wwwDownload 1` + `sv_wwwBaseURL`;
   zombie/actor anim commands on by default (`codol_319ActorAnims 1`); default `sv_hostname "r1xo server"`;
   `sv_motd` shown on each player's first spawn. (`src/sv_main.c`,
-  `scripts/r1/maps/mp/gametypes/_r1_motd.gsc`)
+  `scripts/r1xo/maps/mp/gametypes/_r1xo_motd.gsc`)
 
 ## 2026.11.11
 
@@ -882,7 +882,7 @@ history from the previous scheme; the CoD4x server history follows them.
 - Host commands: `god`, `noclip` and `ufo <slot>`, `endgame`, and `tempbanclient`.
 - IW4M-Admin: a parser and Game Interface script in `tools/iw4madmin`, run live against IW4M-Admin 2026.2.4.1
   (status, chat, kick and ban, alert, kill, team switch and the other Game Interface commands).
-- r1-server's own game scripts are in `scripts/r1` (`codol_scriptR1Path`, read after every other script root) and
+- r1-server's own game scripts are in `scripts/r1xo` (`codol_scriptR1Path`, read after every other script root) and
   the server starts them itself after the gametype's start-up, so no game script has to be edited: the trophy
   system (deployed model, bombsquad overlay, interception; `r1_trophy`), the script side of `endgame`, and the
   IW4M-Admin Game Interface script. `scripts/README.md` lists the edits to the game's own scripts that are not

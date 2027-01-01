@@ -8,5 +8,5 @@ init()
 	if ( isDefined( level.r1MainStarted ) )
 		return;
 	level.r1MainStarted = true;
-	maps\mp\gametypes\_r1_motd::init();
+	maps\mp\gametypes\_r1xo_motd::init();
 }

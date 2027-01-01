@@ -39,7 +39,7 @@
 #include "punkbuster.h"
 #include "q_platform.h"
 #include "q_shared.h"
-#include "r1_profile.h"
+#include "r1xo_profile.h"
 #include "qcommon.h"
 #include "qcommon_io.h"
 #include "qcommon_logprint.h"
@@ -69,8 +69,8 @@
 
 #include <ctype.h>
 #include <setjmp.h>
-#ifdef R1_PROFILE_LISTEN
-#include "r1_listen.h"
+#ifdef R1XO_PROFILE_LISTEN
+#include "r1xo_listen.h"
 #endif
 #include <stdarg.h>
 #include <string.h>
@@ -228,7 +228,7 @@ sysEvent_t *Com_GetSystemEvent(void) {
   Sys_EventLoop();
 
   // check for console commands
-#if R1_HAVE_CONSOLE_INPUT
+#if R1XO_HAVE_CONSOLE_INPUT
   s = Sys_ConsoleInput();
 #else
   s = NULL; /* worker profile: no console input */
@@ -464,8 +464,8 @@ void Com_LogLifecycleEvent(const char *what, const char *detail) {
 }
 
 void Com_Quit_f(void) {
-#ifdef R1_PROFILE_LISTEN
-  if (!R1_ListenIsShuttingDown()) {
+#ifdef R1XO_PROFILE_LISTEN
+  if (!R1XO_ListenIsShuttingDown()) {
     Com_Printf(CON_CHANNEL_SYSTEM,
                "Listen server: quit command parks server idle instead of "
                "exiting host process\n");
@@ -550,7 +550,7 @@ static void Com_InitCvars(void) {
   com_version = Cvar_RegisterString("version", s, CVAR_ROM | CVAR_SERVERINFO,
                                     "Game version");
   com_shortversion =
-      Cvar_RegisterString("shortversion", R1_SERVER_VERSION,
+      Cvar_RegisterString("shortversion", R1XO_SERVER_VERSION,
                           CVAR_ROM | CVAR_SERVERINFO, "Short game version");
 
   Cvar_RegisterInt("build", Sys_GetBuild(), Sys_GetBuild(), Sys_GetBuild(),
@@ -1285,7 +1285,7 @@ void QDECL Com_Error(int code, const char *fmt, ...) {
   Sys_PrintBacktrace();
 #endif
 
-#ifndef R1_PROFILE_LISTEN
+#ifndef R1XO_PROFILE_LISTEN
   if (com_developer && com_developer->integer > 1)
     asm("int $3"); // SIGILL on windows - crash. Have to do something?
 #endif
@@ -1364,9 +1364,9 @@ void QDECL Com_Error(int code, const char *fmt, ...) {
 
   if (code == ERR_DISCONNECT || code == ERR_SERVERDISCONNECT) {
     SV_Shutdown("Server disconnected");
-#ifdef R1_PROFILE_LISTEN
+#ifdef R1XO_PROFILE_LISTEN
     if (code == ERR_SERVERDISCONNECT) {
-      R1_ListenNoteError(com_errorMessage);
+      R1XO_ListenNoteError(com_errorMessage);
     }
 #endif
     // make sure we can get at our local stuff
@@ -1379,19 +1379,19 @@ void QDECL Com_Error(int code, const char *fmt, ...) {
                "********************\nERROR: %s\n********************\n",
                com_errorMessage);
     SV_Shutdown(va("Server crashed: %s", com_errorMessage));
-#ifdef R1_PROFILE_LISTEN
-    R1_ListenNoteError(com_errorMessage);
+#ifdef R1XO_PROFILE_LISTEN
+    R1XO_ListenNoteError(com_errorMessage);
 #endif
     /*FS_PureServerSetLoadedPaks("", "");*/
     com_errorEntered = qfalse;
     mainThreadInError = qfalse;
     longjmp(*abortframe, -1);
   } else {
-#ifdef R1_PROFILE_LISTEN
+#ifdef R1XO_PROFILE_LISTEN
     SV_Shutdown(va("Server fatal crashed: %s", com_errorMessage));
     com_errorEntered = qfalse;
     mainThreadInError = qfalse;
-    R1_ListenHandleFatal(com_errorMessage);
+    R1XO_ListenHandleFatal(com_errorMessage);
 #else
     Sys_BeginShutdownWatchdog();
     SV_SApiShutdown();

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Build r1xo_dedrun.exe (Release and Debug) and r1-listen.dll, run linters and 32-bit unit tests,
+# Build r1xo_dedrun.exe (Release and Debug) and r1xo-listen.dll, run linters and 32-bit unit tests,
 # and on vX.Y.Z tags package and publish r1xo-server-<version>.zip (with hash-verified manifest.json),
 # r1xo-listen-<version>.zip (bundled into r1xo-client), symbols, and SHA256SUMS.txt.
 name: Build & Release Server
@@ -72,7 +72,7 @@ jobs:
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\BUILD-CODOL-DEBUG.ps1 -Jobs 4
 
-      - name: Build Listen DLL (r1-listen.dll)
+      - name: Build Listen DLL (r1xo-listen.dll)
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools\BUILD-CODOL-LISTEN.ps1 -Jobs 4
 
@@ -93,7 +93,7 @@ jobs:
             bin/r1xo_dedrun.exe
             bin/r1xo_dedrun_debug.exe
             bin/r1xo_dedrun_debug.map
-            bin/r1-listen.dll
+            bin/r1xo-listen.dll
             bin/manifest.json
 
       - name: Package release archive
@@ -106,9 +106,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ver = $env:GITHUB_REF -replace '^refs/tags/v', ''
-          $hdrVer = (Select-String -Path src\sys_cod4defs.h -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+          $hdrVer = (Select-String -Path src\sys_cod4defs.h -Pattern 'R1XO_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
           if ($hdrVer -ne $ver) {
-            throw "Tag v$ver does not match R1_SERVER_VERSION '$hdrVer' in src/sys_cod4defs.h"
+            throw "Tag v$ver does not match R1XO_SERVER_VERSION '$hdrVer' in src/sys_cod4defs.h"
           }
 
           # Fetch and SHA-256-verify baseline r1xo_svr_scripts.iwd (kept out of git per NOTICE.md)
@@ -137,24 +137,32 @@ jobs:
           if (Test-Path CHANGELOG.md) {
             Copy-Item CHANGELOG.md dist/stage/r1xo-server/CHANGELOG.md -Force
           }
+          if (Test-Path data/bot_ai/r1xo_map_spatial_priors.bin) {
+            New-Item -ItemType Directory -Force dist/stage/r1xo-server/data/bot_ai | Out-Null
+            Copy-Item data/bot_ai/r1xo_map_spatial_priors.bin dist/stage/r1xo-server/data/bot_ai/r1xo_map_spatial_priors.bin -Force
+          }
 
           $serverZip = "dist/out/r1xo-server-$ver.zip"
           python tools/zip_folder.py dist/stage/r1xo-server $serverZip
 
-          # Package standalone listen payload for r1xo-client (r1-listen.dll + scripts/config/base iwd + manifest.json)
+          # Package standalone listen payload for r1xo-client (r1xo-listen.dll + scripts/config/base iwd + manifest.json)
           $listenStage = 'dist/listen-stage/listen'
           New-Item -ItemType Directory -Force "$listenStage/bin", "$listenStage/data/base/main" | Out-Null
-          Copy-Item bin/r1-listen.dll "$listenStage/bin/r1-listen.dll" -Force
+          Copy-Item bin/r1xo-listen.dll "$listenStage/bin/r1xo-listen.dll" -Force
           Copy-Item -Recurse config "$listenStage/config"
           Copy-Item -Recurse scripts "$listenStage/scripts"
           Copy-Item dist/data/base/main/r1xo_svr_scripts.iwd "$listenStage/data/base/main/r1xo_svr_scripts.iwd" -Force
           Copy-Item tools/botnames.txt "$listenStage/data/base/main/botnames.txt" -Force
           Copy-Item config/server.cfg "$listenStage/data/base/main/server.cfg" -Force
+          if (Test-Path data/bot_ai/r1xo_map_spatial_priors.bin) {
+            New-Item -ItemType Directory -Force "$listenStage/data/bot_ai" | Out-Null
+            Copy-Item data/bot_ai/r1xo_map_spatial_priors.bin "$listenStage/data/bot_ai/r1xo_map_spatial_priors.bin" -Force
+          }
           python tools/gen_server_manifest.py generate `
-            --binary "$listenStage/bin/r1-listen.dll" --out "$listenStage/manifest.json" `
-            --component r1xo-listen --version $ver --profile listen --rel-path 'bin/r1-listen.dll' --repo $PWD
+            --binary "$listenStage/bin/r1xo-listen.dll" --out "$listenStage/manifest.json" `
+            --component r1xo-listen --version $ver --profile listen --rel-path 'bin/r1xo-listen.dll' --repo $PWD
           if ($LASTEXITCODE -ne 0) { throw 'failed to generate listen/manifest.json' }
-          python tools/gen_server_manifest.py verify "$listenStage/manifest.json" --component r1xo-listen --version $ver --binary-name 'r1-listen.dll'
+          python tools/gen_server_manifest.py verify "$listenStage/manifest.json" --component r1xo-listen --version $ver --binary-name 'r1xo-listen.dll'
           if ($LASTEXITCODE -ne 0) { throw 'listen/manifest.json verification failed' }
           $listenZip = "dist/out/r1xo-listen-$ver.zip"
           python tools/zip_folder.py $listenStage $listenZip

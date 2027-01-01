@@ -1,4 +1,4 @@
-// r1\util: array and string helpers for r1-server GSC. In a script: #include r1\util;
+// r1xo\util: array and string helpers for r1-server GSC. In a script: #include r1xo\util;
 // Arrays here are lists indexed 0 .. size - 1 (what [] and arr[arr.size] = x build); every helper returns a new
 // array and leaves its argument alone. Elements are compared with ==, so compare values of one kind (two strings,
 // two numbers, two entities). Predicates and mappers are function pointers: arrayFilter( list, ::isAlivePlayer ).

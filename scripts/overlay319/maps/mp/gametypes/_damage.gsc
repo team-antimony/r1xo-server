@@ -852,7 +852,7 @@ PlayerKilled_internal( eInflictor, attacker, victim, iDamage, sMeansOfDeath, sWe
 	//prof_begin( " PlayerKilled_6" );
 	
 	// r1-server (overlay319): remember the last killcam-able kill, so a match the host ends (`endgame`,
-	// _r1_admin.gsc) still shows a final killcam; the game itself plays one only for the kill that ends the match.
+	// _r1xo_admin.gsc) still shows a final killcam; the game itself plays one only for the kill that ends the match.
 	if ( doKillcam && isPlayer( attacker ) && attacker != victim )
 	{
 		lastKill = spawnStruct();

@@ -19,25 +19,25 @@ GAME ?= codol319
 ifneq ($(GAME),codol319)
 $(error this tree builds r1xo_dedrun only: GAME must be codol319; the QA server is a separate tree)
 endif
-# PROFILE=dedicated (default), worker, or listen; see src/r1_profile.h.
+# PROFILE=dedicated (default), worker, or listen; see src/r1xo_profile.h.
 PROFILE ?= dedicated
 ifeq ($(PROFILE),worker)
 PROFILE_SUFFIX=_worker
-PROFILE_DEFINE=-DR1_PROFILE_WORKER=1
+PROFILE_DEFINE=-DR1XO_PROFILE_WORKER=1
 else ifeq ($(PROFILE),listen)
 PROFILE_SUFFIX=_listen
-PROFILE_DEFINE=-DR1_PROFILE_LISTEN=1
+PROFILE_DEFINE=-DR1XO_PROFILE_LISTEN=1
 else ifeq ($(PROFILE),dedicated)
 PROFILE_SUFFIX=
-PROFILE_DEFINE=-DR1_PROFILE_DEDICATED=1
+PROFILE_DEFINE=-DR1XO_PROFILE_DEDICATED=1
 else
 $(error PROFILE must be dedicated, worker, or listen)
 endif
 ifeq ($(PROFILE),listen)
 ifeq ($(DEBUG), true)
-TARGETNAME=r1-listen_debug
+TARGETNAME=r1xo-listen_debug
 else
-TARGETNAME=r1-listen
+TARGETNAME=r1xo-listen
 endif
 else
 ifeq ($(DEBUG), true)
@@ -98,7 +98,7 @@ SERVER_ICON=src/win32/r1xo-server.ico
 endif
 
 ifeq ($(PROFILE),listen)
-WIN_LFLAGS=-m32 -shared src/codol/listen/r1_listen.def -Wl,--nxcompat,--large-address-aware,--dynamicbase,--exclude-all-symbols,--kill-at $(WIN_DEBUG_LFLAGS) -static-libgcc -static-libstdc++ -static -lm
+WIN_LFLAGS=-m32 -shared src/codol/listen/r1xo_listen.def -Wl,--nxcompat,--large-address-aware,--dynamicbase,--exclude-all-symbols,--kill-at $(WIN_DEBUG_LFLAGS) -static-libgcc -static-libstdc++ -static -lm
 else
 WIN_LFLAGS=-m32 -Wl,--nxcompat,--large-address-aware,--stack,0x800000 $(WIN_DEBUG_LFLAGS) -mwindows -static-libgcc -static -lm
 endif
@@ -377,7 +377,7 @@ endif
 
 lint:
 	$(PYTHON) tools/lint_codol.py
-	$(PYTHON) tools/lint_gsc.py scripts/r1
+	$(PYTHON) tools/lint_gsc.py scripts/r1xo
 	$(PYTHON) tools/lint_gsc.py --syntax-only --allow-println --allow-legacy-numeric-font scripts/overlay319
 
 ################################
@@ -692,8 +692,13 @@ test-codol-manifest: | $(OBJ_DIR)
 	./$(OBJ_DIR)/test_codol_manifest$(BIN_EXT)
 	$(PYTHON) tests/test_gen_server_manifest.py
 
+.PHONY: test-r1xo-bot-spatial
+test-r1xo-bot-spatial: | $(OBJ_DIR)
+	$(CC) -m32 -O1 -g -Wall -Wextra -Werror -DR1XO_BOT_SPATIAL_STANDALONE $(CODOL_INC) tests/test_r1xo_bot_spatial.c src/codol/player/r1xo_bot_spatial.c -lm -o $(OBJ_DIR)/test_r1xo_bot_spatial$(BIN_EXT)
+	./$(OBJ_DIR)/test_r1xo_bot_spatial$(BIN_EXT)
+
 .PHONY: test-codol-portable
-test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-manifest test-codol-baseline
+test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-manifest test-r1xo-bot-spatial test-codol-baseline
 	$(PYTHON) tools/verify_script_provenance.py --skip-if-missing --ratchet-known
 	$(PYTHON) tests/oracle_319/test_oracle_319.py
 	$(PYTHON) tests/test_codol_dmz_wire.py

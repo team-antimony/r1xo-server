@@ -85,21 +85,21 @@ if ($Part -in 'both', 'client') {
     Write-Cmd "$tree\tools\portable\stop.cmd" "$c\stop.cmd"
 
     # Bundle built-in in-process listen server for private match / LAN functionality
-    $listenDll = "$tree\bin\r1-listen.dll"
+    $listenDll = "$tree\bin\r1xo-listen.dll"
     $listenDataSrc = if ($DataRoot) { $DataRoot } else { "$tree\data" }
     $listenPackSrc = @("$listenDataSrc\base\main\r1xo_svr_scripts.iwd", "$listenDataSrc\home-template\common\main\r1xo_svr_scripts.iwd") |
         Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if ((Test-Path -LiteralPath $listenDll) -and $listenPackSrc) {
         $lRoot = Join-Path $c 'listen'
-        Copy-One $listenDll "$lRoot\bin\r1-listen.dll"
+        Copy-One $listenDll "$lRoot\bin\r1xo-listen.dll"
         Copy-Tree "$tree\config" "$lRoot\config"
         Copy-Tree "$tree\scripts" "$lRoot\scripts" @() @('README*.md')
         Copy-One $listenPackSrc "$lRoot\data\base\main\r1xo_svr_scripts.iwd"
         Copy-One "$tree\tools\botnames.txt" "$lRoot\data\base\main\botnames.txt"
         Copy-One "$tree\config\server.cfg" "$lRoot\data\base\main\server.cfg"
         & "$c\python\python.exe" -E -s "$tree\tools\gen_server_manifest.py" generate `
-            --binary "$lRoot\bin\r1-listen.dll" --out "$lRoot\manifest.json" `
-            --component r1xo-listen --profile listen --rel-path 'bin/r1-listen.dll' --repo $tree
+            --binary "$lRoot\bin\r1xo-listen.dll" --out "$lRoot\manifest.json" `
+            --component r1xo-listen --profile listen --rel-path 'bin/r1xo-listen.dll' --repo $tree
         if ($LASTEXITCODE) { throw 'failed to generate listen/manifest.json' }
     }
     $clientReadme = @'
@@ -175,7 +175,7 @@ if ($Part -in 'both', 'server') {
 
     $commit = git -C $tree rev-parse --short HEAD
     if (git -C $tree status --porcelain --untracked-files=no) { $commit = "$commit plus uncommitted changes" }
-    $serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
+    $serverVersion = (Select-String -Path "$tree\src\sys_cod4defs.h" -Pattern 'R1XO_SERVER_VERSION\s+"([^"]+)"').Matches[0].Groups[1].Value
     Set-Content "$s\VERSION.txt" "r1xo-server $serverVersion (r1xo_dedrun.exe from r1xo-server $commit)"
     $pyManifest = if (Test-Path "$Python\python.exe") { "$Python\python.exe" } else { 'python' }
     & $pyManifest "$tree\tools\gen_server_manifest.py" generate `

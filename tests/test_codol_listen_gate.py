@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""T2 r1-listen.dll ABI, Retail-CWD & 32-bit VA Budget gate.
+"""T2 r1xo-listen.dll ABI, Retail-CWD & 32-bit VA Budget gate.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
 
 Verifies:
-  1. bin/r1-listen.dll exports strictly the 11 r1_listen_* C ABI functions.
-  2. bin/r1-listen.dll imports ONLY standard Win32 OS DLLs (zero MinGW runtime DLLs).
-  3. Standalone 32-bit LAA host harness tests/test_r1_listen_host.c builds and
+  1. bin/r1xo-listen.dll exports strictly the 11 r1xo_listen_* C ABI functions.
+  2. bin/r1xo-listen.dll imports ONLY standard Win32 OS DLLs (zero MinGW runtime DLLs).
+  3. Standalone 32-bit LAA host harness tests/test_r1xo_listen_host.c builds and
      passes under clean Windows PATH and retail CWD (D:\\CODOL_v3.19.26.22).
   4. Hard 32-bit VA regression ceilings are respected so host + client stays
      safely within the 4 GB LAA limit.
@@ -22,22 +22,22 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DLL = ROOT / "bin" / "r1-listen.dll"
+DEFAULT_DLL = ROOT / "bin" / "r1xo-listen.dll"
 RETAIL_DIR = Path(r"D:\CODOL_v3.19.26.22")
 MINGW32_BIN = Path(r"C:\msys64\mingw32\bin")
 
 EXPECTED_EXPORTS = frozenset({
-    "r1_listen_api_version",
-    "r1_listen_init",
-    "r1_listen_wait_ready",
-    "r1_listen_spawn",
-    "r1_listen_exec",
-    "r1_listen_killserver",
-    "r1_listen_status",
-    "r1_listen_shutdown",
-    "r1_listen_client_to_server",
-    "r1_listen_server_to_client",
-    "r1_listen_reset_loopback",
+    "r1xo_listen_api_version",
+    "r1xo_listen_init",
+    "r1xo_listen_wait_ready",
+    "r1xo_listen_spawn",
+    "r1xo_listen_exec",
+    "r1xo_listen_killserver",
+    "r1xo_listen_status",
+    "r1xo_listen_shutdown",
+    "r1xo_listen_client_to_server",
+    "r1xo_listen_server_to_client",
+    "r1xo_listen_reset_loopback",
 })
 
 ALLOWED_IMPORTS = frozenset({
@@ -97,7 +97,7 @@ def check_va_budgets(stdout: str) -> list[str]:
         va_by_tag[m.group(1).strip()] = float(m.group(2))
 
     if not va_by_tag:
-        return ["no [VA ...] budget measurements found in test_r1_listen_host output"]
+        return ["no [VA ...] budget measurements found in test_r1xo_listen_host output"]
 
     for tag, used_mb in va_by_tag.items():
         low = tag.lower()
@@ -116,13 +116,13 @@ def check_va_budgets(stdout: str) -> list[str]:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="T2 r1-listen.dll ABI & 32-bit VA gate")
+    ap = argparse.ArgumentParser(description="T2 r1xo-listen.dll ABI & 32-bit VA gate")
     ap.add_argument("--dll", type=Path, default=DEFAULT_DLL)
-    ap.add_argument("--abi-only", action="store_true", help="Skip running test_r1_listen_host.exe")
+    ap.add_argument("--abi-only", action="store_true", help="Skip running test_r1xo_listen_host.exe")
     args = ap.parse_args()
 
     if not args.dll.exists():
-        print(f"ERROR: r1-listen.dll not found at {args.dll} (build via tools/BUILD-CODOL-LISTEN.ps1)", file=sys.stderr)
+        print(f"ERROR: r1xo-listen.dll not found at {args.dll} (build via tools/BUILD-CODOL-LISTEN.ps1)", file=sys.stderr)
         return 2
 
     issues = check_pe_abi(args.dll)
@@ -130,7 +130,7 @@ def main() -> int:
         for iss in issues:
             print(f"FAIL [ABI] {iss}", file=sys.stderr)
         return 1
-    print(f"PASS [ABI] {args.dll.name}: 11 r1_listen_* exports, Win32-only imports")
+    print(f"PASS [ABI] {args.dll.name}: 11 r1xo_listen_* exports, Win32-only imports")
 
     if args.abi_only:
         return 0
@@ -138,7 +138,7 @@ def main() -> int:
     gcc = MINGW32_BIN / "gcc.exe"
     tmp_dir = ROOT / "obj" / "_tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
-    host_exe = ROOT / "obj" / "test_r1_listen_host.exe"
+    host_exe = ROOT / "obj" / "test_r1xo_listen_host.exe"
     build_env = os.environ.copy()
     build_env["PATH"] = f"{MINGW32_BIN};C:\\msys64\\usr\\bin;" + build_env.get("PATH", "")
     build_env["TMP"] = str(tmp_dir)
@@ -147,13 +147,13 @@ def main() -> int:
     compile_cmd = [
         str(gcc), "-m32", "-O2", "-Wall", "-Wextra",
         f"-I{ROOT / 'src' / 'codol' / 'listen'}",
-        str(ROOT / "tests" / "test_r1_listen_host.c"),
+        str(ROOT / "tests" / "test_r1xo_listen_host.c"),
         "-Wl,--large-address-aware", "-lws2_32", "-lpsapi",
         "-o", str(host_exe),
     ]
     comp = subprocess.run(compile_cmd, env=build_env, capture_output=True, text=True)
     if comp.returncode != 0:
-        print(f"FAIL [BUILD] test_r1_listen_host.c:\n{comp.stdout}\n{comp.stderr}", file=sys.stderr)
+        print(f"FAIL [BUILD] test_r1xo_listen_host.c:\n{comp.stdout}\n{comp.stderr}", file=sys.stderr)
         return 1
 
     run_env = os.environ.copy()
@@ -172,7 +172,7 @@ def main() -> int:
     if run.stderr:
         print(run.stderr, file=sys.stderr)
     if run.returncode != 0 or "ALL PASS" not in run.stdout:
-        print(f"FAIL [HOST] test_r1_listen_host exited {run.returncode}", file=sys.stderr)
+        print(f"FAIL [HOST] test_r1xo_listen_host exited {run.returncode}", file=sys.stderr)
         return 1
 
     va_issues = check_va_budgets(run.stdout)

@@ -5,9 +5,9 @@
 #include maps\mp\_utility;
 #include common_scripts\utility;
 #include maps\mp\gametypes\_hud_util;
-#include maps\mp\gametypes\_r1_modes319;
-#include maps\mp\gametypes\_r1_dmz319_world;
-#include maps\mp\gametypes\_r1_dmz319_inv;
+#include maps\mp\gametypes\_r1xo_modes319;
+#include maps\mp\gametypes\_r1xo_dmz319_world;
+#include maps\mp\gametypes\_r1xo_dmz319_inv;
 
 dmz_main( teamBased )
 {

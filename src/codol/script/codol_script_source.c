@@ -153,7 +153,7 @@ int CODOL_ReadScriptSourceWithNativeOverlayForZoneSub(const char *base,const cha
     has_zone=zone_type_prefix(zone_type,prefix,sizeof(prefix));
     has_sub=zone_type_prefix(sub_zone,sub_prefix,sizeof(sub_prefix));
     if(native_overlay && mod_roots[0]) {
-        /* a root read with no native overlay is a last-resort lookup (scripts/r1): mods were already asked */
+        /* a root read with no native overlay is a last-resort lookup (scripts/r1xo): mods were already asked */
         status=read_mod_roots_sub(has_sub?sub_prefix:NULL,has_zone?prefix:NULL,name,out,length);
         if(status) return status;
     }
