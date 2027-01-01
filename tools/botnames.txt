@@ -114,13 +114,60 @@ Bosch
 
 
 // ----------------------------------------------------------------------------
-//  Other IW-engine projects
+//  Other IW-engine & CoD Online projects
 // ----------------------------------------------------------------------------
 
-// CoD4x main developer
+// CoD4x / IW4OL (IceOps-Team)
 D4edalus
+Ninja
+TheKelm
+NNJ
 // Ayria
 Convery
+// h1-mod / XLabs
+momo5502
+// CoD Online 1.1.1.13 server research
+alpha0022
+// r1xo contributors
+HamzaZyreX
+// GSC / asset / Scaleform tooling & mods
+xensik
+AtomicLizard99
+KristofMorva
+JindraPetrik
+
+
+// ----------------------------------------------------------------------------
+//  Upstream engines, libraries & Linux runners
+// ----------------------------------------------------------------------------
+
+// id Software (Quake III Arena / RTCW MP)
+John Carmack
+// Dear ImGui & stb
+Omar Cornut
+Sean Barrett
+// Crypto, compression & core C helpers
+Tom St Denis
+Jean-loup Gailly
+Mark Adler
+Gilles Vollant
+Justin Heyes-Jones
+Patrick Powell
+Holger Weiss
+Stephan Brumme
+Bulat Ziganshin
+Austin Appleby
+Peter Gutmann
+// Build & patch tooling
+Jess Perkins
+byuu
+// Linux compatibility runners
+GloriousEggroll
+Kron4ek
+doitsujin
+// Launcher artwork
+the smiling pony
+firlin
 
 
 // ----------------------------------------------------------------------------
