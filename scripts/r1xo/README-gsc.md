@@ -1,62 +1,75 @@
-# r1-server GSC: what it adds to the language
+# r1xo-server GSC Extensions
 
-r1-server compiles GSC with the retained IW3 compiler, which knows neither a preprocessor nor `?:`. Before a file
-reaches it, two passes rewrite the source; neither changes line numbers, so compile and runtime errors point at the
-line you wrote. Everything here works in any script r1-server loads: gametype scripts, the `scripts/r1xo` tree and mods
-(`cx_mod`).
+`r1xo-server` compiles GSC with the retained IW3 compiler, which lacks a preprocessor and ternary operator (`?:`). Before compilation, two source-preserving passes rewrite your script **without changing line numbers**, so compile and runtime errors still point to the exact line you wrote.
+
+Everything below works in every script the server loads: gametypes, `scripts/r1xo`, overlays, and `cx_mod` mods.
+
+## Quick reference
+
+| Feature | Syntax / Example | Notes |
+|---|---|---|
+| **Preprocessor** | `#define`, `#if`, `#insert` | Case-sensitive macros; line numbers preserved |
+| **Forward-slash paths** | `#include common_scripts/utility;` | Equivalent to `\`; division (`a / b`) unaffected |
+| **Ternary operator** | `isDefined(x) ? x.y : 0` | True short-circuit; C precedence |
+| **Live function hooking** | `replaceFunc(old, new)` | Script functions only; resets on map reload |
+| **Extra builtins** | `typeOf`, `strFind`, `strTrim`, `strStartsWith`, `strEndsWith` | Added on top of CoD4x builtins |
+| **Utility library** | `#include r1xo\util;` | 15 non-mutating array, string, and math helpers |
 
 ## Preprocessor
 
-Directives start a line. GSC's own `#include`, `#using_animtree` and `#animtree` are untouched.
+Directives must start a line. GSC's built-in `#include`, `#using_animtree`, and `#animtree` are untouched.
 
-| Directive | |
+| Directive | Behavior |
 |---|---|
-| `#define NAME` | defined; 1 in conditions; expands to nothing in code |
-| `#define NAME text` | every `NAME` in the code becomes `text` |
-| `#define NAME(a, b) text` | `NAME(x, y)` becomes `text` with `a` and `b` replaced by `x` and `y` (the `(` right after the name makes it function-like) |
-| `#undef NAME` | forgets it |
-| `#if expr` / `#elif expr` / `#else` / `#endif` | keeps or drops lines. `expr` is C's: integers, `defined(NAME)` / `defined NAME`, macros, `! ~ - +`, `* / %`, `+ -`, `< <= > >=`, `== !=`, `&`, `|`, `&&`, `\|\|`, parentheses. An undefined name is 0. The older `#if [!]isSyscallDefined <name>` still works |
-| `#ifdef NAME` / `#ifndef NAME` | `#if defined(NAME)` / `#if !defined(NAME)` |
-| `#insert "path"` | reads a header of directives (`#define` lists, `#if`) through the script roots; it may hold nothing else, so the file's line numbers stay right |
-| `#error text` | stops loading with `text` |
+| `#define NAME` | Defines `NAME` (`1` in `#if` conditions; expands to nothing in code) |
+| `#define NAME text` | Replaces `NAME` with `text` |
+| `#define NAME(a, b) text` | Function-like macro (`(` must immediately follow `NAME`) |
+| `#undef NAME` | Removes `NAME` from that line onward |
+| `#if expr` / `#elif expr` / `#else` / `#endif` | Keeps or drops lines using C expressions: integers, `defined(NAME)`, macros, `! ~ - +`, `* / %`, `+ -`, `< <= > >=`, `== !=`, `&`, `\|`, `&&`, `\|\|`, `()`. Undefined names evaluate to `0`. Legacy `#if [!]isSyscallDefined <name>` still works. |
+| `#ifdef NAME` / `#ifndef NAME` | Shorthand for `#if defined(NAME)` and `#if !defined(NAME)` |
+| `#insert "path"` | Loads a **directive-only** header (`#define`, `#if`) via the script roots so line numbers never drift |
+| `#error text` | Aborts script load immediately with `text` |
 
-Macro names are case-sensitive, as in C (GSC names are not): `#define TWICE(x)` leaves a function `twice` alone.
-A use takes the definition in force on its own line, as in C: `#undef` or a redefinition further down does not
-change the lines above it. A macro whose text is the name of a function-like macro is not rescanned into a call of
-it (`#define F G` then `F(x)` stays `G(x)`).
-A name is not expanded in strings, after `.` (fields), `::` (function pointers), `\` or before `::` / `\` (paths), or
-after `#` / a prefix `%` (animtrees, animations). Each file starts with no macros of its own. Predefined, for `#if`
-only (never expanded in code): `R1_SERVER` (1) and `R1_GSC` (the version of this API, 1).
+### Expansion rules
+
+- **Case-sensitive:** Unlike GSC identifiers, macros are case-sensitive (`#define TWICE(x)` does not touch a function named `twice`).
+- **Top-down scope:** Each line uses the definitions active on that line; each file starts with an empty macro table.
+- **No accidental rescan:** A macro expanding to a function-like macro's name is not rescanned into a call (`#define F G` leaves `F(x)` as `G(x)`).
+- **Safe exclusions:** Never expands inside strings, after `.`, `::`, `\`, `#`, or `%`, or before `::` or `\`.
+- **Predefined `#if` constants:** `R1_SERVER` (`1`) and `R1_GSC` (`1`) work inside `#if` only and never expand in regular code.
 
 ```c
-#insert "maps/mp/gametypes/_mymod.gsh"   // #define MAX_LIVES 3 ...
+#insert "maps/mp/gametypes/_mymod.gsh"   // directive-only header (#define MAX_LIVES 3 ...)
 #define SQ(x) ((x) * (x))
+
 #if R1_GSC >= 1
 #define HAVE_REPLACEFUNC 1
 #endif
 ```
 
-## Paths with /
+## Forward-slash paths (`/`)
 
-`common_scripts/utility::flag_set` and `#include common_scripts/utility;` work like the backslash spelling. A run
-`name/name/...` counts as a path only when `::` follows it at once or it is the operand of `#include` /
-`#using_animtree`; `a / b` and `a/b` stay divisions.
+`common_scripts/utility::flag_set` and `#include common_scripts/utility;` work identically to backslashes (`\`).
 
-## Ternary
+- A `name/name/...` sequence is treated as a path **only** when followed immediately by `::` or used with `#include` / `#using_animtree`.
+- Normal division (`a / b` and `a/b`) is unaffected.
 
-`cond ? a : b`, with C's precedence (lower than every binary operator, right-associative). Only the branch taken is
-evaluated, so `isDefined(x) ? x.y : 0` is safe. It is rewritten into a call of a function added to the end of the
-file (`__r1_ternary_N(cond, locals...)` with `if (cond) return a; return b;`), called on the same `self`. A runtime
-error inside a branch is therefore reported in that function, at the end of the file, not on the line of the `?`.
-Each ternary costs one pass over the file when it is loaded, so thousands of them in one file slow its load.
+## Ternary operator (`?:`)
 
-## replaceFunc
+`cond ? a : b` follows standard C precedence (lower than all binary operators, right-associative) with **true short-circuit evaluation** — `isDefined(x) ? x.y : 0` never reads `x.y` when `x` is undefined.
 
-| Function | |
+> [!NOTE]
+> **Implementation caveat:** Each ternary lowers into a helper function appended at the end of the file (`__r1_ternary_N(cond, locals...)`) called on the same `self`. Runtime errors inside a branch report at end-of-file, and thousands of ternaries in one file will slow down script load.
+
+## Runtime function hooking (`replaceFunc`)
+
+Hook or wrap stock script functions without copying entire files.
+
+| Function | Behavior |
 |---|---|
-| `replaceFunc( <old>, <new> )` | every call of the script function `old` (a call, a thread, a pointer call, a callback from the engine) runs `new` with the same arguments and `self`. Both are function pointers (`::name`, `path\file::name`); builtins cannot be replaced. A second `replaceFunc` on the same function replaces the first; a loop (a -> b -> a) is refused |
-| `restoreFunc( <f> )` | `f` runs its own code again; true when it was replaced |
-| `isFuncReplaced( <f> )` | true / false |
+| `replaceFunc( <old>, <new> )` | Redirects all calls, threads, pointer calls, and engine callbacks targeting script function `old` to `new` (same args and `self`). Re-replacing updates the target; cycles (`a -> b -> a`) are rejected. |
+| `restoreFunc( <fn> )` | Restores `fn` to its original bytecode. Returns `true` if it was replaced. |
+| `isFuncReplaced( <fn> )` | Returns `true` if `fn` currently has an active replacement. |
 
 ```c
 main()
@@ -73,34 +86,33 @@ flag_set_with_print( flagname )
 }
 ```
 
-A pointer to a builtin (`::getEnt`) is a small generated script function that calls the builtin, so
-`replaceFunc` on it changes only calls made through such pointers in that file, not the builtin itself.
+### Limits & lifecycle
 
-How it works: `replaceFunc` writes opcode 0x8B over the first opcode of `old` and the VM, on that opcode, goes on at
-`new` (`src/codol/script/codol_script_replacefunc.c`, `src/asmsource/_scr_vm.asm`). Calls already running in `old`
-finish there. Replacements last until the scripts are compiled again (a map change, `map_restart`).
+- **Script functions only:** Engine builtins cannot be replaced. Taking a pointer to a builtin (`::getEnt`) creates a tiny per-file wrapper, so replacing it only affects pointer calls in that file.
+- **How it works:** Writes opcode `0x8B` over the first opcode of `old` (`src/codol/script/codol_script_replacefunc.c`, `src/asmsource/_scr_vm.asm`). Calls already executing in `old` finish normally.
+- **Lifetime:** Active until scripts recompile (map change or `map_restart`).
 
-## Builtins
+## Extra builtins
 
-On top of CoD4x's library (`strTok`, `strRepl`, `toLower`, `getSubStr`, `fs_fopen`, `sha256`, `getRealTime`, ...):
+Added on top of CoD4x's library (`strTok`, `strRepl`, `toLower`, `getSubStr`, `fs_fopen`, `sha256`, `getRealTime`, etc.):
 
-| Function | |
+| Function | Behavior |
 |---|---|
-| `typeOf( value )` | `"undefined"`, `"int"`, `"float"`, `"string"`, `"istring"`, `"vector"`, `"array"`, `"struct"`, `"entity"`, `"function"`, `"animation"`, ... |
-| `strFind( s, search [, start] )` | the index of the first `search` at or after `start`, -1 when there is none |
-| `strStartsWith( s, prefix )` / `strEndsWith( s, suffix )` | true / false |
-| `strTrim( s )` | without leading and trailing spaces, tabs and line breaks |
+| `typeOf( value )` | Returns `"undefined"`, `"int"`, `"float"`, `"string"`, `"istring"`, `"vector"`, `"array"`, `"struct"`, `"entity"`, `"function"`, or `"animation"` |
+| `strFind( s, search [, start] )` | 0-based index of the first `search` at or after `start`, or `-1` |
+| `strStartsWith( s, prefix )` / `strEndsWith( s, suffix )` | Returns `true` or `false` |
+| `strTrim( s )` | Strips leading and trailing spaces, tabs, and line breaks |
 
-## r1xo\util
+## Standard utility library (`#include r1xo\util;`)
 
-`#include r1xo\util;` (this tree, `scripts/r1xo/r1xo/util.gsc`). For lists indexed 0 .. size - 1; each returns a new array:
-`arrayContains`, `arrayIndexOf`, `arrayRemoveValue`, `arrayRemoveIndex`, `arrayCombine`, `arrayReverse`,
-`arraySlice( list, start [, end] )`, `arrayFilter( list, ::predicate )`, `arrayMap( list, ::fn )`, `arrayRandom`,
-`arrayShuffle`, `strJoin( list [, separator] )`, `strRepeat( s, count )`, `strPadLeft( s, length [, pad] )`,
-`clampValue( value, low, high )`.
+Lives in `scripts/r1xo/r1xo/util.gsc`. All array helpers expect 0-indexed lists (`0 .. size - 1`) and return a **new** array without mutating the input:
 
-## Tests
+- **Search & remove:** `arrayContains`, `arrayIndexOf`, `arrayRemoveValue`, `arrayRemoveIndex`
+- **Transform & slice:** `arrayCombine`, `arrayReverse`, `arraySlice( list, start [, end] )`, `arrayRandom`, `arrayShuffle`
+- **Higher-order:** `arrayFilter( list, ::predicate )`, `arrayMap( list, ::fn )`
+- **Strings & math:** `strJoin( list [, separator] )`, `strRepeat( s, count )`, `strPadLeft( s, length [, pad] )`, `clampValue( value, low, high )`
 
-- `make test` builds `tests/test_codol_script_lower.cpp`: the ternary, macro and `#if` cases.
-- A headless server run with a test mod covers every item above in the running VM, `replaceFunc` on a two-byte
-  function included.
+## Verification tests
+
+- **Unit tests:** `make test` builds `tests/test_codol_script_lower.cpp` (covers macros, `#if`, and ternary lowering).
+- **VM integration:** A headless server run with a test mod verifies every feature above in the live VM, including `replaceFunc` on a two-byte function.
