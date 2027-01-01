@@ -2820,6 +2820,7 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
      * the C1 path does in SV_BeginClientSnapshot; the commands below then carry
      * them before anything names them. */
     CODOL_RefreshServerAssetNames();
+    CODOL_RefreshServerPlayerNames();
     /* Keep the whole message in one fragment (QA stride 1154): a message that
      * fragments stalled the stream, so send at most ~900 bytes of commands per
      * snapshot and the rest after the client has acknowledged these. */
