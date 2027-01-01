@@ -1672,10 +1672,20 @@ void CODOL_BotSetAnalogMove(int client, uint32_t serverTime, float forward, floa
     bot_analog[client].set=1;
 }
 
+void CODOL_BotResetAnalogMove(int client)
+{
+    if(client<0) {
+        memset(bot_analog, 0, sizeof(bot_analog));
+        return;
+    }
+    if(client>=MAX_CLIENTS) return;
+    memset(&bot_analog[client], 0, sizeof(bot_analog[client]));
+}
+
 int CODOL_BotAnalogMove(int client, uint32_t serverTime, float *forward, float *right)
 {
-    if(client<0 || client>=MAX_CLIENTS || !bot_analog[client].set ||
-       bot_analog[client].serverTime!=serverTime) return 0;
+    if(client<0 || client>=MAX_CLIENTS || !CODOL_ClientIsBotClient((unsigned)client) ||
+       !bot_analog[client].set || bot_analog[client].serverTime!=serverTime) return 0;
     *forward=bot_analog[client].forward;
     *right=bot_analog[client].right;
     return 1;

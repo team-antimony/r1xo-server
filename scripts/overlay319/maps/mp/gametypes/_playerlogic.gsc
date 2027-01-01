@@ -1301,7 +1301,7 @@ Callback_PlayerConnect()
 
 	logPrint("J;" + self.guid + ";" + self getEntityNumber() + ";" + self.name + "\n");
 
-	if ( matchMakingGame() && game["clientid"] <= 24 && game["clientid"] != getMatchData( "playerCount" ) )
+	if ( !( self isBot() ) && matchMakingGame() && game["clientid"] <= 24 && game["clientid"] != getMatchData( "playerCount" ) )
 	{
 		setMatchData( "playerCount", game["clientid"] );
 		setMatchData( "players", self.clientid, "xuid", self getXuid() );
@@ -1327,7 +1327,10 @@ Callback_PlayerConnect()
 	if ( !isDefined( self.pers["cur_death_streak"] ) )
 		self.pers["cur_death_streak"] = 0;
 
-	self.kill_streak = self maps\mp\gametypes\_persistence::statGet( "killStreak" );
+	if ( self isBot() )
+		self.kill_streak = 0;
+	else
+		self.kill_streak = self maps\mp\gametypes\_persistence::statGet( "killStreak" );
 
 	self.lastGrenadeSuicideTime = -1;
 
@@ -1397,7 +1400,7 @@ Callback_PlayerConnect()
 	#/
 
 	// only give a loss on the first connect
-	if ( firstConnect )
+	if ( firstConnect && !( self isBot() ) )
 		maps\mp\gametypes\_gamelogic::updateLossStats( self );
 	
 	level endon( "game_ended" );
@@ -1510,7 +1513,7 @@ GetRestXPCap( experience )
 
 setRestXPGoal()
 {
-	if ( isDefined( self.isbot ) && self.isbot )
+	if ( self isBot() || ( isDefined( self.isbot ) && self.isbot ) )
 		return;
 	if ( !getdvarint( "scr_restxp_enable" ) )
 	{

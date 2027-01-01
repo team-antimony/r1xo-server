@@ -52,6 +52,7 @@ void CODOL_SendScoreboard(gentity_t *entity)
         /* C1 5d2480 returns zero when gated off or the network client is not
          * active. A missing active profile is an error, not a fabricated rank. */
         if(!zm && skill_gate && skill_gate->boolean && svs.clients[slot].state==CS_ACTIVE &&
+            svs.clients[slot].netchan.remoteAddress.type!=NA_BOT &&
             !CODOL_ReadScoreboardSkill((unsigned)slot,&row->skill)) {
             /* A profile without a skills record is not a reason to withhold
              * the whole board from every client: C1 5d2480 itself answers zero

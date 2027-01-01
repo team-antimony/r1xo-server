@@ -1179,7 +1179,7 @@ maintainBots()
             back = 0;
             foreach ( player in getEntArray( "player", "classname" ) )
             {
-                if ( isDefined( player.isbot ) && player.isbot )
+                if ( player isBot() || ( isDefined( player.isbot ) && player.isbot ) )
                     back++;
             }
             if ( back >= expected )
@@ -1189,7 +1189,7 @@ maintainBots()
         stale = 0;
         foreach ( player in getEntArray( "player", "classname" ) )
         {
-            if ( isDefined( player.isbot ) && player.isbot && !isCombatBot( player ) )
+            if ( ( player isBot() || ( isDefined( player.isbot ) && player.isbot ) ) && !isCombatBot( player ) )
             {
                 kick( player getEntityNumber() );
                 stale++;
@@ -1209,7 +1209,7 @@ maintainBots()
         {
             if ( isCombatBot( player ) )
                 bots[bots.size] = player;
-            else if ( !player.isbot )
+            else if ( !( player isBot() ) && !( isDefined( player.isbot ) && player.isbot ) )
             {
                 humans++;
                 if ( isDefined( player.hasSpawned ) && player.hasSpawned )

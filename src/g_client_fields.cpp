@@ -448,13 +448,21 @@ void __cdecl ClientScr_SetName(gclient_s *pSelf, client_fields_s *pField)
   }
 }
 
+#ifdef CODOL_SERVER
+extern "C" int CODOL_ClientIsBotClient(unsigned client);
+#endif
+
 void __cdecl ClientScr_GetBotStatus(gclient_s *pSelf, client_fields_s *pField)
 {
 	assert(pSelf != NULL);
 	
+#ifdef CODOL_SERVER
+	Scr_AddBool(CODOL_ClientIsBotClient((unsigned)pSelf->sess.cs.clientIndex) != 0);
+#else
 	client_t* cl = &svs.clients[ pSelf->sess.cs.clientIndex ];
 	
 	Scr_AddBool(cl->netchan.remoteAddress.type == NA_BOT);
+#endif
 }
 
 void __cdecl ClientScr_GetLocalization(gclient_s *pSelf, client_fields_s *pField)

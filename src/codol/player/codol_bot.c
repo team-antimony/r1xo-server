@@ -1992,12 +1992,35 @@ static void load_graph(void)
 }
 /* Bot/human discriminator for callers outside the server area (the C1 pmove
  * traces have to tell a 12-bot lobby apart from the one connected player).
- * Native bot producers set NA_BOT on the netchan, as codol_script_skill.c
- * and codol_sv_weapons.c already do. */
+ * NA_BOT and NA_BAD are both 0 (sys_net.h), so require an active/connecting
+ * bot slot rather than treating any zeroed CS_FREE slot as a bot. */
 int CODOL_ClientIsBotClient(unsigned client)
 {
+    const client_t *cl;
     if(client>=(unsigned)MAX_CLIENTS) return 0;
-    return svs.clients[client].netchan.remoteAddress.type==NA_BOT;
+    cl=&svs.clients[client];
+    if(cl->netchan.remoteAddress.type!=NA_BOT) return 0;
+    return cl->state>=CS_CONNECTED || !strcmp(cl->legacy_pbguid,"BOT-Client");
+}
+
+void CODOL_ResetBotClient(unsigned client)
+{
+    if(client>=(unsigned)MAX_CLIENTS) return;
+    memset(&bots[client],0,sizeof(bots[client]));
+    memset(&script_ctrl[client],0,sizeof(script_ctrl[client]));
+    memset(&scripted_press[client],0,sizeof(scripted_press[client]));
+    memset(&sense[client],0,sizeof(sense[client]));
+    sense[client].weapon=-1;
+    memset(&g_botai[client],0,sizeof(g_botai[client]));
+    CODOL_BotResetAnalogMove((int)client);
+}
+
+void CODOL_ResetAllBotClients(void)
+{
+    unsigned i;
+    for(i=0;i<(unsigned)MAX_CLIENTS;++i)
+        CODOL_ResetBotClient(i);
+    senseTime=-1;
 }
 
 /* <player> isBot(): returns true if the player entity is a bot client. */

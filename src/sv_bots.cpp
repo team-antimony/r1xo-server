@@ -8,6 +8,10 @@
 #include "cscr_stringlist.h"
 #include "sv_bots_astar.h"
 
+#ifdef CODOL_SERVER
+extern "C" int CODOL_ClientIsBotClient(unsigned client);
+#endif
+
 BotMovementInfo_t g_botai[MAX_CLIENTS];
 
 struct BotAction_t
@@ -104,6 +108,13 @@ static void scr_botmoveto(scr_entref_t ent_num)
         {
             if (ent->client)
             {
+#ifdef CODOL_SERVER
+                if (!CODOL_ClientIsBotClient(ent_num.entnum))
+                {
+                    Scr_ObjectError("player is not a bot");
+                    return;
+                }
+#endif
                 Scr_GetVector(0, moveTo);
                 vec2_copy(g_botai[ent_num.entnum].moveTo, moveTo);
                 g_botai[ent_num.entnum].doMove = 1;
@@ -141,6 +152,14 @@ static void scr_botlookat(scr_entref_t ent_num)
 
     if(!bot->client)
         Scr_ObjectError("Not a client");
+
+#ifdef CODOL_SERVER
+    if (!CODOL_ClientIsBotClient(ent_num.entnum))
+    {
+        Scr_ObjectError("player is not a bot");
+        return;
+    }
+#endif
 
     if (argc == 1 || argc == 2)
         Scr_GetVector(0, look_at);
@@ -313,6 +332,14 @@ static void scr_botlookatplayer(scr_entref_t ent_num)
     if(!bot->client)
         Scr_ObjectError("Not a client.");
 
+#ifdef CODOL_SERVER
+    if (!CODOL_ClientIsBotClient(ent_num.entnum))
+    {
+        Scr_ObjectError("player is not a bot");
+        return;
+    }
+#endif
+
     argc = Scr_GetNumParam();
     if(argc != 1 && argc != 2)
         Scr_Error("Usage: <bot> botLookAtPlayer(<player>, [tag_name]);");
@@ -401,7 +428,7 @@ qboolean shouldSpamUseButton(gentity_t *bot)
 void Bot_SetBotWeapon(int clientNum, unsigned int weaponIdx)
 {
 #ifdef CODOL_SERVER
-    if(clientNum < 0 || clientNum >= MAX_CLIENTS)return;
+    if(clientNum < 0 || clientNum >= MAX_CLIENTS || !CODOL_ClientIsBotClient((unsigned)clientNum))return;
     g_botai[clientNum].weapon = weaponIdx;
 #else
     g_botai[clientNum].weapon = static_cast<::byte>(weaponIdx);
