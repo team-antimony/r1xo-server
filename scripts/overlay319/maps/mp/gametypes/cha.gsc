@@ -1,7 +1,6 @@
-// 3.19 CHA (charge) team deathmatch: fixed team spawn sets, a short respawn
-// shield, and score for a kill. Independent overlay implementation from the
-// mode's catalogue row and observable rules.
+// Clean-room Chaos Team Deathmatch (cha) gametype for r1xo-server 3.19.
 // SPDX-License-Identifier: AGPL-3.0-or-later
+
 #include maps\mp\_utility;
 #include maps\mp\gametypes\_hud_util;
 
@@ -9,96 +8,97 @@ main()
 {
 	if ( getDvar( "mapname" ) == "mp_background" )
 		return;
+
 	maps\mp\gametypes\_globallogic::init();
 	maps\mp\gametypes\_callbacksetup::SetupCallbacks();
 	maps\mp\gametypes\_globallogic::SetupCallbacks();
-	maps\mp\gametypes\_cha_protection::init();
+
 	registerRoundSwitchDvar( level.gameType, 0, 0, 9 );
-	registerTimeLimitDvar( level.gameType, 20, 0, 1440 );
-	registerScoreLimitDvar( level.gameType, 150, 0, 100000 );
+	registerTimeLimitDvar( level.gameType, 10, 0, 1440 );
+	registerScoreLimitDvar( level.gameType, 100, 0, 50000 );
 	registerRoundLimitDvar( level.gameType, 1, 0, 10 );
 	registerWinLimitDvar( level.gameType, 1, 0, 10 );
 	registerNumLivesDvar( level.gameType, 0, 0, 10 );
 	registerHalfTimeDvar( level.gameType, 0, 0, 1 );
+
 	level.teamBased = true;
 	level.onStartGameType = ::onStartGameType;
 	level.getSpawnPoint = ::getSpawnPoint;
 	level.onNormalDeath = ::onNormalDeath;
-	game["dialog"]["gametype"] = "charge";
-	if ( getDvarInt( "g_hardcore" ) )
-		game["dialog"]["gametype"] = "hc_charge";
+	level.onTimeLimit = ::onTimeLimit;
+
+	game[ "dialog" ][ "gametype" ] = "tm_death";
 }
 
 onStartGameType()
 {
 	setClientNameMode( "auto_change" );
-	if ( !isDefined( game["switchedsides"] ) )
-		game["switchedsides"] = false;
-	setObjectiveText( "allies", &"OBJECTIVES_CHA" );
-	setObjectiveText( "axis", &"OBJECTIVES_CHA" );
-	setObjectiveScoreText( "allies", &"OBJECTIVES_CHA" );
-	setObjectiveScoreText( "axis", &"OBJECTIVES_CHA" );
-	setObjectiveHintText( "allies", &"OBJECTIVES_CHA_HINT" );
-	setObjectiveHintText( "axis", &"OBJECTIVES_CHA_HINT" );
+
+	if ( !isDefined( game[ "switchedsides" ] ) )
+		game[ "switchedsides" ] = false;
+
+	setObjectiveText( "allies", &"OBJECTIVES_WAR" );
+	setObjectiveText( "axis", &"OBJECTIVES_WAR" );
+	setObjectiveScoreText( "allies", &"OBJECTIVES_WAR_SCORE" );
+	setObjectiveScoreText( "axis", &"OBJECTIVES_WAR_SCORE" );
+	setObjectiveHintText( "allies", &"OBJECTIVES_WAR_HINT" );
+	setObjectiveHintText( "axis", &"OBJECTIVES_WAR_HINT" );
+
 	level.spawnMins = ( 0, 0, 0 );
 	level.spawnMaxs = ( 0, 0, 0 );
-	level.chaSpawnSet = [];
-	level.chaStartSet = [];
-	teams = [];
-	teams[0] = "allies";
-	teams[1] = "axis";
-	foreach ( team in teams )
-	{
-		spawnClass = "mp_cha_spawn_" + team;
-		spawns = maps\mp\gametypes\_spawnlogic::getSpawnpointArray( spawnClass );
-		if ( !spawns.size )
-		{
-			spawnClass = "mp_tdm_spawn_" + team;
-			spawns = maps\mp\gametypes\_spawnlogic::getSpawnpointArray( spawnClass );
-		}
-		if ( !spawns.size )
-			spawnClass = "mp_tdm_spawn_" + team + "_start";
-		maps\mp\gametypes\_spawnlogic::addSpawnPoints( team, spawnClass );
-		level.chaSpawnSet[team] = spawnClass;
-
-		startClass = "mp_cha_spawn_" + team + "_start";
-		starts = maps\mp\gametypes\_spawnlogic::getSpawnpointArray( startClass );
-		if ( !starts.size )
-		{
-			startClass = "mp_tdm_spawn_" + team + "_start";
-			starts = maps\mp\gametypes\_spawnlogic::getSpawnpointArray( startClass );
-		}
-		if ( !starts.size )
-			startClass = spawnClass;
-		maps\mp\gametypes\_spawnlogic::placeSpawnPoints( startClass );
-		level.chaStartSet[team] = startClass;
-		logPrint( "CHA;spawns;" + team + ";" + spawnClass + ";" + startClass + "\n" );
-	}
+	maps\mp\gametypes\_spawnlogic::placeSpawnPoints( "mp_tdm_spawn_allies_start" );
+	maps\mp\gametypes\_spawnlogic::placeSpawnPoints( "mp_tdm_spawn_axis_start" );
+	maps\mp\gametypes\_spawnlogic::addSpawnPoints( "allies", "mp_tdm_spawn" );
+	maps\mp\gametypes\_spawnlogic::addSpawnPoints( "axis", "mp_tdm_spawn" );
 	level.mapCenter = maps\mp\gametypes\_spawnlogic::findBoxCenter( level.spawnMins, level.spawnMaxs );
 	setMapCenter( level.mapCenter );
-	allowed[0] = level.gameType;
-	allowed[1] = "airdrop_pallet";
+
+	allowed = [];
+	allowed[ allowed.size ] = "war";
+	allowed[ allowed.size ] = "tdm";
 	maps\mp\gametypes\_gameobjects::main( allowed );
 }
 
 getSpawnPoint()
 {
-	team = self.pers["team"];
-	if ( game["switchedsides"] )
+	team = self.pers[ "team" ];
+	if ( game[ "switchedsides" ] )
 		team = getOtherTeam( team );
-	spawnClass = level.chaSpawnSet[team];
-	if ( level.inGracePeriod || !self.hasSpawned )
-		spawnClass = level.chaStartSet[team];
-	return maps\mp\gametypes\_spawnlogic::getSpawnpoint_Random(
-		maps\mp\gametypes\_spawnlogic::getSpawnpointArray( spawnClass ) );
+
+	if ( level.inGracePeriod )
+	{
+		starts = maps\mp\gametypes\_spawnlogic::getSpawnpointArray( "mp_tdm_spawn_" + team + "_start" );
+		if ( isDefined( starts ) && starts.size > 0 )
+			return maps\mp\gametypes\_spawnlogic::getSpawnpoint_Random( starts );
+	}
+
+	points = maps\mp\gametypes\_spawnlogic::getTeamSpawnPoints( team );
+	return maps\mp\gametypes\_spawnlogic::getSpawnpoint_NearTeam( points );
 }
 
 onNormalDeath( victim, attacker, lifeId )
 {
-	if ( !isDefined( attacker ) || !isDefined( attacker.pers["team"] ) )
+	if ( !isDefined( attacker ) || !isPlayer( attacker ) )
 		return;
-	attacker maps\mp\gametypes\_gamescore::giveTeamScoreForObjective( attacker.pers["team"], 1 );
-	if ( game["state"] == "postgame" &&
-	     game["teamScores"][attacker.team] > game["teamScores"][level.otherTeam[attacker.team]] )
-		attacker.finalKill = true;
+	if ( !isDefined( attacker.pers ) || !isDefined( attacker.pers[ "team" ] ) )
+		return;
+	if ( isDefined( victim ) && isDefined( victim.pers ) && isDefined( victim.pers[ "team" ] ) )
+	{
+		if ( attacker.pers[ "team" ] == victim.pers[ "team" ] )
+			return;
+	}
+	maps\mp\gametypes\_gamescore::giveTeamScoreForObjective( attacker.pers[ "team" ], 1 );
+}
+
+onTimeLimit()
+{
+	allies = game[ "teamScores" ][ "allies" ];
+	axis = game[ "teamScores" ][ "axis" ];
+	if ( allies > axis )
+		winner = "allies";
+	else if ( axis > allies )
+		winner = "axis";
+	else
+		winner = "tie";
+	thread maps\mp\gametypes\_gamelogic::endGame( winner, game[ "strings" ][ "time_limit_reached" ] );
 }

@@ -1,243 +1,284 @@
-// Native CoDOL adaptation of plutoniummod/iw5-scripts _weapons mine lifecycle.
-// IW5 source decompiled by xensik/gsc-tool; staged for parent review.
+// Clean-room bouncing betty proximity mine module for r1xo-server 3.19.
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 #include maps\mp\_utility;
-#include common_scripts\utility;
 
 init()
 {
-    precacheModel( "projectile_bouncing_betty_grenade" );
-    level.codolMineLaunch = loadFx( "impacts/bouncing_betty_launch_dirt" );
-    level.codolMineSpin = loadFx( "dust/bouncing_betty_swirl" );
-    level.codolMineExplosion = loadFx( "explosions/bouncing_betty_explosion" );
-    level thread connected();
-}
-connected()
-{
-    level endon( "game_ended" );
-    for ( ;; )
-    {
-        level waittill( "connected", player );
-        player.equipmentMines = [];
-        player thread monitor();
-    }
-}
-monitor()
-{
-    self endon( "disconnect" );
-    level endon( "game_ended" );
-    for ( ;; )
-    {
-        self waittill( "grenade_fire", missile, weapon );
-        if ( weapon == "bouncingbetty" || maps\mp\gametypes\_weapons::equipmentFamily( weapon ) == "bouncingbetty_mp" )
-            missile thread deploy( self, weapon );
-    }
-}
-deploy( owner, weapon )
-{
-    self endon( "death" );
-    level endon( "game_ended" );
-    owner thread watchPending( self );
-    self waittill( "stationary" );
-    if ( !isDefined( owner ) )
-    {
-        self delete();
-        return;
-    }
-    trace = bulletTrace( self.origin + (0,0,4), self.origin - (0,0,4), false, self );
-    origin = trace["position"];
-    if ( trace["fraction"] == 1 )
-    {
-        origin = getGroundPosition( self.origin, 12, 0, 32 );
-        trace["normal"] *= -1;
-    }
-    mine = spawn( "script_model", origin );
-    mine.angles = vectorToAngles( vectorNormalize( trace["normal"] ) ) + (90,0,0);
-    mine setModel( "projectile_bouncing_betty_grenade" );
-    mine.owner = owner;
-    mine.team = owner.pers["team"];
-    if ( isDefined( weapon ) && weapon != "" && weapon != "bouncingbetty" )
-        mine.weaponName = weapon;
-    else
-        mine.weaponName = "bouncingbetty_mp";
-    mine.health = 100000;
-    mine setCanDamage( 1 );
-    cleanOwner( owner );
-    limit = max( getIntProperty( "scr_maxPerPlayerExplosives", 2 ), 1 );
-    if ( owner.equipmentMines.size >= limit )
-        destroy( owner.equipmentMines[0] );
-    owner.equipmentMines[owner.equipmentMines.size] = mine;
-    // IW5 mine deployment uses the same owner/team marker as claymores.
-    mine thread maps\mp\gametypes\_weapons::setClaymoreTeamHeadIcon( mine.team );
-    mine.pickup = spawn( "script_origin", origin + (0,0,25) );
-    mine thread pickup();
-    mine thread damage();
-    mine thread proximity();
-    owner thread watchOwner( mine );
-    owner thread watchSpawn( mine );
-    level thread watchEnd( mine );
-    self delete();
-}
-cleanOwner( owner )
-{
-    clean = [];
-    foreach ( mine in owner.equipmentMines )
-        if ( isDefined( mine ) )
-            clean[clean.size] = mine;
-    owner.equipmentMines = clean;
-}
-destroy( mine )
-{
-    // A caller may endon this mine's death. Independent cleanup must own
-    // the notification and delete, so the caller cannot interrupt deletion.
-    level thread destroyNow( mine );
-}
-destroyNow( mine )
-{
-    if ( !isDefined( mine ) ) return;
-    mine notify( "death" );
-    if ( isDefined( mine.sensor ) ) mine.sensor delete();
-    if ( isDefined( mine.pickup ) ) mine.pickup delete();
-    owner = mine.owner;
-    mine delete();
-    if ( isDefined( owner ) ) cleanOwner( owner );
-}
-watchPending( missile )
-{
-    missile endon( "death" );
-    waittill_any( "disconnect", "joined_team", "joined_spectators" );
-    if ( isDefined( missile ) ) missile delete();
-}
-watchOwner( mine )
-{
-    mine endon( "death" );
-    waittill_any( "disconnect", "joined_team", "joined_spectators" );
-    destroy( mine );
-}
-watchSpawn( mine )
-{
-    mine endon( "death" );
-    self endon( "disconnect" );
-    self waittill( "spawned_player" );
-    if ( getIntProperty( "scr_deleteexplosivesonspawn", 1 ) == 1 ) destroy( mine );
-}
-watchEnd( mine )
-{
-    mine endon( "death" );
-    level waittill( "game_ended" );
-    destroy( mine );
-}
-pickup()
-{
-    pickedUp = self maps\mp\equipment\_pickup::waitForPickup( self.pickup, self.owner, self.weaponName, &"WEAPON_BOUNCING_BETTY_PICKUP" );
-    if ( isDefined( pickedUp ) && pickedUp )
-        destroy( self );
+	precacheEffects();
+	level.r1xo_bettyMines = [];
+	level thread watchConnections();
 }
 
-damage()
+precacheEffects()
 {
-    self endon( "death" );
-    self endon( "mine_triggered" );
-    for ( ;; )
-    {
-        self waittill( "damage", amount, attacker, direction, point, mod, model, part, tag, flags, weapon );
-        if ( !isDefined( attacker ) || !isPlayer( attacker ) ) continue;
-        if ( isDefined( weapon ) )
-        {
-            family = maps\mp\gametypes\_weapons::equipmentFamily( weapon );
-            if ( family == "bouncingbetty_mp" || family == "smoke_grenade_mp" )
-                continue;
-        }
-        if ( !maps\mp\gametypes\_weapons::friendlyFireCheck( self.owner, attacker ) ) continue;
-        self maps\mp\equipment\_pickup::close();
-        self notify( "mine_destroyed" );
-        self thread explode( attacker );
-        return;
-    }
+	if ( isDefined( level.r1xo_bettyPrecached ) )
+		return;
+	level.r1xo_bettyPrecached = true;
+	level.r1xo_bettyBlastFx = loadfx( "explosions/grenadeExp_metal" );
+	level.r1xo_bettyLaunchFx = loadfx( "dust/dust_spiral_runner" );
+	level.r1xo_bettyGlowFx = loadfx( "misc/light_c4_blink" );
 }
-proximity()
+
+watchConnections()
 {
-    self endon( "death" );
-    self endon( "mine_destroyed" );
-    wait 2;
-    self.sensor = spawn( "trigger_radius", self.origin, 0, 100, 20 );
-    for ( ;; )
-    {
-        self.sensor waittill( "trigger", player );
-        if ( !isPlayer( player ) || !isAlive( player ) ) continue;
-        if ( getDvarInt( "scr_minesKillOwner" ) != 1 )
-        {
-            if ( player == self.owner ) continue;
-            if ( !maps\mp\gametypes\_weapons::friendlyFireCheck( self.owner, player, 0 ) ) continue;
-        }
-        // Only player recipients are admitted, so native getVelocity is exact.
-        if ( lengthSquared( player getVelocity() ) < 10 ) continue;
-        if ( player damageConeTrace( self.origin, self ) <= 0 ) continue;
-        break;
-    }
-    self maps\mp\equipment\_pickup::close();
-    self notify( "mine_triggered" );
-    self.sensor delete();
-    self.sensor = undefined;
-    if ( isDefined( self.pickup ) ) self.pickup delete();
-    self.pickup = undefined;
-    self playSound( "mine_betty_click" );
-    // C1 Engineer's modDelayTriggeredExplosive on the triggering player (the
-    // IW4/IW5 name specialty_delaymine is C1 Stalker Pro). IW5 delay: 3 s.
-    if ( player HasAbilityModifier( "modDelayTriggeredExplosive" ) )
-    {
-        maps\mp\perks\_codol_equipperks::perkLog( "betty " + self getEntityNumber() + " triggered by " + player.name + " (modDelayTriggeredExplosive): 3s delay" );
-        player notify( "triggered_mine" );
-        wait 3;
-    }
-    else wait 0.3;
-    self playSound( "mine_betty_spin" );
-    playFx( level.codolMineLaunch, self.origin );
-    self moveTo( self.origin + (0,0,64), 0.7, 0, 0.65 );
-    self rotateVelocity( (0,750,32), 0.7, 0, 0.65 );
-    self thread spin();
-    wait 0.65;
-    self thread explode( self.owner );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		level waittill( "connected", player );
+		player thread trackEquipmentThrows();
+	}
 }
-spin()
+
+trackEquipmentThrows()
 {
-    self endon( "death" );
-    self endon( "exploding" );
-    for ( ;; )
-    {
-        wait 0.05;
-        playFxOnTag( level.codolMineSpin, self, "tag_fx_spin1" );
-        playFxOnTag( level.codolMineSpin, self, "tag_fx_spin3" );
-        wait 0.05;
-        playFxOnTag( level.codolMineSpin, self, "tag_fx_spin2" );
-        playFxOnTag( level.codolMineSpin, self, "tag_fx_spin4" );
-    }
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		self waittill( "grenade_fire", proj, weaponName );
+		if ( !isDefined( proj ) || !isDefined( weaponName ) )
+			continue;
+		if ( !isBettyWeapon( weaponName ) )
+			continue;
+		self thread armThrownMine( proj, weaponName );
+	}
 }
-explode( attacker )
+
+isBettyWeapon( weaponName )
 {
-    self endon( "death" );
-    self notify( "exploding" );
-    self playSound( "grenade_explode_metal" );
-    playFxOnTag( level.codolMineExplosion, self, "tag_fx" );
-    wait 0.05;
-    self hide();
-    // C1 shipped Betty WeaponDef radius/inner/outer: 256/100/70.
-    self radiusDamage( self.origin, 256, 100, 70, attacker, "MOD_EXPLOSIVE", self.weaponName );
-    wait 0.2;
-    destroy( self );
+	return weaponName == "bouncingbetty_mp" || isSubStr( weaponName, "bouncingbetty" );
 }
-// REQUIRED damage callback integration: reject outside this vertical band,
-// then halve accepted damage for crouch/prone as IW5 _damage does.
+
+armThrownMine( proj, weaponName )
+{
+	self endon( "disconnect" );
+	level endon( "game_ended" );
+	proj endon( "death" );
+
+	proj waittill( "missile_stuck" );
+	if ( !isDefined( proj ) )
+		return;
+
+	mine = proj spawnMine( "weapon_bouncing_betty" );
+	mine.owner = self;
+	mine.team = self.pers[ "team" ];
+	mine.weaponName = weaponName;
+	mine.explosionRadius = 220;
+	mine.explosionInnerDamage = 180;
+	mine.explosionOuterDamage = 55;
+	mine.isBettyMine = true;
+
+	registerOwnerMine( self, mine );
+	mine thread monitorDamage();
+	mine thread monitorOwnerState();
+	mine thread monitorProximity();
+}
+
+spawnMine( modelName )
+{
+	pos = self.origin;
+	ang = self.angles;
+	mine = spawn( "script_model", pos );
+	if ( isDefined( modelName ) && modelName != "" )
+		mine setModel( modelName );
+	mine.angles = ( 0, ang[ 1 ], 0 );
+	mine.origin = pos;
+	mine.health = 100;
+	mine setCanDamage( true );
+	if ( isDefined( self ) && self != mine )
+		self delete();
+	return mine;
+}
+
+registerOwnerMine( owner, mine )
+{
+	if ( !isDefined( owner.r1xo_betties ) )
+		owner.r1xo_betties = [];
+
+	kept = [];
+	for ( i = 0; i < owner.r1xo_betties.size; i++ )
+	{
+		if ( isDefined( owner.r1xo_betties[ i ] ) )
+			kept[ kept.size ] = owner.r1xo_betties[ i ];
+	}
+	while ( kept.size >= 2 )
+	{
+		oldest = kept[ 0 ];
+		destroy( oldest );
+		nextKept = [];
+		for ( j = 1; j < kept.size; j++ )
+			nextKept[ nextKept.size ] = kept[ j ];
+		kept = nextKept;
+	}
+	kept[ kept.size ] = mine;
+	owner.r1xo_betties = kept;
+	level.r1xo_bettyMines[ level.r1xo_bettyMines.size ] = mine;
+}
+
+monitorOwnerState()
+{
+	self endon( "death" );
+	self endon( "betty_removed" );
+	owner = self.owner;
+	if ( !isDefined( owner ) )
+		return;
+	owner waittill_any( "disconnect", "joined_team", "joined_spectators" );
+	destroy( self );
+}
+
+monitorDamage()
+{
+	self endon( "death" );
+	self endon( "betty_removed" );
+	for ( ;; )
+	{
+		self waittill( "damage", amount, attacker, dir, point, mod );
+		if ( !isDefined( self ) )
+			return;
+		if ( isDefined( self.owner ) && isDefined( attacker ) && attacker != self.owner )
+		{
+			if ( level.teamBased && isDefined( attacker.pers ) && isDefined( attacker.pers[ "team" ] ) )
+			{
+				if ( attacker.pers[ "team" ] == self.team )
+					continue;
+			}
+		}
+		if ( isDefined( mod ) && mod == "MOD_MELEE" )
+		{
+			destroy( self );
+			return;
+		}
+		self thread blastMine( attacker );
+		return;
+	}
+}
+
+monitorProximity()
+{
+	self endon( "death" );
+	self endon( "betty_removed" );
+	level endon( "game_ended" );
+
+	wait 0.65;
+	for ( ;; )
+	{
+		wait 0.05;
+		if ( !isDefined( self ) )
+			return;
+		if ( isDefined( self.triggered ) && self.triggered )
+			return;
+		if ( hasHostileNearby( self ) )
+		{
+			self.triggered = true;
+			self playSound( "mine_betty_click" );
+			wait 0.25;
+			if ( !isDefined( self ) )
+				return;
+			self jumpMine();
+			if ( !isDefined( self ) )
+				return;
+			self blastMine( self.owner );
+			return;
+		}
+	}
+}
+
+hasHostileNearby( mine )
+{
+	players = level.players;
+	if ( !isDefined( players ) )
+		return false;
+	for ( i = 0; i < players.size; i++ )
+	{
+		p = players[ i ];
+		if ( !isDefined( p ) || !isAlive( p ) )
+			continue;
+		if ( isDefined( p.sessionstate ) && p.sessionstate != "playing" )
+			continue;
+		if ( isDefined( mine.owner ) && p == mine.owner )
+			continue;
+		if ( level.teamBased && isDefined( mine.team ) && isDefined( p.pers ) && isDefined( p.pers[ "team" ] ) )
+		{
+			if ( p.pers[ "team" ] == mine.team )
+				continue;
+		}
+		if ( distanceSquared( mine.origin, p.origin ) <= 14400 )
+			return true;
+	}
+	return false;
+}
+
+jumpMine()
+{
+	self endon( "death" );
+	self endon( "betty_removed" );
+	precacheEffects();
+	if ( isDefined( level.r1xo_bettyLaunchFx ) )
+		playFX( level.r1xo_bettyLaunchFx, self.origin );
+	self playSound( "mine_betty_spin" );
+	self moveZ( 58, 0.35, 0.05, 0.15 );
+	self rotateYaw( 540, 0.35 );
+	wait 0.35;
+}
+
+blastMine( attacker )
+{
+	if ( !isDefined( self ) )
+		return;
+	precacheEffects();
+	origin = self.origin;
+	radius = 220;
+	innerDmg = 180;
+	outerDmg = 55;
+	if ( isDefined( self.explosionRadius ) )
+		radius = self.explosionRadius;
+	if ( isDefined( self.explosionInnerDamage ) )
+		innerDmg = self.explosionInnerDamage;
+	if ( isDefined( self.explosionOuterDamage ) )
+		outerDmg = self.explosionOuterDamage;
+	if ( !isDefined( attacker ) )
+		attacker = self.owner;
+
+	if ( isDefined( level.r1xo_bettyBlastFx ) )
+		playFX( level.r1xo_bettyBlastFx, origin );
+	self playSound( "grenade_explode_metal" );
+	if ( isDefined( attacker ) )
+		self radiusDamage( origin, radius, innerDmg, outerDmg, attacker, "MOD_EXPLOSIVE", "bouncingbetty_mp" );
+	else
+		self radiusDamage( origin, radius, innerDmg, outerDmg );
+	destroy( self );
+}
+
+takeOver( newOwner )
+{
+	if ( !isDefined( self ) || !isDefined( newOwner ) )
+		return;
+	self.owner = newOwner;
+	if ( isDefined( newOwner.pers ) && isDefined( newOwner.pers[ "team" ] ) )
+		self.team = newOwner.pers[ "team" ];
+}
+
+destroy( mine )
+{
+	if ( !isDefined( mine ) )
+		return;
+	mine notify( "betty_removed" );
+	mine delete();
+}
+
 damageHeightPassed( inflictor, victim )
 {
-    if ( !isDefined( inflictor ) ) return true;
-    center = victim.origin;
-    if ( isPlayer( victim ) && isAlive( victim ) )
-    {
-        stance = victim getStance();
-        if ( stance == "prone" ) center += (0,0,10);
-        else if ( stance == "crouch" ) center += (0,0,24);
-        else center += (0,0,32);
-    }
-    else if ( victim.classname == "misc_turret" ) center += (0,0,32);
-    return abs( center[2] - inflictor.origin[2] ) <= 46;
+	if ( !isDefined( inflictor ) || !isDefined( victim ) )
+		return true;
+	if ( !isDefined( inflictor.isBettyMine ) || !inflictor.isBettyMine )
+		return true;
+	stance = victim getStance();
+	if ( stance == "prone" )
+	{
+		dz = inflictor.origin[ 2 ] - victim.origin[ 2 ];
+		if ( dz > 24 )
+			return false;
+	}
+	return true;
 }

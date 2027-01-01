@@ -1,38 +1,46 @@
-// Clean-room ZM zombie_dog aitype matching the 3.19 actor_zombie_dog contract.
+// Clean-room Zombies dog aitype for r1xo-server 3.19.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 main()
 {
+	self applyDogDefaults();
+	self applyDogModel();
+}
+
+applyDogDefaults()
+{
+	baseHp = 150;
 	self.type = "zombie_dog";
 	self.team = "axis";
 	self.aiteam = "axis";
-	self.health = 150;
-	self.maxhealth = 150;
+	self.health = baseHp;
+	self.maxhealth = baseHp;
 	self.goalradius = 40;
 	self.goalheight = 64;
 	self.meleeattackdist = 64;
 	self.stopanimdistsq = 1024;
 	self.safetochangescript = true;
-	self.animplaybackrate = 1;
-	self.moveplaybackrate = 1;
+	self.animplaybackrate = 1.0;
+	self.moveplaybackrate = 1.0;
 	self setEngagementMinDist( 0, 0 );
 	self setEngagementMaxDist( 64, 128 );
-	if ( codol_isModelMounted( "zombie_wolf" ) )
-	{
-		self setModel( "zombie_wolf" );
-	}
+}
+
+applyDogModel()
+{
+	dogModel = "zombie_wolf";
+	if ( codol_isModelMounted( dogModel ) )
+		self setModel( dogModel );
 	else
-	{
 		self character\character_zm_zombie::main();
-	}
 }
 
 precache()
 {
-	if ( codol_isModelMounted( "zombie_wolf" ) )
-	{
-		precacheModel( "zombie_wolf" );
-	}
+	dogModel = "zombie_wolf";
+	if ( codol_isModelMounted( dogModel ) )
+		precacheModel( dogModel );
+	character\character_zm_zombie::precache();
 }
 
 spawner()

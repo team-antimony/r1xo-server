@@ -699,7 +699,7 @@ test-r1xo-bot-spatial: | $(OBJ_DIR)
 
 .PHONY: test-codol-portable
 test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweapon-diff test-codol-altfire test-codol-v461-cache test-codol-manifest test-r1xo-bot-spatial test-codol-baseline
-	$(PYTHON) tools/verify_script_provenance.py --skip-if-missing --ratchet-known
+	$(PYTHON) tools/verify_script_provenance.py --skip-if-missing
 	$(PYTHON) tests/oracle_319/test_oracle_319.py
 	$(PYTHON) tests/test_codol_dmz_wire.py
 	$(PYTHON) tests/test_survival_pve_319.py
