@@ -376,8 +376,10 @@ predictAboutToSpawnPlayer()
 	{
 		spawnpointname = "mp_global_intermission";
 		spawnpoints = getentarray(spawnpointname, "classname");
-		assert( spawnpoints.size );
-		self.predictedSpawnPoint = maps\mp\gametypes\_spawnlogic::getSpawnpoint_Random(spawnpoints);
+		if ( !spawnpoints.size )
+			self.predictedSpawnPoint = maps\mp\gametypes\_spawnlogic::getSpawnpoint_Fallback( self.pers["team"] );
+		else
+			self.predictedSpawnPoint = maps\mp\gametypes\_spawnlogic::getSpawnpoint_Random(spawnpoints);
 		return;
 	}
 	
@@ -552,10 +554,13 @@ spawnPlayer()
 	else
 	{
 		spawnPoint = self [[level.getSpawnPoint]]();
+		if ( !isDefined( spawnPoint ) )
+			spawnPoint = maps\mp\gametypes\_spawnlogic::getSpawnpoint_Fallback( self.pers["team"] );
 
 		assert( isDefined( spawnPoint ) );
 		assert( isDefined( spawnPoint.origin ) );
-		assert( isDefined( spawnPoint.angles ) );
+		if ( !isDefined( spawnPoint.angles ) )
+			spawnPoint.angles = ( 0, 0, 0 );
 
 		spawnOrigin = spawnpoint.origin;
 		spawnAngles = spawnpoint.angles;

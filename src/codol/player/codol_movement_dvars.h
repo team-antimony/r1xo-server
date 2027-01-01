@@ -55,6 +55,8 @@ int CODOL_MovementElevators(void);
 int CODOL_MovementSkipPlayerClip(int pass_entity, int touch_entity, int contentmask);
 /* StuckInClient: overlapping players are pushed apart (bg_playerEjection) */
 void CODOL_MovementEjectPlayer(struct gentity_s *self);
+/* PM_UpdateSprint / PM_GetSprintLeft: sprint never expires (player_sprintUnlimited) */
+int CODOL_MovementSprintUnlimited(void);
 /* Weapon_RocketLauncher_Fire: velocity scale along the shot for the shooter,
  * 0 for none (bg_rocketJump, bg_rocketJumpScale; exclusive launchers such as
  * killstreak weapons never push) */
