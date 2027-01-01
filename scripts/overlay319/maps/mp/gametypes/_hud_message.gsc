@@ -1282,20 +1282,19 @@ outcomeNotify( winner, endReasonText )
 
 	self endon ( "reset_outcome" );
 
-	// Match teamOutcomeNotify's explicit centered layout (480-unit screen, up is negative)
-	// with modest font8 scales (<= 2.0) so bitmap text stays crisp without jagged edges
-	// and outcomeTitle / outcomeText / podium lines never overlap.
-	font = "font8";
-	reasonY = -148;
-	reasonSize = 1.4;
-	titleY = -124;
-	titleSize = 2.0;
-	firstY = -72;
-	secondY = -38;
-	thirdY = -8;
-	bonusY = 34;
-	winnerSize = 1.75;
-	otherSize = 1.5;
+	// Match retail 3.19 FFA end-of-match layout (smooth "default" font, Title above Reason,
+	// then 1st/2nd/3rd with blue glow; 480-unit centered screen, up is negative).
+	font = "default";
+	titleY = -148;
+	titleSize = 2.6;
+	reasonY = -108;
+	reasonSize = 1.6;
+	firstY = -64;
+	secondY = -28;
+	thirdY = 4;
+	bonusY = 44;
+	winnerSize = 1.85;
+	otherSize = 1.55;
 	bonusSize = 1.4;
 
 	players = level.placement["all"];
@@ -1304,35 +1303,34 @@ outcomeNotify( winner, endReasonText )
 	if ( isDefined( players[1] ) && players[0].score == players[1].score && players[0].deaths == players[1].deaths && (self == players[0] || self == players[1]) )
 	{
 		outcomeTitle setText( game["strings"]["tie"] );
-		outcomeTitle.glowColor = (0.2, 0.3, 0.7);
+		outcomeTitle.glowColor = (0.2, 0.45, 1.0);
 		outcomeTitle.glowAlpha = 1;
 	}
 	else if ( isDefined( players[2] ) && players[0].score == players[2].score && players[0].deaths == players[2].deaths && self == players[2] )
 	{
 		outcomeTitle setText( game["strings"]["tie"] );
-		outcomeTitle.glowColor = (0.2, 0.3, 0.7);
+		outcomeTitle.glowColor = (0.2, 0.45, 1.0);
 		outcomeTitle.glowAlpha = 1;
 	}
 	else if ( isDefined( players[0] ) && self == players[0] )
 	{
 		outcomeTitle setText( game["strings"]["victory"] );
-		outcomeTitle.glowColor = (0.2, 0.3, 0.7);
+		outcomeTitle.glowColor = (0.2, 0.45, 1.0);
 		outcomeTitle.glowAlpha = 1;
 	}
 	else
 	{
 		outcomeTitle setText( game["strings"]["defeat"] );
-		outcomeTitle.glowColor = (0.7, 0.3, 0.2);
+		outcomeTitle.glowColor = (0.85, 0.25, 0.2);
 		outcomeTitle.glowAlpha = 1;
 	}
 
 	outcomeText = self outcomeLabel( font, reasonSize, 0, reasonY );
-	outcomeText.glowColor = (0.2, 0.3, 0.7);
-	outcomeText.glowAlpha = 1;
+	outcomeText.glowAlpha = 0;
 	outcomeText setText( endReasonText );
 
 	firstTitle = self outcomeLabel( font, winnerSize, 0, firstY );
-	firstTitle.glowColor = (0.3, 0.7, 0.2);
+	firstTitle.glowColor = (0.2, 0.45, 1.0);
 	firstTitle.glowAlpha = 1;
 	if ( isDefined( players[0] ) )
 	{
@@ -1341,7 +1339,7 @@ outcomeNotify( winner, endReasonText )
 	}
 
 	secondTitle = self outcomeLabel( font, otherSize, 0, secondY );
-	secondTitle.glowColor = (0.2, 0.3, 0.7);
+	secondTitle.glowColor = (0.2, 0.45, 1.0);
 	secondTitle.glowAlpha = 1;
 	if ( isDefined( players[1] ) )
 	{
@@ -1350,7 +1348,7 @@ outcomeNotify( winner, endReasonText )
 	}
 
 	thirdTitle = self outcomeLabel( font, otherSize, 0, thirdY );
-	thirdTitle.glowColor = (0.2, 0.3, 0.7);
+	thirdTitle.glowColor = (0.2, 0.45, 1.0);
 	thirdTitle.glowAlpha = 1;
 	if ( isDefined( players[2] ) )
 	{
@@ -1359,7 +1357,7 @@ outcomeNotify( winner, endReasonText )
 	}
 
 	matchBonus = self outcomeLabel( font, bonusSize, 0, bonusY );
-	matchBonus.glowAlpha = 1;
+	matchBonus.glowAlpha = 0;
 	if ( isDefined( self.matchBonus ) )
 	{
 		matchBonus.label = game["strings"]["match_bonus"];
