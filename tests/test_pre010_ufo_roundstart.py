@@ -79,10 +79,22 @@ class Pre010UfoAndRoundStartTests(unittest.TestCase):
 
     def test_dwarf_bounce_pads_launch_on_touch_without_requiring_sprint(self):
         pads = read_text("scripts/overlay319/maps/mp/gametypes/_r1xo_dwarf_pads319.gsc")
-        self.assertIn("touchingPad()", pads, "Dwarf pads must detect direct trigger touch")
-        self.assertIn("self touchingPad()", pads)
+        self.assertRegex(
+            pads,
+            r'waittill\s*\(\s*"trigger"\s*,\s*\w+\s*\)',
+            "Dwarf pads must use native trigger waittill instead of polling/button hijacks",
+        )
+        for forbidden in ("notifyOnPlayerCommand", "sprintButtonPressed", "jumpButtonPressed", "padAbove"):
+            self.assertNotIn(
+                forbidden,
+                pads,
+                f"Dwarf pads must not rely on {forbidden} (causes awkward mid-air/button triggers)",
+            )
         self.assertIn("jumping_up", pads)
         self.assertIn("mp_dwarf_sh", pads)
+        self.assertIn("sfx_nukeb_jumppad", pads, "Dwarf pads must play the jumppad launch sound")
+        self.assertIn("soundExists", pads, "Dwarf pads must guard sound playback with soundExists()")
+        self.assertIn("playSoundAtPos", pads, "Dwarf pads must play launch audio via playSoundAtPos()")
         errs = lint_gsc.lint_lines(pads.splitlines(True), "_r1xo_dwarf_pads319.gsc", forbid_numeric_font=True)
         vm_errs = [e for e in errs if "LOC (limit" not in e and "nesting depth" not in e]
         self.assertEqual([], vm_errs, f"_r1xo_dwarf_pads319.gsc lint errors: {vm_errs}")
