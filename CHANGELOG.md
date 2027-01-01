@@ -5,6 +5,13 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.10.1 - 2026-12-31
+
+- Fixed (Dwarf Bounce Pads): Updated `scripts/overlay319/maps/mp/gametypes/_r1_dwarf_pads319.gsc` so touching any of
+  `mp_dwarf_sh`'s 14 `"jumping_up"` bounce pad triggers launches the player automatically (walking, running, sprinting,
+  or jumping onto a pad) without requiring a fresh Sprint tap, discovers triggers immediately after frame 0, and keeps
+  Jump/Sprint launch above pads plus `MOD_FALLING` immunity.
+
 ## 0.10.0 - 2026-12-31
 
 - Fixed (UFO / Noclip & Human-First Round Start):
