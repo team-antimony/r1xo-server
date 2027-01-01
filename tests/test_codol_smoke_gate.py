@@ -68,13 +68,19 @@ def parse_ts(line: str) -> float | None:
 
 
 def unused_udp_port() -> int:
-    for _ in range(64):
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-            if port not in FORBIDDEN_PORTS:
+    for _ in range(128):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp_sock:
+            udp_sock.bind(("127.0.0.1", 0))
+            port = udp_sock.getsockname()[1]
+            if port in FORBIDDEN_PORTS:
+                continue
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp_sock:
+                    tcp_sock.bind(("127.0.0.1", port))
                 return port
-    raise RuntimeError("could not allocate an ephemeral loopback UDP port")
+            except OSError:
+                continue
+    raise RuntimeError("could not allocate an ephemeral loopback UDP+TCP port")
 
 
 def udp_query(port: int, payload: bytes, timeout: float = 2.0) -> str:
