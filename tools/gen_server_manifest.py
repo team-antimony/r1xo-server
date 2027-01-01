@@ -33,6 +33,67 @@ def compute_version_hash(component: str, version: str, binary_name: str, binary_
     return hashlib.sha256(payload).hexdigest().lower()
 
 
+SCRIPTS_MANIFEST_FILES = (
+    "data/base/main/r1xo_svr_scripts.iwd",
+    "data/base/main/botnames.txt",
+    "data/base/main/server.cfg",
+)
+
+
+def compute_scripts_digest(base_dir: Path) -> dict | None:
+    """Compute a deterministic SHA-256 digest of the canonical server/listen scripts tree.
+
+    Covers:
+      - scripts/** (excluding README*.md)
+      - config/**
+      - data/base/main/{r1xo_svr_scripts.iwd, botnames.txt, server.cfg}
+
+    Returns None if none of these files/directories exist under base_dir.
+    """
+    entries: list[tuple[str, Path]] = []
+    scripts_dir = base_dir / "scripts"
+    if scripts_dir.is_dir():
+        for p in scripts_dir.rglob("*"):
+            if not p.is_file():
+                continue
+            if p.name.upper().startswith("README") and p.suffix.lower() == ".md":
+                continue
+            rel = p.relative_to(base_dir).as_posix()
+            entries.append((rel, p))
+
+    config_dir = base_dir / "config"
+    if config_dir.is_dir():
+        for p in config_dir.rglob("*"):
+            if p.is_file():
+                rel = p.relative_to(base_dir).as_posix()
+                entries.append((rel, p))
+
+    for rel in SCRIPTS_MANIFEST_FILES:
+        p = base_dir / rel
+        if p.is_file():
+            entries.append((rel, p))
+
+    if not entries:
+        return None
+
+    entries.sort(key=lambda item: item[0])
+    tree_h = hashlib.sha256()
+    iwd_sha = ""
+    for rel, path in entries:
+        file_sha, file_size = sha256_file(path)
+        tree_h.update(f"{rel}|{file_size}|{file_sha}\n".encode("utf-8"))
+        if rel == "data/base/main/r1xo_svr_scripts.iwd":
+            iwd_sha = file_sha
+
+    info: dict = {
+        "tree_sha256": tree_h.hexdigest().lower(),
+        "file_count": len(entries),
+    }
+    if iwd_sha:
+        info["svr_scripts_iwd_sha256"] = iwd_sha
+    return info
+
+
 def read_server_version(repo_root: Path) -> str:
     hdr = repo_root / "src" / "sys_cod4defs.h"
     text = hdr.read_text(encoding="utf-8", errors="replace")
@@ -64,6 +125,7 @@ def generate_manifest(
     rel_binary_path: str | None = None,
     git_sha: str = "unknown",
     compat: int = 1,
+    base_dir: Path | None = None,
 ) -> dict:
     if not binary_path.is_file():
         raise FileNotFoundError(f"Binary not found: {binary_path}")
@@ -93,6 +155,10 @@ def generate_manifest(
         },
         "version_hash": version_hash,
     }
+    scripts_root = base_dir if base_dir is not None else out_path.parent
+    scripts_info = compute_scripts_digest(scripts_root)
+    if scripts_info is not None:
+        manifest["scripts"] = scripts_info
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
@@ -105,6 +171,7 @@ def verify_manifest(
     expected_component: str = "r1xo-server",
     expected_version: str | None = None,
     expected_binary_name: str | None = None,
+    require_scripts: bool = False,
 ) -> tuple[bool, str, dict | None]:
     if not manifest_path.is_file():
         return False, f"Missing manifest: {manifest_path}", None
@@ -201,7 +268,44 @@ def verify_manifest(
             None,
         )
 
-    return True, f"OK: {component} {b_name} v{version} sha256={actual_sha[:12]} vh={expected_vh[:12]}", data
+    scripts_section = data.get("scripts")
+    if require_scripts and not isinstance(scripts_section, dict):
+        return False, f"Missing required scripts section in {manifest_path}", None
+
+    if isinstance(scripts_section, dict):
+        exp_tree = scripts_section.get("tree_sha256")
+        exp_count = scripts_section.get("file_count")
+        exp_iwd = scripts_section.get("svr_scripts_iwd_sha256")
+        if not isinstance(exp_tree, str) or len(exp_tree) != 64:
+            return False, f"Malformed scripts.tree_sha256 in {manifest_path}", None
+        actual_scripts = compute_scripts_digest(manifest_path.parent)
+        if actual_scripts is None:
+            return False, f"Scripts tree missing under {manifest_path.parent}", None
+        if isinstance(exp_iwd, str) and exp_iwd:
+            act_iwd = actual_scripts.get("svr_scripts_iwd_sha256", "")
+            if act_iwd != exp_iwd.lower():
+                return (
+                    False,
+                    f"r1xo_svr_scripts.iwd SHA-256 mismatch: expected {exp_iwd[:16]}..., got {act_iwd[:16]}...",
+                    None,
+                )
+        if isinstance(exp_count, int) and actual_scripts["file_count"] != exp_count:
+            return (
+                False,
+                f"Scripts file count mismatch: expected {exp_count}, got {actual_scripts['file_count']}",
+                None,
+            )
+        if actual_scripts["tree_sha256"] != exp_tree.lower():
+            return (
+                False,
+                f"Scripts tree SHA-256 mismatch: expected {exp_tree[:16]}..., got {actual_scripts['tree_sha256'][:16]}...",
+                None,
+            )
+
+    scripts_tag = ""
+    if isinstance(scripts_section, dict):
+        scripts_tag = f" scripts={scripts_section['tree_sha256'][:12]}({scripts_section.get('file_count', 0)})"
+    return True, f"OK: {component} {b_name} v{version} sha256={actual_sha[:12]} vh={expected_vh[:12]}{scripts_tag}", data
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -224,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--component", default="r1xo-server", help="Expected component name")
     v.add_argument("--version", default="", help="Expected SemVer string")
     v.add_argument("--binary-name", default="", help="Expected canonical binary filename")
+    v.add_argument("--require-scripts", action="store_true", help="Fail if manifest lacks verified scripts section")
 
     args = parser.parse_args(argv)
 
@@ -254,6 +359,7 @@ def main(argv: list[str] | None = None) -> int:
         expected_component=args.component,
         expected_version=args.version or None,
         expected_binary_name=args.binary_name or None,
+        require_scripts=args.require_scripts,
     )
     print(msg, file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1

@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -25,6 +26,23 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DLL = ROOT / "bin" / "r1xo-listen.dll"
 RETAIL_DIR = Path(r"D:\CODOL_v3.19.26.22")
 MINGW32_BIN = Path(r"C:\msys64\mingw32\bin")
+FORBIDDEN_PORTS = {28960, 28962, 28968, 28969, 28970}
+
+
+def unused_udp_port() -> int:
+    for _ in range(128):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp_sock:
+            udp_sock.bind(("127.0.0.1", 0))
+            port = udp_sock.getsockname()[1]
+            if port in FORBIDDEN_PORTS:
+                continue
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp_sock:
+                    tcp_sock.bind(("127.0.0.1", port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError("could not allocate an ephemeral loopback UDP+TCP port")
 
 EXPECTED_EXPORTS = frozenset({
     "r1xo_listen_api_version",
@@ -118,6 +136,7 @@ def check_va_budgets(stdout: str) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="T2 r1xo-listen.dll ABI & 32-bit VA gate")
     ap.add_argument("--dll", type=Path, default=DEFAULT_DLL)
+    ap.add_argument("--base-dir", type=Path, default=None, help="Override listen base dir (defaults to dll parent / ROOT)")
     ap.add_argument("--abi-only", action="store_true", help="Skip running test_r1xo_listen_host.exe")
     args = ap.parse_args()
 
@@ -159,9 +178,14 @@ def main() -> int:
     run_env = os.environ.copy()
     run_env["PATH"] = r"C:\Windows\System32;C:\Windows"
     cwd = RETAIL_DIR if RETAIL_DIR.exists() else ROOT
-    print(f"[listen-gate] running {host_exe.name} with cwd={cwd}...", flush=True)
+    base_dir = args.base_dir
+    if base_dir is None:
+        cand = args.dll.resolve().parent.parent
+        base_dir = cand if (cand / "scripts").is_dir() else ROOT
+    port = unused_udp_port()
+    print(f"[listen-gate] running {host_exe.name} with cwd={cwd} base={base_dir} port={port}...", flush=True)
     run = subprocess.run(
-        [str(host_exe), str(args.dll)],
+        [str(host_exe), str(args.dll), str(base_dir), str(cwd), "", str(port)],
         cwd=str(cwd),
         env=run_env,
         capture_output=True,
