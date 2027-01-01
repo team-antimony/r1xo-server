@@ -1,3 +1,4 @@
+// Modified for r1xo-server (2026-12-31): align _scrambler::init / deploy(owner, weapon) arity and drop optional _pulse_radar init.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 init()
@@ -8,7 +9,7 @@ init()
 	if ( maps\mp\equipment\_wildfire::precache() )
 		level.survival_equipment["molotovtdreward_mp"] = maps\mp\equipment\_wildfire::survivalThrow;
 	if ( registerWeapons( "scrambler_mp", ::deployScrambler ) )
-		maps\mp\equipment\_scrambler::initDevices();
+		maps\mp\equipment\_scrambler::init();
 	blackHat = strTok( "pda_hack_mp pda_hack_silver_mp pda_hack_pink_mp", " " );
 	foreach ( weapon in blackHat )
 		if ( codol_isWeaponMounted( weapon ) )
@@ -47,7 +48,7 @@ init()
 	if ( registerWeapons( "flash_trap_mp", ::deployFlashTrap ) )
 		level.survival_flash_trap_fx = loadFX( "explosions/flashbang" );
 	level.survival_pve_chain_fx = loadFX( "weapon/tesla/fx_tesla_death" );
-	maps\mp\equipment\_pulse_radar::init();
+	// Optional _pulse_radar deferred.
 }
 
 isPveChainHit( attacker, weapon, mod )
@@ -169,7 +170,7 @@ watchThrows()
 
 deployScrambler( owner, weapon )
 {
-	self maps\mp\equipment\_scrambler::deploy( owner, weapon, true );
+	self maps\mp\equipment\_scrambler::deploy( owner, weapon );
 }
 
 watchBlackHat()

@@ -1,4 +1,5 @@
 // Modified for r1xo-server (2026-12-28): toggle retail legacy-menu cursor/input dvar "2711" around Survival kiosk menus.
+// Modified for r1xo-server (2026-12-31): sync Body Armor HUD when armor is purchased at the kiosk.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 init()
@@ -876,6 +877,7 @@ handle( menu, response )
 		if ( self canBuy( 92 ) && self.survival_armor < 100 )
 		{
 			self.survival_armor = 100;
+			self maps\mp\gametypes\_r1xo_survival_hud_ext::updateArmorHud();
 			self debit( 92 );
 			self playLocalSound( "kiosk_armor" );
 			self close();
@@ -1000,7 +1002,10 @@ escortBuy( job, bot )
 			return false;
 	}
 	else if ( index == 92 && self.survival_armor < 100 )
+	{
 		self.survival_armor = 100;
+		self maps\mp\gametypes\_r1xo_survival_hud_ext::updateArmorHud();
+	}
 	else if ( index != 90 || !self refill() )
 		return false;
 	self debit( index );

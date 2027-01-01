@@ -1,3 +1,4 @@
+// Modified for r1xo-server (2026-12-31): remove P2 _survival_weapon_passives::hit call from coinDamage.
 // Modified for r1xo-server (2026-12): guard optional survival models with codol_isModelMounted and drop MP-only killstreakTable lookup.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -693,7 +694,7 @@ coinRunner( state )
 
 coinDamage( amount, attacker, direction, point, mod, model, tag, part, flags, weapon )
 {
-	self maps\mp\gametypes\_survival_weapon_passives::hit( amount, attacker, mod, weapon );
+	// P2 weapon passives deferred post-0.10.0.
 	if ( amount > 0 && isDefined( level.survival_plus_event ) && isDefined( attacker ) &&
 		isPlayer( attacker ) && isDefined( attacker.survival_cash ) &&
 		( !isDefined( self.survival_plus_coin_after ) || getTime() >= self.survival_plus_coin_after ) )

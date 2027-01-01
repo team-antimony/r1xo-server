@@ -20,6 +20,7 @@ init()
 		precacheItem( level.survival_downed_pistol );
 
 	precacheShellShock( "damage_mp" );
+	precacheShader( "specialty_painkiller" );
 	precacheMenu( "respawnpopupmenurevive" );
 	precacheString( &"SPLASHES_DOWNED" );
 	precacheString( &"MPUI_BLEEDING_OUT" );
@@ -321,11 +322,32 @@ clearDownedVfx()
 	}
 }
 
+pickBackpackPistol( inv )
+{
+	if ( !isDefined( inv ) || !isDefined( inv.weapons ) )
+		return "";
+	for ( i = 0; i < inv.weapons.size; i++ )
+	{
+		w = inv.weapons[ i ];
+		if ( !isDefined( w ) || w == "" || w == "none" )
+			continue;
+		base = codol_getWeaponBaseName( w );
+		if ( !isDefined( base ) || base == "" )
+			base = w;
+		if ( base == "usp_mp" || base == "beretta_mp" || base == "m9_mp" ||
+			base == "deserteagle_mp" || base == "coltanaconda_mp" ||
+			base == "fnfiveseven_mp" || base == "glock_mp" || base == "magnumncm_mp" )
+			return w;
+	}
+	return "";
+}
+
 enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon )
 {
 	if ( level.gameEnded || ( isDefined( self.survival_downed ) && self.survival_downed ) )
 		return;
 
+	self clearReviveProtection();
 	self.survival_downed = true;
 	self.ignoreme = true;
 	self setDontTarget( true );
@@ -341,13 +363,16 @@ enterDowned( eInflictor, eAttacker, sMeansOfDeath, sWeapon )
 	self setMoveSpeedScale( 0.25 );
 
 	self takeAllWeapons();
-	pistol = "";
-	if ( isDefined( level.survival_downed_pistol ) && level.survival_downed_pistol != "" )
-		pistol = level.survival_downed_pistol;
-	else if ( codol_isWeaponMounted( "usp_mp" ) )
-		pistol = codol_getDefaultWeapon( "usp_mp" );
-	else if ( codol_isWeaponMounted( "beretta_mp" ) )
-		pistol = codol_getDefaultWeapon( "beretta_mp" );
+	pistol = pickBackpackPistol( self.survival_saved_inv );
+	if ( pistol == "" )
+	{
+		if ( isDefined( level.survival_downed_pistol ) && level.survival_downed_pistol != "" )
+			pistol = level.survival_downed_pistol;
+		else if ( codol_isWeaponMounted( "usp_mp" ) )
+			pistol = codol_getDefaultWeapon( "usp_mp" );
+		else if ( codol_isWeaponMounted( "beretta_mp" ) )
+			pistol = codol_getDefaultWeapon( "beretta_mp" );
+	}
 
 	if ( pistol != "" )
 	{
@@ -388,7 +413,58 @@ clearDownedHud()
 	}
 }
 
-revivePlayer( reviver )
+startReviveProtection( isRampage )
+{
+	self clearReviveProtection();
+	durMs = 5000;
+	if ( isDefined( isRampage ) && isRampage )
+		durMs = 15000;
+	self.survival_revive_grace_until = getTime() + durMs;
+	if ( isDefined( self.isbot ) && self.isbot )
+		return;
+
+	icon = self reviveProgressElem( 0, 148 );
+	icon.hidewheninmenu = true;
+	icon setShader( "specialty_painkiller", 28, 28 );
+	self.r1xo_revive_prot_icon = icon;
+
+	tmr = self reviveProgressElem( 0, 174 );
+	tmr.hidewheninmenu = true;
+	tmr.font = "hudbig";
+	tmr.fontScale = 0.6;
+	tmr.color = ( 0.35, 0.90, 1.0 );
+	tmr setTimer( durMs / 1000.0 );
+	self.r1xo_revive_prot_timer = tmr;
+
+	self thread watchReviveProtectionExpiry();
+}
+
+watchReviveProtectionExpiry()
+{
+	self endon( "disconnect" );
+	self endon( "r1xo_revive_prot_cleared" );
+	while ( !level.gameEnded && isDefined( self.survival_revive_grace_until ) && getTime() < self.survival_revive_grace_until )
+		wait( 0.1 );
+	self clearReviveProtection();
+}
+
+clearReviveProtection()
+{
+	self notify( "r1xo_revive_prot_cleared" );
+	self.survival_revive_grace_until = undefined;
+	if ( isDefined( self.r1xo_revive_prot_icon ) )
+	{
+		self.r1xo_revive_prot_icon destroy();
+		self.r1xo_revive_prot_icon = undefined;
+	}
+	if ( isDefined( self.r1xo_revive_prot_timer ) )
+	{
+		self.r1xo_revive_prot_timer destroy();
+		self.r1xo_revive_prot_timer = undefined;
+	}
+}
+
+revivePlayer( reviver, isRampage )
 {
 	if ( !isDefined( self.survival_downed ) || !self.survival_downed )
 		return;
@@ -399,7 +475,7 @@ revivePlayer( reviver )
 	self clearDownedHud();
 	self clearDownedVfx();
 	self laststandrevive();
-	self.survival_revive_grace_until = getTime() + 3000;
+	self startReviveProtection( isRampage );
 	self.maxhealth = level.coop_player_health;
 	self.health = self.maxhealth;
 	self enableOffhandWeapons();
@@ -411,6 +487,16 @@ revivePlayer( reviver )
 	{
 		self restoreInventory( self.survival_saved_inv );
 		self.survival_saved_inv = undefined;
+	}
+	if ( isDefined( isRampage ) && isRampage )
+	{
+		weapons = self getWeaponsListAll();
+		if ( isDefined( weapons ) )
+		{
+			for ( i = 0; i < weapons.size; i++ )
+				if ( isDefined( weapons[ i ] ) && weapons[ i ] != "" && weapons[ i ] != "none" )
+					self giveMaxAmmo( weapons[ i ] );
+		}
 	}
 	if ( isDefined( reviver ) && reviver == self )
 		self iprintlnbold( "Self-Revive complete!" );
@@ -461,8 +547,73 @@ finishBleedout()
 	{
 		self.sessionstate = "spectator";
 		self iprintlnbold( "You bled out!" );
+		self thread watchSpectatorTokenRedeploy();
 	}
 	checkTeamWipe();
+}
+
+watchSpectatorTokenRedeploy()
+{
+	self endon( "disconnect" );
+	self endon( "spawned_player" );
+	level endon( "survival_over" );
+	level endon( "game_ended" );
+
+	if ( isDefined( self.isbot ) && self.isbot )
+		return;
+
+	self pushReviveTokenUi();
+	self openMenuNoMouse( "respawnpopupmenurevive" );
+	self thread watchSpectatorTokenMenu();
+
+	hold = 0.0;
+	while ( !level.gameEnded && isDefined( self.survival_bled_out ) && self.survival_bled_out )
+	{
+		req = isDefined( self.r1xo_spec_redeploy_req ) && self.r1xo_spec_redeploy_req;
+		if ( !req && self canSelfRevive() && self useButtonPressed() )
+		{
+			hold += 0.05;
+			if ( hold >= level.survival_self_revive_time )
+				req = true;
+		}
+		else if ( !req )
+		{
+			hold = 0.0;
+		}
+		if ( req && self canSelfRevive() && self consumeSelfRevive() )
+		{
+			self.r1xo_spec_redeploy_req = false;
+			self.survival_bled_out = false;
+			self closeMenu( "respawnpopupmenurevive" );
+			self maps\mp\gametypes\_coopmode::spawnPlayer();
+			if ( isDefined( self.survival_saved_inv ) )
+			{
+				self restoreInventory( self.survival_saved_inv );
+				self.survival_saved_inv = undefined;
+			}
+			self startReviveProtection( false );
+			return;
+		}
+		self.r1xo_spec_redeploy_req = false;
+		wait( 0.05 );
+	}
+	self closeMenu( "respawnpopupmenurevive" );
+}
+
+watchSpectatorTokenMenu()
+{
+	self endon( "disconnect" );
+	self endon( "spawned_player" );
+	level endon( "survival_over" );
+	level endon( "game_ended" );
+	for ( ;; )
+	{
+		self waittill( "menuresponse", menu, response );
+		if ( !( isDefined( self.survival_bled_out ) && self.survival_bled_out ) )
+			return;
+		if ( isDefined( response ) && ( response == "use_token" || response == "use_rampage_token" ) )
+			self.r1xo_spec_redeploy_req = true;
+	}
 }
 
 pulseDownedVignette( pulseTick )
@@ -495,7 +646,10 @@ watchReviveTokenMenuResponse()
 		if ( !isDefined( self.survival_downed ) || !self.survival_downed )
 			return;
 		if ( isDefined( response ) && ( response == "use_token" || response == "use_rampage_token" ) )
+		{
 			self.survival_token_menu_requested = true;
+			self.survival_token_menu_rampage = ( response == "use_rampage_token" );
+		}
 	}
 }
 
@@ -503,12 +657,14 @@ tryMenuRevive( hud )
 {
 	if ( !self canSelfRevive() || !( isDefined( self.survival_token_menu_requested ) && self.survival_token_menu_requested ) )
 		return false;
+	isRampage = isDefined( self.survival_token_menu_rampage ) && self.survival_token_menu_rampage;
 	self.survival_token_menu_requested = false;
+	self.survival_token_menu_rampage = false;
 	if ( !self consumeSelfRevive() )
 		return false;
 	destroyReviveProgress( hud );
 	self notify( "survival_bleedout_done" );
-	self revivePlayer( self );
+	self revivePlayer( self, isRampage );
 	return true;
 }
 

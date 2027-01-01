@@ -399,11 +399,67 @@ configureMapCenter()
 	codolprintln( "CoDOL coop: map center=" + level.mapCenter );
 }
 
+scoreSurvivalRespawnPoint( pt )
+{
+	score = 0;
+	if ( isDefined( level.players ) )
+	{
+		for ( pIdx = 0; pIdx < level.players.size; pIdx++ )
+		{
+			mate = level.players[ pIdx ];
+			if ( !isDefined( mate ) || mate == self || !( mate maps\mp\gametypes\_survival::combatStanding() ) )
+				continue;
+			d = distance( pt.origin, mate.origin );
+			if ( d < 900 )
+				score += ( 900 - d );
+		}
+	}
+	if ( isDefined( level.survival_live ) )
+	{
+		foreach ( enemy in level.survival_live )
+		{
+			if ( !isDefined( enemy ) || !isAlive( enemy ) )
+				continue;
+			ed = distance( pt.origin, enemy.origin );
+			if ( ed < 450 )
+				score -= ( 450 - ed ) * 3;
+		}
+	}
+	return score;
+}
+
+pickSurvivalRespawnLocation()
+{
+	names = spawnClassnames();
+	best = undefined;
+	bestScore = -999999999;
+	for ( i = 0; i < names.size; i++ )
+	{
+		points = getEntArray( names[ i ], "classname" );
+		for ( j = 0; j < points.size; j++ )
+		{
+			score = self scoreSurvivalRespawnPoint( points[ j ] );
+			if ( score > bestScore )
+			{
+				bestScore = score;
+				best = points[ j ];
+			}
+		}
+		if ( isDefined( best ) )
+			return best;
+	}
+	return pickStartingLocation();
+}
+
 spawnPlayer()
 {
 	self endon( "disconnect" );
 
-	spawnpoint = pickStartingLocation();
+	spawnpoint = undefined;
+	if ( maps\mp\gametypes\_survival::isSession() && isDefined( level.survival_wave ) && level.survival_wave > 0 )
+		spawnpoint = self pickSurvivalRespawnLocation();
+	if ( !isDefined( spawnpoint ) )
+		spawnpoint = pickStartingLocation();
 	if ( !isDefined( spawnpoint ) )
 	{
 		codolprintln( "CoDOL coop: no usable spawn point on " + getDvar( "mapname" ) );
@@ -577,6 +633,9 @@ Callback_PlayerDamage( eInflictor, eAttacker, iDamage, iDFlags, sMeansOfDeath, s
 		if ( isDefined( self.survival_downed ) && self.survival_downed )
 			return;
 		if ( isDefined( self.survival_revive_grace_until ) && getTime() < self.survival_revive_grace_until )
+			return;
+		iDamage = self maps\mp\gametypes\_r1xo_survival_hud_ext::absorbArmorDamage( iDamage );
+		if ( iDamage <= 0 )
 			return;
 		if ( iDamage >= self.health )
 		{

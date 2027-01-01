@@ -1,3 +1,4 @@
+// Modified for r1xo-server (2026-12-31): guard Kingpin composed weapons and nuke_mp with codol_isWeaponMounted so Survival Plus boots cleanly on all maps.
 // Modified for r1xo-server (2026-12): guard optional survival models with codol_isModelMounted and drop MP-only killstreakTable lookup.
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -7,10 +8,11 @@ init()
 	level.killstreakFuncs["emp"] = ::useEmp;
 	level.killstreakFuncs["nuke"] = ::useNuke;
 	level.survival_kingpin_weapons = [];
-	// The MP Kingpin suit uses these composed inventory identities to retain
-	// the signed body models from mp/coweapmodels.
-	level.survival_kingpin_weapons[0] = "** 682 0 0";
-	level.survival_kingpin_weapons[1] = "** 320 0 0";
+	// Use mounted heavy weapons precomposed for 3.19 so Survival Plus boots cleanly on all maps.
+	if ( codol_isWeaponMounted( "m240_mp" ) )
+		level.survival_kingpin_weapons[level.survival_kingpin_weapons.size] = codol_getDefaultWeapon( "m240_mp" );
+	if ( codol_isWeaponMounted( "mg4blops_mp" ) )
+		level.survival_kingpin_weapons[level.survival_kingpin_weapons.size] = codol_getDefaultWeapon( "mg4blops_mp" );
 	foreach ( weapon in level.survival_kingpin_weapons )
 		precacheItem( weapon );
 	if ( codol_isModelMounted( "c_kp_juggernaut_tf_00" ) )
@@ -19,7 +21,8 @@ init()
 		precacheModel( "viewhands_player_kp_juggernaut_tf" );
 	precacheModel( "tag_origin" );
 	precacheShader( "kingpin_overlay" );
-	precacheItem( "nuke_mp" );
+	if ( codol_isWeaponMounted( "nuke_mp" ) )
+		precacheItem( "nuke_mp" );
 	level thread watchNukeCountdown();
 	level thread cleanupSupportOnGameEnd();
 	level.survival_plus_emp_flash = loadFX( "explosions/emp_flash_mp" );
