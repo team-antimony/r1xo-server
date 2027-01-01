@@ -1385,6 +1385,7 @@ void Scr_AddStockMethods() {
   Scr_AddMethod("scriptmodelplayanim", CODOL_ScrCmd_ScriptModelPlayAnim, 0);
   Scr_AddMethod("scriptmodelclearanim", CODOL_ScrCmd_ScriptModelClearAnim, 0);
   Scr_AddMethod("codol_setpodiumclone", CODOL_ScrCmd_SetPodiumClone, 0);
+  Scr_AddMethod("r1xo_attachpodiumweapon", R1XO_ScrCmd_AttachPodiumWeapon, 0);
   Scr_AddMethod("codol_playv461anim", CODOL_ScrCmd_PlayV461Anim, 0);
   Scr_AddFunction("setfootstepeffect", CODOL_Scr_SetFootstepEffect, 0);
   Scr_AddFunction("setfootstepeffectsmall", CODOL_Scr_SetFootstepEffectSmall,
