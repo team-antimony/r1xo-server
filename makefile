@@ -709,6 +709,7 @@ test-codol-portable: lint test-codol-weapon-state-map-portable test-codol-pmweap
 	$(PYTHON) tests/test_codol_audit_hardening.py
 	$(PYTHON) tests/test_r1xo_ff.py
 	$(PYTHON) tests/test_r1xo_voice_optin.py
+	$(PYTHON) tests/test_r1xo_zhunt_td_319.py
 ifeq ($(PYTHON),python3)
 	$(PYTHON) tests/test_codol_stream_models.py
 	$(PYTHON) tests/test_codol_iwd_crypto.py

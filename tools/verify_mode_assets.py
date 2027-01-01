@@ -28,7 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STAGED_SERVER = Path(r"D:\r1xo-dev\r1xo-server\server")
-DEFAULT_EXE = ROOT / "bin" / "codoMP_319_debug.exe"
+DEFAULT_EXE = ROOT / "bin" / "r1xo_dedrun_debug.exe"
 DEFAULT_OUT = ROOT / "obj" / "mode-verify"
 
 GAME_INIT = "------- Game Initialization -------"
@@ -355,6 +355,7 @@ def run_case(
 CASES = {
     "zhunt_chap1": ("mp_deathmarch_chap1", "zhunt", "zhunt", "", ["zhunt"]),
     "zhunt_chap1_b": ("mp_deathmarch_chap1_b", "zhunt", "zhunt", "", ["zhunt"]),
+    "td_mountains": ("mp_battlecity_mountains_td", "td", "td", "", ["td"]),
     "zarena_coliseum": ("za_coliseum", "zarena", "zarena", "", ["zarena"]),
     "zarena_island": ("za_island", "zarena", "zarena", "", ["zarena"]),
     "survival_firingrange": ("mp_firingrange", "coop", "coop", "coop_survival_mp_firingrange", ["survival"]),

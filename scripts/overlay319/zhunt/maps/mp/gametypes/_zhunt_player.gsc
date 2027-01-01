@@ -86,8 +86,7 @@ startPoint()
 	starts = getEntArray( "zh_spawn_start", "classname" );
 	if ( starts.size == 0 )
 	{
-		codolPrintLn( "CoDOL zhunt: addon has no zh_spawn_start; falling back to map spawn" );
-		foreach ( cn in strTok( "mp_tdm_spawn_allies_start|mp_tdm_spawn|mp_dm_spawn|mp_global_intermission", "|" ) )
+		foreach ( cn in strTok( "mp_tdm_spawn_allies_start|mp_tdm_spawn|mp_dm_spawn|info_player_start|mp_global_intermission", "|" ) )
 		{
 			starts = getEntArray( cn, "classname" );
 			if ( starts.size > 0 )

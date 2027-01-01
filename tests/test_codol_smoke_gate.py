@@ -344,6 +344,8 @@ def main() -> int:
             ("zarena_coliseum", "za_coliseum", "zarena", [], [], []),
             ("coop_survival", "coop_survival_mp_firingrange", "coop", ["+set fs_game coop"], [], []),
             ("dmz_battlecity", "mp_battlecity", "dmz", ["+set fs_game dmz"], [], ["283 models"]),
+            ("zhunt_chap1", "mp_deathmarch_chap1", "zhunt", ["+set fs_game zhunt"], [], []),
+            ("td_mountains", "mp_battlecity_mountains_td", "td", ["+set fs_game td", "+set scr_td_day_seconds 5"], [], ["addon td_addon_mp_battlecity_mountains_td overlaid"]),
         ])
 
     results = []

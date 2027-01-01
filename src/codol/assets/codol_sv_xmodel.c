@@ -427,7 +427,7 @@ int CODOL_InstallEngineClipMap(const char *path) {
     } else {
       const char *zone = CODOL_ServerZoneType();
       if (zone && (!Q_stricmp(zone, "zarena") || !Q_stricmp(zone, "zhunt") ||
-                   !Q_stricmp(zone, "dmz"))) {
+                   !Q_stricmp(zone, "dmz") || !Q_stricmp(zone, "td"))) {
         int n = snprintf(auto_addon, sizeof(auto_addon), "%s_addon_%s", zone,
                          name);
         if (n > 0 && (size_t)n < sizeof(auto_addon))
