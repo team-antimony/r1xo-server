@@ -5,6 +5,30 @@ iterations and fixes, MINOR for feature batches, `1.0.0` only after the P0 gaps 
 release title and notes ("v0.1.0 (beta 1)"), not a tag suffix or a GitHub pre-release. Dated sections below are
 history from the previous scheme; the CoD4x server history follows them.
 
+## 0.10.3 - 2027-01-01
+
+- Fixed (custom-game bot names): `SV_WriteQAProbeMessage` now calls `CODOL_RefreshServerPlayerNames()`, so a bot that
+  joins after the host gets its `d 2452+slot` name configstring published on the live path (it only ran in
+  `SV_SendClientSnapshot`, which the live send loop bypasses). Snapshots also hold a player out of `clients[]` until
+  that player's name configstring has been delivered to the recipient (`CODOL_PlayerNameDeliveredToClient`), so 3.19
+  never latches an empty `clientInfo[slot].name` (killfeed blanks, `&&1` on the podium, duplicated host rows in the
+  After Action Report). (`src/sv_main.c`, `src/sv_snapshot.c`, `src/sv_client.c`, `src/server.h`)
+- Fixed (Winner's Circle): podium clones now hold their composed weapon (`r1xo_attachPodiumWeapon`, linked to
+  `tag_weapon_right`, hidden during emotes); `emote_select` menu responses resolve for all 64 menu slots (they were
+  capped at 32, so emotes never played); the podium is ranked again from the live score/kills/deaths when the
+  ceremony starts and logs each pick (`CoDOL winners circle: rank N ...`), because `level.placement` is only computed
+  once at match end. (`scripts/overlay319/maps/mp/gametypes/_winners_circle.gsc`, `src/g_cmds.c`,
+  `src/codol/script/codol_script_model_animation.c`)
+- Fixed (final killcam): the in-process listen server kept a 2 MB snapshot archive, which evicted the frames a
+  round-ending killcam replays (the kill is up to ~15 s old plus the round-end delay), so the replay started at a much
+  later moment. The listen profile now keeps an 8 MB archive with 8192 cached entities / 2048 cached clients
+  (`src/server.h`). The killer's playercard is shown again during the final killcam and a countdown timer is shown
+  only during the final killcam, not mid-match killcams. (`_killcam.gsc`)
+- Changed (FFA end screen): the outcome text uses the default font at the retail positions (title, reason, then
+  1st/2nd/3rd). (`_hud_message.gsc`)
+- Known (not fixed): throwing-knife kills in round-ending killcams. The in-game result of these changes had not been
+  checked on a live match when this version was cut.
+
 ## 0.10.1 - 2026-12-31
 
 - Fixed (Dwarf Bounce Pads): Updated `scripts/overlay319/maps/mp/gametypes/_r1_dwarf_pads319.gsc` so touching any of
