@@ -478,6 +478,8 @@ playSelectedEmote( player, slot )
 		return;
 
 	self.emoteBusy = true;
+	if ( isDefined( self.weaponEnt ) )
+		self.weaponEnt hide();
 	enterAnim = "post_game_" + self.podiumRankTag + "_" + self.podiumFamily + "_emote_in";
 	leaveAnim = "post_game_" + self.podiumRankTag + "_" + self.podiumFamily + "_emote_out";
 	if ( self codol_playV461Anim( enterAnim, "player_3rd_person", 1 ) )
@@ -486,6 +488,8 @@ playSelectedEmote( player, slot )
 		wait 2.5;
 	if ( self codol_playV461Anim( leaveAnim, "player_3rd_person", 1 ) )
 		wait 0.6;
+	if ( isDefined( self.weaponEnt ) )
+		self.weaponEnt show();
 	playPodiumIdle( self );
 	self.emoteBusy = false;
 }
