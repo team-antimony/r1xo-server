@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Bounce pads on Dwarf (mp_dwarf_sh): on a pad, or in the air just above one, Sprint launches the player the way he
-// faces. The pads are the map's own "jumping_up" triggers. Heights and push are estimates, not retail values.
+// Bounce pads on Dwarf (mp_dwarf_sh): touching a "jumping_up" bounce pad
+// automatically launches the player upward and forward, and pressing Jump or
+// Sprint just above a pad also triggers a launch. Heights and push are tuned
+// for 3.19 movement.
 
 init()
 {
@@ -11,7 +13,7 @@ init()
 	// ---- settings ----
 	level.padHeight = 250;		// how high a pad throws you, in game units (a normal jump is 39)
 	level.padForward = 400;		// how hard it pushes you the way you face (running is about 200); 0 = straight up
-	level.padAbove = 80;		// how far above a pad Sprint still works, in game units (a normal jump is 39)
+	level.padAbove = 80;		// how far above a pad Jump/Sprint still works, in game units (a normal jump is 39)
 
 	level.padTriggers = [];
 
@@ -54,12 +56,13 @@ checkPlayer()
 		self.padListening = true;
 		self notifyOnPlayerCommand( "pad_sprint", "+breath_sprint" );
 		self notifyOnPlayerCommand( "pad_sprint", "+sprint" );
+		self notifyOnPlayerCommand( "pad_sprint", "+gostand" );
 		self thread listenSprint();
 	}
 
 	pressed = isDefined( self.padSprintPressed );
 	self.padSprintPressed = undefined;
-	held = self sprintButtonPressed();
+	held = self sprintButtonPressed() || self jumpButtonPressed();
 	if ( held && !isDefined( self.padSprintHeld ) )
 		pressed = true;
 	self.padSprintHeld = undefined;
@@ -69,6 +72,13 @@ checkPlayer()
 	if ( !isAlive( self ) )
 	{
 		self.padFlying = undefined;
+		return;
+	}
+
+	// Automatic launch on touching any "jumping_up" bounce pad trigger.
+	if ( !( self justLaunched() ) && self touchingPad() )
+	{
+		self padLaunch();
 		return;
 	}
 
@@ -131,10 +141,20 @@ padLaunch()
 	self setVelocity( ( velocity[0], velocity[1], up ) );
 }
 
-// one press gives one launch, not another on the way up
+// one touch/press gives one launch, not another on the way up
 justLaunched()
 {
 	return isDefined( self.padLaunchTime ) && getTime() < self.padLaunchTime + 500;
+}
+
+touchingPad()
+{
+	for ( i = 0; i < level.padTriggers.size; i++ )
+	{
+		if ( isDefined( level.padTriggers[i] ) && self isTouching( level.padTriggers[i] ) )
+			return true;
+	}
+	return false;
 }
 
 onPad()
@@ -160,6 +180,12 @@ isAbove( pad )
 
 findPads()
 {
-	wait 2;
+	waittillframeend;
 	level.padTriggers = getEntArray( "jumping_up", "targetname" );
+	if ( level.padTriggers.size <= 0 )
+	{
+		wait 1;
+		level.padTriggers = getEntArray( "jumping_up", "targetname" );
+	}
+	codolPrintLn( "CoDOL dwarf pads: found " + level.padTriggers.size + " jumping_up triggers" );
 }
