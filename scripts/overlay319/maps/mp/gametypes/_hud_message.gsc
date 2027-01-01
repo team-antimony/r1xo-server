@@ -1282,19 +1282,19 @@ outcomeNotify( winner, endReasonText )
 
 	self endon ( "reset_outcome" );
 
-	// Match retail 3.19 FFA end-of-match layout (smooth "default" font, Title above Reason,
-	// then 1st/2nd/3rd with blue glow; 480-unit centered screen, up is negative).
+	// Layout measured from the retail FFA end screen (title ~9% of the screen height, then the reason,
+	// then 1st/2nd/3rd about 8-9% apart); 480-unit centered screen, up is negative.
 	font = "default";
-	titleY = -148;
+	titleY = -197;
 	titleSize = 2.6;
-	reasonY = -108;
-	reasonSize = 1.6;
-	firstY = -64;
-	secondY = -28;
-	thirdY = 4;
-	bonusY = 44;
-	winnerSize = 1.85;
-	otherSize = 1.55;
+	reasonY = -154;
+	reasonSize = 1.7;
+	firstY = -110;
+	secondY = -72;
+	thirdY = -36;
+	bonusY = 4;
+	winnerSize = 1.9;
+	otherSize = 1.6;
 	bonusSize = 1.4;
 
 	players = level.placement["all"];

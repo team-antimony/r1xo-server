@@ -90,6 +90,16 @@ class WinnersCircle319ContractTests(unittest.TestCase):
         self.assertIn('tree_name = "player_3rd_person"', text)
         self.assertNotIn('tree_name = "player"', text)
 
+    def test_podium_is_reranked_from_live_scores(self):
+        """level.placement is computed once at match end; the ceremony runs later, so the podium must be
+        ranked again from the live score/kills/deaths and log what it picked."""
+        text = WC_GSC.read_text(encoding="utf-8", errors="replace")
+        self.assertIn("rankEligiblePlayers( level.placement[\"all\"] )", text)
+        self.assertIn("podiumBeats", text)
+        self.assertIn("CoDOL winners circle: rank", text)
+        self.assertNotIn("foreach ( p in level.placement[\"all\"] )", text,
+                         "collectTop3Players/appendTeamTop3 must iterate the re-ranked list")
+
     def test_podium_weapon_attachment_and_owner_resolution(self):
         vm_text = VM_C.read_text(encoding="utf-8", errors="replace")
         self.assertIn('"r1xo_attachpodiumweapon"', vm_text)
