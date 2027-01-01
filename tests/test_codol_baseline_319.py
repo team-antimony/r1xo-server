@@ -118,6 +118,24 @@ class RecentRegressionGuardsTests(unittest.TestCase):
         good = ["foo()\n", "{\n", '\thud.font = "font8";\n', '\tcodolprintln("ok");\n', "}\n"]
         self.assertEqual([], lint_gsc.lint_lines(good, "t.gsc"))
 
+    def test_319_snapshot_gates_clients_until_playername_delivered(self):
+        sv_main = read_text("src/sv_main.c")
+        sv_snap = read_text("src/sv_snapshot.c")
+        self.assertIn("CODOL_PlayerNameDeliveredToClient", sv_main)
+        self.assertIn("CODOL_PlayerNameDeliveredToClient", sv_snap)
+
+    def test_ffa_outcome_notify_non_overlapping_layout(self):
+        hm = read_text("scripts/overlay319/maps/mp/gametypes/_hud_message.gsc")
+        m = re.search(r"outcomeNotify\s*\([^)]*\)\s*\{.*?\n\}", hm, re.S)
+        self.assertIsNotNone(m, "outcomeNotify not found in _hud_message.gsc")
+        body = m.group(0)
+        self.assertNotIn(
+            'outcomeText setPoint( "TOP", "BOTTOM", 0, 0 );',
+            body,
+            "FFA outcomeText with 0 offset under font8 titleSize=4.0 overlaps outcomeTitle",
+        )
+        self.assertIn("outcomeLabel(", body, "FFA outcomeNotify must use explicit outcomeLabel Y coordinates")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

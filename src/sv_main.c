@@ -515,6 +515,43 @@ static int codol_cs_pumped_while_held[MAX_CLIENTS];
 static int codol_cs_hold_started[MAX_CLIENTS];
 /* Set while the pump itself sends, so its commands are queued, not re-deferred. */
 static int codol_cs_pumping;
+/* Per-recipient highest admitted reliableSequence for each player-name
+ * configstring (C1 1280+slot / 3.19 2452+slot). Cleared on gamestate send and
+ * disconnect; never cleared when the deferred pump empties because pumped
+ * commands still sit in reliableCommands[] until sent/acknowledged. */
+static int codol_playername_seq[MAX_CLIENTS][CODOL_PLAYERNAME_SLOTS];
+
+void CODOL_ResetPlayerNameSeq(client_t *client)
+{
+    unsigned slot;
+    if (!client) return;
+    slot = (unsigned)(client - svs.clients);
+    if (slot >= MAX_CLIENTS) return;
+    memset(codol_playername_seq[slot], 0, sizeof(codol_playername_seq[slot]));
+}
+
+/* 3.19 latches clientInfo[slot].name once from CS[2452+slot] when slot first
+ * enters a snapshot's clients[] list (sub_54B3F0 -> sub_516A20 -> sub_413470),
+ * and sub_60FD80 (CG_ConfigStringModified) never updates clientInfo[slot].name
+ * when d 2452+slot arrives later. Hold slot out of clients[] while its name
+ * configstring is still deferred or queued after max_delivered_seq. */
+int CODOL_PlayerNameDeliveredToClient(const client_t *client,
+                                      unsigned player_slot,
+                                      int max_delivered_seq)
+{
+    unsigned rslot, cs_idx;
+    int seq;
+    if (!client || player_slot >= CODOL_PLAYERNAME_SLOTS) return 1;
+    rslot = (unsigned)(client - svs.clients);
+    if (rslot >= MAX_CLIENTS) return 1;
+    cs_idx = CODOL_CS_PLAYERNAMES + player_slot;
+    if (codol_cs_deferred_bits[rslot][cs_idx / 32] & (1u << (cs_idx % 32)))
+        return 0;
+    seq = codol_playername_seq[rslot][player_slot];
+    if (seq > 0 && seq > max_delivered_seq)
+        return 0;
+    return 1;
+}
 
 void CODOL_ClearDeferredConfigstrings(client_t *client)
 {
@@ -638,7 +675,10 @@ void CODOL_PumpDeferredConfigstrings(client_t *client)
 
     if(slot >= MAX_CLIENTS || !codol_cs_deferred_count[slot]) return;
     if(client->state != CS_ACTIVE || client->netchan.remoteAddress.type == NA_BOT) {
-        if(client->state < CS_CONNECTED) CODOL_ClearDeferredConfigstrings(client);
+        if(client->state < CS_CONNECTED) {
+            CODOL_ClearDeferredConfigstrings(client);
+            CODOL_ResetPlayerNameSeq(client);
+        }
         return;
     }
     for(word = 0; word < CODOL_CS_DEFER_WORDS; ++word) {
@@ -826,6 +866,17 @@ void __cdecl SV_AddServerCommand(client_t *client, int type, const char *cmd)
     client->reliableCommands[ index ].cmdType = type;
 #ifdef CODOL_SERVER
     CODOL_TraceSplashAdmission(client, cmd, "admitted", client->reliableSequence);
+    if (cmd && cmd[0] == 'd' && cmd[1] == ' ' && cmd[2] >= '0' && cmd[2] <= '9') {
+        char *end = NULL;
+        unsigned long cs_idx = strtoul(cmd + 2, &end, 10);
+        if (end && (*end == ' ' || *end == '\0')) {
+            unsigned rslot = (unsigned)(client - svs.clients);
+            unsigned base = CODOL_QAGamestateProbeEnabled() ? 2452u : (unsigned)CODOL_CS_PLAYERNAMES;
+            if (rslot < MAX_CLIENTS && cs_idx >= base && cs_idx < base + CODOL_PLAYERNAME_SLOTS) {
+                codol_playername_seq[rslot][cs_idx - base] = client->reliableSequence;
+            }
+        }
+    }
 #endif
 //    Com_Printf(CON_CHANNEL_SERVER,"ReliableCommand: %s\n", cmd);
 }

@@ -2954,6 +2954,7 @@ void SV_SendClientGameState(client_t *client) {
   /* The gamestate carries every current configstring; nothing recorded
    * before it is owed any more. */
   CODOL_ClearDeferredConfigstrings(client);
+  CODOL_ResetPlayerNameSeq(client);
   codol_gamestate_sent_time[client - svs.clients] = svs.time;
 #endif
   client->gamestateSent = 1;
