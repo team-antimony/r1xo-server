@@ -707,6 +707,11 @@ spawnPlayer()
 		
 		if ( game["status"] == "overtime" )
 			thread maps\mp\gametypes\_hud_message::oldNotifyMessage( game["strings"]["overtime"], game["strings"]["overtime_hint"], undefined, (1, 0, 0), "mp_last_stand" );
+		else if ( level.teamBased && !gameFlag( "prematch_done" ) && ( level.prematchPeriod > 0 || isDefined( level.onPrematchCountdown ) ) )
+		{
+			// CoDOL 3.19 matchStartTimer() already displays the team name and emblem
+			// via createMatchStartTeamHeaders() for the full prematch countdown.
+		}
 		else if ( getIntProperty( "useRelativeTeamColors", 0 ) )
 			thread maps\mp\gametypes\_hud_message::oldNotifyMessage( game["strings"][team + "_name"], undefined, game["icons"][team] + "_blue", game["colors"]["blue"] );
 		else
