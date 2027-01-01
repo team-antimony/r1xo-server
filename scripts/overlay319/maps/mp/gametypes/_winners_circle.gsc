@@ -70,22 +70,83 @@ collectTop3Players( winner )
 	if ( !isDefined( level.placement ) || !isDefined( level.placement["all"] ) )
 		return result;
 
-	if ( level.teamBased && isDefined( winner ) && ( winner == "allies" || winner == "axis" ) )
-		result = appendTeamTop3( result, winner );
+	// level.placement is computed once when the match ends; the ceremony runs seconds later, after the
+	// scoreboard has kept changing (late kills, the killcam, the outcome screen), so the podium and the
+	// cards (whose stats the client reads live) disagreed. Rank again, right now, from the live values.
+	ranked = rankEligiblePlayers( level.placement["all"] );
 
-	foreach ( p in level.placement["all"] )
+	if ( level.teamBased && isDefined( winner ) && ( winner == "allies" || winner == "axis" ) )
+		result = appendTeamTop3( result, winner, ranked );
+
+	foreach ( p in ranked )
 	{
 		if ( result.size >= 3 )
 			break;
-		if ( isEligibleTop3( p ) && !arrayContainsPlayer( result, p ) )
+		if ( !arrayContainsPlayer( result, p ) )
 			result[result.size] = p;
 	}
+
+	for ( i = 0; i < result.size; i++ )
+		codolPrintLn( "CoDOL winners circle: rank " + ( i + 1 ) + " " + result[i].name + " score " + podiumScore( result[i] ) + " kills " + podiumKills( result[i] ) + " deaths " + podiumDeaths( result[i] ) );
 	return result;
 }
 
-appendTeamTop3( result, winner )
+podiumScore( p )
 {
-	foreach ( p in level.placement["all"] )
+	if ( isDefined( p.score ) )
+		return p.score;
+	return 0;
+}
+
+podiumKills( p )
+{
+	if ( isDefined( p.kills ) )
+		return p.kills;
+	if ( isDefined( p.pers ) && isDefined( p.pers["kills"] ) )
+		return p.pers["kills"];
+	return 0;
+}
+
+podiumDeaths( p )
+{
+	if ( isDefined( p.deaths ) )
+		return p.deaths;
+	return 0;
+}
+
+// true when a belongs above b: score, then kills, then fewer deaths
+podiumBeats( a, b )
+{
+	if ( podiumScore( a ) != podiumScore( b ) )
+		return podiumScore( a ) > podiumScore( b );
+	if ( podiumKills( a ) != podiumKills( b ) )
+		return podiumKills( a ) > podiumKills( b );
+	return podiumDeaths( a ) < podiumDeaths( b );
+}
+
+rankEligiblePlayers( source )
+{
+	ranked = [];
+	foreach ( p in source )
+	{
+		if ( !isEligibleTop3( p ) )
+			continue;
+		ranked[ranked.size] = p;
+	}
+
+	for ( i = 1; i < ranked.size; i++ )
+	{
+		cur = ranked[i];
+		for ( j = i - 1; j >= 0 && podiumBeats( cur, ranked[j] ); j-- )
+			ranked[j + 1] = ranked[j];
+		ranked[j + 1] = cur;
+	}
+	return ranked;
+}
+
+appendTeamTop3( result, winner, ranked )
+{
+	foreach ( p in ranked )
 	{
 		if ( result.size >= 3 )
 			break;
