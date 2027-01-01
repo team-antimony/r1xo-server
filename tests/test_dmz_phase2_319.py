@@ -18,9 +18,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 DMZ_C = ROOT / "src" / "codol" / "script" / "codol_script_dmz.c"
 DMZ_H = ROOT / "src" / "codol" / "script" / "codol_script_dmz.h"
 VM_C = ROOT / "src" / "scr_vm_main.c"
-DMZ_GSC = ROOT / "scripts" / "overlay319" / "maps" / "mp" / "gametypes" / "_r1_dmz319.gsc"
-INV_GSC = ROOT / "scripts" / "overlay319" / "maps" / "mp" / "gametypes" / "_r1_dmz319_inv.gsc"
-WLD_GSC = ROOT / "scripts" / "overlay319" / "maps" / "mp" / "gametypes" / "_r1_dmz319_world.gsc"
+DMZ_GSC = ROOT / "scripts" / "overlay319" / "maps" / "mp" / "gametypes" / "_r1xo_dmz319.gsc"
+INV_GSC = ROOT / "scripts" / "overlay319" / "maps" / "mp" / "gametypes" / "_r1xo_dmz319_inv.gsc"
+WLD_GSC = ROOT / "scripts" / "overlay319" / "maps" / "mp" / "gametypes" / "_r1xo_dmz319_world.gsc"
 
 
 class DmzPhase2ContractTests(unittest.TestCase):
