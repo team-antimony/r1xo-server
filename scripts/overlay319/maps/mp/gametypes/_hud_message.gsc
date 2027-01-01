@@ -1282,103 +1282,84 @@ outcomeNotify( winner, endReasonText )
 
 	self endon ( "reset_outcome" );
 
-	// the same narrow font as the team screen
+	// Match teamOutcomeNotify's explicit centered layout (480-unit screen, up is negative)
+	// so font8 title/reason/podium lines never overlap (setPoint TOP/BOTTOM with 0 offset
+	// overlapped outcomeTitle and outcomeText because font8 renders taller than IW4's metric).
 	font = "font8";
-	titleSize = 4.0;
-	textSize = 2.4;
-	winnerSize = 2.6;
-	otherSize = 2.2;
-	spacing = 20;
+	reasonY = -159;
+	reasonSize = 1.7;
+	titleY = -131;
+	titleSize = 2.85;
+	firstY = -66;
+	secondY = -24;
+	thirdY = 14;
+	bonusY = 66;
+	winnerSize = 2.4;
+	otherSize = 2.0;
+	bonusSize = 2.0;
 
 	players = level.placement["all"];
-		
-	outcomeTitle = createFontString( font, titleSize );
-	outcomeTitle setPoint( "TOP", undefined, 0, spacing );
+
+	outcomeTitle = self outcomeLabel( font, titleSize, 0, titleY );
 	if ( isDefined( players[1] ) && players[0].score == players[1].score && players[0].deaths == players[1].deaths && (self == players[0] || self == players[1]) )
 	{
 		outcomeTitle setText( game["strings"]["tie"] );
 		outcomeTitle.glowColor = (0.2, 0.3, 0.7);
+		outcomeTitle.glowAlpha = 1;
 	}
 	else if ( isDefined( players[2] ) && players[0].score == players[2].score && players[0].deaths == players[2].deaths && self == players[2] )
 	{
 		outcomeTitle setText( game["strings"]["tie"] );
 		outcomeTitle.glowColor = (0.2, 0.3, 0.7);
+		outcomeTitle.glowAlpha = 1;
 	}
 	else if ( isDefined( players[0] ) && self == players[0] )
 	{
 		outcomeTitle setText( game["strings"]["victory"] );
 		outcomeTitle.glowColor = (0.2, 0.3, 0.7);
+		outcomeTitle.glowAlpha = 1;
 	}
 	else
 	{
 		outcomeTitle setText( game["strings"]["defeat"] );
 		outcomeTitle.glowColor = (0.7, 0.3, 0.2);
+		outcomeTitle.glowAlpha = 1;
 	}
-	outcomeTitle.glowAlpha = 1;
-	outcomeTitle.foreground = true;
-	outcomeTitle.hideWhenInMenu = false;
-	outcomeTitle.archived = false;
 
-	outcomeText = createFontString( font, textSize );
-	outcomeText setParent( outcomeTitle );
-	outcomeText setPoint( "TOP", "BOTTOM", 0, 0 );
-	outcomeText.glowAlpha = 1;
-	outcomeText.foreground = true;
-	outcomeText.hideWhenInMenu = false;
-	outcomeText.archived = false;
+	outcomeText = self outcomeLabel( font, reasonSize, 0, reasonY );
 	outcomeText.glowColor = (0.2, 0.3, 0.7);
+	outcomeText.glowAlpha = 1;
 	outcomeText setText( endReasonText );
 
-	firstTitle = createFontString( font, winnerSize );
-	firstTitle setParent( outcomeText );
-	firstTitle setPoint( "TOP", "BOTTOM", 0, spacing );
+	firstTitle = self outcomeLabel( font, winnerSize, 0, firstY );
 	firstTitle.glowColor = (0.3, 0.7, 0.2);
 	firstTitle.glowAlpha = 1;
-	firstTitle.foreground = true;
-	firstTitle.hideWhenInMenu = false;
-	firstTitle.archived = false;
 	if ( isDefined( players[0] ) )
 	{
 		firstTitle.label = &"MP_FIRSTPLACE_NAME";
 		firstTitle setPlayerNameString( players[0] );
 	}
 
-	secondTitle = createFontString( font, otherSize );
-	secondTitle setParent( firstTitle );
-	secondTitle setPoint( "TOP", "BOTTOM", 0, spacing );
+	secondTitle = self outcomeLabel( font, otherSize, 0, secondY );
 	secondTitle.glowColor = (0.2, 0.3, 0.7);
 	secondTitle.glowAlpha = 1;
-	secondTitle.foreground = true;
-	secondTitle.hideWhenInMenu = false;
-	secondTitle.archived = false;
 	if ( isDefined( players[1] ) )
 	{
 		secondTitle.label = &"MP_SECONDPLACE_NAME";
 		secondTitle setPlayerNameString( players[1] );
 	}
-	
-	thirdTitle = createFontString( font, otherSize );
-	thirdTitle setParent( secondTitle );
-	thirdTitle setPoint( "TOP", "BOTTOM", 0, spacing );
-	thirdTitle setParent( secondTitle );
+
+	thirdTitle = self outcomeLabel( font, otherSize, 0, thirdY );
 	thirdTitle.glowColor = (0.2, 0.3, 0.7);
 	thirdTitle.glowAlpha = 1;
-	thirdTitle.foreground = true;
-	thirdTitle.hideWhenInMenu = false;
-	thirdTitle.archived = false;
 	if ( isDefined( players[2] ) )
 	{
 		thirdTitle.label = &"MP_THIRDPLACE_NAME";
 		thirdTitle setPlayerNameString( players[2] );
 	}
 
-	matchBonus = createFontString( font, textSize );
-	matchBonus setParent( thirdTitle );
-	matchBonus setPoint( "TOP", "BOTTOM", 0, spacing );
+	matchBonus = self outcomeLabel( font, bonusSize, 0, bonusY );
 	matchBonus.glowAlpha = 1;
-	matchBonus.foreground = true;
-	matchBonus.hideWhenInMenu = false;
-	matchBonus.archived = false;
 	if ( isDefined( self.matchBonus ) )
 	{
 		matchBonus.label = game["strings"]["match_bonus"];

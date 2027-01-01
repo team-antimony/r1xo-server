@@ -794,6 +794,8 @@ qboolean SV_Map(const char* levelname);
 void SV_MapRestart( qboolean fastrestart );
 #ifdef CODOL_SERVER
 void CODOL_ClearDeferredConfigstrings(client_t *client);
+void CODOL_ResetPlayerNameSeq(client_t *client);
+int CODOL_PlayerNameDeliveredToClient(const client_t *client, unsigned player_slot, int max_delivered_seq);
 int CODOL_DeferConfigstringCommand(client_t *client, const char *cmd);
 int CODOL_HasDeferredConfigstrings(const client_t *client);
 void CODOL_PumpDeferredConfigstrings(client_t *client);

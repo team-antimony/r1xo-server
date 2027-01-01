@@ -3783,12 +3783,17 @@ static int SV_WriteQAProbeMessage(msg_t *msg, client_t *cl) {
           const codol_qa_client_t *appearance = SV_QAAppearance();
           size_t nclients = 0;
           int slot;
+          int max_cmd_seq = n ? (int)cmds[n - 1].seq : cl->reliableAcknowledge;
           for (slot = 0;
                slot < sv_maxclients->integer && slot < CODOL_QA_MAX_CLIENTS;
                ++slot) {
             const client_t *other = &svs.clients[slot];
             const clientState_t *cs;
             if (other->state < CS_CONNECTED)
+              continue;
+            if (other != cl &&
+                !CODOL_PlayerNameDeliveredToClient(cl, (unsigned)slot,
+                                                   max_cmd_seq))
               continue;
             cs = G_GetClientState(slot);
             if (!cs)
