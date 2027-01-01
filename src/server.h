@@ -51,10 +51,16 @@ extern struct cm_world_t cm_world;
 
 #if R1XO_PROFILE_LISTEN
 /* In-process 3.19 listen server caps at 18 clients; size snapshot rings
- * proportionally so 32-bit VA stays available for client D3D9 textures. */
-#define ARCHIVEDSSBUF_SIZE 0x200000
-#define SV_CACHED_SNAPSHOT_ENTITIES 4096
-#define SV_CACHED_SNAPSHOT_CLIENTS 1024
+ * proportionally so 32-bit VA stays available for client D3D9 textures.
+ * The final killcam replays a kill from before the round-end sequence
+ * (<= ~15 s old + round end delay + 4 s), so the archive must hold ~30 s of an
+ * 18-client match: at 2 MB the oldest frames were evicted and
+ * SV_GetCachedSnapshot silently fell forward to a later frame (no replay).
+ * These arrays are zero-initialised BSS; 8 MB + 8192 cached entities is a
+ * few MB of VA against the 350 MB+ T2 ceilings. */
+#define ARCHIVEDSSBUF_SIZE 0x800000
+#define SV_CACHED_SNAPSHOT_ENTITIES 8192
+#define SV_CACHED_SNAPSHOT_CLIENTS 2048
 #define SV_SNAPSHOT_ENTITIES_COUNT 0x9000
 #define SV_SNAPSHOT_CLIENTS_COUNT 0x4000
 #else

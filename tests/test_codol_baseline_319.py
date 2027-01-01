@@ -100,6 +100,20 @@ class RecentRegressionGuardsTests(unittest.TestCase):
         self.assertIn("clean[len-1]==' '", sv.replace(" ", "").replace("clean[len-1]==''", "clean[len-1]==' '"))
         self.assertIn("CODOL_RefreshIndexedNames", sv)
 
+    def test_listen_snapshot_archive_holds_final_killcam_window(self):
+        """The final killcam replays a kill made before the round-end sequence (up to ~15 s old + the
+        round end delay + 4 s camtime). The listen profile's 2 MB archive evicted those frames, so
+        SV_GetCachedSnapshot silently fell forward to a much later frame and the replay never showed
+        the kill. The listen ring must hold at least ~30 s of an 18-client match."""
+        sh = read_text("src/server.h")
+        m = re.search(r"#if R1XO_PROFILE_LISTEN(.*?)#else", sh, re.S)
+        self.assertIsNotNone(m, "listen profile block not found in server.h")
+        block = m.group(1)
+        size = int(re.search(r"#define\s+ARCHIVEDSSBUF_SIZE\s+(0x[0-9A-Fa-f]+)", block).group(1), 16)
+        ents = int(re.search(r"#define\s+SV_CACHED_SNAPSHOT_ENTITIES\s+(\d+)", block).group(1))
+        self.assertGreaterEqual(size, 0x800000, "listen ARCHIVEDSSBUF_SIZE must be >= 8 MB")
+        self.assertGreaterEqual(ents, 8192, "listen SV_CACHED_SNAPSHOT_ENTITIES must be >= 8192")
+
     def test_lint_gsc_catches_vm_breakers(self):
         bad_ternary = ["foo()\n", "{\n", "\tx = a ? 1 : 2;\n", "}\n"]
         self.assertTrue(any("ternary" in e for e in lint_gsc.lint_lines(bad_ternary, "t.gsc")))
